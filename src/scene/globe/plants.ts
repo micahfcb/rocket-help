@@ -7,13 +7,15 @@ import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { PlaceDef } from "../../contract.ts";
 import { has, many } from "../kit.ts";
 import { finish, look, SHADE } from "../shade.ts";
+import { styleOf } from "../styles.ts";
+import { BREATH, breathUniforms } from "./breath.ts";
 import { GROUND_LIGHT, groundUniforms } from "./ground.ts";
 import { randomFrom, type Scatter, type Spot } from "./layout.ts";
 import type { Sectors } from "./sectors.ts";
 import { drawnPoint, noise3 } from "./shape.ts";
 
 /** Colours of flower heads and bushes per place. */
-export const GROWTH = { pink: { flowers: ["#fff3dc", "#ffcf4a", "#ff8a5c", "#b9a4ff"], bush: ["#1f6e6a", "#2f8a72", "#a23a78"], stone: "#8f7488" }, /** Dry gold grass, sage and red stone. */ red: { flowers: ["#ff5a8a", "#ffd070", "#fff0dc"], bush: ["#4f7f70", "#7f8a50", "#5f8272"], stone: "#a85a44" } };
+export const GROWTH = { pink: { flowers: ["#fff3dc", "#ffcf4a", "#ff8a5c", "#b9a4ff"], bush: ["#1f6e6a", "#2f8a72", "#a23a78"], stone: "#8f7488" }, /** Dry gold grass, sage and red stone. */ red: { flowers: ["#ff5a8a", "#ffd070", "#fff0dc"], bush: ["#4f7f70", "#7f8a50", "#5f8272"], stone: "#a85a44" }, /** White, butter and lilac. Red belongs to the ribbon, the toadstools and the lanterns. */ green: { flowers: ["#fffbe8", "#ffe27a", "#d8c4ff", "#fffbe8"], bush: ["#2f7a3a", "#4f9440", "#2f7f62"], stone: "#9aa89a" } };
 
 type Corner = { p: [number, number, number]; h: number; kind: number };
 const soup = (corners: Corner[]) => {
@@ -59,8 +61,8 @@ function growth(shape: BufferGeometry, spots: Spot[], place: PlaceDef, colors: s
   g.setAttribute("iRoot", new InstancedBufferAttribute(root, 4)); g.setAttribute("iTint", new InstancedBufferAttribute(tint, 4));
   g.instanceCount = spots.length;
   const m = new Mesh(g, new ShaderMaterial({
-    uniforms: { ...look, ...groundUniforms }, side: DoubleSide, dithering: true,
-    vertexShader: `${SHADE} ${GROUND_LIGHT} uniform samplerCube uColour, uRelief;
+    uniforms: { ...look, ...groundUniforms, ...(place.sleeper ? breathUniforms : {}) }, side: DoubleSide, dithering: true,
+    vertexShader: `${SHADE} ${GROUND_LIGHT} ${place.sleeper ? BREATH : ""} uniform samplerCube uColour, uRelief;
       attribute vec2 aBlade; attribute vec4 iRoot, iTint; varying vec3 vC, vW;
       void main() {
         vec3 u = normalize(iRoot.xyz);
@@ -75,7 +77,7 @@ function growth(shape: BufferGeometry, spots: Spot[], place: PlaceDef, colors: s
         // Wind in waves over the meadow, and the push of the rocket's engine.
         float wind = sin(uTime * 1.6 + dot(iRoot.xyz, vec3(.8, .5, .7))) + .5 * sin(uTime * 3.7 + iTint.w * 3.);
         q += vec2(.05, .03) * wind * h * iRoot.w;
-        vec3 w = iRoot.xyz + e * q.x + f * q.y + u * p.y;
+        vec3 w = iRoot.xyz + e * q.x + f * q.y + u * p.y;${place.sleeper ? "\n        w += awayAt(u) * h * .26 * iRoot.w * uBreath * (1. + .25 * sin(uTime * 9. + iTint.w * 5.)); // the breath of the animal lays it down" : ""}
         vec3 off = iRoot.xyz - (uBall[0].xyz - u * dot(uBall[0].xyz - iRoot.xyz, u)); float near = length(off);
         w += off / max(near, .1) * h * .22 * smoothstep(3.2, .5, near) * smoothstep(9., 4., distance(uBall[0].xyz, iRoot.xyz));
         vec4 paint = textureLod(uColour, u, 1.), form = textureLod(uRelief, u, 1.);
@@ -175,13 +177,13 @@ function fillCopies(m: InstancedMesh, spots: Spot[], place: PlaceDef, colour: (s
 }
 
 export function createPlants(place: PlaceDef, small: Scatter, sectors: Sectors): { group: Group; loose: Mesh[]; dispose(): void } {
-  const group = new Group(), look = place.sleeper ? GROWTH.red : GROWTH.pink;
+  const group = new Group(), wet = !!styleOf(place).wet, look = place.sleeper ? GROWTH.red : wet ? GROWTH.green : GROWTH.pink;
   const grass = growth(tuftShape(7), small.tufts, place, ["#ffffff"]);
   const flowers = growth(flowerShape(), small.flowers.map((f) => ({ ...f, scale: f.scale * 1.25 })), place, look.flowers);
-  const leafy = finish(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { thin: 0.5, snow: 1, sway: 0.03 });
-  const stony = finish(new MeshLambertMaterial({ vertexColors: true, color: look.stone }), { snow: 0.9 });
+  const leafy = finish(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { thin: 0.5, snow: wet ? 0 : 1, sway: 0.03 });
+  const stony = finish(new MeshLambertMaterial({ vertexColors: true, color: look.stone }), { snow: wet ? 0 : 0.9 });
   const half = <T,>(list: T[], odd: boolean) => list.filter((_, i) => !!(i % 2) === odd);
-  const tone = (s: Spot, c: Color) => { c.setHSL(0.86 + s.tint * 0.1, 0.12, 0.42 + s.tint * 0.16); }, plain = (s: Spot, c: Color) => { c.setScalar(0.85 + s.tint * 0.3); };
+  const tone = (s: Spot, c: Color) => { c.setHSL(wet ? 0.3 : 0.86 + s.tint * 0.1, 0.12, 0.42 + s.tint * 0.16); }, plain = (s: Spot, c: Color) => { c.setScalar(0.85 + s.tint * 0.3); };
   /** The painted models when they are there, else simple shapes. */
   const own = (name: string, spots: Spot[], grow: number, sink: number) => { const m = many(name, spots.length)[0]; fillCopies(m, spots.map((s) => ({ ...s, scale: s.scale * grow })), place, plain, sink); return m; };
   const [bushA, bushB] = [half(small.bushes, false), half(small.bushes, true)], [rockA, rockB] = [half(small.rocks, false), half(small.rocks, true)];

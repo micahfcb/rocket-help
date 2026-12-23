@@ -1,5 +1,5 @@
 /** Coloured lamps on strings between the houses and around some trees. The children hang them up for the party: they appear and light up behind the party front. */
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Points, ShaderMaterial, Vector3 } from "three";
+import { AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcColorFactor, Points, ShaderMaterial, Vector3 } from "three";
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
 import { pathsOf, randomFrom } from "./layout.ts";
@@ -8,7 +8,7 @@ import { drawnPoint } from "./shape.ts";
 const COLORS = ["#ff4d4d", "#ffc53d", "#46d67a", "#4aa8ff", "#ff7ad1"];
 
 /** `more`: other strings, from, to, the heights of both ends, how far they hang down. */
-export function createGarlands(place: PlaceDef, more: [Dir, Dir, number, number, number][] = [], /** Firs instead of round trees. */ cones = false): { group: Group; dispose(): void } {
+export function createGarlands(place: PlaceDef, more: [Dir, Dir, number, number, number][] = [], /** Firs instead of round trees. */ cones = false, /** Without a wide-range picture: glows that lie over each other keep their colour instead of adding up to white. */ screen = false): { group: Group; dispose(): void } {
   const at: Vector3[] = [], wire: Vector3[] = [], rnd = randomFrom(3), p = new Vector3(), last = new Vector3();
   const string = (a: Vector3, b: Vector3, sag: number, gap: number) => {
     const n = Math.max(4, Math.round(a.distanceTo(b) / gap));
@@ -43,13 +43,13 @@ export function createGarlands(place: PlaceDef, more: [Dir, Dir, number, number,
   const end = "#include <tonemapping_fragment>\n#include <colorspace_fragment>";
   const solid = new Mesh(bulbs, new ShaderMaterial({
     uniforms: look,
-    vertexShader: `${SHADE} attribute vec3 aAt, aTint; varying vec3 vC, vW; void main() { vec3 at = aAt; ${lit} vC = aTint * shine * 3.2 + vec3(.9, .8, .6) * shine * .5; vW = at + position * on; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+    vertexShader: `${SHADE} attribute vec3 aAt, aTint; varying vec3 vC, vW; void main() { vec3 at = aAt; ${lit} vC = ${screen ? "aTint * shine * 1.5 + vec3(.9, .8, .6) * shine * .10" : "aTint * shine * 3.2 + vec3(.9, .8, .6) * shine * .5"}; vW = at + position * on; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
     fragmentShader: `#define SHADE_FRAGMENT\n${SHADE} varying vec3 vC, vW; void main() { gl_FragColor = vec4(shadeFinish(vC, vW), 1.);\n${end}\n}`,
   }));
   const dots = new BufferGeometry(); dots.setAttribute("position", new BufferAttribute(position, 3)); dots.setAttribute("aTint", new BufferAttribute(color, 3));
   const glow = new Points(dots, new ShaderMaterial({
-    uniforms: look, transparent: true, depthWrite: false, blending: AdditiveBlending,
-    vertexShader: `${SHADE} attribute vec3 aTint; varying vec3 vC; void main() { vec3 at = position; ${lit} vC = aTint * shine * .55; vec4 v = viewMatrix * vec4(at, 1.); v.xyz *= .985; gl_Position = projectionMatrix * v; gl_PointSize = shine > .01 ? clamp(1.05 / (uPixel.y * -v.z), 2., 90.) : 0.; }`,
+    uniforms: look, transparent: true, depthWrite: false, ...(screen ? { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcColorFactor } : { blending: AdditiveBlending }),
+    vertexShader: `${SHADE} attribute vec3 aTint; varying vec3 vC; void main() { vec3 at = position; ${lit} vC = aTint * shine * ${screen ? ".30" : ".55"}; vec4 v = viewMatrix * vec4(at, 1.); v.xyz *= .985; gl_Position = projectionMatrix * v; gl_PointSize = shine > .01 ? clamp(1.05 / (uPixel.y * -v.z), 2., 90.) : 0.; }`,
     fragmentShader: `#define SHADE_FRAGMENT\n${SHADE} varying vec3 vC; void main() { vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; gl_FragColor = vec4(vC * (exp(-r * r * 7.) - .001) * smoothstep(1., .8, r), 1.);\n${end}\n}`,
   }));
   glow.renderOrder = 30;

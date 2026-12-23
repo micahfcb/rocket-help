@@ -8,13 +8,21 @@ export const rocketPicture = (n: RocketId): string => img(has(`rocket${n}`) ? `r
 export const bossPicture = (id: BossId): string => img(`boss-${id}`);
 export const hasBoss = (id: BossId): boolean => has(`boss-${id}`);
 
+export const bossPictureOr = (id: string, other: string): string => (has(`boss-${id}`) ? `boss-${id}` : other);
+
+/** The name of the picture for one step: the one of this place, or the general one, or the one of the only place that has it. */
+export const stepPicture = (name: string, place: PlaceId): string => [`${place}-${name}`, name, `ice-${name}`].find(has) ?? name;
+/** A house of this place. */
+export const housePicture = (place: PlaceId): string => img(has(`${place}-house`) ? `${place}-house` : "house");
+
 /** What to try after a loss, in order. An action is a picture of the rocket doing it, made with the game's own scene. */
-export type Action = "spray" | "lake" | "bonk" | "throw" | "give";
+const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut"] as const;
+export type Action = (typeof ACTIONS)[number];
 export type Try = Found | "water" | Action;
-export const isAction = (t: Try): t is Action => t === "spray" || t === "lake" || t === "bonk" || t === "throw" || t === "give";
+export const isAction = (t: Try): t is Action => (ACTIONS as readonly string[]).includes(t);
 export const TRY: Partial<Record<BossId, Try[]>> & { heat: Try[]; dry: Try[] } = {
   egg: ["bonk", "throw"],
-  letters: ["water", "star"],
+  letters: ["eyes", "cut"],
   unicorn: ["water"],
   ess: ["ornament"],
   teeth: ["land"],
@@ -25,3 +33,9 @@ export const TRY: Partial<Record<BossId, Try[]>> & { heat: Try[]; dry: Try[] } =
 export const POWER_WORDS: Record<Power, string> = {
   tank: "More water", reach: "Longer spray", heart: "One more heart", slot: "Carry three", split: "Wide spray", magnet: "Pull things in",
 };
+
+/** The pictures that only this level shows. */
+export const placePictures = (place: PlaceId, boss: BossId): string[] => [
+  ...["try-spray", "try-spray-low", "do-climb", "do-cave", "do-give", ...(place === "ice" ? ["do-chunk", "do-melt", "do-flood"] : [])].map((n) => stepPicture(n, place)),
+  ...(TRY[boss] ?? []).map((t) => (isAction(t) ? stepPicture(`try-${t}`, place) : t)), `boss-${boss}`,
+];

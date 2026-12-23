@@ -29,7 +29,7 @@ export function redLand(place: PlaceDef): { pieces: Piece[]; casters: Caster[] }
   place.bumps.filter((b) => b.height > 2).forEach((b, i) => {
     const R = b.angle * GLOBE_R;
     if (free(b.dir, 0.4)) put(`mesa${i % 2}`, b.dir, any(b.dir), 1 + b.height * 0.1, 0.25, 0, 1.7, 3.4);
-    for (let k = 0; k < 4; k++) { const d = step(b.dir, R * (0.5 + 0.35 * rnd()), k * 1.57 + rnd()); if (free(d, 1)) put(`mesa${(k + i) % 3}`, d, any(d), 0.45 + rnd() * 0.5, 0.2, 0, 1, 1.7); }
+    for (let k = 0; k < 4; k++) { const d = step(b.dir, R * (0.5 + 0.35 * rnd()), k * 1.57 + rnd()); if (free(d, 1)) put(`mesa${(k + i) % 3}`, d, any(d), 0.5 + rnd() * 0.5, 0.65, 0, 1, 1.7); }
   });
   // An arch in the south, seen on arrival, and one on the far side.
   for (const [lon, lat, big] of [[-62, -22, 1.25], [150, 16, 1.2], [30, -66, 1]] as const) { let d = degrees(lon, lat); for (let k = 0; k < 40 && !free(d, 1.8); k++) d = step(degrees(lon, lat), Math.sqrt(k) * 0.9, k * 2.4); if (free(d, 1.8)) put("arch0", d, any(d), big, 0.35, 0, 1.6, 2.6); }

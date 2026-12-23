@@ -87,7 +87,8 @@ const SPOT_X = 1.7, SPOT_Y = 6;
 function target(w: World, tool: "spray" | "shot"): { to: V3; on: boolean } {
   const special = w.rules.boss.aims?.(w, tool), side = (tool === "spray" ? w.rules.boss.water : w.s.boss!.act === w.rules.boss.openAct) ? OPEN_PULL : SPOT_X;
   if (special) {
-    const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side && Math.abs(a[1] - p[1]) < SPOT_Y).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
+    const high = tool === "spray" && w.rules.boss.water ? Infinity : SPOT_Y;
+    const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side && Math.abs(a[1] - p[1]) < high).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
     if (near) return { to: near, on: true };
     // Straight ahead: whatever part of the body is there.
     const b = w.s.boss!, [hw, hh] = w.rules.boss.size, on = Math.abs(b.pos[0] - p[0]) < hw && Math.abs(b.pos[1] - p[1]) < hh + PULL_Y;

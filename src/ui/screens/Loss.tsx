@@ -21,7 +21,7 @@ export function Loss({ to, boss, place, rocket, dry, onAgain, onMap }: LossProps
         <img src={img("water-glass")} alt="" className="glass" />
       </div>
       {tries.length > 0 && <div className={`try n${tries.length}`} aria-label="Try this">
-        {tries.map((t, i) => <span key={t} className="step">{i > 0 && <img src={img("sign-next")} alt="" className="sign" />}{isAction(t) ? <ActionPicture of={t} /> : <TryPicture of={t} />}</span>)}
+        {tries.map((t, i) => <span key={t} className="step">{i > 0 && <img src={img("sign-next")} alt="" className="sign" />}{isAction(t) ? <ActionPicture of={t} place={place} /> : <TryPicture of={t} />}</span>)}
       </div>}
       <h2 className="words">{byBoss ? "Bonk! Try this:" : "Too hot! Try this:"}</h2>
       <LampButton sign="again" size={38} label="Again" sound="choose" className="main" onPress={onAgain} />

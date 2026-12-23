@@ -1,10 +1,16 @@
 import { fade, rng, type Sig } from "./dsp.ts";
 import { egg } from "./egg.ts";
 import { fire } from "./fire.ts";
+import { green, hose } from "./green.ts";
+import { ice } from "./ice.ts";
 import { eggInstruments, instruments } from "./instruments.ts";
 import { screens } from "./interface.ts";
+import { letters } from "./letters.ts";
+import { orange, teeth } from "./orange.ts";
 import { party } from "./party.ts";
+import { red } from "./red.ts";
 import { rocket } from "./rocket.ts";
+import { unicorn } from "./unicorn.ts";
 import { water } from "./water.ts";
 import { weapons } from "./weapons.ts";
 import type { Recipe } from "./recipe.ts";
@@ -14,6 +20,14 @@ export const BANKS: Record<string, { rate: number; recipes: Recipe[] }> = {
   game: { rate: 22, recipes: [...water, ...fire, ...rocket, ...weapons, ...party, ...screens] },
   music: { rate: 19, recipes: instruments },
   egg: { rate: 21, recipes: [...eggInstruments, ...egg] },
+  ice: { rate: 21, recipes: ice },
+  letters: { rate: 21, recipes: letters },
+  red: { rate: 21, recipes: red },
+  unicorn: { rate: 21, recipes: unicorn },
+  green: { rate: 21, recipes: green },
+  hose: { rate: 21, recipes: hose },
+  orange: { rate: 21, recipes: orange },
+  teeth: { rate: 21, recipes: teeth },
 };
 /** Drops the part of a tail that nobody can hear. */
 function trim(x: Sig, loops = false): Sig {

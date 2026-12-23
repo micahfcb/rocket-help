@@ -2,7 +2,7 @@ import type { AudioApi, Ev, LevelState, Phase, Tool, V3 } from "../contract.ts";
 import { Beds } from "./beds.ts";
 import type { BossSound, Levels, PlaceSound } from "./kinds.ts";
 import { Mixer } from "./mixer.ts";
-import { celebration, climb, loss, title, win } from "./music/pieces.ts";
+import { celebration as pinkParty, climb, loss, title, win } from "./music/pieces.ts";
 import { Player } from "./music/player.ts";
 import { clamp01 } from "./scale.ts";
 import { Voices, type Play, type Voice } from "./voices.ts";
@@ -97,7 +97,7 @@ export class Director {
   }
 
   event(e: Ev, s: LevelState) {
-    const p = this.player, mix = this.mixer;
+    const p = this.player, mix = this.mixer, told = this.beds.tell(e, s);
     switch (e.e) {
       case "phase": this.beds.enter(); this.music(e.phase); break;
       case "launch":
@@ -133,7 +133,7 @@ export class Director {
         const len = s.boss?.len || 1.9;
         // The breath of the sign ends exactly when the attack starts.
         this.voices.stop(this.sign);
-        this.sign = this.boss ? this.warn(this.boss.sign(e.what), len + 0.1, { rate: Math.max(0.68, Math.min(1.35, 1.9 / len)) }) : null;
+        this.sign = this.boss ? this.warn(this.boss.sign(e.what), len + 0.1, { rate: Math.max(0.68, Math.min(1.35, (this.boss.signLength?.(e.what) ?? 1.9) / len)) }) : null;
         break;
       }
       case "bossAttack":
@@ -141,12 +141,13 @@ export class Director {
         if (this.boss) this.warn(this.boss.attack(e.what), 0.6);
         break;
       case "bossOpen":
-        if (this.boss) this.say(this.boss.open.sound, "boss", { rate: 1 });
+        if (this.boss?.open.sound) this.say(this.boss.open.sound, "boss", { rate: 1 });
         if (s.phase === "bossIntro" && this.boss) p.change(this.boss.music, "now", 1.4);
         break;
       case "bossHit": {
         const pan = this.pan(s, e.pos), t = this.ctx.currentTime;
-        this.say(HIT[e.tool] ?? "wheelHit", "action", { pan, gain: 1.2 });
+        // Water that hits speaks for itself.
+        if (e.tool !== "water" && e.tool !== "fire") this.say(HIT[e.tool] ?? "wheelHit", "action", { pan, gain: 1.2 });
         for (const [i, n] of (this.boss?.hit(e.stage) ?? []).entries()) this.say(n, "boss", { at: t + 0.05 + i * 0.28, pan, rate: 1, gain: 1.35 });
         mix.duck("music", 12, 0.9); // the reward for the plan: everybody listens to the crack
         // The opposite of "ouch": bright, and it climbs. Every mark that the boss loses climbs higher.
@@ -176,6 +177,9 @@ export class Director {
         break;
       }
       case "power": this.voices.play("power", { group: "reward", rate: 2 ** (p.key / 12) }); this.voices.play("cheer", { group: "reward", at: this.ctx.currentTime + 1, gain: 0.9 }); mix.duck("music", 7, 1.3); break;
+      case "thaw": case "flood": case "cut": case "meet": case "breath":
+        if (!told && e.e === "cut") this.say("getOrnament", "reward", { gain: 1.2 });
+        break;
       case "won": break; // the power already sings, and the celebration goes on
       case "lost": break; // the phase "lost" brings the falling tune
     }
@@ -199,7 +203,7 @@ export class Director {
 
   /** Which music belongs to which part of a level. Null is silence, and it is meant. */
   private music(phase: Phase) {
-    const p = this.player, place = this.place;
+    const p = this.player, place = this.place, celebration = place?.party ?? pinkParty;
     switch (phase) {
       case "launch": p.change(null, "beat"); break; // only the engine and the count
       case "climb": if (p.wanted !== "climb") p.change(climb, "beat"); break;

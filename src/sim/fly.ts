@@ -23,7 +23,7 @@ const QUARTER = 0.5;
 const POINT_TURN = 0.4;
 /** Metres per second for each metre that is left. */
 const SOFT = 2.4;
-const GLIDE = 4; // metres per second, before the brake
+const GLIDE = 4, GLIDE_ON = 9; // metres per second, before the brake: back from the flames, and on to a fire
 
 export type FlySpec = { speed: number; push: number; brake: number; viewRate: number; noseRate: number; /** While it hovers, the view keeps the thing ahead on the right of the picture. Without it: on the side where it was. */ right?: boolean };
 export const GLOBE_FLY: FlySpec = { speed: 12, push: 5.5, brake: 7, viewRate: 1.35, noseRate: 9 };
@@ -110,7 +110,7 @@ export function lean(f: Flyer, up: V3, at: { d: number; b: number } | null, best
   if (!at || f.effort > 0.9) return;
   const k = 1 - f.effort, way = rotate(f.nose, up, at.b);
   f.nose = norm(rotate(f.nose, up, at.b * ease(4.5 * k, dt)));
-  if (glide) f.vel = add(f.vel, scale(way, clamp((at.d - best) * 2, -GLIDE, GLIDE)), k * dt * 5);
+  if (glide) f.vel = add(f.vel, scale(way, clamp((at.d - best) * 2, -GLIDE, GLIDE_ON)), k * dt * 5);
 }
 
 /** After a move on a round ground: lays all directions along the ground again. */

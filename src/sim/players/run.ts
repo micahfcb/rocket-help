@@ -18,6 +18,8 @@ export type Round = {
   events: Record<string, number>; bossAt: number;
   /** On the climb: tools picked up, and swapped. Seconds until water made a fire smaller, and on the planet until a house was lost (0: never). */
   picks: number; swaps: number; firstFire: number; firstHouse: number;
+  /** Seconds on the planet until all outside fires are out. */
+  savedAt: number;
 };
 
 const LIMIT = 420;
@@ -69,7 +71,7 @@ export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Ph
     level = levelOf(w, opts.from);
   }
   const s = level.state, player = createPlayer(name, setup.seed);
-  const out: Round = { won: false, toBoss: false, lostTo: null, by: null, time: 0, hearts: 0, goals: s.goals, sprinkles: 0, given: 0, phases: {}, empty: 0, emptyIn: "", stage: 0, decisions: {}, hurtBy: {}, events: {}, bossAt: 0, picks: 0, swaps: 0, firstFire: 0, firstHouse: 0 };
+  const out: Round = { won: false, toBoss: false, lostTo: null, by: null, time: 0, hearts: 0, goals: s.goals, sprinkles: 0, given: 0, phases: {}, empty: 0, emptyIn: "", stage: 0, decisions: {}, hurtBy: {}, events: {}, bossAt: 0, picks: 0, swaps: 0, firstFire: 0, firstHouse: 0, savedAt: 0 };
   const judge = createJudge(s); out.decisions = judge.all;
   let live = 0;
   while (s.time < LIMIT) {
@@ -84,6 +86,7 @@ export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Ph
       if (s.phase === "climb" && e.e === "pickup" && e.kind !== "sprinkle" && e.kind !== "racecar") out.picks++;
       if (s.phase === "climb" && e.e === "swap") out.swaps++;
       if ((e.e === "fireSmaller" || e.e === "fireOut") && !out.firstFire) out.firstFire = s.time;
+      if (s.phase === "planet" && e.e === "fireOut" && e.last && !out.savedAt) out.savedAt = s.t;
       if (e.e === "houseLost" && !out.firstHouse) out.firstHouse = s.t;
       if (e.e === "lost") out.by = e.by;
       if (e.e === "phase" && e.phase === "boss") { out.toBoss = true; out.bossAt = s.time; }

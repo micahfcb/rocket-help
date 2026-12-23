@@ -1,6 +1,6 @@
 /** What is different from planet to planet: models, light, sky, sun. One table, so that no other file asks for the name of a place. */
 import type { Dir, PlaceDef, V3 } from "../contract.ts";
-import { ICE_MOODS, MOODS, RED_MOODS, type Mood, type MoodName } from "./moods.ts";
+import { GREEN_MOODS, ICE_MOODS, MOODS, RED_MOODS, type Mood, type MoodName } from "./moods.ts";
 import type { SkyPalette } from "./space.ts";
 
 export type Style = {
@@ -8,6 +8,10 @@ export type Style = {
   cold: boolean;
   /** Desert and layered stone. */
   dry?: boolean;
+  /** Moss, puddles and a pearl sky after rain. */
+  wet?: boolean;
+  /** Colour of the dark smoke over a flame. */
+  soot?: V3;
   models: string[];
   /** Kinds of trees. The third is a pointed one. `far` is added for the rough shape. */
   trees: string[]; house(skin: number): string;
@@ -20,15 +24,17 @@ export type Style = {
   /** The planet behind the boss: where it stands, its size, the light behind its edge. */
   horizon: { middle: V3; scale: number; rim: number; color: string; light: V3; dim: number; /** It only sways, so that the frozen lake stays behind the boss. */ still?: boolean };
   /** The last picture: metres over the ground and behind the middle of the village, height of the point it looks at, lens, and from which side, in radians. */
-  win: { high: number; back: number; at: number; fov: number; turn: number };
+  win: { high: number; back: number; at: number; fov: number; turn: number; /** From the village (0) to the head of the sleeping animal (1): the middle of the picture. */ lean?: number };
   turn: Record<"climb" | "globe" | "inside" | "boss", V3>;
 };
 const FLOATS = ["land0", "land1", "land2", "wheel", "star", "ornament0", "ornament1", "ornament2", "present0", "present1", "present2", "racecar", "icechunk", "shell0", "shell1", "shell2", "monster", "kid0", "kid1"];
 const VILLAGE = ["house0", "house1", "house2", "house0burned", "house1burned", "house2burned", "lamp", "fence", "bridge", "well", "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "rim0", "rim1", "rim2", "flower0", "flower1"];
 const ICE = ["cabin0", "cabin1", "cabin2", "cabin0burned", "cabin1burned", "cabin2burned", "icehouse0", "icelamp", "sledge", "fir0", "fir1", "fir0far", "fir1far", "crystal0", "crystal1", "crystal2", "slab0", "slab1", "slab2", "slab0far", "slab1far", "slab2far", "drift0", "geyser", "waterfall", "icepillar0", "icepillar1", "block0", "block1", "block2", "block3", "spaceplant"];
-const RED = ["clay0", "clay1", "clay2", "clay0burned", "clay1burned", "clay2burned", "cactus0", "cactus1", "cactus0far", "cactus1far", "arch0", "mesa0", "mesa1", "mesa2", "spring", "jar", "chime", "feather", "rib", "streetlamp", "clock", "comet"], SLEEPER = ["sleeper"];
+const RED = ["clay0", "clay1", "clay2", "clay0burned", "clay1burned", "clay2burned", "cactus0", "cactus1", "cactus0far", "cactus1far", "arch0", "mesa0", "mesa1", "mesa2", "spring", "jar", "chime", "feather", "rib", "streetlamp", "clock", "comet", "drop"], SLEEPER = ["sleeper"];
+const GREEN = ["giftribbon", "giftknot", "giftpaper", "giftbox", "giftgate", "giftmoss", "teapot0", "gourd0", "gourd1", "teapot0burned", "gourd0burned", "gourd1burned", "clover0", "clover1", "clover0far", "clover1far", "fern0", "fern0far", "fernroll0",
+  "toadstool0", "toadstool0far", "lantern0", "lantern0far", "mossrock0", "mossrock1", "mossrock2", "ribbonpath", "ribbonpathburned", "leafhat"];
 /** Packs that only one planet needs. */
-export const LOCAL = [VILLAGE, ICE, RED, SLEEPER];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -50,12 +56,21 @@ const COLD: Style = {
 };
 /** Golden dusk. The sun stands low in the west, over the tail of the sleeping animal: its flank and the houses glow, and long shadows run over the sand. */
 const DRY: Style = {
-  cold: false, dry: true, models: [...RED, ...SLEEPER, ...FLOATS], trees: ["cactus0", "cactus1"], house: (skin) => `clay${skin}`, moods: RED_MOODS, sun: { axis: [0.44, -0.86, 0.26], rise: 0.4 },
+  cold: false, dry: true, soot: [0.115, 0.076, 0.056], models: [...RED, ...SLEEPER, ...FLOATS], trees: ["cactus0", "cactus1"], house: (skin) => `clay${skin}`, moods: RED_MOODS, sun: { axis: [0.44, -0.86, 0.26], rise: 0.4 },
   sky: { deep: "#12061c", cool: "#4a2a8a", ice: "#ffc890", violet: "#7a2a6a", rose: "#e0603a" },
-  ground: { climb: "#5a2a4a", globe: "#a8543a", inside: "#2a120a", boss: "#4a1a24" }, light: { climb: "#ffb070", globe: "#ffc080", inside: "#ffa048", boss: "#ff9a6a" },
-  horizon: { middle: [5, -47, -72], scale: 2.7, rim: 3, color: "#ff9a4a", light: [0.12, 0.5, -0.86], dim: 0.4 },
-  win: { high: 7, back: 15, at: 1.2, fov: 40, turn: 0 },
+  ground: { climb: "#5a2a4a", globe: "#a8543a", inside: "#4a2a20", boss: "#4a1a24" }, light: { climb: "#ffb070", globe: "#ffc080", inside: "#ffcc98", boss: "#ff9a6a" },
+  horizon: { middle: [5, -47, -72], scale: 2.7, rim: 1.5, color: "#ff9a4a", light: [0.12, 0.5, -0.86], dim: 0.4 },
+  win: { high: 7, back: 18.5, at: 1.6, fov: 40, turn: -1.2, lean: 0.42 },
   turn: { climb: [1.2, 0.3, 0], globe: [0.3, 1.2, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
-const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY };
+/** A bright pearl morning after rain. The sun comes from the left and lights the front of the giant present. */
+const WET: Style = {
+  cold: false, wet: true, soot: [0.13, 0.13, 0.135], models: [...GREEN, ...FLOATS], trees: ["clover0", "fern0", "clover1"], house: (skin) => ["teapot0", "gourd0", "gourd1"][skin], moods: GREEN_MOODS, sun: { axis: [0.40, -0.87, 0.28], rise: 0.72 },
+  sky: { deep: "#0a2a30", cool: "#2f8a80", ice: "#d8f4e4", violet: "#4a7ab0", rose: "#f0c890" },
+  ground: { climb: "#2a5a5a", globe: "#6f9a5a", inside: "#2a3420", boss: "#24402a" }, light: { climb: "#fff0d0", globe: "#fff0d0", inside: "#ffd9a0", boss: "#fff0d0" },
+  horizon: { middle: [5, -47, -72], scale: 2.7, rim: 1.5, color: "#d8f0c8", light: [0.12, 0.5, -0.86], dim: 0.6 },
+  win: { high: 7, back: 17, at: 1.4, fov: 40, turn: 0 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

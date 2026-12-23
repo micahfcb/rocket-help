@@ -20,7 +20,7 @@
 import type { BossState, Shot, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
 import { clamp, clamp01, dist, ease, toward } from "../math.ts";
-import { LAND_BIG } from "../phases/climb-plan.ts";
+import { LAND_BIG, sizeOf } from "../phases/climb-plan.ts";
 import { beaten } from "../phases/boss.ts";
 import { addThing, drop, hurt, type World } from "../world.ts";
 import { act, type BossRules } from "./boss.ts";
@@ -33,23 +33,25 @@ const LOCK = 1.1;
 /** Seconds in the act "blow" at which the first wheel leaves the mouth, the time between two wheels, and the time before the second one at which its place is chosen. */
 const FIRST = 0.15, EACH = 1.1, AGAIN = 0.45;
 /** Seconds that a wheel needs to the rocket. */
-export const FLIGHT = 2.5;
+export const FLIGHT = 2.2;
 /** Seconds of water until a wheel is out, and until a band of the horn is out. */
-export const MEET = 0.5, BAND = 1.2;
+export const MEET = 0.8, BAND = 1.2;
 /** With less than this left, a wheel hurts nobody. */
-const HARMLESS = 0.6;
+const HARMLESS = 0.4;
 const HIT_R = 1.7;
 /** The last part of the perch: it shakes itself dry. */
 export const SHAKE = 0.95;
 const ADMIRE = 2;
+/** The reveal: where the small wheel flies to, and at which part of its way the ball of water meets it. */
+const DEMO = [5.5, 1.5], DEMO_AT = 0.55;
 /** After the last drop, this long until it dares to go on. */
 const COME_OUT = 0.6;
 /** After this long, one meeting is enough in every stage. */
-const TIRED = 60;
+const TIRED = 75;
 const STAGES = [
-  { idle: 1, sign: 2.6, waves: 1, open: 3 },
-  { idle: 1, sign: 2.3, waves: 2, open: 3 },
-  { idle: 0.8, sign: 2.2, waves: 2, open: 3 },
+  { idle: 0.6, sign: 2.6, waves: 1, open: 3 },
+  { idle: 0.6, sign: 2.3, waves: 2, open: 3 },
+  { idle: 0.5, sign: 2.2, waves: 2, open: 3 },
 ];
 
 type Wave = { from: V3; t: number; len: number };
@@ -64,7 +66,7 @@ const easy = (w: World) => w.s.setup.losses > 0 || own(w).age > TIRED;
 export const unicorn: BossRules = {
   id: "unicorn",
   size: [2, 2.3],
-  introTime: 4.6,
+  introTime: 5.6,
   outTime: 7.6,
   openAct: "perch",
   signActs: ["sign"],
@@ -78,18 +80,28 @@ export const unicorn: BossRules = {
     };
   },
 
-  // The curtain of wings opens. It shows its wheel of fire once, far beside the rocket.
+  // The curtain of wings opens. It blows a small wheel beside the rocket. A ball of water falls into it: the fire is out, and the wings are wet.
   intro(w, t) {
     const b = w.s.boss!;
-    if (t > 1.8 && b.act === "intro") { act(b, "sign", 1.1); b.v.side = 1; b.v.locked = 1; b.v.tx = 8; b.v.ty = 2; w.events.push({ e: "bossSign", what: "wave" }); }
-    if (t > 2.9 && b.act === "sign") { act(b, "blow", 1.7); blow(w, b); }
+    if (t > 1.8 && b.act === "intro") { act(b, "sign", 1.1); b.v.side = 1; b.v.locked = 1; b.v.tx = DEMO[0]; b.v.ty = DEMO[1]; w.events.push({ e: "bossSign", what: "wave" }); }
+    if (t > 2.9 && b.act === "sign") { act(b, "blow", 1.7); blow(w, b); addThing(w, "drop", [0, 9, 0], sizeOf("drop")); }
+    if (t > 4.6 && b.act === "blow") act(b, "idle", 1);
     fly(w, b);
+    const ball = w.s.things.find((x) => x.kind === "drop"), wheel = wheels(w)[0];
+    if (!ball || !wheel) return;
+    // It falls so that it meets the wheel on the way.
+    const f = own(w).waves.get(wheel.id)!, left = f.len * DEMO_AT - f.t;
+    ball.pos = [wheel.pos[0], wheel.pos[1] + 7 * Math.max(0, left / (f.len * DEMO_AT)), wheel.pos[2] + 0.4];
+    if (left > 0) return;
+    drop(w, ball); w.s.shots = w.s.shots.filter((x) => x !== wheel); own(w).waves.delete(wheel.id);
+    b.v.wet = 0.5;
+    w.events.push({ e: "meet", pos: wheel.pos });
   },
 
   begin(w) {
     const b = w.s.boss!;
     w.s.shots = []; own(w).waves.clear();
-    b.v.side = b.v.locked = 0;
+    b.v.side = b.v.locked = b.v.wet = 0; w.s.things = [];
     act(b, "idle", 1.6); // time to look around
   },
 
@@ -215,6 +227,8 @@ function sign(w: World, b: BossState, o: Own, len: number) {
 
 function land(w: World, b: BossState, o: Own, open: number) {
   b.v.locked = b.v.side = b.v.fake = b.v.hide = 0; o.admired = false;
+  // A wheel that still flies turns into sparkles: nothing hurts while it sits on the perch.
+  for (const x of wheels(w)) x.fake = true;
   act(b, "perch", open + SHAKE + w.tune.openMore);
   w.events.push({ e: "bossOpen" });
 }

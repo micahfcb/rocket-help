@@ -2,6 +2,7 @@
 import { Color, Group, Scene, Vector3, Vector4, type InstancedMesh, type Object3D, type SkinnedMesh, type Texture, type WebGLRenderTarget } from "three";
 import type { Ev, LevelSetup, LevelState, PlaceDef, SceneApi, Tier, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
+import { green } from "../places/green.ts";
 import { ice } from "../places/ice.ts";
 import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
@@ -9,19 +10,23 @@ import { onIce, surfacePoint } from "../sim/ground.ts";
 import { SLASH_HIT } from "../sim/bosses/letters.ts";
 import { CLIMB_SPEED, tune } from "../sim/tuning.ts";
 import { createIceCave } from "./cave/ice.ts";
+import { createBelly } from "./cave/red.ts";
 import { createCave, type Cave } from "./cave/index.ts";
 import { createEgg, freeEgg, loadEgg } from "./cast/egg.ts";
 import { createLetters, freeLetters, loadLetters, type LettersActor } from "./cast/letters.ts";
+import { giftSmoke } from "./globe/green-gift.ts";
+import { createSleeper, sleeperPoint, SLEEPER_AT, type Sleeper } from "./cast/sleeper.ts";
 import { createEye, spaceOf, type SpaceName } from "./camera.ts";
 import { createArenaDrift, type Drift } from "./drift.ts";
 import { createFar, type Far } from "./far.ts";
 import { createFloaters } from "./floaters.ts";
 import { above, threatAt } from "./globe/burns.ts";
 import { frontOf } from "./globe/drifts.ts";
+import { createDuskAir } from "./globe/red-air.ts";
 import { createIceAir } from "./globe/ice-air.ts";
 import { createGlobe, type Globe } from "./globe/index.ts";
 import { createJourney } from "./journey.ts";
-import { dropKit, loadFx, loadKit, type Fx } from "./kit.ts";
+import { dropKit, has, loadFx, loadKit, type Fx } from "./kit.ts";
 import { createMark } from "./mark.ts";
 import { applyMood, type Mood } from "./moods.ts";
 import { createPad } from "./pad.ts";
@@ -30,6 +35,8 @@ import { createPicture } from "./picture.ts";
 import { createHero } from "./rocket.ts";
 import { createLights, type Lights } from "./lights.ts";
 import { look, setEnv, setShadeDetail } from "./shade.ts";
+import { createUnicorn, freeUnicorn, loadUnicorn } from "./cast/unicorn.ts";
+import { createWheels, type Wheels } from "./wheels.ts";
 import { createCrack, createRing, createWhoosh } from "./signs.ts";
 import { createSpace } from "./space.ts";
 import { LOCAL, styleOf } from "./styles.ts";
@@ -37,11 +44,13 @@ import { LOCAL, styleOf } from "./styles.ts";
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 /** Phases in which the player aims. In all others there is no ring on the ground. */
 const AIMS = new Set(["climb", "planet", "inside", "boss"]);
+/** The side of the red planet that is seen from far: the head of the animal and the village. */
+const FACE: V3 = [0.30, -0.22, 0.93];
 const UP: V3 = [0, 1, 0], PAD_FLOOR: V3 = [0, -1.2, 0], engineAt: V3 = [0, 0, 0], engineBack: V3 = [0, -1, 0], sick: V3 = [0, 0, 0];
 const tuple = (v: Vector3, out: V3): V3 => { out[0] = v.x; out[1] = v.y; out[2] = v.z; return out; };
 /** The rules may give a place on the ground instead of a direction. */
 const unit = (p: V3): V3 => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
-const PLACES: Partial<Record<string, PlaceDef>> = { pink, ice, red };
+const PLACES: Partial<Record<string, PlaceDef>> = { pink, ice, red, green };
 export type StageScene = SceneApi & { frame: { camera: ReturnType<typeof createEye>["camera"]; scene: Scene }; missing: string[]; lights: Lights; skyTurn: Record<SpaceName, V3>; enter(space: SpaceName): void; /** Reflections of all spaces, for the size check. */ pictures(): Texture[] };
 
 export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }): StageScene {
@@ -53,7 +62,10 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
   let globe: Globe | null = null, fx: Fx | null = null, cave: Cave | null = null, far: Far | null = null, drifts: Partial<Record<SpaceName, Drift>> = {}, pad: ReturnType<typeof createPad> | null = null, egg: (LettersActor & { /** May be drawn larger when it is far away. */ grows: boolean }) | null = null;
   let night: ReturnType<typeof createIceAir> | null = null;
   const envs = {} as Record<SpaceName, WebGLRenderTarget>;
-  let blade = 0, boil = 0, mood: Mood = style.moods.climb, dark = 0, flakes = 0, cheer = 1, hiss = 0, call = 0, shown = false;
+  let farSleeper: Sleeper | null = null, wheels: Wheels | null = null, leftOf = 9, wet = 0;
+  /** Where the smoke of the sleeping animal comes out. */
+  let nose: V3[] | null = null, gap: V3[] | null = null;
+  let blade = 0, boil = 0, mood: Mood = style.moods.climb, dark = 0, flakes = 0, seeds = 0, cheer = 1, hiss = 0, call = 0, shown = false;
   const v = new Vector3(), fire = new Color("#ff7a26"), engineGlow = new Color("#ffb060"), windowGlow = new Color("#ffb45a"), lights = createLights(), pause = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 
   let now1: LevelState | null = null;
@@ -61,7 +73,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
 
   const enter = (next: SpaceName) => {
     space = next; for (const [name, g] of Object.entries(worlds)) g.visible = name === next;
-    sky.group.visible = true; sky.turn(...style.turn[next]); setEnv(envs[next]?.texture ?? null);
+    sky.group.visible = true; fx?.setBlue(!!style.dry && next === "inside"); sky.turn(...style.turn[next]); setEnv(envs[next]?.texture ?? null);
     look.uGlobe.value = next === "globe" ? 1 : 0; mood = style.moods[next];
     if (far) { far.group.visible = next === "climb" || next === "boss"; }
   };
@@ -84,9 +96,9 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     });
     lights.want(-2, hero.engine.x + hero.back.x * 0.5, hero.engine.y + hero.back.y * 0.5, hero.engine.z + hero.back.z * 0.5, 0.9, engineGlow, true);
     // The way in to the hidden fire always glows when it can be seen.
-    if (space === "globe" && s.opening && s.opening.smoke > 0.05) {
+    if (space === "globe" && s.opening && (nose ? s.opening.open : s.opening.smoke) > 0.05) {
       const g = globe!.glow; v.copy(g).normalize(); const c = eye.camera.position, near = v.dot(c) > GLOBE_R - 1; v.copy(g).project(eye.camera);
-      lights.want(-3, g.x, g.y, g.z, 3.2 * s.opening.smoke * (0.9 + 0.1 * Math.sin(time * 5)), fire, near && v.z < 1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25);
+      lights.want(-3, g.x, g.y, g.z, 3.2 * (nose ? s.opening.open : s.opening.smoke) * (0.9 + 0.1 * Math.sin(time * 5)), fire, near && v.z < 1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25);
     }
     if (space === "inside") cave!.lamps(eye.camera.position, eye.camera.getWorldDirection(v)).forEach((l) => lights.want(-100 - Math.round(l.at.x * 7 + l.at.z * 131), l.at.x, l.at.y, l.at.z, l.power * Math.min(1, Math.max(0, (24 - l.at.distanceTo(eye.camera.position)) / 8)), l.color));
     if (space === "globe" && s.party > 0) place.houses.forEach((h, i) => {
@@ -121,23 +133,23 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       if (next !== place) {
         // Another planet: what only the old one needs goes first, so that a small device never holds both.
         globe?.dispose(); globe = null; worlds.globe.clear(); cave?.dispose(); cave = null; worlds.inside.clear(); floaters.empty(); egg?.dispose(); egg = null; worlds.boss.clear(); worlds.climb.clear();
-        const wanted = styleOf(next).models; dropKit(LOCAL.filter((pack) => !pack.some((n) => wanted.includes(n))).flat()); if (next.boss === "letters") freeEgg(); else freeLetters();
+        const wanted = styleOf(next).models; dropKit(LOCAL.filter((pack) => !pack.some((n) => wanted.includes(n))).flat()); wheels?.dispose(); wheels = null; if (next.boss !== "egg") freeEgg(); if (next.boss !== "letters") freeLetters(); if (next.boss !== "unicorn") freeUnicorn();
       }
-      place = next; style = styleOf(place); lights.lamps = true;
+      place = next; style = styleOf(place); nose = place.sleeper ? SLEEPER_AT.nostrils.map(([x, y, z]) => tuple(sleeperPoint(place.sleeper!, x, y, z), [0, 0, 0])) : null; gap = place.opening.kind === "present" ? giftSmoke(place) : null; lights.lamps = true;
       api.missing = await loadKit([`rocket${setup.rocket}`, ...style.models], tier); progress(0.35);
-      hero.use(setup.rocket); floaters.fill(style.cold);
+      hero.use(setup.rocket); floaters.fill(style.cold, style.dry);
       sky.bake(renderer, style.sky); await pause();
       globe?.dispose(); worlds.globe.clear();
       globe = await createGlobe(renderer, place, tier, { map: sky.sky.texture, turn: (sky.uniforms as unknown as { uTurn: { value: unknown } }).uTurn }, pause); worlds.globe.add(globe.group); progress(0.6);
-      far?.dispose(); if (far) scene.remove(far.group);
-      far = createFar(globe.painted, globe.faces, place.fires.map((f) => f.dir), style.cold); scene.add(far.group);
-      cave?.dispose(); worlds.inside.clear(); cave = await (style.cold ? createIceCave : createCave)(renderer, place, tier, pause); worlds.inside.add(cave.group); progress(0.75);
-      worlds.climb.clear(); worlds.boss.clear(); drifts.climb?.dispose?.(); drifts = { climb: createJourney(tier, tune(setup).climbTime * CLIMB_SPEED, style.cold), boss: createArenaDrift(tier, style.cold) }; night?.geometry.dispose(); night?.material.dispose(); night = style.cold ? createIceAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), 0.13, tier === "low" ? 0.7 : 1) : null; if (night) worlds.boss.add(night);
+      farSleeper?.dispose(); far?.dispose(); if (far) scene.remove(far.group);
+      far = createFar(globe.painted, globe.faces, place.fires.map((f) => f.dir), style.cold, (farSleeper = place.sleeper && has("sleeper") ? createSleeper(place.sleeper) : null)?.root ?? null); scene.add(far.group);
+      cave?.dispose(); worlds.inside.clear(); cave = await (style.cold ? createIceCave : style.dry ? createBelly : createCave)(renderer, place, tier, pause); worlds.inside.add(cave.group); progress(0.75);
+      worlds.climb.clear(); worlds.boss.clear(); drifts.climb?.dispose?.(); drifts = { climb: createJourney(tier, tune(setup).climbTime * CLIMB_SPEED, style.cold), boss: createArenaDrift(tier, style.cold) }; night?.geometry.dispose(); night?.material.dispose(); night = style.cold ? createIceAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), 0.13, tier === "low" ? 0.7 : 1) : style.dry ? createDuskAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), tier === "low" ? 0.75 : 1) : null; if (night) worlds.boss.add(night);
       pad ??= createPad(); worlds.climb.add(drifts.climb!.group, pad.group); worlds.boss.add(drifts.boss!.group);
-      egg?.dispose(); egg = null; if (place.boss === "letters") { await loadLetters(tier); egg = { ...createLetters(), grows: false }; } else if (place.boss === "egg") { await loadEgg(tier); egg = { ...createEgg(), grows: true }; } if (egg) { egg.setCalm(calm); worlds.boss.add(egg.root); } progress(0.85);
+      egg?.dispose(); egg = null; if (place.boss === "letters") { await loadLetters(tier); egg = { ...createLetters(), grows: false }; } else if (place.boss === "egg") { await loadEgg(tier); egg = { ...createEgg(), grows: true }; } else if (place.boss === "unicorn") { await loadUnicorn(tier); egg = { ...createUnicorn(), grows: false }; wheels?.dispose(); wheels = createWheels(); worlds.boss.add(wheels.mesh); } if (egg) { egg.setCalm(calm); worlds.boss.add(egg.root); } progress(0.85);
       for (const name of Object.keys(worlds) as SpaceName[]) { envs[name]?.dispose(); sky.turn(...style.turn[name]); envs[name] = sky.makeEnv(renderer, new Color(style.ground[name]), new Color(style.light[name])); await pause(); }
       fx ??= await loadFx({ scene, camera: eye.camera, tier });
-      fx?.prewarm(renderer); progress(0.9); for (const name of Object.keys(worlds) as SpaceName[]) { warm(name); await pause(); }
+      fx?.setSmoke(style.soot ?? [0.040, 0.040, 0.050]); fx?.prewarm(renderer); progress(0.9); for (const name of Object.keys(worlds) as SpaceName[]) { warm(name); await pause(); }
       enter("climb"); live = true; progress(1);
     },
     render(prev, now, alpha, dt) {
@@ -166,9 +178,9 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       else if (space === "inside") cave!.update(s);
       else if (space === "climb") {
         // The goal stands beside the path, so that nothing on the path is lost in its fire. Near the end it moves over the path. At the end it fills a third of the view.
-        pad!.update(s);
+        pad!.update(s); farSleeper?.pose(Math.sin(time * 0.92), 0, 0, time);
         const p = s.rocket.pos, near = s.phase === "launch" ? 0 : s.climb, d = 78 + 210 * (1 - near) ** 1.35;
-        far!.set({ middle: [p[0] * 0.8 + (0.04 + 0.24 * smooth((0.92 - near) / 0.5)) * d, p[1] + d * 0.985, p[2] * 0.6 - d * 0.2], scale: 1, flat: false, turn: time * 0.03, crown: saved ? 0 : 1, rim: 0.7, rimColor: "#ff9a5a", light: [-0.5, 0.35, 0.8], dim: 1 }); far!.update(eye.camera);
+        far!.set({ middle: [p[0] * 0.8 + (0.04 + 0.24 * smooth((0.92 - near) / 0.5)) * d, p[1] + d * 0.985, p[2] * 0.6 - d * 0.2], scale: 1, flat: false, turn: time * 0.03, crown: saved ? 0 : 1, rim: 0.7, rimColor: "#ff9a5a", light: [-0.5, 0.35, 0.8], dim: 1, face: place.sleeper && FACE, eye: eye.camera.position }); far!.update(eye.camera);
       } else {
         const h = style.horizon; far!.set({ middle: h.middle, scale: h.scale, flat: true, turn: h.still ? 0.62 + 0.05 * Math.sin(time * 0.05) : 0.6 + time * 0.006, crown: 0, rim: h.rim * (tier === "low" && style.cold ? 0.65 : 1), rimColor: h.color, light: h.light, dim: h.dim }); far!.update(eye.camera);
       }
@@ -178,8 +190,11 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         // Far away it is drawn a little larger, so that its face can be read. Beside the rocket it has its true size.
         const b = s.boss!.pos, big = !egg.grows ? 0 : 0.18 * smooth((-b[2] - 3) / 8); if (egg.grows) egg.root.scale.setScalar(1 + big); if (egg.grows) egg.root.position.set(-b[0] * big, -b[1] * big, -b[2] * big);
       } }
+      wheels?.update(s, space === "boss" ? dt : 0);
       if (fx) {
-        fx.fires(s.fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(s.opening, call); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
+        // Water on a wheel of fire: it hisses and steams all the time.
+        if (wheels && space === "boss") { let least = 9; for (const x of s.shots) if (x.kind === "rainbow" && !x.fake && x.left !== undefined && x.left < 1 && x.left < least) { least = x.left; if (x.left < leftOf && (wet -= dt) < 0) { wet = calm ? 0.2 : 0.09; fx.burst("steam", x.pos, [0, 0.8, 0.6], 0.55); } } leftOf = least; }
+        fx.fires(s.fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(s.opening, call, gap ?? nose, !!gap); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
         // Flame on ice, or on the frozen waterfall: steam.
         if (style.cold && s.jet.on && s.jet.kind === "fire" && s.jet.hit && (space === "globe" ? onIce(place, unit(s.jet.to)) : space === "inside") && (hiss -= dt) < 0) { hiss = calm ? 0.5 : 0.22; fx.burst("steam", s.jet.to, s.jet.hit, 0.55); }
         // A geyser that is about to jump throws drops and steam.
@@ -196,11 +211,17 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         if (space === "climb" && s.rocket.pos[1] < 7) fx.launchCloud(PAD_FLOOR, UP, (start ? s.launchRing * 0.7 : 1) * Math.max(0, 1 - s.rocket.pos[1] / 7));
         if (space === "climb" && !start) fx.streaks(s.rocket.nose, Math.min(1, Math.max(boost, (s.rocket.speed - 13) / 12)));
         if (space === "globe" && s.party > 0.05) {
-          // While the planet celebrates: snow around the rocket, and now and then stars over a house.
-          flakes -= dt; if (flakes < 0) { flakes = calm ? 1.6 : 0.55; const a = time * 2.4, p = s.rocket.pos, u = unit(p); v.set(...(s.rocket.view ?? s.rocket.nose)); fx.burst("snow", [p[0] + u[0] * 3 + v.x * 5 + Math.sin(a) * 5, p[1] + u[1] * 3 + v.y * 5 + Math.sin(a * 1.7) * 5, p[2] + u[2] * 3 + v.z * 5 + Math.cos(a) * 5], u, 0.8); }
+          // While the planet celebrates: snow around the rocket (glowing seeds where it is warm), and now and then stars over a house.
+          flakes -= dt; if (flakes < 0) {
+            flakes = calm ? 1.6 : style.dry ? 0.4 : 0.55;
+            if (style.dry) { // From roofs and children, one after the other.
+              const from = [...place.houses, ...place.kids], near = (k: number) => { const d = from[k].dir, q = s.rocket.pos; return d[0] * q[0] + d[1] * q[1] + d[2] * q[2] > 0.6 * GLOBE_R; };
+              for (let i = 0; i < from.length; i++) { const k = ++seeds % from.length; if (!near(k)) continue; const d = from[k].dir, r = GLOBE_R + (k < place.houses.length ? 3.4 : 1.4); fx.burst("seeds", [d[0] * r, d[1] * r, d[2] * r], d, 0.8); break; }
+            } else { const a = time * 2.4, p = s.rocket.pos, u = unit(p); v.set(...(s.rocket.view ?? s.rocket.nose)); fx.burst("snow", [p[0] + u[0] * 3 + v.x * 5 + Math.sin(a) * 5, p[1] + u[1] * 3 + v.y * 5 + Math.sin(a * 1.7) * 5, p[2] + u[2] * 3 + v.z * 5 + Math.cos(a) * 5], u, 0.8); }
+          }
           cheer -= dt; if (cheer < 0 && place.houses.length) { cheer = calm ? 5 : 1.7; const d = place.houses[Math.floor(time * 0.61) % place.houses.length].dir; if (s.party * Math.PI > Math.acos(Math.min(1, d[0] * look.uParty.value.x + d[1] * look.uParty.value.y + d[2] * look.uParty.value.z))) fx.burst("stars", [d[0] * (GLOBE_R + 5.5), d[1] * (GLOBE_R + 5.5), d[2] * (GLOBE_R + 5.5)], d, 1.1); }
         }
-        fx.shots(s.shots.filter((x) => x.kind === "laser" || x.kind === "gunk" || x.kind === "rainbow")); fx.update(dt);
+        fx.shots(s.shots.filter((x) => x.kind === "laser" || x.kind === "gunk")); fx.update(dt);
       }
       picture.draw(scene, eye.camera);
     },
@@ -209,13 +230,18 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       switch (ev.e) {
         case "launch": eye.kick(0.6 + ev.good * 0.6, 0.4 + ev.good * 0.4); fx?.burst("shock", PAD_FLOOR, UP, 0.7 + ev.good * 0.6); if (ev.good > 0.8) fx?.burst("stars", r.pos, UP, 1); break;
         case "pickup": fx?.burst("stars", ev.pos, up(ev.pos), ev.kind === "sprinkle" ? 0.35 : 0.9); break;
-        case "fireOut": eye.kick(1, 0.25); fx?.burst("steam", ev.pos, up(ev.pos), ev.last ? 1.5 : 1); break;
+        case "fireOut": if (state.fires.find((f) => f.id === ev.id)?.rainbow) fx?.rainbow(ev.pos); eye.kick(1, 0.25); fx?.burst("steam", ev.pos, up(ev.pos), ev.last ? 1.5 : 1); break;
         case "fireSmaller": eye.kick(0.25, 0); break;
         case "fireFed": eye.kick(0, 0.25); fx?.burst("sparks", ev.pos, up(ev.pos), 0.8); break;
         case "houseLost": { const d = place.houses[ev.house]?.dir; if (d) fx?.burst("poof", surfacePoint(place, d), d, 1.4); break; }
-        case "bossHit": eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.6], 3.6); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("stars", [ev.pos[0], ev.pos[1] + 1.2, ev.pos[2] + 0.5], UP, 1.8); fx?.burst("shell", ev.pos, front, ev.stage > 0 ? 1.2 : 0.7); break;
+        case "bossHit": if (wheels) { eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.8], 3.2); fx?.burst("steam", ev.pos, UP, 1.4); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("confetti", ev.pos, front, 0.9); break; } eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.6], 3.6); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("stars", [ev.pos[0], ev.pos[1] + 1.2, ev.pos[2] + 0.5], UP, 1.8); fx?.burst("shell", ev.pos, front, ev.stage > 0 ? 1.2 : 0.7); break;
+        case "meet": {
+          // Steam where fire and water met, a rainbow in it, and the spray flies back onto the wings.
+          eye.kick(0.5, 0.35); wheels?.meet(ev.pos); fx?.burst("steam", ev.pos, UP, 1.7); const b = state.boss?.pos ?? ev.pos, dx = b[0] - ev.pos[0], dy = b[1] + 1.4 - ev.pos[1], dz = b[2] - ev.pos[2], l = Math.hypot(dx, dy, dz) || 1, to: V3 = [dx / l, dy / l + 0.25, dz / l];
+          for (const k of [0.15, 0.45, 0.8]) fx?.burst("splash", [ev.pos[0] + dx * k, ev.pos[1] + dy * k + Math.sin(k * 3.1) * 0.8, ev.pos[2] + dz * k], to, 1.5 - k * 0.5); break;
+        }
         case "bossWrong": fx?.burst("poof", ev.pos, front, 0.6); break;
-        case "bossDone": eye.kick(1.4, 0.6); if (state.boss) { fx?.burst("shell", state.boss.pos, front, 1.6); fx?.burst("stars", state.boss.pos, front, 1.4); } break;
+        case "bossDone": eye.kick(1.4, 0.6); if (state.boss) { fx?.burst(wheels ? "confetti" : "shell", state.boss.pos, front, 1.6); fx?.burst("stars", state.boss.pos, front, 1.4); } break;
         case "bump": eye.kick(0, 0.45); fx?.burst("poof", ev.pos, up(ev.pos), 0.5); break;
         case "hurt": eye.kick(0, 2.6); hero.hit(); fx?.burst("sparks", ev.pos, up(ev.pos), 1.5); fx?.burst("shock", ev.pos, up(ev.pos), 0.8); break;
         case "thaw": eye.kick(0.4, 0.6); fx?.burst("steam", ev.pos, up(ev.pos), 1.8); fx?.burst("splash", ev.pos, up(ev.pos), 1.4); fx?.burst("sparks", ev.pos, up(ev.pos), 1.4); break;
@@ -224,7 +250,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         case "heal": fx?.burst("stars", ev.pos, up(ev.pos), 1.6); break;
         case "wash": fx?.burst("splash", r.pos, r.up, 0.6); break;
         case "give": fx?.burst("confetti", ev.pos, up(ev.pos), 0.8); fx?.burst("stars", ev.pos, up(ev.pos), 0.5); break;
-        case "party": { const p = unit(state.partyFrom), at: V3 = [p[0] * (GLOBE_R + 3), p[1] * (GLOBE_R + 3), p[2] * (GLOBE_R + 3)]; eye.kick(0.8, 0); fx?.burst("confetti", at, p, 1.6); fx?.burst("snow", at, p, 1.5); break; }
+        case "party": { const p = unit(state.partyFrom), at: V3 = [p[0] * (GLOBE_R + 3), p[1] * (GLOBE_R + 3), p[2] * (GLOBE_R + 3)]; eye.kick(0.8, 0); fx?.burst("confetti", at, p, 1.6); fx?.burst(style.dry ? "seeds" : "snow", at, p, 1.5); break; }
       }
     },
     project(p) { v.set(...p).project(eye.camera); return v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 ? null : [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]; },
@@ -235,7 +261,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     setCalm(on) { calm = on; egg?.setCalm(on); fx?.setCalm(on); },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, programs: renderer.info.programs?.length ?? 0 }),
     levels: () => fx?.levels ?? null,
-    dispose() { egg?.dispose(); globe?.dispose(); cave?.dispose(); far?.dispose(); sky.dispose(); fx?.dispose(); for (const e of Object.values(envs)) e.dispose(); setEnv(null); picture.dispose(); },
+    dispose() { egg?.dispose(); wheels?.dispose(); globe?.dispose(); cave?.dispose(); far?.dispose(); sky.dispose(); fx?.dispose(); for (const e of Object.values(envs)) e.dispose(); setEnv(null); picture.dispose(); },
   };
   return api;
 }

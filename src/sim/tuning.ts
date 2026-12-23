@@ -32,6 +32,9 @@ export const PULL_ALONG = 3.4; // how far the pull corrects the distance
 export const PULL_SIDE = 1.1; // and the direction, in radians: the water finds the nearest fire
 export const LOOK_R = 12; // while nobody steers, the nose turns to a fire this near
 export const LOOK_SIDE = 4; // to all sides
+/** Who holds the water and steers nowhere glides to a fire this far away, when it is in the picture: this many radians beside the middle. */
+export const SEE_R = 20;
+export const SEE_SIDE = 0.8;
 /** Water that touches any part of the flame works this well. The root gives 1. */
 export const ANY_PART = 0.65;
 /** A fire that got water does not grow or move again for this long. */
@@ -42,6 +45,7 @@ export const FIRE_MAX = 5;
 export const GROUP_MOST = 2; // the flames of a group stay small
 export const LEAP_AT = 0.5; // of the size at the start
 export const LEAP_SIGN = 2.8; // it draws breath
+export const LEAP_WET = 0.75; // water works this well meanwhile. Who stays on it puts it out before it leaps
 export const LEAP_TIME = 1.3;
 export const LEAP_HIGH = 3.4;
 export const SPARK = 1;

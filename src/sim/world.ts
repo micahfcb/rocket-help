@@ -35,6 +35,8 @@ export type World = {
   burns: Map<number, Burn>;
   /** The mark lies on something that flame melts, and not on a fire. */
   aimSpot: boolean;
+  /** The fire that the water stays on while the button is held, by its id, or 0. */
+  onFire: number;
   /** Seconds until a fire that got water may grow again, by its id. */
   calm: Map<number, number>;
   /** The button is held on an empty tank, and the tank fills slowly. */
@@ -60,7 +62,7 @@ export function createWorld(setup: LevelSetup, rules: PlaceRules): World {
   };
   return {
     s, rules, tune: t, rnd: createRnd(setup.seed), events: [], own: {}, slotAge: [0, 0, 0],
-    waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(), aimSpot: false, calm: new Map(), dry: false, dryTime: 0, whyFor: 0,
+    waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(), aimSpot: false, onFire: 0, calm: new Map(), dry: false, dryTime: 0, whyFor: 0,
   };
 }
 

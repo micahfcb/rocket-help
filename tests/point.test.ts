@@ -26,7 +26,8 @@ function screen(from: Parameters<typeof at>[0], seed = 7, place: PlaceId = "pink
   const px = (p: V3, up = 0): [number, number] | null => { look(); const l = Math.hypot(...p); v.set(p[0], p[1], p[2]); if (space === "globe") v.multiplyScalar(1 + up / l); else v.y += up; v.project(eye.camera); return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? [(v.x / 2 + 0.5) * W, (0.5 - v.y / 2) * H] : null; };
   const tap = (x: number, y: number) => { step({ x, y, moved: 0, down: true, pressed: true, tapped: false }); for (let i = 0; i < 6; i++) step({ x, y, moved: 3, down: true, pressed: false, tapped: false }); step({ x, y, moved: 3, down: false, pressed: false, tapped: true }); step(null); };
   const wait = (seconds: number, stop: () => boolean = () => false, more: Partial<Input> = {}) => { for (let i = 0; i < seconds * 60; i++) { if (stop()) return i / 60; step(null, more); } return stop() ? seconds : Infinity; };
-  return { ...g, step, px, tap, wait, all, under: (x: number, y: number) => { look(); return scene.pick(x / W, y / H); } };
+  const aimed = (finger: Parameters<typeof pointer>[1]) => { look(); return pointer(press(), finger, true).at; };
+  return { ...g, step, px, tap, wait, all, aimed, under: (x: number, y: number) => { look(); return scene.pick(x / W, y / H); } };
 }
 const nearest = (s: LevelState) => Math.min(...s.fires.filter((f) => f.size > 0).map((f) => dist(f.pos, s.rocket.pos)));
 
@@ -95,6 +96,20 @@ test("fight and climb: the rocket comes to the finger within half a second, and 
 test("flames are a soft wall: a finger held on a fire never burns the rocket", () => {
   const g = screen("arrive"); g.wait(4, () => g.s.phase === "planet"); const f = g.s.fires[0]; f.size = 5;
   let least = 99; for (let i = 0; i < 420; i++) { g.level.step(press({ touch: true, at: f.pos })); least = Math.min(least, nearest(g.s)); } assert.ok(least > 4, `${least}`); assert.ok(!has(g.all, "hurt")); assert.equal(g.s.hearts, 5);
+});
+
+test("a finger that slides onto a flame, also high on it, means this fire: water puts it out", () => {
+  let tried = 0;
+  for (const place of ["pink", "ice", "red"] as const) for (let seed = 1; seed <= 6; seed++) {
+    const g = screen("arrive", seed, place); g.wait(4, () => g.s.phase === "planet"); g.wait(0.5);
+    for (const f of g.s.fires.filter((f) => g.px(f.pos, 1)).slice(0, 2)) for (const up of [0.2, f.size * 0.3, f.size * 0.45]) {
+      const spot = g.px(f.pos, up); if (!spot) continue;
+      g.step({ x: 1000, y: 700, moved: 0, down: true, pressed: true, tapped: false }); let at: V3 | undefined; const finger = { x: spot[0], y: spot[1], moved: 300, down: true, pressed: false, tapped: false };
+      for (let i = 0; i < 2; i++) { g.step(finger); } at = g.aimed(finger); assert.ok(at && g.s.fires.some((x) => x.size > 0 && dist(x.pos, at!) < 0.01), `${place}, ${up} m up`); tried++;
+      g.step(null);
+    }
+  }
+  assert.ok(tried > 30, `${tried}`);
 });
 
 for (const place of ["pink", "ice", "red"] as const) test(`${place}, the party: the rocket flies home by itself, and the village is in the picture`, () => {

@@ -114,7 +114,7 @@ def solid(p):
     for c, r_, k in (((1.70, 2.15, 5.2), (1.30, 1.35, 1.75), .7), ((0, 2.10, 2.95), (1.72, 1.12, 2.25), .8), ((.80, 1.62, 1.80), (1.08, .86, 1.36), .35), ((0, 2.95, 3.35), (.72, .50, 2.0), .5), ((1.16, 4.42, 4.55), (1.0, .50, .85), .45), ((1.40, 2.92, 3.80), (.95, .42, .60), .30), ((0, 2.2, 8.6), (2.35, 1.80, 2.6), 1.2)): d = soft_or(d, egg(q, c, r_), k)
     j = egg(q, (0, .72, 3.5), (1.62, .98, 2.75))
     for c, r_, k in (((0, .66, 1.45), (1.12, .72, .92), .5), ((0, 1.0, 6.6), (2.35, 1.6, 2.1), 1.0)): j = soft_or(j, egg(q, c, r_), k)
-    d = soft_and(d, -(np.linalg.norm(q - EYES[0][1], axis=1) - .87), .22); return soft_or(d, j, .22)          # with sockets for the eyes
+    d = soft_and(d, -(np.linalg.norm(q - EYES[0][1], axis=1) - EYE * 1.03), .12); return soft_or(d, j, .22)          # with sockets for the eyes
 
 
 def cavity(p):
@@ -159,7 +159,8 @@ def paw(st, s):
     st.hi(join(*[(lambda g: push(g, fbm(g.v, 3, 2, 4) * .02))(blob(t + [0, -.20, -.56], (.33, .30, .22))) for t in toes]), "pad", hard=180); st.lo(ground_cut(reduce(melt(parts(3), .14, 7), 340), -.2), "pawfur", cage=.17, dens=1.0); alone(st, (s * 16, -16, 0), *first)
 
 
-EYES = [(s, np.array([s * 1.18, 3.62, 3.94]), unit((s * .40, .10, -.90))) for s in (1, -1)]
+EYE = 1.06          # a large ball that sits deep, so that the lid is a flat curve and no round button
+EYES = [(s, np.array([s * 1.18, 3.62, 3.94]) - unit((s * .40, .10, -.90)) * .50, unit((s * .40, .10, -.90))) for s in (1, -1)]
 
 
 def rocky(p):
@@ -215,19 +216,20 @@ def head(st):
     both(nose, "nose", "head", (0, -20, 0), cage=.14, dens=1.2)
     for s, c, d in EYES:
         nm = "L" if s > 0 else "R"; side = unit(np.cross(d, [0, 1, 0])); up = np.cross(side, d); side, up = side * math.cos(.16) - s * up * math.sin(.16), up * math.cos(.16) + s * side * math.sin(.16)          # the outer corners hang a little: a kind look
-        st.bone("lid" + nm, swing(c[None], OPEN)[0], rot=UP @ np.stack([side, up, np.cross(side, up)], 1), parent="head"); both(lambda k: ball(.82, HI(k, 90, 14), HI(k, 50, 7)).rot("x", 90).move(*c), "eye", "head", (s * 12, 12, 0), cage=.05, dens=.9)
+        st.bone("lid" + nm, swing(c[None], OPEN)[0], rot=UP @ np.stack([side, up, np.cross(side, up)], 1), parent="head"); both(lambda k: ball(EYE, HI(k, 90, 14), HI(k, 50, 7)).rot("x", 90).move(*c), "eye", "head", (s * 12, 12, 0), cage=.05, dens=.9)
         at = lambda a, b: d * (math.cos(a) * math.cos(b)) + side * (math.sin(a) * math.cos(b)) + up * math.sin(b)
-        def lid(k):          # a heavy shell over the eye. Its lower rim is the closed line, curved like a smile
-            m, q = HI(k, 90, 14), HI(k, 50, 5); rows = [(1.075, j / q) for j in range(q + 1)]; rows = [(.99, 0.0)] + rows; v = []
+        edge = lambda a: -.21 - .16 * math.cos(a * 1.3)          # the closed line, curved like a smile
+        def lid(k):          # a heavy lid that follows the eye, with the fur and the paint of the face and one soft fold
+            m, q = HI(k, 90, 14), HI(k, 60, 5); rows = [(.985, 0.0)] + [(1.045, j / q) for j in range(q + 1)]; v = []
             for r, t in rows:
-                for i in range(m + 1): a = -1.80 + 3.60 * i / m; low = -.40 - .20 * math.cos(a); b = low + (2.30 - low) * t; v.append(c + at(a, b) * .82 * (r + (.05 * math.exp(-((t - .03) / .05) ** 2) if k and r > 1 else .03 * (t < .2) * (r > 1))))
+                for i in range(m + 1): a = -1.70 + 3.40 * i / m; b = edge(a) + (2.10 - edge(a)) * t; v.append(c + at(a, b) * EYE * (r + (.030 * math.exp(-((t - .03) / .05) ** 2) if k and r > 1 else .02 * (t < .2) * (r > 1))))
             f = [(j * (m + 1) + i, j * (m + 1) + i + 1, (j + 1) * (m + 1) + i + 1, (j + 1) * (m + 1) + i) for j in range(len(rows) - 1) for i in range(m)]; g = Geo(v, f, []); mid = normals(g)[(q // 2) * (m + 1) + m // 2]; g = g if mid @ d > 0 else g.flip()
-            if k: j = np.repeat([t for _, t in rows], m + 1); g = push(g, -.022 * gauss(j, .20, .02) - .018 * gauss(j, .31, .015) + .030 * strands(g.v * 1.6, 11) * smoothstep(.08, .4, j))
+            if k: j = np.repeat([t for _, t in rows], m + 1); g = push(g, -.055 * gauss(j, .27, .022) + .030 * gauss(j, .21, .04) - .022 * gauss(j, .37, .015) + (.12 * strands(g.v, 11) - .06) * smoothstep(.05, .22, j))
             return g
-        both(lid, "lid", "lid" + nm, (s * 12, 18, 0), cage=.09, dens=1.1)
-        def lashes(k):          # one thick dark line and seven short strokes: it reads from far
-            low = lambda a: -.40 - .20 * math.cos(a) - .02; out = [sweep([c + at(a, low(a)) * .905 for a in np.linspace(-1.40, 1.40, HI(k, 40, 7))], .062, HI(k, 12, 3), up=tuple(d), caps=False)]
-            for a in np.linspace(-1.05, 1.05, 5): w = at(a, low(a)); o = unit(w - up * .55 + side * a * .22); out.append(sweep([c + w * .90, c + w * .90 + o * .15, c + w * .90 + o * .30 + up * .05], [.045, .034, .006], HI(k, 10, 3), up=tuple(side), caps=False))
+        st.hi(opened(lid(True)), "face"); st.lo(opened(lid(False)), "lid", bone="lid" + nm, cage=.17, dens=1.25); alone(st, (s * 12, 18, 0), len(st.his) - 1, len(st.los) - 1)
+        def lashes(k):          # a dark line along the lower edge, thick in the middle, and seven short strokes: it reads from far
+            on = lambda a: at(a, edge(a) - .015); t = np.linspace(-1.35, 1.35, HI(k, 40, 9)); out = [sweep([c + on(a) * EYE * 1.050 for a in t], .035 + .040 * np.cos(t * 1.1), HI(k, 12, 3), up=tuple(d), caps=False)]
+            for a in np.linspace(-1.05, 1.05, 7): w = on(a); o = unit(w - up * .75 + side * a * .25); out.append(sweep([c + w * EYE * 1.04, c + w * EYE * 1.04 + o * .14, c + w * EYE * 1.04 + o * .27 + up * .04], [.045, .034, .006], HI(k, 10, 3), up=tuple(side), caps=False))
             return join(*out)
         both(lashes, "lash", "lid" + nm, (s * 12, 24, 0), cage=.03, dens=.8)
         root = np.array([s * 2.05, 4.35, 6.35]); st.bone("ear" + nm, swing(root[None], OPEN)[0], rot=UP, parent="head")          # the ear: a long soft leaf that hangs over the cheek
@@ -266,8 +268,9 @@ def jaw(st):
     st.both(tongue, "tongue", cage=.10, dens=.9); st.apart((0, 30, 0)) if "bake" in DO else None
     peg = lambda d, r: (ico(1, 4) if d else ball(1, 6, 4)).scale(*r); first = len(st.his), len(st.los)
     for i in range(6): a = math.radians((i - 2.5) * 21); st.both(lambda d: peg(d, (.17, .20, .13)).rot("y", -math.degrees(a)).move(1.06 * math.sin(a), 1.00 + .20 * abs(math.sin(a)), 2.70 - 1.50 * math.cos(a)), "bone", cage=.04, dens=.5)
-    for i in range(4): a = math.radians((i - 1.5) * 26); st.both(lambda d: opened(peg(d, (.16, .20, .12)).rot("y", -math.degrees(a)).move(1.08 * math.sin(a), 1.16, 2.45 - 1.62 * math.cos(a))), "bone", bone="head", cage=.04, dens=.5)
-    st.both(lambda d: opened((ico(1, 4) if d else ball(1, 9, 6)).scale(.20, .34, .15).rot("z", 14).rot("x", -8).move(.70, .90, .66)), "tooth", bone="head", cage=.05, dens=.9)          # the crooked one looks out over the lower lip, even in sleep
+    for i in range(4): a = math.radians((i - 1.5) * 26); st.both(lambda d: opened(peg(d, (.16, .20, .12)).rot("y", -math.degrees(a)).move(1.08 * math.sin(a), 1.22, 2.62 - 1.62 * math.cos(a))), "bone", bone="head", cage=.04, dens=.5)
+    fang = lambda g: Geo(g.v * np.stack([.19 * (1 + .24 * g.v[:, 1]), np.full(len(g.v), .40), .16 * (1 + .20 * g.v[:, 1])], 1), g.f, g.seams).rot("z", 9).rot("x", -5).move(.72, .96, .73)
+    st.both(lambda d: opened(fang(ico(1, 4) if d else ball(1, 9, 6))), "tooth", bone="head", cage=.05, dens=.9)          # the crooked one: broad at the root under the lip, its tip looks out even in sleep
     for i in range(first[0], len(st.his)): alone_one(st, i, first[1] + i - first[0], (0, 52 + 2 * (i - first[0]), 0))
 
 
@@ -330,14 +333,14 @@ def surfaces():
     s = mats.Surface("jawfur"); c = furry(s, "#d8b07c", "#e8cc9c", "#f8e6c0", "#a87c54"); c = s.mix(s.ramp(s.add(s.axis(2), s.mul(s.sub(s.noise(1.0, 3), .5), 2.0)), 5.4, 7.0), c, furry(s, *RUST)); c = s.mix(s.mul(s.sub(1.0, s.cavity(.28)), .7), c, "#6a3a34"); s.finish(dusty(s, c, .2), .85, s.noise(1.0, 4, s.stretch(9, 8, 2)), .45, .04)
     s = mats.Surface("pawfur"); s.soft = .15; f = s.ramp(s.add(s.axis(2), s.mul(s.sub(s.noise(1.0, 3), .5), 2.2)), 4.6, 6.2); c = s.mix(f, furry(s, *CREAM), furry(s, *RUST)); c = s.mix(s.mul(s.sub(1.0, s.cavity(.28)), .8), c, "#6a3a34"); s.finish(dusty(s, c, .35), .86, s.noise(1.0, 4, s.stretch(9, 8, 2)), .45, .04)
     mats.plain("pad", "#74424c", .6, vary=.2); mats.plain("lipline", "#4a2030", .55, vary=.2)
-    g = mats.plain("gum", "#c9584a", .5, vary=.15); g.soft = .75; g.flags = (0, 0, 0, 1); mats.plain("tongue", "#ee8272", .42, vary=.15).soft = .4; mats.plain("tooth", "#fffdf4", .3, vary=.0, shade=False).soft = 1; mats.plain("bone", "#fbe8c4", .4, vary=.2); mats.plain("lash", "#3a1626", .6)
+    g = mats.plain("gum", "#c9584a", .5, vary=.15); g.soft = .75; g.flags = (0, 0, 0, 1); mats.plain("tongue", "#ee8272", .42, vary=.15).soft = .4; t = shut(mats.Surface("tooth")); t.soft = .6; t.finish(t.mix(t.ramp(t.axis(1), .98, 1.24), "#fdf0cc", "#d9a878"), .38, t.noise(6, 3), .15, .01); mats.plain("bone", "#fbe8c4", .4, vary=.2); mats.plain("lash", "#3a1626", .6)
     s = shut(mats.Surface("nose")); d = s.sub(1.0, s.cavity(.35)); s.finish(s.mix(d, s.mix(s.noise(1.4, 3), "#3c2438", "#6a4256"), "#12060f"), .62, s.cells(6), .25, .03)
     s = shut(mats.Surface("lid")); c = furry(s, "#94402c", "#b65c3a", "#dc9464", "#5a2430"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.14)), .8), c, "#4a1c2a"), .8, s.noise(4, 4), .3, .02)
     s = shut(mats.Surface("ear")); s.soft = .2; c = furry(s, "#6a2a2c", "#8e4030", "#bc7048", "#3e1826"); c = s.mix(s.ramp(s.normal(1), .10, -.35), c, "#c98a62"); s.finish(dusty(s, c, .45), .86, s.noise(1.0, 4, s.stretch(9, 3, 9)), .45, .04)
     s = mats.Surface("plate"); n = s.n.new("ShaderNodeCombineXYZ"); s.l.new(s.add(s.axis(1), s.mul(s.noise(.7, 3), .5)), n.inputs[1]); b = s.noise(2.6, 2, n.outputs[0]); c = s.mix(s.ramp(b, .38, .60), "#64303c", "#b9704a"); c = s.mix(s.mul(s.ramp(b, .60, .68), .8), c, "#f4d0a0"); c = s.mix(s.mul(s.ramp(s.noise(1.1, 5), .58, .66), .75), c, "#3f9a8c"); c = s.mix(s.mul(s.edge(.07), .7), c, "#ffdcae"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.5)), .7), c, "#42182c"); s.finish(dusty(s, c, .6), .85, s.noise(3, 6), .6, .05)
-    s = shut(mats.Surface("eye", glow=.16)); _, c0, d = EYES[0]; x = s.math("ABSOLUTE", s.axis(0)); look_at = unit(d + np.array([-.13, -.12, -.10])); a = s.math("DIVIDE", s.add(s.add(s.mul(s.sub(x, c0[0]), float(look_at[0])), s.mul(s.sub(s.axis(1), c0[1]), float(look_at[1]))), s.mul(s.sub(s.axis(2), c0[2]), float(look_at[2]))), .82)
-    c = s.mix(s.ramp(a, .54, .60), "#fff2dc", "#5a2a14"); c = s.mix(s.ramp(a, .60, .86), c, "#e8963a"); c = s.mix(s.ramp(a, .79, .82), c, "#1a0c12"); u = unit(look_at + np.array([.16, .30, 0])); b = s.math("DIVIDE", s.add(s.add(s.mul(s.sub(x, c0[0]), float(u[0])), s.mul(s.sub(s.axis(1), c0[1]), float(u[1]))), s.mul(s.sub(s.axis(2), c0[2]), float(u[2]))), .82)
-    s.finish(s.mix(s.ramp(b, .975, .985), c, "#ffffff"), .12); s.soft = .5
+    s = shut(mats.Surface("eye", glow=.16)); _, c0, d = EYES[0]; x = s.math("ABSOLUTE", s.axis(0)); look_at = unit(d + np.array([-.13, -.12, -.10])); a = s.math("DIVIDE", s.add(s.add(s.mul(s.sub(x, c0[0]), float(look_at[0])), s.mul(s.sub(s.axis(1), c0[1]), float(look_at[1]))), s.mul(s.sub(s.axis(2), c0[2]), float(look_at[2]))), EYE)
+    c = s.mix(s.ramp(a, .735, .765), "#fff2dc", "#5a2a14"); c = s.mix(s.ramp(a, .765, .92), c, "#e8963a"); c = s.mix(s.ramp(a, .885, .905), c, "#1a0c12"); u = unit(look_at + np.array([.12, .20, 0])); b = s.math("DIVIDE", s.add(s.add(s.mul(s.sub(x, c0[0]), float(u[0])), s.mul(s.sub(s.axis(1), c0[1]), float(u[1]))), s.mul(s.sub(s.axis(2), c0[2]), float(u[2]))), EYE)
+    s.finish(s.mix(s.ramp(b, .986, .991), c, "#ffffff"), .12); s.soft = .5
     s = mats.Surface("leaf", sway=0); s.finish(s.mix(s.ramp(s.noise(1.4, 4), .3, .7), "#a8703a", "#e8c070"), .8, s.noise(6, 4, s.stretch(1, .3, 1)), .4, .03)
 
 

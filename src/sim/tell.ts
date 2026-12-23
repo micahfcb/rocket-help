@@ -29,5 +29,8 @@ export function tellPart(w: World, input: Input) {
   o.open = open;
   o.clue = Math.max(0, o.clue - STEP);
   s.clue = o.clue > 0;
-  s.wants = open ? (boss.water ? "water" : null) : s.tip === "melt" || s.tip === "flood" ? "fire" : s.tip === "eyes" || s.shots.some((b) => b.kind === "rainbow" && !b.fake && b.pos[2] < 0) || (s.tip === "breath" && deep(w)) ? "water" : null;
+  s.wants = open ? (boss.water ? "water" : null) : s.tip === "melt" || s.tip === "flood" ? "fire" : s.tip === "eyes" || s.shots.some((b) => b.kind === "rainbow" && !b.fake && b.pos[2] < 0) || (s.tip === "breath" && deep(w)) ? "water" : feeds(w, input) ? "water" : null;
 }
+
+/** Flame runs on a fire, and it grows: the water button is the right one. */
+export const feeds = (w: World, input: Input) => (w.s.phase === "planet" || w.s.phase === "inside") && input.fire && !input.water && !!w.s.jet.aimOn && !w.aimSpot && w.s.fires.some((f) => f.size > 0);

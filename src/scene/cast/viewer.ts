@@ -2,7 +2,7 @@
  * The model viewer behind models.html. Only for development: it draws models with the game's own light, sky and tone curve.
  * In the console: `await sheet({ mood: "globe", tier: "mid", cells: [{ name: "rocket5", turn: 180, tilt: 12, span: 2.4 }] })`
  */
-import { BufferAttribute, CircleGeometry, Color, IcosahedronGeometry, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
+import { BufferAttribute, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
 import type { Tier } from "../../contract.ts";
 import { MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
 import * as models from "../models.ts";
@@ -11,10 +11,14 @@ import { finish, look, setEnv } from "../shade.ts";
 import { createSpace } from "../space.ts";
 import { createKids, type KidAct, type KidPlace } from "./kids.ts";
 import { createMonster } from "./monster.ts";
-import { createSleeper } from "./sleeper.ts";
+import { createSleeper, sleeperPoint } from "./sleeper.ts";
+import { villageOf } from "../camera.ts";
+import { styleOf } from "../styles.ts";
+import { red as RED } from "../../places/red.ts";
 import { GLOBE_R } from "../../contract.ts";
 import { noise3 } from "../globe/shape.ts";
 import { GLOBE_VIEW } from "../camera.ts";
+import { SPOTS } from "../shade.ts";
 
 /** Polar dawn, a proposal for the ice planet: low ivory sun, turquoise shade. The game's own mood wins as soon as moods.ts has one. */
 const DAWN: Mood = {
@@ -28,8 +32,14 @@ const DUSK: Mood = {
   rim: "#ffb890", rimPower: 1.3, haze: "#7a3a52", hazePower: 0.55, hazeSun: "#f0a060", hazeSunPower: 0.7, fog: [0.018, 12, 0.6],
   shade: "#f4ecff", light: "#fff0da", grade: [0.94, 1.08, 0.34, 1.06], nebula: "#ffc8a0", nebulaPower: 0.85, dust: 0.9, dustColor: "#ffd090", glow: 0.13,
 };
-type ViewMood = MoodName | "dawn" | "dusk";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK };
+/** Blue hour, a proposal for the orange planet: the sun is gone, the sky is deep blue, and the street lamps light the walls from below. */
+const BLUE: Mood = {
+  sun: "#9ab8ff", sunPower: 1.7, sunFrom: [-0.66, 0.5, 0.56], sky: "#4a6cd8", skyPower: 0.95, bounce: "#ff8a3c", bouncePower: 0.32,
+  rim: "#8cb4ff", rimPower: 1.5, haze: "#27408c", hazePower: 0.6, hazeSun: "#e07a4a", hazeSunPower: 0.5, fog: [0.02, 11, 0.6],
+  shade: "#d8e0ff", light: "#ffe6c0", grade: [0.98, 1.1, 0.32, 1.06], nebula: "#8a9cff", nebulaPower: 0.8, dust: 0.5, dustColor: "#ffcc80", glow: 0.2,
+};
+type ViewMood = MoodName | "dawn" | "dusk" | "blue";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -42,14 +52,22 @@ type Cell = {
   alert?: number; gaze?: [number, number];
   /** The animal around the red planet, on a plain globe of the right size. */
   sleeper?: { breath?: number; mouth?: number; awake?: number; bare?: boolean };
+  /** The same plain globe as paved ground of the city. */
+  city?: boolean;
+  /** Lamps: longitude, latitude, height (with `city`) or x, y, z, then power and color. At most six. */
+  spots?: [number, number, number, number, string][];
   /** The play camera: where the rocket is (longitude, latitude), which way it flies (0 north, 90 east), and more height. */
   play?: { lon: number; lat: number; way: number; hover?: number };
+  /** The camera of the last picture of the red planet, and which part of the picture to show: left, top, width, height (0 to 1). */
+  last?: [number, number, number, number];
   /** Things on the globe: name, longitude, latitude, turn. */
   stand?: [string, number, number, number?, number?][];
   /** Extra models beside the first one. */
   more?: { name: string; at: [number, number, number]; turn?: number; size?: number }[];
 };
-type Sheet = { cells: Cell[]; mood?: ViewMood; tier?: Tier; size?: [number, number]; cols?: number; time?: number };
+/** Colors of the walls on the orange planet: cream, rose, dusty teal, ochre, orange. */
+const TINTS = ["#f07c3a", "#f6dfb8", "#5f9ea0", "#e88c86", "#e0a040"];
+type Sheet = { cells: Cell[]; tints?: string[]; mood?: ViewMood; tier?: Tier; size?: [number, number]; cols?: number; time?: number };
 
 /** The low sun over the red globe: long shadows, but the village stays in the light. */
 const SUN_AXIS: [number, number, number] = [0.548, -0.813, 0.194], SUN_RISE = 0.42;
@@ -71,8 +89,8 @@ function setMood(name: ViewMood) {
 
 const dirOf = (lon: number, lat: number) => { const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180; return new Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); };
 /** Plain sand with layers, only for judging things that stand on it. The real ground is made in src/scene/globe. */
-function redGlobe(): Mesh {
-  const g = new IcosahedronGeometry(GLOBE_R, 48), p = g.attributes.position, colors = new Float32Array(p.count * 3), a = new Color("#a86a48"), b = new Color("#d9a878"), d = new Color("#70404c"), c = new Color();
+function redGlobe(city = false): Mesh {
+  const g = new IcosahedronGeometry(GLOBE_R, 48), p = g.attributes.position, colors = new Float32Array(p.count * 3), a = new Color(city ? "#8a5a52" : "#a86a48"), b = new Color(city ? "#c08a68" : "#d9a878"), d = new Color(city ? "#553450" : "#70404c"), c = new Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) / GLOBE_R, y = p.getY(i) / GLOBE_R, z = p.getZ(i) / GLOBE_R, n = noise3(x * 5 + 9, y * 5 + 9, z * 5 + 9) * 0.65 + noise3(x * 15 + 9, y * 15 + 9, z * 15 + 9) * 0.35;
     c.copy(a).lerp(b, Math.min(1, Math.max(0, (n - 0.3) * 2.4))).lerp(d, Math.max(0, 0.36 - n) * 1.6); c.toArray(colors, i * 3);
@@ -82,22 +100,47 @@ function redGlobe(): Mesh {
   return new Mesh(g, finish(new MeshLambertMaterial({ vertexColors: true })));
 }
 
+/** The orange city: the big bay window on a house. "town0+shut", "+fire" (burned curtains that move), or open with "+cat", "+bather", "+baker". */
+const BAY: Record<string, [number, number, number]> = { town0: [0.03, 1.22, 0.81], town1: [0, 1.06, 0.77], town2: [-0.66, 0.8, 0.66], town3: [-0.62, 1.42, 0.77], bay: [0, 0, 0] }, ROD = [0.43, 0.99, 0.375];
+const parts = (full: string) => { const [name, plus] = full.split("+"); return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
+function hangBay(house: Object3D, name: string, how: string) {
+  const at = BAY[name];
+  if (name !== "bay") { const b = models.model("bay"); b.position.set(...at); house.add(b); }
+  for (const s of [-1, 1]) {
+    const [half] = models.instanced((how === "fire" ? "burned" : "curtain") + (s < 0 ? "L" : "R"), 1), open = how === "shut" ? 1 : how === "fire" ? (s < 0 ? 0.74 : 0.9) : 0.24;
+    half.setMatrixAt(0, new Matrix4()); half.setColorAt(0, new Color(how === "fire" ? "#ff6a40" : "#ffffff")); half.frustumCulled = false;
+    half.position.set(at[0] + s * ROD[0], at[1] + ROD[1], at[2] + ROD[2]); half.scale.x = open; if (how === "fire") half.rotation.z = s * 0.05; house.add(half);
+  }
+  if (how !== "shut" && how !== "fire") { const c = models.model(how); c.position.set(at[0], at[1] + 0.1, at[2] + 0.23); house.add(c); }
+}
+
 async function sheet(o: Sheet): Promise<string> {
   const [w, h] = o.size ?? [600, 600], cols = o.cols ?? Math.min(4, o.cells.length), rows = Math.ceil(o.cells.length / cols);
   const tier = o.tier ?? canvasTier;
-  await models.loadModels(o.cells.flatMap((c) => [c.name, ...(c.stand ?? []).map((m) => m[0]), ...(c.play ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.more ?? []).map((m) => m.name)]).filter((n) => n), tier);
+  const tints = o.tints ?? TINTS; let turnOf = 0;
+  await models.loadModels(o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n), tier);
   picture.resize(w, h, 1);
   const out = new OffscreenCanvas(w * cols, h * rows), g = out.getContext("2d")!;
   const notes: string[] = [];
   for (const [i, c] of o.cells.entries()) {
     setMood(c.mood ?? o.mood ?? "globe");
-    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.sleeper ? 1 : 0; look.uAxis.value.set(...SUN_AXIS); look.uRise.value = SUN_RISE; look.uParty.value.w = c.party ?? 0;
+    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.sleeper || c.city ? 1 : 0; look.uAxis.value.set(...SUN_AXIS); look.uRise.value = SUN_RISE; look.uParty.value.w = c.party ?? 0;
     const stage: Object3D[] = [];
-    const add = (name: string) => { const m = models.model(name); stage.push(m); scene.add(m); return m; };
+    const add = (full: string) => {
+      const [name, plus] = full.split("+"); let m: Object3D;
+      if (/^(town|storey)/.test(name)) { const [one] = models.instanced(name, 1); one.setMatrixAt(0, new Matrix4()); one.setColorAt(0, new Color(c.tint ?? tints[turnOf++ % tints.length])); one.frustumCulled = false; m = new Group().add(one); } else m = models.model(name);
+      stage.push(m); scene.add(m);
+      if (plus) hangBay(m, name, plus);
+      return m;
+    };
+    for (let k = 0; k < SPOTS; k++) {
+      const q = c.spots?.[k], at = look.uSpot.value[k]; if (!q) { at.set(0, -9999, 0, 0); continue; }
+      const p = c.city ? dirOf(q[0], q[1]).multiplyScalar(GLOBE_R + q[2]) : new Vector3(q[0], q[1], q[2]); at.set(p.x, p.y, p.z, q[3]); look.uSpotColor.value[k].set(q[4]);
+    }
     let first: Object3D, done = () => {};
-    if (c.sleeper) {
-      first = redGlobe(); stage.push(first); scene.add(first);
-      if (!c.sleeper.bare) { const s = createSleeper(); s.pose(c.sleeper.breath ?? 0, c.sleeper.mouth ?? 0, c.sleeper.awake ?? 0, o.time ?? 1); stage.push(s.root); scene.add(s.root); done = s.dispose; }
+    if (c.sleeper || c.city) {
+      first = redGlobe(c.city); stage.push(first); scene.add(first);
+      if (c.sleeper && !c.sleeper.bare) { const s = createSleeper(); s.pose(c.sleeper.breath ?? 0, c.sleeper.mouth ?? 0, c.sleeper.awake ?? 0, o.time ?? 1); stage.push(s.root); scene.add(s.root); done = s.dispose; }
       for (const [name, lon, lat, turn = 0, size = 1] of c.stand ?? []) { const m = add(name), u = dirOf(lon, lat); m.position.copy(u).multiplyScalar(GLOBE_R); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), u); m.rotateY((turn * Math.PI) / 180); m.scale.setScalar(size); }
     } else if (c.kids) {
       const kids = createKids(c.kids.map((k): KidPlace => ({ body: k.body, color: k.color, scarf: k.scarf, matrix: new Matrix4().makeRotationY(((k.turn ?? 0) * Math.PI) / 180).setPosition(k.x ?? 0, 0, k.z ?? 0) })));
@@ -121,7 +164,14 @@ async function sheet(o: Sheet): Promise<string> {
       camera.fov = V.fov; camera.up.copy(u); camera.updateProjectionMatrix(); camera.position.copy(p).addScaledVector(v, -V.back).addScaledVector(u, V.high).addScaledVector(side, V.side * 0.5);
       camera.lookAt(p.clone().addScaledVector(v, V.ahead).addScaledVector(u, -V.drop).addScaledVector(side, V.side));
     }
-    picture.draw(scene, camera); picture.draw(scene, camera);
+    if (c.last) {
+      const w0 = styleOf(RED).win, h0 = villageOf(RED), u = h0.up.clone(), v = h0.way.clone(), a = w0.turn - 0.12, [x, y, cw, ch] = c.last;
+      if (RED.sleeper && w0.lean) { u.lerp(sleeperPoint(RED.sleeper, 0, 1, 2).normalize(), w0.lean).normalize(); v.addScaledVector(u, -v.dot(u)).normalize(); }
+      const side = new Vector3().crossVectors(v, u);
+      camera.fov = w0.fov; camera.up.copy(u); camera.position.copy(u).multiplyScalar(GLOBE_R + w0.high).addScaledVector(v, -w0.back * Math.cos(a)).addScaledVector(side, w0.back * Math.sin(a)); camera.lookAt(u.clone().multiplyScalar(GLOBE_R + w0.at));
+      camera.setViewOffset(w / cw, h / ch, (x * w) / cw, (y * h) / ch, w, h);
+    }
+    picture.draw(scene, camera); picture.draw(scene, camera); camera.clearViewOffset();
     g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     notes.push(`${c.name}: ${picture.renderer.info.render.calls} calls, ${picture.renderer.info.render.triangles} triangles`);
     for (const s of stage) scene.remove(s);

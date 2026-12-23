@@ -46,4 +46,8 @@ export const stopBefore = (w: World, g: Goal) => (g.kind === "fire" || g.kind ==
 export function because(w: World, why: NonNullable<LevelState["why"]>, seconds = 2) { w.s.why = why; w.whyFor = Math.max(w.whyFor, seconds); }
 
 /** A held finger near a fire means the fire: the rocket stops at the right distance and never flies into the flames. */
-export const fireAt = (s: LevelState, at: V3) => s.fires.find((f) => f.size > 0 && dist(f.pos, at) < 2.6);
+export function fireAt(s: LevelState, at: V3) {
+  let best: LevelState["fires"][number] | undefined, least = 2.6;
+  for (const f of s.fires) { const d = dist(f.pos, at); if (f.size > 0 && d < least) { least = d; best = f; } }
+  return best;
+}

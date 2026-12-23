@@ -6,6 +6,7 @@
 import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, type Object3D, type Texture } from "three";
 import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
 import { GLOBE_R, HOVER } from "../contract.ts";
+import { green } from "../places/green.ts";
 import { ice } from "../places/ice.ts";
 import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
@@ -18,7 +19,7 @@ import { createPlayer, type Player, type PlayerName } from "../sim/players/playe
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = ({ ice, red } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
+const place: PlaceDef = ({ ice, red, green } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
 /** Where the smoke of the hero picture stands, in radians to the right of the view. */
@@ -69,6 +70,9 @@ function build(stage: string): LevelState {
       // The first view: before the gap in the south, the village inside the curled animal, its head on the right.
       const lon = (Number(query.get("lon") ?? -6) * Math.PI) / 180, lat = (Number(query.get("lat") ?? -27) * Math.PI) / 180, dir: V3 = [Math.sin(lon) * Math.cos(lat), Math.sin(lat), Math.cos(lon) * Math.cos(lat)], north = tangent([0, 1, 0], dir);
       s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(north, dir, Number(query.get("look") ?? -0.6)); s.jet.on = false; s.breath = Number(query.get("breath") ?? 0.6); s.fires = [fireAt(0, 3), fireAt(1, 2.4)]; s.opening = { pos: [0, 0, 0], normal: [0, 0, 1], smoke: 0, open: 0 };
+    } else if (stage === "hero" && place.opening.kind === "present") {
+      // The first view: the village, and the giant present behind it.
+      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; s.fires = [fireAt(0, 2.6)];
     } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
@@ -94,6 +98,7 @@ function build(stage: string): LevelState {
   const s = blank("boss"); s.rocket.pos = [-3, -1, 0]; s.rocket.nose = norm([0.1, 0.1, -1]); s.rocket.up = [0, 1, 0];
   s.boss = { id: "egg", pos: [1, 0.5, -13], nose: [0, 0, 1], act: "sign", t: 0.8, len: 1.9, stage: 0, v: {} };
   if (place === ice) s.boss = { id: "letters", pos: [0, 0.4, -9], nose: [0, 0, 1], act: "sign", t: 1, len: 1.9, stage: 0, v: { side: 1, locked: 1, lx: -2.9, ly: 3.4, rx: 1.1, ry: 3.4 } };
+  if (place.sleeper) s.boss = { id: "unicorn", pos: [0, 1.1, -9], nose: [0, 0, 1], act: "sign", t: 1, len: 2.6, stage: 0, v: { side: 0, locked: 0, tx: -3, ty: -1, wet: 0, hx: 0, hy: 2.35, bands: 3, dim: 0, fake: 0, hide: 0, react: 0, wrong: 0 } };
   s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
   return s;
 }
@@ -111,7 +116,7 @@ const tool = {
   /** Hangs the floating things of the hero picture at places of the frame. */
   hang(name: string) {
     if (name !== "hero" && name !== "party" && name !== "globe") return;
-    for (const [kind, x, y, far, r, skin] of HUNG) state.things.push(float(kind, this.point(x, y, far), r, skin));
+    for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green || kind === "ornament" || kind === "present") state.things.push(float(kind, this.point(x, y, far), r, skin));
   },
   view: GLOBE_VIEW, globe: GLOBE_R,
   frame(dt = 1 / 60) { state.time += dt; state.t += dt; scene.render(state, state, 1, dt); return scene.stats(); },

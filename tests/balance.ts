@@ -35,6 +35,7 @@ function summary(all: Round[]) {
     picks: mean((r) => r.picks), swaps: mean((r) => r.swaps), firstFire: mean((r) => r.firstFire, all.filter((r) => r.firstFire)), firstHouse: Math.min(999, ...all.map((r) => r.firstHouse || 999)),
     empty: Math.max(...all.map((r) => r.empty)), emptyIn: tally(all.filter((r) => r.empty > 12).map((r) => r.emptyIn)), emptyMean: mean((r) => r.empty), choices: Object.fromEntries(["climb", "planet", "inside", "boss"].map((p) => [p, all.reduce((a, r) => a + ((r.phases as Record<string, number>)[p] ?? 0), 0) / Math.max(1, all.reduce((a, r) => a + (r.decisions[p] ?? 0), 0))])),
     hits: all.flatMap((r) => Object.entries(r.hurtBy)).reduce((a, [k, v]) => ({ ...a, [k]: (a[k] ?? 0) + (v as number) }), {} as Record<string, number>),
+    saved: mean((r) => r.savedAt, all.filter((r) => r.savedAt)),
     phases: Object.fromEntries(["launch", "climb", "arrive", "planet", "inside", "boss", "presents"].map((p) => [p, mean((r) => (r.phases as Record<string, number>)[p] ?? 0, all.filter((r) => (r.phases as Record<string, number>)[p]))])),
   };
 }
@@ -44,6 +45,8 @@ async function main() {
   const place = (process.argv[2] ?? "pink") as PlaceId, rounds = Number(process.argv[3] ?? 300), started = Date.now();
   const jobs: Job[] = [
     ...PLAYERS.map((name) => ({ id: name, name, rounds, place })),
+    // The same person, who has understood the breath of the red planet.
+    ...(place === "red" ? (["waiter", "strong waiter"] as const).map((name) => ({ id: name === "waiter" ? "beginner who waits for the breath" : "strong who waits for the breath", name, rounds, place })) : []),
     ...LAZY.flatMap((name) => [{ id: `${name}, 2 losses`, name, rounds: Math.ceil(rounds / 2), place, losses: 2, help: -1 }]),
     { id: "beginner, 1 loss", name: "beginner", rounds, place, losses: 1 }, { id: "beginner, 2 losses", name: "beginner", rounds, place, losses: 2 },
     ...[0, 1, 2].map((losses) => ({ id: `BOSS beginner, ${losses} losses`, name: "beginner" as const, rounds: 100, place, losses, boss: true })),
@@ -75,6 +78,7 @@ async function main() {
   const p = lines.get("beginner")!;
   console.log("\nPace of a beginner, seconds:", Object.entries(p.phases).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", "));
   console.log(`Longest empty stretch: ${p.empty.toFixed(1)} s (mean ${p.emptyMean.toFixed(1)}; over 12 s: ${p.emptyIn || "none"}). Seconds for each real choice: ${Object.entries(p.choices).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}`);
+  if (place === "red") console.log(`Seconds on the planet until all outside fires are out: ${["beginner", "beginner who waits for the breath", "strong", "strong who waits for the breath"].map((n) => `${n} ${lines.get(n)!.saved.toFixed(1)}`).join(", ")}`);
   const pick = (name: string) => lines.get(name)!, sum = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ");
   for (const n of ["average", "planner"]) console.log(`Seconds for each real choice, ${n}: ${sum(pick(n).choices)}. Pickups of tools on the climb: ${pick(n).picks.toFixed(1)}, swaps ${pick(n).swaps.toFixed(1)}`);
   console.log(`Pickups of tools on the climb, beginner: ${p.picks.toFixed(1)}, swaps ${p.swaps.toFixed(1)}. First smaller fire at ${p.firstFire.toFixed(0)} s, first house lost at ${p.firstHouse.toFixed(0)} s on the planet at the earliest`);

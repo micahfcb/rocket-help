@@ -5,7 +5,7 @@ import type { Pointing } from "./hud/hint.ts";
 export const HINT_LINES: Record<Exclude<Pointing, "sign">, string> = {
   steer: "Point where to fly!", launch: "Hold, then let go!", water: "Hold to spray!", root: "Aim down low!", refill: "Let go. It fills!",
   smoke: "The fire is hiding in the cave!", goIn: "Tap the cave!", pickup: "Tap it to catch it!", slot: "Throw it now!", dodge: "Hide behind a rock!", give: "Tap a kid!",
-  flame: "Tap a fire!", present: "Tap a present!", melt: "Melt the ice with fire!", eyes: "Water in its eyes!",
+  flame: "Tap a fire!", present: "Tap a present!", melt: "Melt the ice with fire!", eyes: "Spray its eyes!", ice: "Tap the ice!",
 };
 /** Said when it flies into its button. */
 export const NAMES: Record<Found, string> = { wheel: "Wheel!", star: "Star!", ornament: "Ball!", land: "Rock!" };
@@ -16,8 +16,19 @@ export function allowVoice(on: boolean): void { allowed = on; if (!on) hush(); }
 
 let lastAt = -1e9, lastLine = "";
 
+/** While a boss warns before it strikes, no line begins: the warning must be heard. A line that runs may finish. */
+let still = false, waiting: { line: string; again: number; true: () => boolean } | null = null;
+export function keepStill(yes: boolean): void {
+  if (yes === still) return;
+  still = yes;
+  const next = waiting;
+  waiting = null;
+  if (!yes && next?.true()) speak(next.line, next.again);
+}
+
 /** Only voices that are installed on the device. Text never goes to a server. */
-export function speak(line: string, again = 8000): void {
+export function speak(line: string, again = 8000, /** Asked after a warning: is the line still right? Without it the line is dropped. */ isTrue?: () => boolean): void {
+  if (still) { if (isTrue) waiting = { line, again, true: isTrue }; return; }
   if (!allowed || !("speechSynthesis" in window)) return;
   const voice = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith("en"))
     .sort((a, b) => Number(b.default) - Number(a.default))[0];
@@ -30,4 +41,7 @@ export function speak(line: string, again = 8000): void {
   speechSynthesis.speak(say);
 }
 
-export function hush(): void { if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+/** A line runs now. The line of a hand does not cut it off. */
+export const talking = (): boolean => "speechSynthesis" in window && speechSynthesis.speaking;
+
+export function hush(): void { waiting = null; if ("speechSynthesis" in window) speechSynthesis.cancel(); }

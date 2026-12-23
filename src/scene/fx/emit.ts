@@ -21,6 +21,8 @@ export class Emit {
   steamy = 1;
   /** Reduced motion: no flashes, half of the drifting bits. */
   calm = false;
+  /** Colour of the dark smoke over a flame. */
+  readonly smoke: V3 = [0.040, 0.040, 0.050];
   private seed = 1234567;
   /** Two directions along the surface of the last `frame` call. */
   private readonly t = [1, 0, 0];
@@ -73,7 +75,7 @@ export class Emit {
     this.frame(n);
     const b = this.behind.start(CELL.puff + Math.floor(this.rnd() * 5), p[0], p[1], p[2]), k = this.range(0.75, 1.1);
     b.size = size * this.range(0.9, 1.45); b.from = 0.38; b.life = this.range(1.7, 2.5); b.angle = this.range(-0.35, 0.35); b.spin = this.range(-0.35, 0.35);
-    b.r = 0.040 * k; b.g = 0.040 * k; b.b = 0.050 * k; b.opacity = 0.62 + 0.35 * heavy; b.drag = 0.7; b.gravity = -0.35;
+    b.r = this.smoke[0] * k; b.g = this.smoke[1] * k; b.b = this.smoke[2] * k; b.opacity = 0.62 + 0.35 * heavy; b.drag = 0.7; b.gravity = -0.35;
     this.throwBit(this.behind, n, this.range(0, 0.4), this.range(1.5, 2.4) * speed, this.rnd() * size * 0.2); this.behind.add(this.now);
   }
   ember(p: V3, n: V3, out: number, up: number, off: number, size = 0.075) {
@@ -179,6 +181,13 @@ export class Emit {
           this.frame(n);
           const b = this.front.start(this.rnd() < 0.3 ? CELL.flake : CELL.glow, p[0], p[1], p[2]); b.size = b.cell === CELL.flake ? this.range(0.16, 0.3) : this.range(0.1, 0.2); b.from = 1; b.life = this.range(2, 3.5); b.angle = this.rnd() * 6; b.spin = this.range(-1, 1); b.glow = 0.25; b.r = b.g = 1.1; b.b = 1.2; b.drag = 2.4; b.gravity = 0.9;
           this.throwBit(this.front, n, this.range(0.5, 4) * k, this.range(0, 4) * k, 1.2 * k); this.front.add(this.now);
+        }
+        break;
+      case "seeds": // the party in the desert: glowing seeds that rise like small lanterns
+        for (let i = this.count(12 * k); i > 0; i--) {
+          this.frame(n);
+          const big = this.rnd() < 0.35, b = this.front.start(CELL.ember, p[0], p[1], p[2]), w = this.range(0.7, 1); b.size = big ? this.range(0.55, 0.8) : this.range(0.22, 0.34); b.from = 0.7; b.life = this.range(3.4, 5.2); b.angle = 0; b.spin = 0; b.glow = 1; b.r = (big ? 3.2 : 5) * w; b.g = (big ? 1.05 : 2.5) * w; b.b = 0.22 * w; b.drag = 1.1; b.gravity = this.range(-0.75, -0.35);
+          this.throwBit(this.front, n, this.range(0.6, 4) * k, this.range(0.2, 1.4) * k, 1.4 * k); this.front.add(this.now);
         }
         break;
       case "poof":

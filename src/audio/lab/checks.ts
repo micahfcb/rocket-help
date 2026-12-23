@@ -1,5 +1,5 @@
 /** Measurements in the browser, on the decoded files and on recordings of the real sound code. `lab` in the console of sound.html. */
-import type { LevelState } from "../../contract.ts";
+import type { LevelState, PlaceId } from "../../contract.ts";
 import { egg } from "../bosses/egg.ts";
 import { celebration, climb, loss, title, win } from "../music/pieces.ts";
 import type { Mood, Score } from "../music/score.ts";
@@ -9,17 +9,18 @@ import { band, high, type Sig } from "../synth/dsp.ts";
 import { integrated, momentary, truePeak } from "../synth/loudness.ts";
 import { allBanks, record, type Take } from "./record.ts";
 import { SCENES } from "./scenes.ts";
+import { setOf } from "./sets.ts";
 
 const RATE = 48000, r1 = (x: number) => Math.round(x * 10) / 10;
 const part = (x: Sig, a: number, b: number) => x.slice(Math.round(a * RATE), Math.round(b * RATE)) as Sig;
 const top = (x: Sig) => { let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p; };
 
 /** These begin from nothing on purpose. */
-const SWELLS = new Set(["whoosh", "sweep", "power", "rise"]);
+const SWELLS = new Set(["whoosh", "sweep", "power", "rise", "uniIntro", "perchLand", "uniOut", "teethBite", "teethOut"]);
 /** The decoded files: every take is there, starts at once and without a click, and every loop closes. */
-export async function files() {
+export async function files(id: PlaceId = "pink") {
   const bad: string[] = []; let bytes = 0, count = 0, shift = "";
-  for (const { bank, buffer, shift: s } of await allBanks()) {
+  for (const { bank, buffer, shift: s } of await allBanks(id)) {
     bytes += buffer.length * 4; shift += `${bank.file} ${(s * 1000).toFixed(1)} ms  `;
     const x = buffer.getChannelData(0), n = buffer.sampleRate;
     for (const [name, sound] of Object.entries(bank.sounds)) for (const [at, seconds] of sound.takes) {
@@ -43,6 +44,11 @@ export async function files() {
   return { sounds: count, megabytes: r1(bytes / 1e6), shift, bad };
 }
 
+/** The music that belongs to one planet. */
+const own = (id: PlaceId): [string, Score, Partial<Mood>][] => {
+  const { place, boss } = setOf(id), party = place.party ?? celebration;
+  return [["planet", place.planet, { fires: 3, heat: 0.2 }], ["planet hot", place.planet, { fires: 3, heat: 1 }], ["planet, fire hides", place.planet, {}], ["inside", place.inside, { fires: 1 }], ["boss shows itself", boss.music, { stage: -1 }], ["boss stage 1", boss.music, { stage: 0 }], ["boss stage 2", boss.music, { stage: 1 }], ["boss stage 3", boss.music, { stage: 2 }], ["presents", party, {}], ["celebration", party, { party: 1 }], ["gift", party, { party: 1, rest: true }]];
+};
 const MUSIC: [string, Score, Partial<Mood>][] = [
   ["title", title, {}], ["climb start", climb, {}], ["climb full", climb, { climb: 0.8 }], ["planet", pink.planet, { fires: 3, heat: 0.2 }], ["planet hot", pink.planet, { fires: 3, heat: 1 }], ["planet, fire hides", pink.planet, {}],
   ["inside", pink.inside, { fires: 1 }], ["egg shows itself", egg.music, { stage: -1 }], ["egg stage 1", egg.music, { stage: 0 }], ["egg stage 2", egg.music, { stage: 1 }], ["egg stage 3", egg.music, { stage: 2 }],
@@ -51,18 +57,18 @@ const MUSIC: [string, Score, Partial<Mood>][] = [
 const gaps = (x: Sig) => { let longest = 0, run = 0; for (let i = 0; i < x.length; i += 480) { let p = 0; for (let k = i; k < Math.min(x.length, i + 480); k++) p = Math.max(p, Math.abs(x[k])); run = p < 0.0015 ? run + 0.01 : 0; longest = Math.max(longest, run); } return longest; };
 
 /** Every state of the music for itself. */
-export async function tunes() {
+export async function tunes(id: PlaceId = "pink") {
   const rows = [];
-  for (const [name, score, mood] of MUSIC) {
+  for (const [name, score, mood] of id === "pink" ? MUSIC : own(id)) {
     const s = score.once ? 4 : 24;
-    const t = await record(null, s, (d, at) => { if (at === 0) { Object.assign(d.player.mood, mood); d.player.change(score, "now"); } });
+    const t = await record(null, s, (d, at) => { if (at === 0) { Object.assign(d.player.mood, mood); d.player.change(score, "now"); } }, true, id);
     const x = part(t.mix, 0.1, s), body = score.once ? part(x, 0, 2.4) : x;
     rows.push({ name, lufs: r1(integrated(x)), peak: r1(truePeak(x)), loss: r1(integrated(x) - integrated(high(high(x, 350), 350))), silence: r1(gaps(body)), voices: t.voices });
   }
   return rows;
 }
 /** Small scenes. */
-export async function moments(names = Object.keys(SCENES).filter((n) => !n.includes("level"))) {
+export async function moments(names = Object.keys(SCENES).filter((n) => !n.includes("level") && !n.includes("acts"))) {
   const rows = [];
   for (const n of names) {
     const s = SCENES[n](), t = await record(s, s.seconds);

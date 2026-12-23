@@ -13,7 +13,10 @@ import {
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
 import { iceGround, iceUniforms } from "./ice-paint.ts";
+import { greenGround } from "./green-paint.ts";
+import { poolsOf } from "./green-land.ts";
 import { redGround } from "./red-paint.ts";
+import { styleOf } from "../styles.ts";
 import { pathsOf, type Props, type Scatter } from "./layout.ts";
 import { sunOver } from "./shape.ts";
 
@@ -200,7 +203,8 @@ export type Painted = { colour: WebGLCubeRenderTarget; relief: WebGLCubeRenderTa
 export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: BufferGeometry[], small: Scatter, props: Props | null, pointed: (i: number) => boolean, axis: Dir, rise: number, size: number, more: Caster[] = []): Painted {
   const options = { depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 2 } as const;
   const colour = new WebGLCubeRenderTarget(size, { ...options, colorSpace: SRGBColorSpace });
-  const relief = new WebGLCubeRenderTarget(size, { ...options, colorSpace: NoColorSpace });
+  // The sleeping animal and the giant present need their own pictures, so on the middle step their ground has a smaller relief.
+  const relief = new WebGLCubeRenderTarget((place.sleeper || styleOf(place).wet) && size === 768 ? 576 : size, { ...options, colorSpace: NoColorSpace });
 
   const paint = PAINT[place.id] ?? PAINT.pink, paths = pathsOf(place);
   const v3 = (d: Dir | undefined) => new Vector3(...(d ?? [0, 0, 0]));
@@ -214,7 +218,8 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
     uPath: { value: new Color(paint.path) }, uShore: { value: new Color(paint.shore) }, uRock: { value: new Color(paint.rock) },
   };
   const frozen = place.lakes.some((l) => l.frozen); if (frozen) Object.assign(uniforms, iceUniforms(place));
-  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
+  const wet = !!styleOf(place).wet; if (wet) Object.assign(uniforms, { uPools: { value: poolsOf(place) } });
+  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : wet ? greenGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
   const land = { colour: ground({}), relief: ground({ RELIEF: 1 }) };
   const scene = new Scene(), meshes = faces.map((f) => { const m = new Mesh(f, land.colour); m.frustumCulled = false; scene.add(m); return m; });
 

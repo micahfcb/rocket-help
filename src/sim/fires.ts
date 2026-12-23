@@ -13,7 +13,7 @@ import type { Dir, Fire, FireWay, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
 import { groundNormal, surfacePoint, surfaceRadius } from "./ground.ts";
 import { add, angle, cross, norm, rotate, scale, smooth, tangent } from "./math.ts";
-import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, RELIGHT, SPARK } from "./tuning.ts";
+import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, LEAP_WET, RELIGHT, SPARK } from "./tuning.ts";
 import type { World } from "./world.ts";
 
 export type Burn = {
@@ -96,10 +96,11 @@ function leap(w: World, f: Fire, b: Burn, to: Dir) {
   b.t += STEP;
   const mark = s.fires.find((x) => x.id === b.mark)!, away = () => { s.fires = s.fires.filter((x) => x !== mark); w.burns.delete(mark.id); };
   if (b.act === "sign") {
-    // It draws in air and swells. Water keeps it busy, and cannot end it now.
+    // It draws in air and swells. Water goes on working, a little slower: who stays on it puts it out before it leaps.
     const k = smooth(b.t / LEAP_SIGN);
-    f.breath = k; f.size = b.held + 0.5 * k;
-    if (mark.size === 0) { away(); b.act = "done"; f.breath = 0; f.size = b.held; return; }
+    if (f.size < b.held) f.size += (b.held - f.size) * (1 - LEAP_WET);
+    b.held = f.size; f.breath = k; f.size += 0.5 * (k - smooth((b.t - STEP) / LEAP_SIGN)); b.held = f.size;
+    if (mark.size === 0) { away(); b.act = "done"; f.breath = 0; return; }
     if (b.t >= LEAP_SIGN) { b.act = "air"; b.t = 0; b.air = true; f.breath = 0; f.wet = f.miss = 0; }
     return;
   }
@@ -109,6 +110,14 @@ function leap(w: World, f: Fire, b: Burn, to: Dir) {
   f.pos = surfacePoint(def, to); f.normal = groundNormal(def, to);
   b.act = "done"; b.air = false; away();
   w.events.push({ e: "fireFed", id: f.id, pos: f.pos });
+}
+
+/** Water ended it while it drew breath: no leap, and no spark. */
+export function endLeap(w: World, f: Fire) {
+  const b = w.burns.get(f.id);
+  if (b?.act !== "sign") return;
+  b.act = "done"; w.burns.delete(b.mark);
+  w.s.fires = w.s.fires.filter((x) => x.id !== b.mark);
 }
 
 /** A flame that is out glows on. A burning neighbour that nobody sprays draws breath and lights it again. */

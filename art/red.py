@@ -286,6 +286,14 @@ def striped(name, a, b, centre, n, dusty="#e8c090"):
     c = s.mix(s.ramp(v, -.10, .10), a, b); c = s.mix(s.mul(s.ramp(s.noise(1.6, 4), .45, .75), .30), c, dusty); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .4), c, "#4a2434"); return s.finish(c, .86, s.add(s.noise(60, 2, s.stretch(1, .3, 1)), s.noise(4, 3)), .25, .008)
 
 
+def drop(st):
+    """A ball of lake water that floats: heavy at the bottom, bright where the light comes out below, with a window of light on both sides."""
+    q = np.random.RandomState(9); body = lambda d: (lambda g: Geo(g.v * [1, 1, 1] + np.stack([0 * g.v[:, 0], .05 * np.maximum(0, g.v[:, 1]) ** 3, 0 * g.v[:, 0]], 1), g.f, g.seams))(ball(.72, HI(d, 90, 17), HI(d, 50, 11), .97)); st.both(body, "lakewater", cage=.05, dens=1.3)
+    on = lambda g, a, b: g.move(0, 0, .705).rot("x", -b).rot("y", a)
+    for a in (-32, 148): st.hi(on(ball(.12, 30, 16).scale(1.35, .72, .10).rot("z", 28), a, 40), "shine"); st.hi(on(ball(.045, 20, 10).scale(1, 1, .2), a + 26, 26), "shine"); ts = np.linspace(0, 1, 40); st.hi(sweep([(.700 * math.cos(-.62 - .10 * math.sin(math.pi * t)) * math.sin(math.radians(a + 38 + 62 * t)), .700 * math.sin(-.62 - .10 * math.sin(math.pi * t)), .700 * math.cos(-.62 - .10 * math.sin(math.pi * t)) * math.cos(math.radians(a + 38 + 62 * t))) for t in ts], .002 + .036 * np.sin(ts * math.pi) ** .7, 14, up=(0, 1, 0)), "shine")
+    st.hi(join(*[on(ball(q.uniform(.02, .05), 18, 10).scale(1, 1, .25), q.uniform(0, 360), q.uniform(-50, 5)) for _ in range(12)]), "bubble")
+
+
 def surfaces():
     for nm, a, b in (("clay", "#d9a878", "#f0cfa2"), ("rimclay", "#e8c296", "#fbe4c0")):
         s = mats.Surface(nm); n = s.noise(1.6, 5); c = s.mix(s.ramp(n, .3, .7), a, b); low = s.ramp(s.add(s.axis(1), s.mul(s.noise(3, 4), .35)), .55, .12); c = s.mix(s.mul(low, .65), c, "#a85c3e"); c = s.mix(s.mul(s.edge(.035), .5), c, "#fff0d4"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .75), c, "#7a3e34"); s.finish(c, .86, s.add(s.noise(6, 5), s.noise(30, 3)), .35, .014)
@@ -307,11 +315,15 @@ def surfaces():
     s = mats.Surface("crust", glow=.95); s.soft = 1; k = s.ramp(s.cavity(.16), .80, .35); c = s.mix(s.noise(3, 5), "#0c1024", "#1c2444"); c = s.mix(k, c, "#5cc0ff"); s.finish(s.mix(s.ramp(k, .75, 1.0), c, "#e0f8ff"), .6, s.noise(7, 5), .5, .02)
 
 
+    s = mats.Surface("lakewater", glass=1.0, sway=1, glow=.22); y = s.axis(1); c = s.mix(s.ramp(y, -.62, .10), "#9ff2dc", "#1c9a90"); c = s.mix(s.ramp(y, .05, .70), c, "#0a6c80"); rip = s.math("ABSOLUTE", s.sub(s.noise(2.6, 2), .5)); c = s.mix(s.mul(s.ramp(rip, .035, .0), s.ramp(y, .25, -.35)), c, "#dcfff2"); s.finish(c, .06, s.noise(2, 2), .10, .01)
+    mats.plain("shine", "#f4fffb", .1, glow=.5, vary=.02, shade=False); mats.plain("bubble", "#c8fff0", .1, glow=.35, vary=.1, shade=False)
+
+
 CLOTH = ("clothteal", "clothplum", "clothsun")
 ALL = {"clay0": clay_tent, "clay1": clay_tower, "clay2": clay_hive, "cactus0": lambda s: cactus(s, 0), "cactus1": lambda s: cactus(s, 1), "arch0": rock_arch, "mesa0": lambda s: mesa(s, 0), "mesa1": lambda s: mesa(s, 1), "mesa2": lambda s: mesa(s, 2), "spring": spring,
-       "jar": jar, "chime": chime, "feather": feather, "rib": rib, "streetlamp": street_lamp, "clock": clock, "comet": comet}
+       "jar": jar, "chime": chime, "feather": feather, "rib": rib, "streetlamp": street_lamp, "clock": clock, "comet": comet, "drop": drop}
 WALLS = ("clay", "rimclay", "pane", "pot", "potteal")          # what stays after a fire
-VIEW = {"clay0": (1.1, 3.4), "clay1": (1.35, 3.7), "clay2": (1.0, 3.6), "cactu": (1.3, 3.4), "arch0": (1.4, 4.8), "mesa0": (1.4, 5), "mesa1": (2.0, 5.4), "mesa2": (.9, 5.4), "sprin": (.4, 4.2), "jar": (.36, 1.1), "chime": (.85, 2.3), "feath": (0, 1.6), "rib": (2.8, 11), "stree": (1.6, 3.8), "clock": (.9, 2.3), "comet": (0, 2.3)}
+VIEW = {"clay0": (1.1, 3.4), "clay1": (1.35, 3.7), "clay2": (1.0, 3.6), "cactu": (1.3, 3.4), "arch0": (1.4, 4.8), "mesa0": (1.4, 5), "mesa1": (2.0, 5.4), "mesa2": (.9, 5.4), "sprin": (.4, 4.2), "jar": (.36, 1.1), "chime": (.85, 2.3), "feath": (0, 1.6), "rib": (2.8, 11), "stree": (1.6, 3.8), "clock": (.9, 2.3), "comet": (0, 2.3), "drop": (0, 1.8)}
 
 if __name__ == "__main__":
     names = [n for n in ALL if not ONLY or n in ONLY]; st = Studio("red", 1024, ao=.14, margin=.0028); surfaces()

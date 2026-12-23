@@ -1,9 +1,11 @@
 /** Water (or fire) against fire, the same on the globe and in the cave. Only the root counts. */
 import type { Fire, Input, V3 } from "../contract.ts";
 import { STEP } from "../contract.ts";
-import { feltBreath, waterPower } from "./breath.ts";
-import { clamp, clamp01, ease, mix, toward } from "./math.ts";
-import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, LOOK_R, LOOK_SIDE, PULL_ALONG, PULL_SIDE, REACH, SPRAY_PER_SIZE, rootRadius } from "./tuning.ts";
+import { endLeap } from "./fires.ts";
+import { SPLASH_R, deep, feltBreath, waterPower } from "./breath.ts";
+import { byHand, fireAt } from "./goal.ts";
+import { clamp, clamp01, dist, ease, mix, toward, turn } from "./math.ts";
+import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, LOOK_R, LOOK_SIDE, SEE_R, SEE_SIDE, PULL_ALONG, PULL_SIDE, REACH, SPRAY_PER_SIZE, rootRadius } from "./tuning.ts";
 import { pump, type World } from "./world.ts";
 
 /** Where a fire is, seen from the rocket: distance along the ground, and the turn from the nose (left is positive). */
@@ -25,15 +27,19 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   const near = REACH - PULL_ALONG, far = REACH * w.tune.reach + PULL_ALONG;
 
   // The light pull: the nearest root that the nose almost points at.
-  const asked = s.goal?.kind === "fire" ? s.goal.id : -1; // the one that the player tapped comes first
+  const asked = s.goal?.kind === "fire" ? s.goal.id! : (input.at && fireAt(s, input.at)?.id) || -1; // the one that the player tapped, or points at, comes first
+  // Water without steering stays on one fire until it is out. It never goes to and fro between two.
+  const free = !s.goal && !byHand(input), kept = !input.water ? 0 : asked > 0 ? asked : w.onFire && s.fires.some((f) => f.id === w.onFire && f.size > 0) ? w.onFire : free ? nextFire(w, ground) : 0;
+  const only = free && kept > 0;
   let best: Fire | null = null, seen: Seen = { d: 0, b: 0 }, cost = Infinity;
   for (const f of s.fires) {
-    if (f.size === 0 || w.burns.get(f.id)?.air) continue;
+    if (f.size === 0 || w.burns.get(f.id)?.air || (only && f.id !== kept)) continue;
     const at = ground.see(f.pos);
     if (at.d > far + 1.5 || Math.abs(at.b) > PULL_SIDE + 0.35) continue;
-    const c = at.d + Math.abs(at.b) * 6 - (f.id === asked ? 8 : 0);
+    const c = at.d + Math.abs(at.b) * 6 - (f.id === asked ? 8 : f.id === kept ? 3 : 0);
     if (c < cost) { cost = c; best = f; seen = at; }
   }
+  w.onFire = !input.water ? 0 : only ? kept : best?.id ?? kept;
   let onSpot = false;
   if (spot && !input.water) {
     const at = ground.see(spot.pos);
@@ -59,7 +65,13 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   }
   if (best && strength > 0 && wet > 0) {
     if (water) w.calm.set(best.id, CALM_AFTER);
-    if (water) { shrink(w, best, (wet * strength * STEP * waterPower(w)) / SPRAY_PER_SIZE); feltBreath(w); }
+    if (water) {
+      const by = (wet * strength * STEP * waterPower(w)) / SPRAY_PER_SIZE, pos = best.pos;
+      shrink(w, best, by);
+      // The flames duck: one splash runs over all that stand close together.
+      if (deep(w)) for (const f of s.fires) if (f !== best && f.size > 0 && dist(f.pos, pos) < SPLASH_R) { shrink(w, f, by); f.wet = Math.max(f.wet, wet * power); w.calm.set(f.id, CALM_AFTER); }
+      feltBreath(w);
+    }
     else feed(w, best, (wet * STEP) / SPRAY_PER_SIZE);
   }
 
@@ -68,7 +80,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   for (const f of s.fires) {
     if (f.size === 0) continue;
     const at = ground.see(f.pos);
-    if (f.id === asked && at.d < LOOK_R) { look = at; break; }
+    if ((f.id === asked && at.d < LOOK_R) || (only && f.id === kept)) { look = at; break; }
     if (at.d < (look?.d ?? LOOK_R) && Math.abs(at.b) < LOOK_SIDE) look = at;
   }
 
@@ -85,6 +97,18 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   return { touch: strength > 0.2 ? { tool: water ? "water" : "fire", at: land.pos, power: strength } : null, look };
 }
 
+/** The fire that is the least trouble to reach: near, and before the nose. Farther away only one that the player sees: the rocket glides there. */
+function nextFire(w: World, ground: Ground): number {
+  const view = w.s.rocket.view ?? w.s.rocket.nose, turned = turn(w.s.rocket.nose, view, w.s.rocket.up);
+  let best = 0, cost = Infinity;
+  for (const f of w.s.fires) {
+    if (f.size === 0 || w.burns.get(f.id)?.air) continue;
+    const at = ground.see(f.pos), c = at.d + Math.abs(at.b) * 2;
+    if (c < cost && (at.d < LOOK_R || (at.d < SEE_R && Math.abs(at.b - turned) < SEE_SIDE))) { cost = c; best = f.id; }
+  }
+  return best;
+}
+
 const mostOf = (w: World, f: Fire) => w.burns.get(f.id)?.most ?? FIRE_MAX;
 
 export function shrink(w: World, f: Fire, by: number) {
@@ -92,6 +116,7 @@ export function shrink(w: World, f: Fire, by: number) {
   f.size = Math.max(0, f.size - by);
   if (f.size < GIVE_UP) f.size = 0;
   if (f.size === 0) {
+    endLeap(w, f);
     f.breath = f.breath === undefined ? undefined : 0;
     w.events.push({ e: "fireOut", id: f.id, pos: f.pos, last: w.s.fires.every((o) => o.size === 0) });
   } else if (Math.ceil(f.size) < Math.ceil(was)) w.events.push({ e: "fireSmaller", id: f.id, pos: f.pos });

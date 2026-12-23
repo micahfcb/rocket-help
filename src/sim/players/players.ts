@@ -1,6 +1,7 @@
 /** Scripted players. They see what the screen shows (the state), late and a little wrong, and answer only with an Input. */
 import type { Fire, Found, Input, LevelState, Thing, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
+import { DEEP } from "../breath.ts";
 import { angle, dist, norm, rotate, scale } from "../math.ts";
 import { LAND_BIG } from "../phases/climb-plan.ts";
 import { placeRules } from "../places.ts";
@@ -10,11 +11,11 @@ import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./f
 import { meltFalls, meltIce, trickLetters } from "./ice.ts";
 import { dreaming, noticed, type Mind } from "./mind.ts";
 import { trickUnicorn } from "./red.ts";
-import { SKILLS, type Skill, type Skilled } from "./skills.ts";
+import { SKILLS, STRONG_WAITER, WAITER, type Skill, type Skilled } from "./skills.ts";
 
 export type Player = (s: LevelState) => Input;
 export const LAZY = ["none", "masher", "tapper", "collector"] as const;
-export type PlayerName = (typeof LAZY)[number] | Skilled;
+export type PlayerName = (typeof LAZY)[number] | Skilled | "waiter" | "strong waiter";
 export const PLAYERS: PlayerName[] = [...LAZY, "sloppy", "beginner", "weak", "average", "strong", "shooter", "planner"];
 
 export function createPlayer(name: PlayerName, seed: number): Player {
@@ -24,6 +25,8 @@ export function createPlayer(name: PlayerName, seed: number): Player {
     case "masher": return masher(rnd);
     case "tapper": return tapper(rnd);
     case "collector": return collector(rnd);
+    case "waiter": return person(WAITER, rnd);
+    case "strong waiter": return person(STRONG_WAITER, rnd);
     default: return person(SKILLS[name], rnd);
   }
 }
@@ -183,7 +186,13 @@ function fight(m: Mind, s: LevelState, i: Input) {
   // The planner arrives with a full tank.
   if (k.plans && s.tank < Math.min(1, work(s, f) / 5) - 0.1 && bearing(s, f.pos).d > (wayOf(s, f) === "group" ? 8 : 12) && s.phase === "planet") { m.refill = true; return; }
   const there = flyTo(h, s, i, f.pos, s.setup.powers.includes("reach") ? 7 : 5.8), at = bearing(s, f.pos);
-  if (there || (at.d < 8.5 + k.wrong * 2 && Math.abs(at.off) < 0.5 + k.wrong)) i.water = true;
+  if (there || (at.d < 8.5 + k.wrong * 2 && Math.abs(at.off) < 0.5 + k.wrong)) i.water = !k.waits || flamesDuck(m, s);
+}
+/** It sees or hears the breath, and answers half as late as to something new: the breath comes again and again. */
+function flamesDuck(m: Mind, s: LevelState) {
+  if (s.breath === undefined) return true;
+  if (s.breath > DEEP) { m.seen.delete("duck"); return false; }
+  return noticed(m, s, "duck", -m.k.late / 2);
 }
 
 const wayOf = (s: LevelState, f: Fire) => (f.source === undefined || s.phase !== "planet" ? undefined : placeRules(s.setup.place).def.fires[f.source].way?.kind);

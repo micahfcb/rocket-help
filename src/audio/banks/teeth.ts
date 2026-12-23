@@ -1,0 +1,28 @@
+// Written by src/audio/synth/build.ts. Do not edit.
+import type { Bank } from "../bank.ts";
+export const teeth: Bank = { file: "teeth", mark: 0.05, seconds: 29.4, sounds: {
+  "ivory.70": {"takes":[[0.15,0.37746]],"gain":1.11,"note":70},
+  "ivory.82": {"takes":[[0.558,0.32927]],"gain":0.7747,"note":82},
+  "keyTick": {"takes":[[0.918,0.02292],[0.971,0.02273]],"gain":0.9682},
+  "chatter": {"takes":[[1.074,1]],"gain":1.0941,"loop":true},
+  "teethIntro": {"takes":[[2.154,2.08125]],"gain":2.6138},
+  "teethSign": {"takes":[[4.266,2.39954]],"gain":0.8195},
+  "teethLock": {"takes":[[6.696,0.79731]],"gain":1.3432},
+  "teethBite": {"takes":[[7.524,0.77525]],"gain":2.7651},
+  "teethPant": {"takes":[[8.38,1.14285]],"gain":0.6569,"loop":true},
+  "teethStrain": {"takes":[[9.603,0.78904],[10.423,0.78512]],"gain":0.5881},
+  "teethCrack": {"takes":[[11.239,0.18571]],"gain":3.1251},
+  "teethChew": {"takes":[[11.455,0.37994],[11.865,0.37983]],"gain":0.7291},
+  "teethHurt": {"takes":[[12.275,1.9745]],"gain":1.2507},
+  "teethBoing": {"takes":[[14.28,0.49625]],"gain":0.8258},
+  "teethSnap": {"takes":[[14.807,0.12979]],"gain":1.7263},
+  "teethYum": {"takes":[[14.967,0.57371]],"gain":0.4988},
+  "teethTing": {"takes":[[15.571,0.61273]],"gain":0.5198},
+  "teethCrunch": {"takes":[[16.214,1.40415]],"gain":1.0385},
+  "teethHot": {"takes":[[17.649,0.93804]],"gain":0.6363},
+  "teethRing": {"takes":[[18.618,0.67342]],"gain":1.5449},
+  "teethMmh": {"takes":[[19.322,0.81885]],"gain":0.3967},
+  "teethGargle": {"takes":[[20.171,1.09969]],"gain":0.72},
+  "teethOut": {"takes":[[21.301,7.3861]],"gain":0.8018},
+  "teethSleep": {"takes":[[28.718,0.68663]],"gain":0.2199},
+} };

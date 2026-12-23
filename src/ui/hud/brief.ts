@@ -1,28 +1,47 @@
-import type { LevelState, Phase } from "../../contract.ts";
-import { has, img } from "../img.ts";
-import { isAction, TRY, type Try } from "../pictures.ts";
+import type { LevelState, Phase, PlaceId } from "../../contract.ts";
+import { img } from "../img.ts";
+import { bossPictureOr, stepPicture } from "../pictures.ts";
 import { speak } from "../voice.ts";
 import { centerIn } from "./motion.ts";
 
 type Part = NonNullable<LevelState["part"]>;
-type Brief = {
+/** One step, one picture, one line. */
+type Card = {
+  /** Its name, and the name of its picture. The picture of the place comes first: `ice-try-spray` before `try-spray`. */ show: string;
   /** Said. */ line: string;
-  /** Written under the pictures: very short, one for each picture. */ words: string[];
-  /** Pictures, in the order in which they happen. */ show: string[];
-  /** Where the hand taps in the first picture, from 0 to 1. */ tap?: [number, number];
+  /** Written under the picture: very short. */ words: string;
+  /** Where the hand taps in the picture, from 0 to 1. */ tap?: [number, number];
   seconds: number;
+  /** Not shown by itself, only when the player is stuck. */ later?: boolean;
 };
 
-/** What to do now, at the start of each part. The gift has its own screen with large pictures. */
-const BRIEFS: Partial<Record<Part, Brief>> = {
-  launch: { line: "Hold the button, then let go!", words: ["Hold, then let go!"], show: ["launch"], tap: [.52, .56], seconds: 2.5 },
-  climb: { line: "Fly to the shiny things!", words: ["Catch them!"], show: ["do-climb"], tap: [.66, .34], seconds: 2.5 },
-  fires: { line: "Put out the fires! Tap a fire.", words: ["Put out the fires!"], show: ["try-spray"], tap: [.72, .62], seconds: 2.8 },
-  cave: { line: "The fire is hiding in the cave. Tap it!", words: ["Into the cave!"], show: ["do-cave"], tap: [.58, .72], seconds: 2.8 },
-  presents: { line: "Bring presents to the kids!", words: ["Bring presents!"], show: ["do-give"], tap: [.76, .62], seconds: 2.6 },
+const CARDS = {
+  launch: { show: "launch", line: "Hold the button, then let go!", words: "Hold, then let go!", tap: [.52, .56], seconds: 2.5 },
+  climb: { show: "do-climb", line: "Fly to the shiny things!", words: "Catch them!", tap: [.66, .34], seconds: 2.5 },
+  fires: { show: "try-spray", line: "Put out the fires! Tap a fire.", words: "Put out the fires!", tap: [.72, .62], seconds: 2.8 },
+  cave: { show: "do-cave", line: "The fire is hiding in the cave. Tap it!", words: "Into the cave!", tap: [.58, .72], seconds: 2.8 },
+  inside: { show: "try-spray", line: "Spray the big fire!", words: "Spray it!", tap: [.72, .62], seconds: 2.6, later: true },
+  wash: { show: "try-spray", line: "Water! Now spray the fire!", words: "Spray it!", tap: [.72, .62], seconds: 2.2 },
+  presents: { show: "do-give", line: "Bring presents to the kids!", words: "Bring presents!", tap: [.76, .62], seconds: 2.6 },
+  // Where flame opens the way.
+  chunk: { show: "do-chunk", line: "Melt the ice with fire!", words: "Melt it!", seconds: 2.2 },
+  melt: { show: "do-melt", line: "The fire is under the ice. Melt the ice!", words: "Melt the ice!", tap: [.45, .74], seconds: 2.8 },
+  hole: { show: "do-cave", line: "Tap the hole. Fly in!", words: "Fly in!", tap: [.47, .82], seconds: 2.2 },
+  flood: { show: "do-flood", line: "Melt the ice! Water comes out!", words: "Melt the ice!", tap: [.68, .5], seconds: 2.6 },
+} satisfies Record<string, Card>;
+
+/** A boss: what opens it, and what to do while it is open. `more` comes in the second round, when it asks for more than before. */
+const FIGHTS: Record<string, { first: Card; open: Card; more?: Card }> = {
+  egg: {
+    first: { show: "try-bonk", line: "Hide behind a rock!", words: "Hide!", seconds: 2.4 },
+    open: { show: "try-throw", line: "Throw the wheel!", words: "Throw!", seconds: 1.8 },
+  },
+  letters: {
+    first: { show: "try-eyes", line: "Spray its eyes!", words: "Spray its eyes!", seconds: 2.4 },
+    open: { show: "try-cut", line: "Throw the stars!", words: "Throw!", seconds: 1.8 },
+    more: { show: "try-eyes", line: "Spray both eyes!", words: "Both eyes!", seconds: 2 },
+  },
 };
-const BOSS_LINES: Record<string, string> = { egg: "Hide behind a rock, then throw the wheel!", letters: "Spray its eyes, then throw the stars!" };
-const BOSS_WORDS: Partial<Record<Try, string>> = { bonk: "Hide!", throw: "Throw!", water: "Spray!", star: "Throw!", ornament: "Throw!", land: "Throw!" };
 
 /** The films before and after a part have no controls. The picture waits until the player can do it. */
 const PLAYED = new Set<Phase>(["launch", "climb", "planet", "inside", "boss", "presents"]);
@@ -31,42 +50,48 @@ export const STOPS = ["fires", "cave", "boss", "presents"] as const;
 const ORDER: Part[] = ["launch", "climb", ...STOPS, "gift"];
 
 /** Seconds without anything useful before the line comes again, and before the large picture comes again too. */
-export const STUCK = 6;
+export const STUCK = 4.5;
 const AGAIN = 14, EVERY = 12;
 
-function bossBrief(id: string): Brief | null {
-  const tries = TRY[id as keyof typeof TRY];
-  if (!tries) return null;
-  return { line: BOSS_LINES[id] ?? "Now throw it!", words: tries.map((t) => BOSS_WORDS[t] ?? "Try this!"), show: tries.map((t) => (isAction(t) ? `try-${t}` : t === "water" ? "water" : `tool-${t}`)), seconds: tries.length > 1 ? 4.4 : 3 };
+/** Which step it is now. */
+function cardFor(s: LevelState, boss: string): Card | null {
+  const fight = FIGHTS[boss];
+  switch (s.part) {
+    case "boss":
+      if (!fight) return null;
+      // Nothing to throw: the hand shows what to catch.
+      if (s.open) return (s.right ?? -1) >= 0 ? fight.open : null;
+      return (s.boss?.stage ?? 0) > 0 && fight.more ? (s.tip === "eyes" ? fight.more : null) : fight.first;
+    case "climb": return s.tip === "melt" ? CARDS.chunk : CARDS.climb;
+    case "cave":
+      if (s.phase === "inside") return s.tip === "flood" ? CARDS.flood : s.falls === 1 ? CARDS.wash : CARDS.inside;
+      return s.tip === "melt" ? CARDS.melt : s.opening?.glow ? CARDS.hole : CARDS.cave;
+    case "launch": case "fires": case "presents": return CARDS[s.part];
+    default: return null;
+  }
 }
 
 export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement) {
-  const windows = [...el.querySelectorAll<HTMLElement>(".do")], stops = [...row.querySelectorAll<HTMLElement>(".leg")];
-  let part: Part | "" = "", left = 0, again = AGAIN, spoke = false, clue = false, boss = "", place = "", run: Animation | null = null;
+  const box = el.querySelector<HTMLElement>(".do")!, stops = [...row.querySelectorAll<HTMLElement>(".leg")];
+  let part: Part | "" = "", left = 0, again = AGAIN, spoke = false, clue = false, boss = "", place: PlaceId | "" = "", now: Card | null = null, run: Animation | null = null;
 
-  /** Parts that were explained since the start of the level. */
-  const told = new Set<Part>();
+  /** Steps that were explained since the start of the level. */
+  const told = new Set<Card>();
 
-  const lineOf = (p: Part): Brief | null => (p === "boss" ? bossBrief(boss) : BRIEFS[p] ?? null);
-
-  function open(b: Brief, calm: boolean) {
-    run?.cancel(); run = null;
-    windows.forEach((w, i) => {
-      const name = b.show[i];
-      w.hidden = !name;
-      if (!name) return;
-      w.dataset.show = name;
-      w.querySelector<HTMLImageElement>(".film")!.src = img(name);
-      w.querySelector<HTMLImageElement>(".after")!.src = img(name === "try-spray" ? "try-spray-low" : name === "launch" ? "launch-cap" : name.startsWith("tool-") ? name.slice(5) : name);
-      w.querySelector("b")!.textContent = b.words[i] ?? "";
-    });
+  function open(b: Card, calm: boolean, voice: boolean) {
+    run?.cancel(); run = null; now = b;
+    box.dataset.show = b.show;
+    const name = stepPicture(b.show, place as PlaceId);
+    box.querySelector<HTMLImageElement>(".scene")!.src = img(name);
+    box.querySelector<HTMLImageElement>(".after")!.src = img(b.show === "try-spray" ? stepPicture("try-spray-low", place as PlaceId) : b.show === "launch" ? "launch-cap" : name);
+    box.querySelector("b")!.textContent = b.words;
     const hand = el.querySelector<HTMLElement>(".glove")!;
     hand.hidden = !b.tap;
     if (b.tap) { hand.style.left = `${11.6 + b.tap[0] * 76.8}%`; hand.style.top = `${11.6 + b.tap[1] * 76.8}%`; }
-    el.classList.toggle("two", b.show.length > 1);
     el.classList.toggle("on", true);
     left = b.seconds;
     if (!calm) el.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1.06)", opacity: 1, offset: .6 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "ease-out" });
+    if (voice) speak(b.line, 4000, () => left > 0 && now === b);
   }
 
   /** It flies to its place in the row at the top, so that the row explains itself. */
@@ -85,31 +110,35 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
   return {
     /** While the large picture stands, no other hand and voice. */
     get on() { return left > 0; },
-    step(s: LevelState, dt: number, bossId: string, calm: boolean, voice: boolean, taken: "left" | "right" | null = null) {
+    /** `side`: where it has room, when that is not the free side of the hand. "low" is the middle of a low phone, beside the buttons. */
+    step(s: LevelState, dt: number, bossId: string, calm: boolean, voice: boolean, side: "left" | "right" | "low" | null = null) {
       if (bossId !== boss || s.setup.place !== place) {
         boss = bossId; place = s.setup.place;
-        stops[2]!.querySelector<HTMLImageElement>(".what")!.src = img(has(`boss-${boss}`) ? `boss-${boss}` : "heart-boss");
+        stops[1]!.querySelector<HTMLImageElement>(".what")!.src = img(stepPicture("do-cave", place));
+        stops[2]!.querySelector<HTMLImageElement>(".what")!.src = img(bossPictureOr(boss, "heart-boss"));
       }
-      const now = s.part ?? "";
-      if (now !== part) {
-        part = now;
-        if (now === "launch") told.clear();
-        const at = ORDER.indexOf(now as Part);
-        row.classList.toggle("on", at >= 0 && now !== "gift");
-        stops.forEach((el, i) => { const k = ORDER.indexOf(STOPS[i]!); el.classList.toggle("done", at > k); el.classList.toggle("now", at === k); });
+      const at = s.part ?? "";
+      if (at !== part) {
+        part = at;
+        if (at === "launch") told.clear();
+        const k = ORDER.indexOf(at as Part);
+        row.classList.toggle("on", k >= 0 && at !== "gift");
+        stops.forEach((el, i) => { const n = ORDER.indexOf(STOPS[i]!); el.classList.toggle("done", k > n); el.classList.toggle("now", k === n); });
         if (left > 0) close(calm);
       }
-      const idle = s.idle ?? 0, b = now ? lineOf(now) : null, playing = PLAYED.has(s.phase);
+      const idle = s.idle ?? 0, b = cardFor(s, boss), playing = PLAYED.has(s.phase);
       if (idle < STUCK) { spoke = false; again = AGAIN; }
-      if (left <= 0 && !run) { el.classList.toggle("at-right", taken === "left"); el.classList.toggle("at-left", taken === "right"); }
+      if (left <= 0 && !run) for (const q of ["left", "right", "low"]) el.classList.toggle(`at-${q}`, side === q);
       if (b && playing) {
-        if (!told.has(now as Part)) { told.add(now as Part); open(b, calm); if (voice) speak(b.line, 0); }
-        else if (s.clue && !clue) { open(b, calm); if (voice) speak(b.line, 0); }
-        else if (left <= 0 && idle >= STUCK && !spoke) { spoke = true; if (voice) speak(b.line, 4000); }
-        else if (left <= 0 && idle >= again && !s.boss) { again += EVERY; open(b, calm); if (voice) speak(b.line, 4000); }
+        // A new step waits until the picture before it has been read. A boss does not wait.
+        if (!told.has(b) && !b.later && (left <= 0 || s.boss)) { told.add(b); open(b, calm, voice); }
+        // Two chances went by: explain the fight once more, from the start.
+        else if (s.clue && !clue) { const fight = FIGHTS[boss]; if (fight) told.delete(fight.open); if (b !== fight?.open) open(b, calm, voice); }
+        else if (left <= 0 && idle >= STUCK && !spoke) { spoke = true; if (voice) speak(b.line, 4000, () => part === at); }
+        else if (left <= 0 && idle >= again && !s.boss) { again += EVERY; open(b, calm, voice); }
       }
       clue = !!s.clue;
-      if (left > 0 && ((left -= dt) <= 0 || !playing)) close(calm);
+      if (left > 0 && ((left -= dt) <= 0 || !playing || (s.boss && b !== now))) close(calm);
     },
   };
 }

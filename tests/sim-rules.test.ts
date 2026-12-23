@@ -64,8 +64,8 @@ test("fire: after water it does not grow again for 6 s", () => {
 test("fire: nobody steers, and the nose turns to the nearest one by itself", () => {
   const g = oneFire(4, 6), o = (g.w.own.globe as { orbit: { f: { nose: number[] } } }).orbit; o.f.nose = o.f.nose.map((x) => -x); g.run(1.2); assert.ok(has(g.run(1.5, WATER), "fireSmaller"));
 });
-test("fire: water beside it does nothing", () => {
-  const g = oneFire(3, 14); g.run(1.5, WATER); assert.ok(g.fire.size >= 3);
+test("fire: water does nothing to a fire that is far away and not in the picture", () => {
+  const g = oneFire(3, 14), f = (g.w.own.globe as { orbit: { f: { nose: number[]; view: number[] } } }).orbit.f; f.nose = f.nose.map((x) => -x); f.view = f.view.map((x) => -x); g.run(3, WATER); assert.ok(g.fire.size >= 3);
 });
 test("fire: the flame thrower feeds it", () => {
   const g = oneFire(3); const ev = g.run(1.2, FIRE); assert.ok(g.fire.size > 3.8); assert.ok(has(ev, "fireFed"));

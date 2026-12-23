@@ -1,12 +1,14 @@
-import type { Fire, LevelState, Phase } from "../contract.ts";
+import type { Ev, Fire, LevelState, Phase } from "../contract.ts";
 import { Breaths } from "./breaths.ts";
-import type { Air, BossSound, Levels, PlaceSound } from "./kinds.ts";
+import type { Air, BossSound, Levels, Live, MakeLive, PlaceSound } from "./kinds.ts";
 import type { Player } from "./music/player.ts";
 import { clamp01, far, mix, surface } from "./scale.ts";
 import type { Voices } from "./voices.ts";
 
 const FLYING: ReadonlySet<Phase> = new Set(["climb", "arrive", "planet", "enter", "inside", "exit", "bossIntro", "boss", "bossOut", "presents", "gift"]);
 const HEARTS_COUNT: ReadonlySet<Phase> = new Set(["climb", "planet", "inside", "boss"]);
+const IN_FIGHT: ReadonlySet<Phase> = new Set(["bossIntro", "boss", "bossOut"]);
+const CALM_ACTS = new Set(["sign", "attack", "slash", "blow", "aim", "laser", "gunk", "sting", "bite"]);
 const QUICK = 0.95; // sizes per second: water that hits the root well
 const SWALLOWS = 8; // glugs from empty to full
 
@@ -37,6 +39,8 @@ export class Beds {
   private side = new Map<number, number>();
   private lastWhoosh = 0;
   private counted = 0;
+  /** What only this place and this boss do. */
+  private live: { make: MakeLive; live: Live }[] = [];
   private drops = -1;
   /** How fast the wet fire shrinks, 0 to 1. */
   private speed = 0;
@@ -50,7 +54,10 @@ export class Beds {
   constructor(voices: Voices, player: Player) { this.voices = voices; this.player = player; this.breaths = new Breaths(voices); }
 
   /** A new phase has a new space, so nothing from the old one may be compared with it. */
-  enter() { this.side.clear(); this.awake.clear(); this.counted = 0; this.work.id = -1; this.breaths.clear(); }
+  enter() { this.side.clear(); this.awake.clear(); this.counted = 0; this.work.id = -1; this.breaths.clear(); this.live = []; }
+
+  /** Events that only the place or the boss knows. */
+  tell(e: Ev, s: LevelState): boolean { let heard = false; for (const l of this.live) if (l.live.event?.(e, s)) heard = true; return heard; }
 
   /** The tank is empty, or somebody presses the button of an empty tank: the pipe gurgles, and then it drips. */
   dry() {
@@ -64,7 +71,7 @@ export class Beds {
   /** The last heart: slow and soft. It keeps still while the boss gives a sign, because that is more urgent. */
   private lastHeart(s: LevelState) {
     if (s.hearts !== 1 || s.maxHearts < 2 || !HEARTS_COUNT.has(s.phase)) { this.nextHeart = Math.max(this.nextHeart, this.time + 0.6); return; }
-    if (this.time < this.nextHeart || s.boss?.act === "sign" || s.boss?.act === "attack") return;
+    if (this.time < this.nextHeart || (s.boss && CALM_ACTS.has(s.boss.act))) return;
     this.voices.play("lastHeart", { group: "danger", gain: 1.5, note: this.player.step(0) >= 70 ? this.player.step(0) - 12 : this.player.step(0) });
     this.nextHeart = this.time + 3;
   }
@@ -79,7 +86,7 @@ export class Beds {
       g = mix(0.4, 1, face) * mix(0.5, 1, 1 - (far(o.pos, r.pos) - 6) / 26);
     }
     // In for 1.6 seconds, out for 2.4: slower than a sleeping person.
-    const t = this.time % 4, breath = t < 1.6 ? Math.sin((t / 3.2) * Math.PI) ** 2 : Math.cos(((t - 1.6) / 4.8) * Math.PI) ** 2;
+    const t = this.time % 4, breath = s.breath !== undefined ? Math.max(0, s.breath) : t < 1.6 ? Math.sin((t / 3.2) * Math.PI) ** 2 : Math.cos(((t - 1.6) / 4.8) * Math.PI) ** 2;
     this.voices.bed("fireBig", "world", g * (0.5 + 0.7 * breath), 0.5, 900, "caveRumble");
     this.voices.bed(place?.air.inside.sound ?? "wind", "world", g * (0.2 + 3.4 * breath), 0.55 + 0.25 * breath, 500 + 1300 * breath, "caveBreath");
   }
@@ -97,6 +104,9 @@ export class Beds {
     this.breaths.update(s, wayIn(s, place));
     this.rocket(s);
     this.air(s, place);
+    const makes = [place?.live, IN_FIGHT.has(s.phase) ? boss?.live : undefined].filter((m) => m !== undefined);
+    if (makes.length !== this.live.length || makes.some((m, i) => this.live[i].make !== m)) this.live = makes.map((make) => ({ make, live: make(this.voices, this.player) }));
+    for (const l of this.live) l.live.step(s, dt, this.time);
     if (s.phase === "climb") this.passing(s);
     if (s.phase === "boss" && s.boss && boss) this.walk(s, boss);
     if ((s.phase === "gift" || s.phase === "won" || (s.phase === "presents" && s.party > 0.6)) && this.time > this.nextCheer) {
@@ -176,6 +186,8 @@ export class Beds {
       const d = far(f.pos, s.rocket.pos), w = 1 / (1 + (d / 11) ** 2), b = clamp01((f.size - 1.5) / 2.5);
       small += w * (1 - b) * clamp01(f.size); big += w * b * (0.6 + 0.4 * (f.size / 5)); near += w * f.size / 5;
     }
+    // On the red planet all flames stand tall when the animal breathes out, and duck when it breathes in.
+    const tall = 1 + 0.35 * (s.breath ?? 0); small *= tall; big *= tall;
     this.voices.bed("fireSmall", "world", Math.min(1.2, small * 1.3), 1);
     this.voices.bed("fireBig", "world", Math.min(1.25, big * 1.25), 0.94 + 0.06 * Math.min(1, near));
     if (near > 0.05 && this.time > this.nextSnap) {

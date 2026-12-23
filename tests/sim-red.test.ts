@@ -26,17 +26,30 @@ test("nothing stands under the sleeping animal, and the gate is free", () => {
   for (const f of red.fires) { assert.ok(free(f.dir, 3)); if (f.way && "to" in f.way) assert.ok(free(f.way.to, 2)); } assert.ok(free(red.opening.gate!, 1.5)); assert.ok(backHeight(red, red.opening.dir) > 1);
 });
 test("the breath: in for about 3 s and out for about 3.6 s, with an event at each turn, and flames duck for 2.5 s", () => {
-  const g = planet(), turns: { into: boolean; t: number }[] = []; let deep = 0;
+  const g = at("presents", RED), turns: { into: boolean; t: number }[] = []; let deep = 0;
   for (let i = 0; i < 60 * 13.6; i++) { for (const e of g.level.step(IDLE)) if (e.e === "breath") turns.push({ into: e.into, t: g.s.time }); if (g.s.breath! < DEEP) deep++; assert.ok(Math.abs(g.s.breath!) <= 1); }
   assert.ok(turns.length === 4 && turns.every((x, i) => i === 0 || x.into !== turns[i - 1].into)); assert.ok(deep / 120 > 2.4 && deep / 120 < 2.9, `${deep / 120}`);
 });
-test("water always shrinks a fire, and in a breath in twice as fast", () => {
+test("water always shrinks a fire, and one splash puts out a fire that ducks", () => {
   const drop = (want: "in" | "out") => {
     const g = planet(), f = g.s.fires[0], o = (g.w.own.globe as { orbit: { dir: V3; f: { nose: V3; view: V3 } } }).orbit;
     g.run(8, () => { g.s.rocket.safe = 9; return IDLE; }, () => (want === "in" ? g.s.breath! < DEEP - 0.05 : g.s.breath! > 0.1 && g.s.breath! < 0.5));
-    o.dir = norm(rotate(norm(f.pos), norm(cross(norm(f.pos), red.arrive.dir)), 6 / 16)); o.f.nose = o.f.view = tangent(norm(f.pos), o.dir); for (const x of g.s.fires) if (x !== f) x.size = 0; f.size = 5; g.run(0.5, WATER); const was = f.size; g.run(0.8, WATER); return was - f.size;
+    o.dir = norm(rotate(norm(f.pos), norm(cross(norm(f.pos), red.arrive.dir)), 6 / 16)); o.f.nose = o.f.view = tangent(norm(f.pos), o.dir); for (const x of g.s.fires) if (x !== f) x.size = 0; f.size = 5; g.run(0.4, WATER); const was = f.size; g.run(0.3, WATER); return was - f.size;
   };
-  const slow = drop("out"), fast = drop("in"); assert.ok(slow > 0.7, `${slow}`); assert.ok(fast > slow * 1.8 && fast < slow * 2.2, `${fast} and ${slow}`);
+  const slow = drop("out"), fast = drop("in"); assert.ok(slow > 0.3, `${slow}`); assert.ok(fast > slow * 4, `${fast} and ${slow}`);
+});
+test("the breath is worth it: who lets go of the water near a fire sees it duck within 2 s, and saves the planet clearly faster", () => {
+  const near = (water: boolean) => { const g = planet(), f = g.s.fires[0], o = (g.w.own.globe as { orbit: { dir: V3 } }).orbit; o.dir = norm(rotate(norm(f.pos), norm(cross(norm(f.pos), red.arrive.dir)), 6 / 16)); g.w.own.breath = { t: 0.1, hurry: false, learned: 0, quiet: 0 }; let t = 0; g.run(12, () => { g.s.tank = 1; f.size = 5; t += 1 / 60; return press({ water }); }, () => g.s.breath! < DEEP); return t; };
+  assert.ok(near(false) < 2, `${near(false)}`); assert.ok(near(true) > 8, `${near(true)}`);
+  const mean = (name: Parameters<typeof playRound>[0]) => { let t = 0; for (let i = 1; i <= 20; i++) t += playRound(name, setupOf(i, RED), { stop: "enter" }).savedAt; return t / 20; };
+  assert.ok(mean("strong waiter") < mean("strong") * 0.7); assert.ok(mean("waiter") < mean("beginner"));
+});
+test("the reveal shows the trick: a ball of water falls into a small wheel, and the wings are wet. Nothing hurts", () => {
+  const g = at("bossIntro", RED); let ball = 0; const ev = g.run(9, () => { if (g.s.things.some((x) => x.kind === "drop")) ball++; return IDLE; }, () => g.s.phase === "boss");
+  assert.ok(ball > 45); assert.equal(count(ev, "meet"), 1); assert.ok(!has(ev, "hurt")); assert.equal(g.s.boss!.v.wet, 0); assert.equal(g.s.things.length, 0); assert.equal(wheels(g).length, 0);
+});
+test("water reaches the horn from every height, and no wheel hurts while it sits on the perch", () => {
+  for (const y of [-6, 0, 5]) { const g = at("boss", RED), b = g.s.boss!; b.stage = 1; g.run(20, IDLE, () => wheels(g).length > 0); b.v.wet = 1; g.run(0.05); moveTo(g.w, 0, y); assert.ok(wheels(g).every((x) => x.fake)); g.run(3.4, WATER); assert.equal(b.stage, 2, `from ${y}`); assert.equal(g.s.hearts, g.s.maxHearts); }
 });
 test("the first fire walks to and fro with the breath, and water holds it", () => {
   const g = planet(), f = g.s.fires[0], all: V3[] = []; g.run(8, () => { all.push(f.pos); return IDLE; }); const span = Math.max(...all.map((p) => flat(p, all[0]))); assert.ok(span > 1 && span < 5, `${span} m`);
@@ -87,7 +100,7 @@ test("the water button alone wins: two wheels, the perch, the horn, three times"
 test("standing still costs hearts. Flying aside, a rock, or half of the water does not", () => {
   const play = (how: "still" | "aside" | "rock" | "half") => {
     const g = at("boss", RED), hearts = g.s.hearts; let past = 0, sprayed = 0; if (how === "rock") g.w.s.slots[0] = { kind: "land", left: 3 };
-    const ev = g.run(14, () => { const x = wheels(g)[0]; if (how === "aside" && x) moveTo(g.w, x.vel[0] * FLIGHT + 4, 0); const half = how === "half" && !!x && sprayed < 24; if (half) sprayed++; return press({ water: half, slots: [how === "rock" && !!x && x.pos[2] < -6, false, false] }); }, () => { const x = wheels(g)[0]; if (x && x.pos[2] > 0.5) past = 1; return past > 0 || g.s.hearts < hearts; });
+    const ev = g.run(14, () => { const x = wheels(g)[0]; if (how === "aside" && x) moveTo(g.w, x.vel[0] * FLIGHT + 4, 0); const half = how === "half" && !!x && sprayed < 40; if (half) sprayed++; return press({ water: half, slots: [how === "rock" && !!x && x.pos[2] < -6, false, false] }); }, () => { const x = wheels(g)[0]; if (x && x.pos[2] > 0.5) past = 1; return past > 0 || g.s.hearts < hearts; });
     return { lost: hearts - g.s.hearts, ev };
   };
   assert.equal(play("still").lost, 1); assert.equal(play("aside").lost, 0); assert.equal(play("half").lost, 0); const rock = play("rock"); assert.equal(rock.lost, 0); assert.ok(has(rock.ev, "bump"));

@@ -3,13 +3,14 @@
  * How to run it stands in README.md. Only pictures.html loads this file.
  */
 import { Box3, CircleGeometry, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, RingGeometry, ShaderMaterial, Vector3, type Material, type Object3D } from "three";
-import type { Fire, LevelState, Thing, ThingKind, Tier, V3 } from "../../contract.ts";
+import type { Fire, LevelState, PlaceDef, Thing, ThingKind, Tier, V3 } from "../../contract.ts";
+import { ice } from "../../places/ice.ts";
 import { pink } from "../../places/pink.ts";
-import { createKids, type KidAct } from "../../scene/cast/kids.ts";
+import { createKids, SCARVES, type KidAct } from "../../scene/cast/kids.ts";
 import { PAINT, type Paint } from "../../scene/globe/paint.ts";
 import { GROWTH } from "../../scene/globe/plants.ts";
 import { geometryOf, loadModels } from "../../scene/models.ts";
-import { thing } from "../../scene/kit.ts";
+import { has, thing } from "../../scene/kit.ts";
 import { MOODS } from "../../scene/moods.ts";
 import { createScene } from "../../scene/index.ts";
 import { surfacePoint } from "../../sim/ground.ts";
@@ -21,25 +22,28 @@ const canvas = document.querySelector("canvas")!, note = document.getElementById
 export const at = (lon: number, lat: number): V3 => { const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180; return [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)]; };
 
 // Small pictures need larger houses and trees than the game. All copies grow by this number.
-const grow = { by: 1 }, setMatrixAt = InstancedMesh.prototype.setMatrixAt, bigger = new Matrix4(), v = new Vector3();
-InstancedMesh.prototype.setMatrixAt = function (i, m) { return setMatrixAt.call(this, i, grow.by === 1 || (this.material as Material).depthTest === false ? m : bigger.copy(m).scale(v.setScalar(grow.by))); };
+const grow = { by: 1, /** Models that keep their size. */ not: [] as string[] }, sizeOf = (g: unknown) => (grow.not.some((n) => has(n) && geometryOf(n) === g) ? 1 : grow.by), setMatrixAt = InstancedMesh.prototype.setMatrixAt, bigger = new Matrix4(), v = new Vector3();
+InstancedMesh.prototype.setMatrixAt = function (i, m) { return setMatrixAt.call(this, i, grow.by === 1 || (this.material as Material).depthTest === false ? m : bigger.copy(m).scale(v.setScalar(sizeOf(this.geometry)))); };
+
+/** The place that is built now. The planets of the map are all planet 1 in another dress. */
+let home: PlaceDef = pink;
 
 /** A place to stand on the ground: `(right, up, ahead)` in metres, seen by someone who looks along `heading` degrees from north. */
 function ground(lon: number, lat: number, heading: number) {
-  const up = at(lon, lat), o = surfacePoint(pink, up), east = norm(cross([0, 1, 0], up)), north = cross(up, east), a = (heading * Math.PI) / 180;
+  const up = at(lon, lat), o = surfacePoint(home, up), east = norm(cross([0, 1, 0], up)), north = cross(up, east), a = (heading * Math.PI) / 180;
   const ahead = add(scale(north, Math.cos(a)), east, Math.sin(a)), right = cross(ahead, up);
   return { up, ahead, right, at: (r: number, u: number, f: number): V3 => add(add(add(o, right, r), up, u), ahead, f) };
 }
 
 const calmAir = MOODS.globe.fog.slice() as V3;
 const blank = (): LevelState => ({
-  setup: { place: "pink", rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase: "planet", t: 3, time: 30,
+  setup: { place: home.id, rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase: "planet", t: 3, time: 30,
   rocket: { pos: [0, -60, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.7, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
   fires: [], opening: null, heat: 0.2, things: [], shots: [], jet: { on: false, pressure: 1, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water" },
   boss: null, presents: { held: 0, given: 0, total: 10 }, party: 0, partyFrom: [0, 0, 1], offer: null, goals: { saved: false, noHouseLost: true, allPresents: false }, housesLost: [], lostTo: null, hint: null,
 });
 let id = 1;
-const fire = (lon: number, lat: number, size: number, wet = 0): Fire => ({ id: id++, pos: surfacePoint(pink, at(lon, lat)), normal: at(lon, lat), size, wet, miss: 0 });
+const fire = (lon: number, lat: number, size: number, wet = 0): Fire => ({ id: id++, pos: surfacePoint(home, at(lon, lat)), normal: at(lon, lat), size, wet, miss: 0 });
 const float = (kind: ThingKind, pos: V3, r: number, skin = 0): Thing => ({ id: id++, kind, skin, pos, r, alert: 0 });
 
 pink.kids = [];
@@ -55,15 +59,15 @@ let kids: ReturnType<typeof createKids> | null = null;
 function children(list: { lon: number; lat: number; to: V3; body: 0 | 1; color: number; act: KidAct; size?: number }[]) {
   if (kids) { scene.frame.scene.remove(kids.root); kids.dispose(); }
   kids = createKids(list.map((k) => {
-    const up = new Vector3(...at(k.lon, k.lat)), foot = new Vector3(...surfacePoint(pink, at(k.lon, k.lat))), face = new Vector3(...k.to).sub(foot); face.addScaledVector(up, -face.dot(up)).normalize();
+    const up = new Vector3(...at(k.lon, k.lat)), foot = new Vector3(...surfacePoint(home, at(k.lon, k.lat))), face = new Vector3(...k.to).sub(foot); face.addScaledVector(up, -face.dot(up)).normalize();
     const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(up, face), up, face));
-    return { body: k.body, color: k.color, matrix: new Matrix4().compose(foot, turn, new Vector3().setScalar(k.size ?? 1)) };
+    return { body: k.body, color: k.color, ...(home === ice ? { scarf: SCARVES[k.color % 3] } : {}), matrix: new Matrix4().compose(foot, turn, new Vector3().setScalar(k.size ?? 1)) };
   }));
   // A soft shade under the feet.
   list.forEach((k, i) => {
     const up = at(k.lon, k.lat), dot = new Mesh(new CircleGeometry(0.42 * (k.size ?? 1), 40), new ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false,
       vertexShader: "varying vec2 q; void main() { q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 q; void main() { float k = max(1. - length(q), 0.); gl_FragColor = vec4(.05, .01, .09, k * k * (3. - 2. * k) * .8); }" }));
-    dot.position.set(...add(surfacePoint(pink, up), up, 0.06)); dot.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...up)); dot.renderOrder = 5; kids!.root.add(dot); kids!.act(i, k.act);
+    dot.position.set(...add(surfacePoint(home, up), up, 0.06)); dot.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...up)); dot.renderOrder = 5; kids!.root.add(dot); kids!.act(i, k.act);
   });
   scene.frame.scene.add(kids.root);
 }
@@ -112,6 +116,7 @@ type Recipe = {
   size: [number, number]; seconds: number; make(): LevelState;
   /** Names of the groups that are drawn on a clear ground. Without it the whole scene is drawn. */
   only?: string[]; hide?: string[]; place?: string; night?: number;
+  /** A real planet of the game. Without it: the pink one. */ on?: PlaceDef; /** How much larger the houses and trees are than in the game. */ grow?: number; /** Brighter than in the game: a planet on the map must shine. */ gain?: number; /** Takes the violet light of the party off the snow. */ tint?: V3;
   /** Draws only a part of a larger picture: its width and height, then left, top, width and height of the part. */
   part?: [number, number, number, number, number, number];
   /** A burst or another event, a moment before the picture. */
@@ -229,13 +234,27 @@ const globe = (name: string, mode: "burning" | "saved" | "dark"): Recipe => ({
 });
 for (const name of Object.keys(LOOKS)) for (const mode of ["burning", "saved", "dark"] as const) if (mode === "dark" || !/^p\d/.test(name)) RECIPES[`${name}-${mode}`] = globe(name, mode);
 
+/** The ice planet is finished: its pictures show the real one, with the village at the frozen lake. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`ice-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow"], on: ice, grow: 1.6, gain: { dark: 1.2, burning: 1.6, saved: 2.3 }[mode], tint: mode === "saved" ? [1.02, 1.24, 0.98] : undefined, night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(6, 77), 90); view.at = [0, 0, 0]; view.up = at(6, -6); view.fov = (2 * Math.atan(24 / 90) * 180) / Math.PI;
+    if (mode !== "saved") s.opening = { pos: surfacePoint(ice, at(12, 44)), normal: at(12, 44), smoke: 0, open: 0, glow: surfacePoint(ice, at(12, 44)), bubbles: 0.5 };
+    if (mode === "burning") s.fires = [fire(-26, 16, 9), fire(38, 18, 9), fire(-66, 44, 8), fire(120, 50, 7)];
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
 /** One low key light: the side away from it sinks into blue shade. A planet that nobody has reached yet sleeps in the dark. */
-function shadePlanet(image: ImageData, night: number) {
+function shadePlanet(image: ImageData, night: number, gain = 1, light: V3 = [1, 1, 1]) {
   const { data, width: w, height: h } = image, r = w / 3;
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
     const k = Math.min(1, Math.max(0, 0.5 + ((x - w / 2) * -0.5 + (y - h / 2) * -0.86) / r / 1.7)), t = k * k * (3 - 2 * k), hot = Math.min(1, Math.max(0, (data[i] - data[i + 2] - 90) / 70)) * (night < 1 ? 0 : 1);
     const gray = data[i] * 0.3 + data[i + 1] * 0.55 + data[i + 2] * 0.15, tint = [0.5, 0.5, 0.74];
-    for (let c = 0; c < 3; c++) { const base = night < 1 ? data[i + c] * 0.6 + gray * 0.4 : data[i + c], low = tint[c]; data[i + c] = Math.min(255, base * (hot + (1 - hot) * (low + (1.06 - low) * t)) * night * (night < 1 ? [0.62, 0.72, 1.25][c] : 1)); }
+    for (let c = 0; c < 3; c++) { const raw = Math.min(255, 255 * light[c] * (1 - (1 - data[i + c] / 255) ** gain)), base = night < 1 ? raw * 0.6 + gray * 0.4 : raw, low = tint[c]; data[i + c] = Math.min(255, base * (hot + (1 - hot) * (low + (1.06 - low) * t)) * night * (night < 1 ? [0.62, 0.72, 1.25][c] : 1)); }
+    const rim = Math.hypot(x - w / 2, y - h / 2) / w; if (rim > 0.44) data[i + 3] *= Math.max(0, 1 - (rim - 0.44) / 0.055); // nothing ends in a straight line at the edge
+    if (gain > 1 && rim > 0.34 && data[i + 3] < 235) data[i + 3] *= Math.max(0, 1 - (rim - 0.34) / 0.13) ** 1.5; // the haze around the ice planet is wide
     if (night < 1) data[i + 3] *= 1 - 0.55 * Math.max(0, Math.min(1, (Math.hypot(x - w / 2, y - h / 2) / r - 1.02) / 0.1)) * (data[i + 3] < 200 ? 1 : 0);
   }
 }
@@ -342,8 +361,111 @@ RECIPES["boss-egg"] = {
   },
 };
 
+// ------------------------------------------------------------ the same steps on the ice planet
+const cold = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: ice, ...recipe, /* The village needs its children while it is built. The pictures have their own. */ hide: ["children", ...(recipe.hide ?? [])] });
+/** Puts one model into the picture. `near` is where its front looks: right, up, toward the eye. */
+const put = (name: string, x: number, y: number, far: number, size: number, near: V3) => {
+  const o = thing(name), p = point(x, y, far); o.position.set(...p); o.scale.setScalar(size); o.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...toward(p, ...near))); props.add(o);
+};
+const icySpray = (size: number, wet: number, seconds: number): Recipe => cold({
+  seconds, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(18, 9, 0), f = fire(24, 12, size, wet); children([]);
+    view.eye = g.at(0.6, 3.9, -4.6); view.at = g.at(0.6, 1.9, 3); view.up = g.up; view.fov = 46;
+    f.pos = g.at(2.1, 0, 1.6); f.normal = g.up; s.fires = [f];
+    const hero = point(0.3, 0.44, 6.6); rocketAt(s, hero, toward(hero, 0.86, 0.5, -0.1), toward(hero, 0, 0.1, 1));
+    s.jet = { ...s.jet, on: true, to: f.pos, hit: f.normal, aim: f.pos }; return s;
+  },
+});
+/** The thin place in the frozen lake: flame works on it, and then the way in is open. */
+const lake = (open: number): Recipe => cold({
+  seconds: open < 1 ? 1.1 : 2, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), g = ground(10, 62, 180), pos = g.at(0, 0, 0); children([]);
+    s.opening = { pos, normal: g.up, smoke: 0.2, open, glow: pos, bubbles: 1 };
+    view.eye = g.at(0.6, 5.6, -7.2); view.at = g.at(0.2, 1.2, 0.8); view.up = g.up; view.fov = 40;
+    const hero = point(open < 1 ? 0.3 : 0.27, open < 1 ? 0.4 : 0.34, 6.8); rocketAt(s, hero, open < 1 ? toward(hero, 0.8, 0.56, -0.1) : toward(hero, 0.62, -0.62, -0.4), toward(hero, 0, 0.1, 1));
+    if (open < 1) s.jet = { ...s.jet, on: true, kind: "fire", to: pos, hit: g.up, aim: pos }; return s;
+  },
+});
+/** The letters: water into an eye, and then the star at the stalk that stretches. */
+const word = (part: "eyes" | "cut"): Recipe => cold({
+  seconds: 0.9, hide: ["halos"],
+  make() {
+    const s = blank(), v = { side: 1, locked: 0, eyeL: 0.4, eyeR: 0.5, shutL: 0, shutR: 0, lx: -2.95, ly: 3.4, rx: 1, ry: 3.4, cx: -2.95, cy: 2.7, fake: 0, loose: 0, order: 0, was: 0, umbrella: 0, react: 0, wrong: 0 };
+    s.phase = "boss"; children([]); s.rocket.speed = 4;
+    s.boss = { id: "letters", pos: [0, 0.4, -9], nose: [0, 0, 1], act: part === "eyes" ? "sign" : "stuck", t: 0.3, len: 4, stage: 0, v };
+    view.eye = [-0.6, 1.6, 6.4]; view.at = [-0.6, 1.9, -9]; view.up = [0, 1, 0]; view.fov = 40;
+    const hero = point(0.8, 0.8, 8.4); rocketAt(s, hero, toward(hero, -0.5, 0.8, -0.3), toward(hero, 0, 0.2, 1));
+    if (part === "eyes") { const eye: V3 = [v.rx, 0.4 + v.ry, -7.8]; s.jet = { ...s.jet, on: true, to: eye, hit: [0, 0, 1], aim: eye }; }
+    else { props.clear(); put("star", 0.42, 0.46, 9.5, 1.05, [0.2, 0.2, 1]); }
+    return s;
+  },
+});
+Object.assign(RECIPES, {
+  "ice-try-spray": icySpray(4.2, 0, 0.75), "ice-try-spray-low": icySpray(1, 1, 2), "ice-do-melt": lake(0.45), "ice-do-cave": lake(1), "ice-try-eyes": word("eyes"), "ice-try-cut": word("cut"),
+  "ice-try-lake": cold({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-16, 37, 20); children([]);
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.3, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "ice-do-climb": cold({
+    seconds: 0.9, hide: ["halos"],
+    make() {
+      const s = blank(); s.phase = "climb"; children([]); s.rocket.pos = AWAY; s.climb = 0.7;
+      view.eye = [0, 60, 12]; view.at = [0, 61, 0]; view.up = [0, 1, 0]; view.fov = 40;
+      const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+      props.clear(); put("star", 0.66, 0.27, 7, 1.1, [-0.2, -0.2, 1]); put("wheel", 0.87, 0.58, 8.6, 0.7, [-0.3, 0.1, 1]); put("ornament0", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+      return s;
+    },
+    then: (s) => scene.event({ e: "pickup", kind: "star", pos: point(0.64, 0.3, 7.6) }, s),
+  }),
+  "ice-do-chunk": cold({
+    seconds: 0.9, hide: ["halos"],
+    make() {
+      const s = blank(); s.phase = "climb"; children([]); s.climb = 0.7;
+      view.eye = [0, 60, 12]; view.at = [0, 61, 0]; view.up = [0, 1, 0]; view.fov = 40;
+      const hero = point(0.27, 0.72, 7.4), block = point(0.64, 0.33, 8); rocketAt(s, hero, toward(hero, 0.62, 0.72, -0.1), toward(hero, -0.2, 0.15, 1));
+      s.things = [float("icechunk", block, 1.5)]; s.jet = { ...s.jet, on: true, kind: "fire", to: block, hit: toward(block, -0.6, -0.6, 0.3), aim: block }; s.jet.to = add(block, toward(block, -0.6, -0.6, 0.1), 1.3); return s;
+    },
+  }),
+  "ice-do-flood": cold({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), [x, y, z] = ice.inside.falls!.pos; s.phase = "inside"; children([]); s.falls = 0;
+      s.fires = [{ id: 1, pos: [...ice.inside.fires[0].pos], normal: [0, 1, 0], size: 4, wet: 0, miss: 0 }];
+      view.eye = [x - 4.6, y + 4.2, z + 12]; view.at = [x - 1.4, y + 3, z]; view.up = [0, 1, 0]; view.fov = 42;
+      const hero = point(0.34, 0.56, 7); rocketAt(s, hero, toward(hero, 0.7, 0.6, -0.4), toward(hero, 0, 0.1, 1)); const to: V3 = [x - 0.3, y + 2.4, z + 0.9];
+      s.jet = { ...s.jet, on: true, kind: "fire", to, hit: [0, 0, 1], aim: to }; return s;
+    },
+  }),
+  "ice-do-give": cold({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(3, 30, 180); s.party = 0;
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: -0.9, lat: 29.5, to: view.eye, body: 1, color: 2, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the boss, as in the game. */
+  "boss-letters": cold({
+    size: [900, 900], seconds: 1.2, only: ["letters boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [-1, 1, 40];
+      s.boss = { id: "letters", pos: [0, 0, 0], nose: [0, 0, 1], act: "sign", t: 0.1, len: 3, stage: 0, v: { side: 0, locked: 0, eyeL: 0, eyeR: 0, shutL: 0, shutR: 0, lx: -2.95, ly: 3.4, rx: 1, ry: 3.4, cx: 0, cy: 0, fake: 0, loose: 0, order: 0, was: 0, umbrella: 0, react: 0, wrong: 0 } };
+      view.eye = [-1.1, 1.6, 20]; view.at = [-0.95, 1.35, 0]; view.up = [0, 1, 0]; view.fov = 28; return s;
+    },
+  } as Omit<Recipe, "size" | "on">),
+});
+
 /** Draws only some groups on a clear ground: once on black and once on white, and the difference is how solid each point is. */
-function cut(only: string[], night?: number): OffscreenCanvas {
+function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanvas {
   const back: Object3D[] = []; const wanted = (o: Object3D) => only.some((n) => o.getObjectByName(n)), outer = world.children.filter((o) => wanted(o) && !only.includes(o.name));
   for (const o of [...world.children, ...outer.flatMap((g) => g.children)]) if (o.visible && !wanted(o)) { o.visible = false; back.push(o); }
   const w = canvas.width, h = canvas.height, read = (ground: string) => {
@@ -355,14 +477,14 @@ function cut(only: string[], night?: number): OffscreenCanvas {
     const gone = Math.min(white.data[i] - black.data[i], white.data[i + 1] - black.data[i + 1], white.data[i + 2] - black.data[i + 2]), a = Math.min(255, Math.max(0, 255 - gone));
     for (let k = 0; k < 3; k++) image.data[i + k] = a ? Math.min(255, (black.data[i + k] * 255) / a) : 0; image.data[i + 3] = a;
   }
-  if (night !== undefined) shadePlanet(image, night); g.putImageData(image, 0, 0); return out;
+  if (night !== undefined) shadePlanet(image, night, gain, tint); g.putImageData(image, 0, 0); return out;
 }
 
 /** Builds the world again, so that nothing is left from the last picture. */
 let built = "";
-async function prepare(place = "title") {
+async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   // Small pictures need larger houses and trees than the game.
-  grow.by = place in LOOKS ? 1.7 : 1; dress(place); built = place;
+  grow.by = place in LOOKS ? 1.7 : larger; grow.not = larger > 1 ? ["slab0", "slab1", "slab2", "slab0far", "slab1far", "slab2far", "drift0"] : []; dress(place); built = place; home = on;
   await scene.prepare(blank().setup, (k) => { note.textContent = `Loading ${Math.round(k * 100)} %`; });
   // The windows and lamps are lit, as in the evening.
   world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
@@ -371,14 +493,14 @@ async function prepare(place = "title") {
 
 async function make(name: string) {
   const r = RECIPES[name]; if (!r) return `No recipe ${name}`; if (r.only && tier === "high") return "Open the page with ?tier=mid for pictures on a clear ground.";
-  const world = r.place ?? "title"; if (world !== built || r.place) await prepare(world);
+  const world = r.place ?? (r.on ? `on ${r.on.id} ${r.grow ?? 1}` : "title"); if (world !== built || r.place || r.night) await prepare(world, r.on, r.grow);
   // Seen from far away, the haze of the meadows would cover the planet.
-  MOODS.globe.fog = MOODS.party.fog = r.place ? [0, 1, 0] : calmAir;
+  MOODS.globe.fog = MOODS.party.fog = r.place || r.night ? [0, 1, 0] : calmAir;
   scene.resize(r.size[0], r.size[1], 1); if (r.part) cam.aspect = r.part[0] / r.part[1];
   state = r.make(); view.part = r.part ?? null; run(r.seconds); if (r.then) { r.then(state); run(0.22); }
-  const hidden = (r.hide ?? []).map((n) => named(n)).filter((o): o is Object3D => !!o); for (const o of hidden) o.layers.set(31);
-  if (r.only) await save(name, cut(r.only, r.night)); else { frame(0); await save(name); }
-  for (const o of hidden) o.layers.set(0); props.clear(); view.part = null; cam.clearViewOffset(); return "ok";
+  const hidden = (r.hide ?? []).map((n) => named(n)).filter((o): o is Object3D => !!o); const shown = (o: Object3D, yes: boolean) => o.traverse((x) => x.layers.set(yes ? 0 : 31)); for (const o of hidden) shown(o, false);
+  if (r.only) await save(name, cut(r.only, r.night, r.gain, r.tint)); else { frame(0); await save(name); }
+  for (const o of hidden) shown(o, true); props.clear(); view.part = null; cam.clearViewOffset(); return "ok";
 }
 
 /** Makes the pictures on a clear ground first, then loads itself again for the finer ones with glow. */

@@ -1,7 +1,8 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { UiSound } from "./api.ts";
 import { img } from "./img.ts";
-import type { Action } from "./pictures.ts";
+import { stepPicture, type Action } from "./pictures.ts";
+import type { PlaceId } from "../contract.ts";
 import { uiSound } from "./sound.ts";
 
 /** A finger that still rests where the last screen had a button must not press the new one. */
@@ -57,9 +58,9 @@ export const Knob = ({ sign, size = 13, ...rest }: Omit<PressProps, "children"> 
 );
 
 /** The rocket does it. Spraying is a film of two pictures: the fire burns, and then it is out. */
-export const ActionPicture = ({ of }: { of: Action }) => (
+export const ActionPicture = ({ of, place }: { of: Action; place: PlaceId }) => (
   <span className={`socket action ${of}`}>
     <img src={img("port")} alt="" className="rim" />
-    <span className="cinema"><img src={img(of === "give" ? "do-give" : `try-${of}`)} alt="" />{of === "spray" && <img src={img("try-spray-low")} alt="" className="after" />}</span>
+    <span className="cinema"><img src={img(stepPicture(of === "give" ? "do-give" : `try-${of}`, place))} alt="" />{of === "spray" && <img src={img(stepPicture("try-spray-low", place))} alt="" className="after" />}</span>
   </span>
 );

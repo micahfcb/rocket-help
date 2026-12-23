@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MapStop, SolarMapProps } from "../api.ts";
 import { Knob, LampButton, Press, Screen } from "../parts.tsx";
 import { img } from "../img.ts";
@@ -9,52 +9,51 @@ import { speak } from "../voice.ts";
 import { useFrames } from "../useFrames.ts";
 import { GoalMarks } from "./Result.tsx";
 
-/** All lengths in --u. The way starts at the bottom, swings from side to side, and climbs towards the sun. */
-const STEP_UP = 62, SWING = 27, FIRST = 44;
-/** How far the view looks past a saved planet, so that the coming one is already in sight. And back again. */
-const AHEAD = 24;
-const spot = (i: number) => ({ x: Math.sin(i * 1.85 + .5) * SWING * (i ? 1 : .55), y: FIRST + i * STEP_UP });
-
-function way(count: number): string[] {
-  return Array.from({ length: count - 1 }, (_, i) => {
-    const a = spot(i), b = spot(i + 1), m = (a.y + b.y) / 2;
-    return `M${a.x} ${-a.y}C${a.x} ${-m} ${b.x} ${-m} ${b.x} ${-b.y}`;
-  });
-}
+/** All lengths in --u, from the middle of the picture. The planets hang on an arc: the one before at the left, the coming one higher at the right. So three whole planets fit on a low phone too. */
+const STEP = 54, RISE = 24, BACK = 43, LEFT = 9;
+const spot = (d: number): [x: number, y: number] => (d > 0 ? [d * STEP, -d * RISE] : [d * BACK, d * LEFT]);
+/** Only the neighbours show. Nothing is cut off by the edge. */
+const seen = (d: number) => Math.max(0, Math.min(1, (1.6 - Math.abs(d)) / .45));
 
 export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: SolarMapProps) {
-  const first = Math.max(0, stops.findIndex((s) => s.id === at)), open = stops.filter((s) => s.state !== "dark").length - 1;
-  /** Where the view rests at a stop. At the border of what is finished, both sides of it are in the picture. */
-  const rest = (i: number) => spot(i).y + (i === open && i < stops.length - 1 && stops[i]!.state === "saved" ? AHEAD : i === open + 1 ? -AHEAD : 0);
+  const first = Math.max(0, stops.findIndex((s) => s.id === at)), last = stops.length - 1, open = stops.filter((s) => s.state !== "dark").length - 1;
   const [near, setNear] = useState(first), [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null), deep = useRef<HTMLDivElement>(null), dust = useRef<HTMLDivElement>(null);
-  const pan = useRef({ y: spot(first).y, goal: spot(first).y, v: 0, finger: -1, last: 0, moved: 0 }).current;
-  const lines = useMemo(() => way(stops.length), [stops.length]);
-  const here = stops[near]!, top = spot(stops.length - 1).y;
-  const pick = (i: number) => { const k = Math.max(0, Math.min(stops.length - 1, i)); pan.goal = rest(k); pan.v = 0; setNear(k); };
-  // A calm look at the saved planet first, then the view goes on to the next one.
-  useEffect(() => { const t = setTimeout(() => { if (pan.finger < 0 && pan.goal === spot(first).y) pan.goal = rest(first); }, 700); return () => clearTimeout(t); }, []);
+  /** `at` is the planet in the middle, also between two planets. */
+  const pan = useRef({ at: first, goal: first, v: 0, finger: -1, x: 0, y: 0, moved: 0, drawn: -1 }).current;
+  const here = stops[near]!, clampTo = (i: number) => Math.max(0, Math.min(last, i));
+  const pick = (i: number) => { pan.goal = clampTo(i); pan.v = 0; setNear(pan.goal); };
   const coming = (i: number) => stops[i]?.state === "dark" && !stops[i]!.locked;
 
   useFrames((dt) => {
     if (!world.current || !deep.current || !dust.current) return;
     if (pan.finger < 0) {
-      if (Math.abs(pan.v) > 24) { // glide on after a flick, then settle on the nearest stop
-        pan.y += pan.v * dt; pan.v *= Math.exp(-3.2 * dt);
-        pan.goal = rest(Math.max(0, Math.min(stops.length - 1, Math.round((pan.y - FIRST) / STEP_UP))));
-      } else pan.y += (pan.goal - pan.y) * Math.min(1, dt * 7);
+      if (Math.abs(pan.v) > .5) { // glide on after a flick, then settle on the nearest planet
+        pan.at += pan.v * dt; pan.v *= Math.exp(-3.2 * dt); pan.goal = clampTo(Math.round(pan.at));
+      } else pan.at += (pan.goal - pan.at) * Math.min(1, dt * 7);
     }
-    pan.y = Math.max(FIRST - 14, Math.min(top + 14, pan.y));
-    const i = Math.max(0, Math.min(stops.length - 1, Math.round((pan.y - FIRST) / STEP_UP)));
-    if (i !== near && (pan.finger >= 0 || Math.abs(pan.v) > 24)) setNear(i);
-    world.current.style.transform = `translate3d(0, calc(var(--u) * ${pan.y.toFixed(3)}), 0)`;
-    deep.current.style.transform = `translate3d(0, calc(var(--u) * ${(pan.y * .16).toFixed(3)}), 0)`;
-    dust.current.style.transform = `translate3d(0, calc(var(--u) * ${((pan.y * .42) % 68).toFixed(3)}), 0)`;
+    pan.at = Math.max(-.25, Math.min(last + .25, pan.at));
+    const i = clampTo(Math.round(pan.at));
+    if (i !== near && (pan.finger >= 0 || Math.abs(pan.v) > .5)) setNear(i);
+    if (Math.abs(pan.at - pan.drawn) < .0005) return;
+    pan.drawn = pan.at;
+    world.current.querySelectorAll<HTMLElement>(".stop").forEach((el, k) => {
+      const d = k - pan.at, [x, y] = spot(d), show = seen(d);
+      el.style.visibility = show ? "" : "hidden"; el.style.opacity = show.toFixed(3);
+      if (show) el.style.transform = `translate(calc(var(--u) * ${x.toFixed(2)}), calc(var(--u) * ${y.toFixed(2)}))`;
+    });
+    world.current.querySelectorAll<SVGPathElement>(".way path").forEach((el, k) => {
+      const d = k - pan.at, show = Math.min(seen(d), seen(d + 1)), [ax, ay] = spot(d), [bx, by] = spot(d + 1);
+      el.style.opacity = show.toFixed(3);
+      if (show) el.setAttribute("d", `M${ax.toFixed(2)} ${ay.toFixed(2)}Q${((ax + bx) / 2 + 5).toFixed(2)} ${(Math.max(ay, by) + 2).toFixed(2)} ${bx.toFixed(2)} ${by.toFixed(2)}`);
+    });
+    deep.current.style.transform = `translate3d(0, calc(var(--u) * ${(7 + pan.at * 10).toFixed(3)}), 0)`;
+    dust.current.style.transform = `translate3d(0, calc(var(--u) * ${((18 + pan.at * 26) % 68).toFixed(3)}), 0)`;
   });
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "ArrowUp") pick(near + 1); else if (e.key === "ArrowDown") pick(near - 1);
+      if (e.key === "ArrowUp" || e.key === "ArrowRight") pick(near + 1); else if (e.key === "ArrowDown" || e.key === "ArrowLeft") pick(near - 1);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -62,14 +61,15 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
 
   const unit = () => parseFloat(getComputedStyle(root.current!).getPropertyValue("--u")) || 7;
   const drag = {
-    onPointerDown(e: React.PointerEvent) { pan.finger = e.pointerId; pan.last = toStage(e.clientX, e.clientY)[1]; pan.moved = 0; pan.v = 0; },
+    onPointerDown(e: React.PointerEvent) { pan.finger = e.pointerId; [pan.x, pan.y] = toStage(e.clientX, e.clientY); pan.moved = 0; pan.v = 0; },
     onPointerMove(e: React.PointerEvent) {
       if (e.pointerId !== pan.finger) return;
-      const y = toStage(e.clientX, e.clientY)[1], d = (y - pan.last) / unit();
-      pan.last = y; pan.y += d; pan.moved += Math.abs(d); pan.v = Math.max(-300, Math.min(300, pan.v * .6 + (d * 60) * .4));
+      // To the left brings the coming planet. Down does too, because it hangs higher.
+      const [x, y] = toStage(e.clientX, e.clientY), dx = (x - pan.x) / unit(), dy = (y - pan.y) / unit(), d = (dy * .5 - dx) / STEP;
+      pan.x = x; pan.y = y; pan.at += d; pan.moved += Math.hypot(dx, dy); pan.v = Math.max(-5, Math.min(5, pan.v * .6 + d * 60 * .4));
     },
-    onPointerUp() { if (pan.moved < 2) pan.v = 0; pan.finger = -1; if (Math.abs(pan.v) <= 24) pan.goal = rest(near); },
-    onPointerCancel() { pan.finger = -1; pan.goal = rest(near); },
+    onPointerUp() { if (pan.moved < 2) pan.v = 0; pan.finger = -1; if (Math.abs(pan.v) <= .5) pan.goal = near; },
+    onPointerCancel() { pan.finger = -1; pan.goal = near; },
   };
 
   const go = () => {
@@ -83,11 +83,11 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
       <div ref={root} className="sky" {...drag}>
         <div ref={deep} className="deep" /><i className="sun" /><div ref={dust} className="dust" />
         <div ref={world} className="world">
-          <svg className="way" viewBox={`-60 ${-top - 40} 120 ${top + 40}`} style={{ height: `calc(var(--u) * ${top + 40})` }} aria-hidden="true">
-            {lines.map((d, i) => <path key={i} d={d} className={stops[i]!.state === "saved" ? "flown" : ""} />)}
+          <svg className="way" viewBox="0 0 100 100" aria-hidden="true">
+            {stops.slice(1).map((s, i) => <path key={s.id} className={s.state === "dark" ? "" : "flown"} />)}
           </svg>
-          {stops.map((s, i) => <Planet key={s.id} stop={s} index={i} near={i === near} coming={coming(i) && (i === near || (i === open + 1 && s.state === "dark" && stops[open]?.state === "saved"))} onPick={() => { if (coming(i)) speak("Coming soon!", 1500); if (i === near) go(); else pick(i); }} moved={() => pan.moved > 3} />)}
-          <img src={rocketPicture(rocket)} alt="" className="parked" style={{ transform: `translate(calc(var(--u) * ${spot(near).x + (spot(near).x > 0 ? -30 : 30)}), calc(var(--u) * ${-spot(near).y + 9}))` }} />
+          {stops.map((s, i) => <Planet key={s.id} stop={s} index={i} near={i === near} next={i === near + 1 && s.state === "burning"} coming={coming(i) && (i === near || i === open + 1)} onPick={() => { if (coming(i)) speak("Coming soon!", 1500); if (i === near) go(); else pick(i); }} moved={() => pan.moved > 3} />)}
+          <img src={rocketPicture(rocket)} alt="" className={`parked ${here.state === "dark" ? "beside" : ""}`} />
         </div>
       </div>
       {here.state !== "dark" && <GoalMarks key={here.id} place={here.id} goals={here.goals} className="corner-goals" />}
@@ -100,10 +100,9 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
   );
 }
 
-function Planet({ stop, index, near, coming, onPick, moved }: { stop: MapStop; index: number; near: boolean; coming: boolean; onPick(): void; moved(): boolean }) {
-  const { x, y } = spot(index), el = useRef<HTMLDivElement>(null);
+function Planet({ stop, index, near, next, coming, onPick, moved }: { stop: MapStop; index: number; near: boolean; /** It waits, and can be played. */ next: boolean; coming: boolean; onPick(): void; moved(): boolean }) {
   return (
-    <div ref={el} className={`stop ${stop.state} ${near ? "near" : ""}`} style={{ transform: `translate(calc(var(--u) * ${x}), calc(var(--u) * ${-y}))` }}>
+    <div className={`stop ${stop.state} ${near ? "near" : ""} ${next ? "next" : ""}`}>
       <Press label={`Planet ${index + 1}${coming ? ", coming soon" : ""}`} sound="tap" onPress={() => {
         if (moved()) return;
         if (stop.state === "dark") uiSound("blocked");

@@ -36,15 +36,15 @@ export const red: PlaceDef = {
     ...grove(-176, 60, 8, 5, 1), ...grove(-134, 4, 6, 4, 1.15), ...grove(100, 56, 7, 5, 1.1),
   ],
   fires: [
-    { dir: at(5, -22), size: 4, way: { kind: "sway", to: at(12, -15) } }, // ahead on arrival. The breath pushes it to and fro: it shows the rule of this planet
-    { dir: at(-15, -25), size: 3, way: { kind: "creep", to: at(-17, -11), speed: 0.18 } }, // beside it: it creeps to the house
-    { dir: at(168, 7), size: 1.8, way: { kind: "group", count: 3, spread: 2.4, again: 0 } }, // on the far side, beside the lonely house
+    { dir: at(0, -12), size: 5, way: { kind: "sway", to: at(7, -15) } }, // ahead on arrival. The breath pushes it to and fro: it shows the rule of this planet
+    { dir: at(-25, -20), size: 4, way: { kind: "creep", to: at(-17, -11), speed: 0.18 } }, // behind the left shoulder: it creeps to the house
+    { dir: at(168, 7), size: 1.8, way: { kind: "group", count: 4, spread: 2.4, again: 0 } }, // on the far side, beside the lonely house
   ],
   // The mouth stands open when the animal breathes in. The numbers are SLEEPER_AT in src/scene/cast/sleeper.ts.
   opening: { dir: at(39, -29), kind: "mouth", high: 2.3, gate: at(28.8, -37.6) },
   sleeper: { middle: [0, 0.07, 0.9975], ring: 0.87, nose: 2.42 },
   // A hull of ribs, lit amber. The fire is a comet that the animal swallowed.
   inside: { length: 32, caveR: 14, fires: [{ pos: [0, -5.5, -47], size: 5 }], pools: [[-7.5, -5.4, -42]] },
-  arrive: { dir: at(-4, -42), heading: at(-4, 48) },
+  arrive: { dir: at(-6, -27), heading: at(30, -10) }, // it looks at the sleeping head, with the first fire to the left of it,
   party: { dir: at(-12, -13), heading: at(-12, 77) },
 };

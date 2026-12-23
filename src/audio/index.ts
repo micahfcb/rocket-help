@@ -9,11 +9,13 @@ import { music } from "./banks/music.ts";
 import { egg } from "./bosses/egg.ts";
 import { Director } from "./director.ts";
 import type { BossSound, PlaceSound } from "./kinds.ts";
+import { letters } from "./bosses/letters.ts";
+import { ice } from "./places/ice.ts";
 import { pink } from "./places/pink.ts";
 
 /** A finished place or boss is one line here. */
-const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink };
-const BOSSES: Partial<Record<BossId, BossSound>> = { egg };
+const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink, ice };
+const BOSSES: Partial<Record<BossId, BossSound>> = { egg, letters };
 
 export function createAudio(): AudioApi & { readonly director: Director | null } {
   let ctx: AudioContext | null = null, director: Director | null = null, timer = 0, turn = 0, spoken = 0;

@@ -21,7 +21,7 @@ class Burning {
   flare = 0;
   /** Seconds that the coals and the water stay after the end. */
   cool = 0; soak = 0;
-  seed = 0; phase = 0; seen = false; first = true;
+  seed = 0; phase = 0; seen = false; first = true; rainbow = false;
   /** Draws in air: a sign that it will leap or light a neighbour. `threat`: fire will come to this place. `high`: metres over the ground, 99 for a fire that floats in space. */
   breath = 0; threat = 0; high = 0; beat = 0; when = 0;
   /** Way of the flight, smoothed. */
@@ -49,6 +49,8 @@ export class Fires {
   perFire = 4;
   /** For the sound: 0 to 1. */
   hiss = 0; tips = 0;
+  /** The fire in the belly burns on a comet: its middle is blue. */
+  blue = false;
   private readonly top: V3 = [0, 0, 0];
 
   constructor(private readonly flames: Flames, private readonly decals: Decals, private readonly emit: Emit) {}
@@ -65,7 +67,7 @@ export class Fires {
         if (!slot) continue;
         slot.fly[0] = slot.fly[1] = slot.fly[2] = 0; slot.id = f.id; slot.first = true; slot.cool = slot.soak = slot.flare = 0; slot.size = 0; slot.seed = (f.id * 0.618034) % 1; slot.phase = slot.seed * 0.97;
       }
-      slot.seen = true; slot.want = Math.max(f.size, 0); slot.wet = f.wet; slot.miss = f.miss; slot.breath = f.breath ?? 0; slot.threat = coming; slot.high = high?.(f.pos) ?? 0;
+      slot.seen = true; slot.want = Math.max(f.size, 0); slot.wet = f.wet; slot.miss = f.miss; slot.breath = f.breath ?? 0; slot.threat = coming; slot.rainbow = !!f.rainbow; slot.high = high?.(f.pos) ?? 0;
       const n = slot.high > 50 ? UPSCREEN : f.normal; // in space it burns up the screen, so that all of the flame is seen
       const air = slot.high > 0.3 && slot.high < 50; if (air && !slot.first) for (let k = 0; k < 3; k++) slot.fly[k] += (f.pos[k] - slot.pos[k]) * 0.5;
       if (slot.pos[0] !== f.pos[0] || slot.pos[1] !== f.pos[1] || slot.pos[2] !== f.pos[2] || slot.first) {
@@ -134,7 +136,7 @@ export class Fires {
           const blow = H * 0.10 * Math.sin(now * (1.3 + i * 0.37) + f.seed * 20 + i * 2);
           x.bx = f.t[0] * blow; x.by = f.t[1] * blow; x.bz = f.t[2] * blow;
           x.height = H * q.high * (1 + 0.10 * Math.sin(now * (2.3 + i) + f.seed * 40 + i)); x.width = W * q.wide * ((i + (f.seed > 0.5 ? 1 : 0)) % 2 ? -1 : 1);
-          x.phase = (f.phase + i * 0.29) % 1; x.seed = (f.seed + i * 0.37) % 1; x.wet = f.wet * (1 - f.breath); x.flare = Math.min(1, f.flare + 0.75 * pant); x.paint = PAINT.fire + 0.45 * cold; x.opacity = 1 - 0.3 * cold * Math.max(0, Math.sin(now * 23 + i * 2 + f.seed * 40)); x.foot = 1; x.head = 1; x.lift = 0.25 + R * 0.7;
+          x.phase = (f.phase + i * 0.29) % 1; x.seed = (f.seed + i * 0.37) % 1; x.wet = f.wet * (1 - f.breath); x.flare = Math.min(1, f.flare + 0.75 * pant); x.paint = f.rainbow ? PAINT.rainbow + ((i * 0.31 + now * 0.22 + f.seed) % 1) * 0.99 : (this.blue && i % 2 === 0 ? PAINT.engine : PAINT.fire) + 0.45 * cold; x.opacity = 1 - 0.3 * cold * Math.max(0, Math.sin(now * 23 + i * 2 + f.seed * 40)); x.foot = 1; x.head = 1; x.lift = 0.25 + R * 0.7;
           flames.add();
         }
         if (f.high < 0.3) decals.add(MARK.bed, p[0], p[1], p[2], n[0], n[1], n[2], 0.45 + R * 1.45, (0.75 + 0.5 * f.flare + 0.6 * pant) * (1 - 0.6 * f.wet), 1, f.seed);

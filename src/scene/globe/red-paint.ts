@@ -36,9 +36,9 @@ Land landAt(vec3 p) {
   l.steep = smoothstep(.05, .14, 1. - dot(normalize(vN), u) + (fbm3(p * 1.3 + 40.) - .5) * .05);
   l.way = 1. - smoothstep(.30, .75, pathAt(u) + (shNoise(p * 4.) - .5) * .35);
   // The layers: real height on slopes, slow noise on the plain, bent a little everywhere.
-  l.layer = shNoise(p * vec3(.17, .26, .17) + 60.) * 17. + shNoise(p * .52 + 8.) * 3.4 + high * 3.4 + (shNoise(p * 2.1) - .5) * .16;
+  l.layer = shNoise(p * vec3(.17, .26, .17) + 60.) * 29. + shNoise(p * .52 + 8.) * 5.6 + high * 3.4 + (shNoise(p * 2.1) - .5) * .16;
   float swept = shNoise(p * .33 + 20.) * .62 + shNoise(p * .8 + 27.) * .28 + shNoise(p * 2.4 + 7.) * .10;
-  l.sand = max(1. - smoothstep(.485, .565, swept + l.steep * .5), l.way);
+  l.sand = max(1. - smoothstep(.448, .512, swept + l.steep * .5), l.way);
   float shore = shoreAt(u) + (fbm3(p * 1.5) - .5) * .9; l.crust = 1. - smoothstep(.55, 1.5, shore); l.sand *= 1. - l.crust;
   // Ripples run across the wind, split and join.
   vec3 wind = normalize(vec3(.62, -.18, .5)); l.ripple = sin(dot(p, wind) * 15. + (fbm3(p * .75 + 12.) - .5) * 26. + (shNoise(p * 2.6) - .5) * 3.);
@@ -59,8 +59,8 @@ vec3 stoneAt(float layer) {
   // Brick, rust, plum, and now and then a thin pale line. Every layer has its own tone.
   float id = floor(layer), k = shHash(vec3(id, 3.1, 7.7)), at = fract(layer);
   vec3 c = mix(vec3(.335, .110, .075), vec3(.52, .225, .125), smoothstep(.15, .75, k)); c = mix(c, vec3(.225, .095, .100), step(.78, k)); c = mix(c, vec3(.70, .46, .31), step(shHash(vec3(id, 9.1, 1.7)), .22));
-  float thin = shHash(vec3(floor(layer * 5.), 2.2, 4.4)); c *= .82 + .36 * thin;
-  return mix(c, vec3(.88, .60, .38), smoothstep(.10, .0, abs(at - .10)) * .5) * mix(.55, 1., smoothstep(.0, .10, at));
+  float thin = shHash(vec3(floor(layer * 5.), 2.2, 4.4)); c *= .80 + .40 * thin;
+  return mix(c, vec3(.88, .60, .38), smoothstep(.10, .0, abs(at - .10)) * .6) * mix(.42, 1., smoothstep(.0, .10, at));
 }
 void main() {
   vec3 u = normalize(vP);

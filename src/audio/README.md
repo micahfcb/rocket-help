@@ -47,6 +47,25 @@ Two things always come from the state: which fire is wet, and what the water lan
 
 Outside, these sounds get quieter with the distance: about a fifth is left behind the planet.
 
+## What only one planet or boss does
+
+`PlaceSound.live` and `BossSound.live` make a small object for each phase. Its `step` reads the numbers of the state, and its `event` gets every event. A boss one runs only during the fight and the films around it.
+
+| Planet | Sound that follows the rules |
+|---|---|
+| ice | A geyser rumbles for a second before it jumps. Ice hisses under flame, cracks at each fifth, then breaks. |
+| letters | They call "B, O, S, S" from left to right, and the tune is mixed up when they change places. The sign rises, a **glint** says that the side is chosen (1.5 s or more before a blade that can hurt), then the slash. Wet eyes squeak higher until they shut. The letter that can be cut calls its own note. |
+| red (prepared) | The planet snores with `state.breath`. A snort and chimes mark each breath in, which is the time for water. |
+| unicorn (prepared) | A deep breath and three rising lamps before each wheel of fire. The fake only giggles. The lamp whistles higher while water hits it. The wings shake for 0.95 s before she leaves. |
+| hose (prepared) | Ticks look for the rocket, then **one clear tone climbs for 1.2 s** while the line stands still, then the beam. A golden ring and "oh-oh" when the beam comes back. |
+| teeth (prepared) | A breath in while the spring winds up, three hard clicks when the place is sure, then the bite. Happy panting while they hang open. |
+
+`bosses/letters.ts` keeps a copy of two rules, because an import of the rules would run in a circle. A test compares them.
+
+**Red and the unicorn are not in the game yet.** To open them, add `red` to `PLACES` and `unicorn` to `BOSSES` in `index.ts`.
+
+**Green, orange, the hose and the teeth have music and act sounds only.** The files export everything but the layout and the sounds of the place (`live`). `lab/acts.ts` plays the acts with the times of the cast until the rules exist. The comments in `bosses/hose.ts` and `bosses/teeth.ts` say which events they expect.
+
 ## Good and bad must never sound alike
 
 | Moment | Sound |
@@ -68,6 +87,9 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-sounds.test.ts` checks the recipes. `TABLE=1` in front prints the numbers.
 - `node --test tests/audio-music.test.ts` checks the scores and the player.
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
+- `node --test tests/audio-places.test.ts` plays whole levels of ice and red, and checks that warnings come early enough.
+- `node --test tests/audio-later.test.ts` checks the hose and the teeth, and that every planet and boss sounds different in its first three seconds.
+- `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them: "gift" is green and "houses" is orange.
 - In the console of `sound.html`: `await lab.files()`, `lab.moments()`, `lab.tunes()`, `lab.session()`, `lab.cues()`, `lab.feels()`, `lab.cost()`.
 - `lab.cost()` gives the worst frame of several runs. One run alone says more about the computer than about the game. `lab/drawn.ts` stands in for the picture there.
 - Numbers do not find ugly. Ask a person to listen on the real tablet.
@@ -89,4 +111,12 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 
 ## Sizes
 
-About 490 kB for the first planet, and 21 MB in memory. A boss costs about 70 kB. Later bosses are loaded with their planet.
+| Part | Opus / AAC in kB | Loaded |
+|---|---|---|
+| game, music, egg | 496 / 498 | first play of pink |
+| ice, letters | 131 / 139 | when ice starts |
+| red, unicorn | 148 / 158 | when red starts, once it is open |
+| green, hose | 127 / 136 | later |
+| orange, teeth | 114 / 121 | later |
+
+In memory: 21 MB on pink, 24 on ice, 25 on red, 24 on green, 23 on orange. The limit is 25, so a new sound for red must replace another one. One megabyte is about 5 seconds of sound.

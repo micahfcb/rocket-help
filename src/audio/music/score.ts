@@ -80,6 +80,11 @@ export function tune(text: string): Note[] {
   }
   return out;
 }
+/** Even halves become long and short, like a jig or a night in a jazz bar. Patterns of 12 steps fit to it. */
+export const swing = (notes: Note[]): Note[] => {
+  const at = (b: number) => { const f = b % 1; return b - f + (f < 0.5 ? (f * 4) / 3 : 2 / 3 + ((f - 0.5) * 2) / 3); };
+  return notes.map((n) => ({ ...n, beat: at(n.beat), len: at(n.beat + n.len) - at(n.beat) }));
+};
 export function chord(name: string): Chord {
   const m = /^([A-G]b?)(m?)$/.exec(name);
   if (!m) throw new Error(`Not a chord: ${name}`);

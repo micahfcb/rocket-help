@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { Goals, ResultProps } from "../api.ts";
 import { img } from "../img.ts";
 import { ActionPicture, Knob, LampButton, Screen } from "../parts.tsx";
-import { planet, type Action } from "../pictures.ts";
+import { housePicture, planet, type Action } from "../pictures.ts";
 import { speak } from "../voice.ts";
 import type { PlaceId } from "../../contract.ts";
 
@@ -13,7 +13,7 @@ type Mark = { on: boolean; label: string; src: string; big?: boolean; /** What e
 export function GoalMarks({ place, goals, className = "" }: { place: PlaceId; goals: Goals; className?: string }) {
   const marks: Mark[] = [
     { on: goals.saved, label: "Planet saved", src: planet(place, "saved"), big: true, todo: "spray" },
-    { on: goals.noHouseLost, label: "No house burned", src: img("house"), todo: "spray" },
+    { on: goals.noHouseLost, label: "No house burned", src: housePicture(place), todo: "spray" },
     { on: goals.allPresents, label: "All presents given", src: img("gift"), todo: "give" },
   ];
   return (
@@ -21,7 +21,7 @@ export function GoalMarks({ place, goals, className = "" }: { place: PlaceId; go
       <li key={m.label} className={m.on ? "won" : "open"} aria-label={`${m.label}: ${m.on ? "yes" : "not yet"}`}>
         {m.on
           ? <><i className="halo" /><img src={img("slot")} alt="" className="rim" /><img src={m.src} alt="" className={`goal-picture ${m.big ? "globe" : ""}`} /><img src={img("small-glass")} alt="" className="rim" /><img src={img("button-done")} alt="" className="check" /></>
-          : <><ActionPicture of={m.todo} /><img src={m.src} alt="" className="prize" /></>}
+          : <><ActionPicture of={m.todo} place={place} /><img src={m.src} alt="" className="prize" /></>}
       </li>
     ))}</ul>
   );

@@ -39,6 +39,7 @@ export type Cue = {
   /** -1, 0, 1 and the same number moving softly. */ side: number; turn: number;
   /** Seconds since the place is chosen, or under 0. */ lock: number;
   /** 0 to 1, moving softly. */ wet: number;
+  /** 0 to 1, moving softly: it hides behind its wings. */ hide: number;
   fake: boolean; react: number; wrong: number;
   /** Counts the pauses, so that each has its own little show. */ show: number;
   /** Speed to the side, metres in a second. */ speed: number;
@@ -180,6 +181,7 @@ export function poseAct(p: Pose, act: string, c: Cue): void {
   }
   if (act !== "perch" && act !== "hurt") damp(p, act, c);
   if (act !== "hurt") react(p, act, c);
+  hiding(p, c);
   p.roll -= clamp(c.speed, -7, 7) * 0.035; p.hroll += clamp(c.speed, -7, 7) * 0.02;
 }
 
@@ -189,6 +191,17 @@ function damp(p: Pose, act: string, c: Cue): void {
   for (const e of SIDES) wing(p, e, 0.80, 0.30, 0.15, 0.55, 0.0, 0.12, k * (act === "idle" ? 0.85 : 0.4)); p.earL += 0.4 * k * show; p.earR += 0.4 * k * show; p.y -= 0.35 * k; p.roll += 0.05 * k * Math.sin(c.clock * 5) * show;
   const s = Math.sin(c.clock * 2.2) > 0 ? 1 : -1; if (act === "idle") { stare(p, 0.7 * s, -0.35, 0.8 * k); lids(p, 0.15, 0.15, 0.1, -0.8, 1.1, 0.8 * k); mouth(p, 0.2, 0.9, -0.7, 0, 0.8 * k); p.hyaw += 0.25 * s * k; }
 }
+
+/** Not my feathers! It ducks behind both wings, as behind the curtain of the intro, and two worried eyes look over the edge at you. */
+function hiding(p: Pose, c: Cue): void {
+  const k = c.hide; if (k < 0.01) return; const t = c.clock, shiver = Math.sin(t * 34) * (0.5 + 0.5 * Math.sin(t * 2.1));
+  // First in front, then across, and back the other way round: a wing must never go through the face.
+  for (const e of SIDES) { wing(p, e, HIDE.a, HIDE.b + 0.012 * shiver, 0.12, 0.35, -0.2, 0, k); p[`${e}_front`] += (1 - p[`${e}_front`]) * Math.min(1, k * 3); p[`${e}_lift`] += (HIDE.wings - p[`${e}_lift`]) * k; p[`${e}_mess`] *= 1 - k; }
+  p.tall += (0.94 - p.tall) * k; p.hy += (HIDE.head - p.hy) * k; p.hpitch += (0.10 - p.hpitch) * k; p.hroll += (0.05 * Math.sin(t * 1.3) + 0.01 * shiver - p.hroll) * k; p.hyaw *= 1 - k; p.yaw *= 1 - k; p.roll *= 1 - k;
+  lids(p, 0, 0, 0.05, -0.9, 1.3, k); p.gaze += (1 - p.gaze) * k; p.lookX *= 1 - k; p.lookY *= 1 - k; p.cross *= 1 - k; mouth(p, 0.1, 0.6, -0.7, 0, k); p.earBack += (0.7 - p.earBack) * k; p.earL += (0.45 - p.earL) * k; p.earR += (0.45 - p.earR) * k; p.halo *= 1 - k; p.blush *= 1 - k;
+}
+/** The forearms make one level edge under the eyes, like a blanket. How far the wings and the head come up, so that the eyes are free and the mouth is not. */
+const HIDE = { a: 0.9, b: -1.5, wings: 0.08, head: 0.2 };
 
 /** What the player's carried things do, on top of any act. `wrong` falls from 1 to 0 in the rules. */
 function react(p: Pose, act: string, c: Cue): void {

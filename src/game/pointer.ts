@@ -15,6 +15,8 @@ import { targetsOf } from "../sim/targets.ts";
 const TOUCH_PX = 56, TOUCH_MOST = 0.12;
 /** Smoke columns stand this high, in metres. A tap on one means the fire or the way in below it, also when that is behind a house or over the horizon. */
 const SMOKE = [0, 1, 2, 4, 6, 8, 10, 12], SMOKE_PX = 60, GEYSER = [0, 1, 2, 3.5], FALLS = [0, 1.5, 3, 4.5, 6, 7.5];
+/** A finger that rests on a flame means the fire, and not the ground far behind it. */
+const FLAME = [0.4, 0.9, 1.4], FLAME_PX = 44;
 /** Who slides this far away from the thing steers by hand again. */
 const LEAVE_PX = 48;
 /** In the climb and in the fight the rocket flies this part of the height above the finger, so that the finger does not hide it. */
@@ -50,6 +52,17 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
     return found;
   };
 
+  /** The fire whose flame is under a held finger. */
+  const flame = (x: number, y: number, w: number, h: number): V3 | null => {
+    if (state.phase !== "planet" && state.phase !== "inside") return null;
+    let found: V3 | null = null, least = Math.min(FLAME_PX, h * TOUCH_MOST);
+    for (const f of state.fires) if (f.size > 0) for (const m of FLAME) {
+      const up = m * (0.5 + f.size * 0.3), spot = add(f.pos, f.normal, up), at = state.phase === "inside" || overHorizon(state, spot) ? scene.project(spot) : null, d = at ? Math.hypot(at[0] * w - x, at[1] * h - y) : 1e9;
+      if (d < least) { least = d; found = f.pos; }
+    }
+    return found;
+  };
+
   return (input: Input, finger: Finger | null, first: boolean): Input => {
     if (!finger) { locked = false; return input; }
     // The whole picture is the launch button too.
@@ -66,7 +79,7 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
     if (locked && finger.moved > LEAVE_PX) locked = false;
     if (locked) return input;
     const p = scene.pick(x, across ? y - ABOVE : y);
-    if (finger.tapped) { if (first && p) input.tap = p; } else if (finger.down && p) input.at = p;
+    if (finger.tapped) { if (first && p) input.tap = p; } else if (finger.down && p) input.at = flame(finger.x, finger.y, w, h) ?? p;
     return input;
   };
 }

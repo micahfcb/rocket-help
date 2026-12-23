@@ -2,8 +2,8 @@
  * The children of the planets. All children of one body are drawn in one order: the shader moves arms, ears and body.
  * Origin between the feet, front +z, 0.62 m tall (0.83 with ears).
  */
-import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Matrix4 } from "three";
-import { changedMaterial, geometryOf } from "../models.ts";
+import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4 } from "three";
+import { changedMaterial, geometryOf, type Change } from "../models.ts";
 import { look } from "../shade.ts";
 
 export const KID_ACTS = ["idle", "wave", "point", "hide", "cheer", "hug"] as const;
@@ -16,7 +16,8 @@ export const KID_COLORS = ["#ffd9a0", "#8fe0d0", "#d9b0f4"];
 /** Scarves for the ice planet. Without a scarf colour the children wear the yellow one of the pink planet. */
 export const SCARVES = ["#c9304a", "#1c93a6", "#7446c4"];
 
-export type KidPlace = { matrix: Matrix4; body: 0 | 1; color: number; scarf?: string };
+/** `hat`: a rain hat made of leaves, for the green planet. Load the model `leafhat` first. It costs one more drawing order per body. */
+export type KidPlace = { matrix: Matrix4; body: 0 | 1; color: number; scarf?: string; hat?: boolean };
 export type Kids = {
   root: Group;
   /** Starts an act after `delay` seconds. It blends from the last one. */
@@ -28,6 +29,8 @@ export type Kids = {
 };
 
 const BLEND = 0.28;
+/** A child without a hat gets one without size. */
+const NO_HAT = new Matrix4().makeScale(0, 0, 0);
 
 // Per arm: up sideways, up in front, inward, all in radians. Then the body.
 const POSES = /* glsl */ `
@@ -75,7 +78,7 @@ export function createKids(places: KidPlace[]): Kids {
   const blend = new Float32Array(places.length).fill(1), wait = new Float32Array(places.length), next = new Float32Array(places.length).fill(-1);
   const meshes = ([0, 1] as const).map((body) => {
     const name = `kid${body}`, own = places.map((p, i) => ({ p, i })).filter((q) => q.p.body === body);
-    const material = changedMaterial(name, {
+    const poses: Change = {
       name: "kid",
       change(s) {
         s.uniforms.uTime = look.uTime;
@@ -95,8 +98,8 @@ export function createKids(places: KidPlace[]): Kids {
           if (vFlag.z > .5 && vFlag.z < .9) diffuseColor.rgb = mix(diffuseColor.rgb, vScarf.rgb * min(diffuseColor.r * 1.4, 1.), vScarf.a * (1. - .8 * smoothstep(.40, .62, diffuseColor.b / max(diffuseColor.r, .01))));`)
           .replace("void main() {", "varying vec4 vScarf;\nvoid main() {");
       },
-    });
-    const geometry = geometryOf(name).clone();
+    };
+    const material = changedMaterial(name, poses), geometry = geometryOf(name).clone();
     const mesh = new InstancedMesh(geometry, material, own.length), kid = new InstancedBufferAttribute(new Float32Array(own.length * 4), 4);
     kid.setUsage(DynamicDrawUsage); geometry.setAttribute("aKid", kid);
     const scarf = new InstancedBufferAttribute(new Float32Array(own.length * 4), 4); geometry.setAttribute("aScarf", scarf);
@@ -108,13 +111,25 @@ export function createKids(places: KidPlace[]): Kids {
     });
     if (own.length) { mesh.computeBoundingSphere(); mesh.boundingSphere!.radius += 0.5; } else mesh.visible = false;
     root.add(mesh);
-    return { mesh, kid };
+    // The hats share the poses of the children, so they bow and hop with the head.
+    let hats: InstancedMesh | null = null;
+    if (own.some(({ p }) => p.hat)) {
+      const shape = geometryOf("leafhat").clone(); shape.setAttribute("aKid", kid); shape.setAttribute("aScarf", scarf);
+      hats = new InstancedMesh(shape, changedMaterial("leafhat", poses), own.length); c.set("#ffffff");
+      own.forEach(({ p }, n) => { hats!.setMatrixAt(n, p.hat ? p.matrix : NO_HAT); hats!.setColorAt(n, c); });
+      hats.boundingSphere = mesh.boundingSphere; root.add(hats);
+    }
+    return { mesh, kid, hats, hatted: own.map(({ p }) => !!p.hat) };
   });
 
   return {
     root,
     act(i, act, delay = 0) { const n = KID_ACTS.indexOf(act); if (next[i] === n || (next[i] < 0 && to[i] === n)) return; next[i] = n; wait[i] = delay; },
-    place(i, matrix) { const { mesh, index } = at[i]; meshes[mesh].mesh.setMatrixAt(index, matrix); meshes[mesh].mesh.instanceMatrix.needsUpdate = true; },
+    place(i, matrix) {
+      const { mesh, index } = at[i], { mesh: body, hats, hatted } = meshes[mesh];
+      body.setMatrixAt(index, matrix); body.instanceMatrix.needsUpdate = true;
+      if (hats && hatted[index]) { hats.setMatrixAt(index, matrix); hats.instanceMatrix.needsUpdate = true; }
+    },
     update(dt) {
       for (let i = 0; i < places.length; i++) {
         if (next[i] < 0 && blend[i] >= 1) continue;
@@ -124,6 +139,6 @@ export function createKids(places: KidPlace[]): Kids {
         kid.setXYZ(index, from[i], to[i], blend[i]); kid.needsUpdate = true;
       }
     },
-    dispose() { for (const { mesh } of meshes) { mesh.geometry.dispose(); mesh.material instanceof Array || mesh.material.dispose(); mesh.dispose(); } },
+    dispose() { for (const { mesh, hats } of meshes) for (const m of hats ? [mesh, hats] : [mesh]) { m.geometry.dispose(); m.material instanceof Array || m.material.dispose(); m.dispose(); } },
   };
 }

@@ -42,6 +42,8 @@ export const unicornLook = {
   uFace: { value: new Color("#fff4e2").multiplyScalar(1.6) },
   /** How much of the coloured light of a fight stays on it. Its own paint must stay readable. */
   uKeep: { value: 0.35 },
+  /** The low sun behind it draws a warm line along the feathers. Strong while the wings are closed: then nothing else shows them. */
+  uEdge: { value: 0.1 },
   uCuts: { value: new Vector2(0.4, 0.72) },
 };
 
@@ -77,6 +79,7 @@ const GLOW = /* glsl */ `
   float beat = .86 + .14 * sin(uTime * 7. - vFlag.z * 12.), at = uBands.w * 1.12, lit = smoothstep(at + .02, at - .06, vFlag.z) * step(.01, uBands.w), edge = exp(-pow((vFlag.z - at + .04) * 16., 2.)) * step(.01, uBands.w) * step(uBands.w, .99);
   totalEmissiveRadiance += isHorn * alive * (tex.rgb * tex.rgb * (.35 + 2.3 * lit * beat + 2.5 * uState.x) + vec3(1.5, 1.35, 1.1) * edge);
   totalEmissiveRadiance += isPlume * vec3(.06, .22, .50) * pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 3.) * .35 * (1. - uState.y);
+  { float side = 1. - max(dot(normal, normalize(vViewPosition)), 0.), tip = smoothstep(.88, 1., vFlag.z); totalEmissiveRadiance += isPlume * uEdge * (1. - uState.y) * (vec3(1.5, .56, .16) * (side * side * .42 + tip * .26) + vec3(.05, .09, .22) * (.2 + side)); }
   // Wet feathers hang dark. A thin edge of light keeps them apart from the night.
   float thin = pow(1. - max(dot(normal, normalize(vViewPosition)), 0.), 5.) + .35 * smoothstep(.93, 1., vFlag.z); totalEmissiveRadiance += isPlume * uState.y * (1. - uState.z) * vec3(.16, .34, .62) * min(thin, 1.) * .34; }`;
 
@@ -89,7 +92,7 @@ function makeMaterial(f: Files): MeshStandardMaterial {
       change(s) {
         Object.assign(s.uniforms, unicornLook);
         s.vertexShader = s.vertexShader.replace("void main() {", VERTEX);
-        s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec4 vFlag; varying vec3 vRest; uniform vec4 uBands, uState; uniform vec3 uFace, uFaceWay; uniform float uKeep; uniform vec2 uCuts;\nvoid main() {")
+        s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec4 vFlag; varying vec3 vRest; uniform vec4 uBands, uState; uniform vec3 uFace, uFaceWay; uniform float uKeep, uEdge; uniform vec2 uCuts;\nvoid main() {")
           .replace("#include <map_fragment>", COLOR)
           .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(1. - tex.a, .05, 1.); roughnessFactor = mix(roughnessFactor, .38, isPlume * uState.y * (1. - uState.z));")
           .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vFlag.x;")

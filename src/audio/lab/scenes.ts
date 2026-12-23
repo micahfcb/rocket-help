@@ -1,10 +1,11 @@
-import type { Ev, Fire, LevelState } from "../../contract.ts";
+import type { Ev, Fire, LevelState, PlaceId } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
 import { pink } from "../../places/pink.ts";
 import { createLevel } from "../../sim/level.ts";
 import { createPlayer, type PlayerName } from "../../sim/players/players.ts";
 import { LEAP_SIGN, LEAP_TIME } from "../../sim/tuning.ts";
 import { clamp01 } from "../scale.ts";
+import { acts, HOSE, TEETH } from "./acts.ts";
 import { fireAt, lake, still } from "./state.ts";
 
 /** A small film for the ears: it moves the state by one step, and returns the events. */
@@ -75,8 +76,8 @@ function once(e: Ev, change: (s: LevelState) => void = () => {}, seconds = 4): S
 const fight = (s: LevelState) => { s.phase = "boss"; s.boss = { id: "egg", pos: [0, 0, -9], nose: [0, 0, 1], act: "open", t: 0, len: 5, stage: 0, v: {} }; };
 
 /** A real level by the real rules, with a scripted player. */
-export function level(name: PlayerName = "average", seed = 3, seconds = 200): Scene {
-  const l = createLevel({ place: "pink", rocket: 5, powers: [], seed, losses: 0, help: 0 }), play = createPlayer(name, seed);
+export function level(name: PlayerName = "average", seed = 3, seconds = 200, place: PlaceId = "pink"): Scene {
+  const l = createLevel({ place, rocket: 5, powers: [], seed, losses: 0, help: 0 }), play = createPlayer(name, seed);
   return { seconds, state: l.state, step() {
     if (l.state.phase === "gift" && l.state.t > 3) l.choose(l.state.offer![0]);
     return l.step(play(l.state));
@@ -95,4 +96,6 @@ export const SCENES: Record<string, () => Scene> = {
   "no cave": () => once({ e: "refill", full: false }, () => {}, 9),
   "a level that is lost": () => level("masher", 2, 150),
   "whole level, by a scripted player": () => level(),
+  "hose: its acts": () => acts("ess", HOSE), "teeth: its acts": () => acts("teeth", TEETH),
+  "ice: whole level": () => level("strong", 1, 200, "ice"), "red: whole level": () => level("strong", 1, 200, "red"),
 };

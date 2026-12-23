@@ -21,7 +21,7 @@ export type Beat =
 export type Planned = { y: number; kind: ThingKind; x: number; z: number; skin: number; r: number; /** Not a thing, but a fire that floats. */ ember?: true; rainbow?: true; stay?: true };
 
 const SIZE: Record<ThingKind, number> = {
-  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2, feather: 0.9,
+  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2, feather: 0.9, drop: 1,
 };
 export const BIG_LAND_R = 2.1;
 export const sizeOf = (kind: ThingKind, skin = 0) => (kind === "land" && skin === LAND_BIG ? BIG_LAND_R : SIZE[kind]);

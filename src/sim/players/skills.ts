@@ -28,6 +28,8 @@ export type Skill = {
   learns?: number;
   /** Only taps things and lets go. */
   taps?: boolean;
+  /** Red planet: lets go of the water while the animal breathes out, and sprays when the flames duck. */
+  waits?: boolean;
 };
 export const SKILLS = {
   beginner: { late: 1, wrong: 0.3, hand: 1.2, dodge: 0.4, stubborn: 1.4, waste: 0.35, uses: 0.5, sees: 1.1, dreams: 0.28, plans: false, lures: 0.1, learns: 0.05 },
@@ -39,4 +41,6 @@ export const SKILLS = {
   shooter: { late: 0.28, wrong: 0.07, hand: 2.6, dodge: 0.9, stubborn: 0.6, waste: 0.5, uses: 0.9, sees: 1.6, dreams: 0, plans: false, lures: 0 },
   planner: { late: 0.28, wrong: 0.07, hand: 2.6, dodge: 0.95, stubborn: 0.1, waste: 0, uses: 0.98, sees: 2, dreams: 0, plans: true, lures: 1 },
 } satisfies Record<string, Skill>;
+/** The same beginner, and the same strong player, who have understood one thing: spray when the flames duck. Only for the red planet. */
+export const WAITER: Skill = { ...SKILLS.beginner, waits: true }, STRONG_WAITER: Skill = { ...SKILLS.strong, waits: true };
 export type Skilled = keyof typeof SKILLS;

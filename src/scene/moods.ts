@@ -83,17 +83,37 @@ export const RED_MOODS: Record<MoodName, Mood> = {
   climb2: { ...MOODS.climb2, sky: "#d88ab0", bounce: "#8a3a6a", nebula: "#ffc8a8", haze: "#6a2c5a", hazeSun: "#6a2c5a" },
   climb3: { ...MOODS.climb3, sky: "#ff9a5a", haze: "#8a3a34", hazeSun: "#c0603a", nebula: "#ffb890" },
   globe: {
-    sun: "#ffbd7c", sunPower: 5.4, sunFrom: [-0.85, 0.3, 0.45], sky: "#8a88bc", skyPower: 0.7, bounce: "#a8584a", bouncePower: 0.45,
+    sun: "#ffbd7c", sunPower: 5.4, sunFrom: [-0.85, 0.3, 0.45], sky: "#9486a8", skyPower: 0.7, bounce: "#a8584a", bouncePower: 0.45,
     rim: "#ffb27a", rimPower: 1.2, haze: "#7a3048", hazePower: 0.55, hazeSun: "#ff9448", hazeSunPower: 0.8, fog: [0.02, 12, 0.55],
     shade: "#f4eaff", light: "#fff2e0", grade: [0.98, 1.12, 0.38, 1.0], nebula: "#d8b0e0", nebulaPower: 0.05, dust: 1, dustColor: "#ffc27a", glow: 0.15,
   },
-  inside: { ...MOODS.inside, sky: "#c0703a", bounce: "#7a3018", rim: "#ffb060", haze: "#5a240c", hazeSun: "#5a240c", dustColor: "#ffb060" },
+  inside: { ...MOODS.inside, sky: "#e0b080", skyPower: 0.75, bounce: "#8a4a38", bouncePower: 0.6, rim: "#ffb060", haze: "#5a240c", hazeSun: "#5a240c", dustColor: "#ffb060" },
   boss: { ...MOODS.boss, sun: "#ffb070", sky: "#8a5ab0", rim: "#ffb070", haze: "#3a1430", hazeSun: "#b04a34" },
   // The lamps are lit: violet evening with a last red line.
   party: {
     sun: "#ff8a60", sunPower: 2, sunFrom: [-0.85, 0.3, 0.45], sky: "#6a5ad0", skyPower: 0.85, bounce: "#7a2c4a", bouncePower: 0.45,
     rim: "#ffb890", rimPower: 1.2, haze: "#3a2468", hazePower: 0.5, hazeSun: "#b8503a", hazeSunPower: 0.6, fog: [0.016, 14, 0.5],
     shade: "#efe8ff", light: "#fff4e4", grade: [1.12, 1.1, 0.34, 1.04], nebula: "#c8a0e0", nebulaPower: 0.7, dust: 1.2, dustColor: "#ffd090", glow: 0.2,
+  },
+};
+
+/** The green planet: a pearl morning after rain. Warm light through clean air, and a cool green shade. */
+export const GREEN_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, sky: "#8fd8d0", nebula: "#b8f0dc", rim: "#b8f0e0" },
+  climb2: { ...MOODS.climb2, sky: "#8fd0b8", bounce: "#2f7a70", rim: "#c8f4dc", haze: "#2a6a6c", hazeSun: "#2a6a6c", nebula: "#d0f8e0", dustColor: "#e0ffe8" },
+  climb3: { ...MOODS.climb3, sun: "#fff0d0", sky: "#b8e0a8", skyPower: 1.4, bounce: "#2f6a4a", rim: "#e8ffd8", haze: "#4a8a70", hazeSun: "#8aa870", nebula: "#e8ffe0", dustColor: "#fff8d8" },
+  globe: {
+    sun: "#ffe4b8", sunPower: 4.7, sunFrom: [-0.80, 0.46, 0.38], sky: "#c4e2e0", skyPower: 0.98, bounce: "#7f9a5a", bouncePower: 0.5,
+    rim: "#fff2d6", rimPower: 0.9, haze: "#b4d2c8", hazePower: 0.62, hazeSun: "#ffe0a8", hazeSunPower: 0.7, fog: [0.012, 13, 0.4],
+    shade: "#ecfaf6", light: "#fffaf0", grade: [1.06, 1.1, 0.26, 1.04], nebula: "#cfe4dc", nebulaPower: 0.3, dust: 0.5, dustColor: "#fff6dc", glow: 0.13,
+  },
+  inside: { ...MOODS.inside, sky: "#d8c08a", bounce: "#5a7a4a", rim: "#ffd890", haze: "#3a3a1c", hazeSun: "#3a3a1c", dustColor: "#ffe0a0" },
+  boss: { ...MOODS.boss, sun: "#ffe0b0", sky: "#8ac0a8", bounce: "#4a7a4a", rim: "#d8ffd0", haze: "#1c4038", hazeSun: "#5a7a50", nebula: "#a0d8c0" },
+  // The lanterns are lit: a clear blue green evening.
+  party: {
+    sun: "#ffb080", sunPower: 2.3, sunFrom: [-0.80, 0.46, 0.38], sky: "#6a94c8", skyPower: 0.85, bounce: "#3f6a4a", bouncePower: 0.45,
+    rim: "#ffe0b0", rimPower: 1.1, haze: "#3a5a80", hazePower: 0.5, hazeSun: "#e09060", hazeSunPower: 0.6, fog: [0.014, 14, 0.45],
+    shade: "#e8f4ff", light: "#fff6e6", grade: [1.12, 1.08, 0.3, 1.04], nebula: "#90c0d8", nebulaPower: 0.6, dust: 1, dustColor: "#ffe0a0", glow: 0.18,
   },
 };
 

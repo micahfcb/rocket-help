@@ -2,6 +2,7 @@
 import type { Hint, Input } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { norm } from "./math.ts";
+import { feeds } from "./tell.ts";
 import { along, type Orbit } from "./phases/orbit.ts";
 import { holds, type World } from "./world.ts";
 
@@ -15,7 +16,7 @@ export function giveHint(w: World, input: Input) {
   k.want = want;
   // The gentle planets help soon. Later, and after a loss, a hint waits until the player seems stuck.
   const patience = w.rules.gentle && s.setup.losses === 0 ? 0.5 : 5;
-  s.hint = want && k.since >= (k.done[want] ? 9 : patience) ? want : null;
+  s.hint = want && k.since >= (feeds(w, input) ? 0.5 : k.done[want] ? 9 : patience) ? want : null;
 }
 
 function learn(w: World, k: Know, input: Input) {
@@ -42,11 +43,12 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       return !k.done.pickup && s.things.some((t) => t.kind === w.rules.needs && t.pos[1] > s.rocket.pos[1] && t.pos[1] < s.rocket.pos[1] + 45) ? "pickup" : null;
     case "planet": case "inside": {
       if (input.water && s.tank === 0) return "refill";
+      if (feeds(w, input)) return "water";
       if (s.fires.some((f) => f.miss > 0.6)) return "root";
       if (s.jet.aimOn && !w.aimSpot && !input.water && s.tank > 0.2 && !(k.done.refill && s.tank < 0.9)) return "water";
       if (s.phase === "planet" && s.fires.every((f) => f.size === 0)) {
         // Shut ice: the picture of flame on ice says it (`state.tip`).
-        if (s.tip === "melt") return null;
+        if (s.tip === "melt" || s.tip === "gate") return null;
         const o = (w.own.globe as { orbit: Orbit }).orbit;
         return along(o.dir, norm(s.opening!.pos)) < 14 ? "goIn" : "smoke";
       }

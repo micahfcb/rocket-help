@@ -6,6 +6,7 @@ import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from "thre
 import type { LevelState, Phase, PlaceDef, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
 import { caveZ, tunnelCentre } from "../sim/cave.ts";
+import { sleeperPoint } from "./cast/sleeper.ts";
 import { styleOf } from "./styles.ts";
 
 export type SpaceName = "climb" | "globe" | "inside" | "boss";
@@ -60,7 +61,7 @@ export function createEye(): Eye {
   const want = pose(), last = pose(), gap = pose();
   const p = new Vector3(), u = new Vector3(), v = new Vector3(), s = new Vector3(), tilt = new Matrix4(), q = new Quaternion();
   const q3 = new Vector3(), lead = new Vector3(), before = new Vector3(), speed = new Vector3();
-  let phase: Phase | null = null, space: SpaceName = "climb", blend = 0, push = 0, shake = 0, wide = 0, fresh = true, clock = 0, buttons = 1, shift = 0, home: { of: PlaceDef; up: Vector3; way: Vector3 } | null = null;
+  let phase: Phase | null = null, space: SpaceName = "climb", blend = 0, push = 0, shake = 0, wide = 0, fresh = true, clock = 0, buttons = 1, shift = 0, home: { of: PlaceDef; up: Vector3; way: Vector3; head: Vector3 | null } | null = null;
 
   const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let follows = false, hand = 1;
   /** The place and the way that the eye believes in: behind those of the rocket by a small time. */
@@ -100,10 +101,16 @@ export function createEye(): Eye {
         // Coming in from space: the eye is behind the rocket on the line to the planet, then swings into the flight over the ground.
         const k = MathUtils.smoothstep(p.length(), GLOBE_R + 7, GLOBE_R + 26);
         want.eye.lerp(q3.copy(p).addScaledVector(u, 7.5).addScaledVector(v, -4.2).addScaledVector(s, 1.6), k); want.at.lerp(q3.copy(p).multiplyScalar(0.55).addScaledVector(v, 3), k); want.up.lerp(v, k).normalize(); want.fov += 8 * k;
+      } else if (st.phase === "enter" && place.opening.kind === "mouth" && st.opening) {
+        // Into the mouth: the eye stays low in front of it and goes in behind the rocket, between the teeth.
+        const o = st.opening, k = MathUtils.smoothstep(st.t, 0, 1.7); u.set(...o.pos).normalize(); v.set(...o.normal).addScaledVector(u, -u.dot(v.set(...o.normal))).normalize(); s.set(...o.pos);
+        want.eye.copy(s).addScaledVector(v, MathUtils.lerp(9.5, 2.2, k * k)).addScaledVector(u, MathUtils.lerp(1.9, 0.1, k)); want.at.copy(s).addScaledVector(v, -4).addScaledVector(u, MathUtils.lerp(0.4, -0.2, k)); want.up.copy(u); want.fov = MathUtils.lerp(46, 58, k);
       } else if (st.phase === "gift" || st.phase === "won") {
         // The village that was saved: it stays in the picture between the title and the buttons, and the eye sways a little around it.
-        if (home?.of !== place) home = { of: place, ...villageOf(place) };
-        const w = styleOf(place).win, a = w.turn - 0.12 + 0.2 * Math.sin(st.t * 0.16), c = Math.cos(a), d = Math.sin(a); u.copy(home.up); v.copy(home.way); s.crossVectors(v, u);
+        if (home?.of !== place) home = { of: place, ...villageOf(place), head: place.sleeper ? sleeperPoint(place.sleeper, 0, 1, 2).normalize() : null };
+        const w = styleOf(place).win, a = w.turn - 0.12 + 0.2 * Math.sin(st.t * 0.16), c = Math.cos(a), d = Math.sin(a); u.copy(home.up); v.copy(home.way);
+        if (home.head && w.lean) { u.lerp(home.head, w.lean).normalize(); v.addScaledVector(u, -v.dot(u)).normalize(); } // the animal that woke belongs in the picture
+        s.crossVectors(v, u);
         want.eye.copy(u).multiplyScalar(GLOBE_R + w.high).addScaledVector(v, -w.back * c).addScaledVector(s, w.back * d); want.at.copy(u).multiplyScalar(GLOBE_R + w.at); want.up.copy(u); want.fov = w.fov;
       }
     } else if (space === "inside") {
@@ -117,6 +124,8 @@ export function createEye(): Eye {
         const [ax, ay] = tunnelCentre(place, p.z), [ex, ey] = tunnelCentre(place, want.eye.z), [tx, ty] = tunnelCentre(place, want.at.z);
         want.eye.x = ex + (p.x - ax) * 0.55; want.eye.y = ey + (p.y - ay) * 0.55 + 1.4; want.at.x = tx * 0.6 + p.x * 0.4; want.at.y = ty * 0.6 + p.y * 0.4;
       }
+      // Out of the belly it goes straight up: the eye stays below the ribs and looks after the rocket.
+      if (st.phase === "exit" && place.opening.kind === "mouth") { want.eye.y = Math.min(want.eye.y, 2.2); want.at.y = Math.min(want.at.y, 5.5); }
       // Never outside the rock.
       if (cave) { const z = caveZ(place), far = place.inside.caveR - 1.6; q.identity(); s.set(want.eye.x, 0, want.eye.z - z); if (want.eye.z < -place.inside.length && s.length() > far) { s.setLength(far); want.eye.x = s.x; want.eye.z = z + s.z; } }
     } else {
@@ -148,7 +157,8 @@ export function createEye(): Eye {
       clock += dt;
       if (st.phase !== phase) {
         const next = spaceOf(st.phase, space);
-        if (next !== space || !phase) fresh = true; else blend = 1;
+        // Into the mouth it is a cut: a flight around the big head would go through it.
+        if (next !== space || !phase || (st.phase === "enter" && place.opening.kind === "mouth")) fresh = true; else blend = 1;
         space = next; phase = st.phase;
       }
       aim(st, place, dt);

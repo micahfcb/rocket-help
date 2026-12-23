@@ -10,9 +10,14 @@ export function surface(s: LevelState, place: PlaceDef | null): Surface {
   const { hit, to } = s.jet;
   if (!hit) return null;
   if (s.phase === "boss" || s.phase === "bossIntro") return "hard";
-  if (s.phase === "inside") return place?.inside.pools.some((p) => Math.hypot(p[0] - to[0], p[2] - to[2]) < 3) ? "water" : "hard"; // wet rock
+  if (s.phase === "inside") {
+    const falls = place?.inside.falls, pools = [...(place?.inside.pools ?? []), ...(falls && s.falls === 1 ? [falls.pos] : [])];
+    return pools.some((p) => Math.hypot(p[0] - to[0], p[2] - to[2]) < 3) ? "water" : "hard"; // wet rock
+  }
   if (s.phase === "climb") return "hard";
   const l = Math.hypot(to[0], to[1], to[2]) || 1;
-  for (const k of place?.lakes ?? []) if ((to[0] * k.dir[0] + to[1] * k.dir[1] + to[2] * k.dir[2]) / l > Math.cos(k.angle * 0.95)) return "water";
-  return "ground";
+  // A frozen lake is hard. An open hole in it comes later in the list, so the last one counts.
+  let on: Surface = "ground";
+  for (const k of place?.lakes ?? []) if ((to[0] * k.dir[0] + to[1] * k.dir[1] + to[2] * k.dir[2]) / l > Math.cos(k.angle * 0.95)) on = k.frozen ? "hard" : "water";
+  return on;
 }

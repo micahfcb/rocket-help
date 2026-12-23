@@ -63,7 +63,7 @@ export function createPick() {
         const d = Math.max(0, Math.hypot(((p.x * 0.5 + 0.5 - x) * camera.aspect), 0.5 - p.y * 0.5 - y) - size); if (d < least) { least = d; found = pos; }
       };
       for (const f of state.fires) if (f.size > 0.05) look(f.pos, f.adrift ? 0 : f.size * 0.45, f.size * 0.5, f.normal);
-      if (space === "globe" && state.opening && state.opening.smoke > 0.05) look(state.opening.pos, 0.3, 1.8);
+      if (space === "globe" && state.opening && state.opening.smoke > 0.05) { const face = place.opening.kind === "mouth"; look(state.opening.pos, face ? 1.4 : 0.3, face ? 3.4 : 1.8); } // the whole face of the animal is the door
       for (const t of state.things) if (t.kind !== "sprinkle") look(t.pos, 0, t.r);
       if (space === "globe") { if (state.phase === "presents") place.kids.forEach((k, i) => { if (!state.kidsGiven?.includes(i)) look(ground(place, up.set(...k.dir)), 0.5, 0.6); }); }
       return found;

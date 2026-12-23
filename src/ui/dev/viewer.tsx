@@ -14,7 +14,7 @@ import "../../styles.css";
 import "./viewer.css";
 
 const q = new URLSearchParams(location.search);
-const screen = q.get("screen") ?? "hud";
+const screen = q.get("screen") ?? "hud", place = (q.get("place") ?? "pink") as PlaceId;
 const start: Values = { music: true, effects: true, side: q.get("side") === "left" ? "left" : "right", calm: q.has("calm") };
 
 const Backdrop = () => <div className={`backdrop ${q.get("bg") ?? ""}`}><img src={img(q.get("bg") === "bright" ? "pink-saved" : "pink-burning")} alt="" /></div>;
@@ -68,8 +68,8 @@ function App() {
     rockets: () => <Rockets rocket={5} onPick={say("rocket")} onBack={say("back")} />,
     map: () => <SolarMap stops={stops} at={at} rocket={5} onGo={say("go")} onRockets={say("rockets")} onSettings={say("settings")} />,
     gift: () => <Gift offer={offer} rocket={5} onChoose={say("power")} />,
-    result: () => <Result place="pink" rocket={5} goals={goals} onNext={say("next")} onAgain={say("again")} />,
-    loss: () => <Loss to={q.get("to") === "heat" ? "heat" : "boss"} boss={(q.get("boss") as BossId) ?? "egg"} place="pink" rocket={5} dry={q.has("dry")} onAgain={say("again")} onMap={say("map")} />,
+    result: () => <Result place={place} rocket={5} goals={goals} onNext={say("next")} onAgain={say("again")} />,
+    loss: () => <Loss to={q.get("to") === "heat" ? "heat" : "boss"} boss={(q.get("boss") as BossId) ?? "egg"} place={place} rocket={5} dry={q.has("dry")} onAgain={say("again")} onMap={say("map")} />,
     pause: () => <Pause onContinue={say("continue")} onAgain={say("again")} onMap={say("map")} onSettings={say("settings")} />,
     settings: () => <Settings settings={settings} onChange={setSettings} onBack={say("back")} />,
     loading: () => <Loading progress={progress} rocket={5} />,

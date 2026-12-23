@@ -4,6 +4,8 @@ import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { groundHeight, LAKE_LEVEL } from "../../sim/ground.ts";
 import { norm } from "../../sim/math.ts";
 import { look, SHADE } from "../shade.ts";
+import { styleOf } from "../styles.ts";
+import { PEARL } from "./green-air.ts";
 import { RELIEF, type Painted } from "./paint.ts";
 
 export const SCORCHES = 6;
@@ -107,17 +109,17 @@ export function lakeShape(place: PlaceDef, lake: { dir: Dir; angle: number }): B
 }
 
 export function createLakes(place: PlaceDef, sky: Texture, skyTurn: { value: unknown }): Group {
-  const group = new Group();
+  const group = new Group(), wet = !!styleOf(place).wet;
   const material = new ShaderMaterial({
-    uniforms: { ...look, ...groundUniforms, uSkyMap: { value: sky }, uTurn: skyTurn, uShallow: { value: new Color(place.sleeper ? "#8ff0e0" : "#4fd0d8") }, uDepth: { value: new Color(place.sleeper ? "#12a8a0" : "#0d3f78") } },
+    uniforms: { ...look, ...groundUniforms, uSkyMap: { value: sky }, uTurn: skyTurn, uShallow: { value: new Color(place.sleeper ? "#8ff0e0" : wet ? "#6fb8a0" : "#4fd0d8") }, uDepth: { value: new Color(place.sleeper ? "#12a8a0" : wet ? "#1a5a58" : "#0d3f78") }, uSpring: { value: place.sleeper ? 1 : 0 } },
     transparent: true, depthWrite: false, dithering: true,
     vertexShader: `${SHADE} attribute float aDepth; varying vec3 vW, vSun, vSunC; varying float vDepth, vParty;
       void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vDepth = aDepth; vSun = sunAt(vW); vParty = partyAt(vW); vSunC = sunColorAt(vW, vParty); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
       #include <dithering_pars_fragment>
-      ${SHADE} ${GROUND_LIGHT}
-      uniform samplerCube uSkyMap, uColour; uniform mat3 uTurn; uniform vec3 uShallow, uDepth; varying vec3 vW, vSun, vSunC; varying float vDepth, vParty;
+      ${SHADE} ${GROUND_LIGHT} ${wet ? PEARL : ""}
+      uniform samplerCube uSkyMap, uColour; uniform mat3 uTurn; uniform vec3 uShallow, uDepth; uniform float uSpring; varying vec3 vW, vSun, vSunC; varying float vDepth, vParty;
       void main() {
         vec3 u = normalize(vW), view = normalize(cameraPosition - vW), e = normalize(cross(vec3(0., 1., .01), u)), f = cross(u, e);
         vec2 q = vec2(atan(vW.x, vW.z) * 15., vW.y);
@@ -128,10 +130,12 @@ export function createLakes(place: PlaceDef, sky: Texture, skyTurn: { value: unk
         float fres = .03 + .97 * pow(1. - max(dot(n, view), 0.), 4.);
         vec3 r = reflect(-view, n), sun = normalize(vSun), up = u;
         r += up * max(-dot(r, up), 0.) * 1.2;
-        vec3 mirror = min(textureCube(uSkyMap, uTurn * r).rgb * .7, vec3(.22, .26, .34)) + skyLight(r, u, vParty) * .32;
+        vec3 mirror = ${wet ? "pearlSky(r, u, sun, asin(clamp(dot(r, u), 0., 1.)) * .8, smoothstep(.38, .68, b.r), vParty); fres = max(fres, .30 + .5 * fres)" : "min(textureCube(uSkyMap, uTurn * r).rgb * .7, vec3(.22, .26, .34)) + skyLight(r, u, vParty) * .32"};
         vec3 body = mix(uShallow, uDepth, smoothstep(0., .75, depth));
         float shade = mix(.4, 1., textureCube(uColour, u).a) * rocketShade(vW, sun);
         vec3 c = body * (vSunC * .16 * shade + skyLight(u, u, vParty) * .75) + spotLight(vW, n) * body * .6;
+        // The hot spring keeps its turquoise under the violet sky of the party, as if lamps burned in it.
+        c = mix(c, body * vec3(.30, .52, .46), uSpring * vParty * .85);
         c = mix(c, mirror, fres);
         // Sun and fires as broken streaks.
         vec4 fine = texture2D(uNoise, q * .9 + uTime * vec2(.03, -.02));

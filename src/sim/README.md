@@ -47,7 +47,15 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 - `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
 - `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet` or `horn`. A rule sets it only until the trick has worked.
-- `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow.
+- `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow. Flame on a fire makes the water button glow.
+
+**Water always works.** Whoever holds the button near a fire puts it out:
+
+- A held finger on a fire, or a tap on it, chooses this fire for the nose and for the water.
+- Without a finger the nearest fire before the nose is chosen, and the water stays on it until it is out.
+- When no fire is near, and one is in the picture up to 20 m away, the rocket glides there.
+- No fire waits out the water. Before a leap it only shrinks a little slower.
+- `tests/hold-water.test.ts` holds the button near every fire of every planet, from all sides.
 
 `PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first two planets have it.
 
@@ -72,7 +80,7 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 |---|---|---|
 | none | Stands still and grows. Size 5 takes a whole tank | Hold the jet, refill at the lake |
 | `creep` with `to`, `speed` | Moves to a place, for example a house. Water holds it back | Go there first |
-| `leap` with `to` | At half size it draws breath for 2.8 s and leaps once. A spark burns at the landing place first | Follow it, wait there, or put out the spark: then it stays |
+| `leap` with `to` | At half size it draws breath for 2.8 s and leaps once. A spark burns at the landing place first | Stay on it: then it goes out before the leap. Or put out the spark: then it stays |
 | `group` with `count`, `spread`, `again` | Small flames in a ring, never over size 2. A neighbour lights one again after `again` seconds, and never with 0 | Come with a full tank and sweep |
 | `sway` with `to` | The breath of the sleeping animal pushes it to and fro. Water holds it | Watch the breath |
 

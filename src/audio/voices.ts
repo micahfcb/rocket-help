@@ -73,6 +73,12 @@ export class Voices {
     v.source.stop(at + seconds);
     v.end = Math.min(v.end, at + seconds);
   }
+  /** Many voices that are almost over still count: the first one to end does so at once. */
+  private brim(t: number) {
+    if (this.list.length < HARD) return;
+    const v = this.list.reduce((a, b) => (b.end < a.end ? b : a));
+    this.cutOff(v, t, 0.004); this.forget(v);
+  }
   /** Makes room. False when everything that sounds is more important. */
   private room(rank: number, name: string, t: number, copiesLimit = COPIES): boolean {
     this.clean(t);
@@ -83,8 +89,8 @@ export class Voices {
       if (v.name === name) { copies++; if (!same || v.start < same.start) same = v; }
       if (v.rank <= rank && (!weak || v.rank < weak.rank || (v.rank === weak.rank && v.end < weak.end))) weak = v;
     }
-    if (copies >= copiesLimit && same) { this.cutOff(same, t); return true; }
-    if (busy < SOFT) return true;
+    if (copies >= copiesLimit && same) { this.cutOff(same, t); this.brim(t); return true; }
+    if (busy < SOFT) { this.brim(t); return true; }
     // At the hard limit a weaker sound must end at once. Without one, the new sound stays out.
     const full = this.list.length >= HARD;
     if (!weak || (full && weak.rank === rank)) return false;

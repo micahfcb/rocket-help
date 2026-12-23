@@ -11,7 +11,7 @@ export const iceRules: PlaceRules = {
   growEvery: 24,
   hiding: underIce,
   // Also for a small child, and a little harder than pink.
-  gentle: { hearts: 5, tank: 5, sign: 0.5, open: 1, heat: 1.5, sparks: true, lookBack: true },
+  gentle: { hearts: 5, tank: 5, sign: 0.6, open: 1.2, heat: 1.5, sparks: true, lookBack: true },
   offers: ["reach", "heart", "split", "tank", "magnet", "slot"],
   climb: [
     { at: -0.7, trail: 5, x: 0, to: 0 },

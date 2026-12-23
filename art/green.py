@@ -4,7 +4,7 @@
 Checklist, written before the first shape
  1. The present reads as a black shape: a sunk, tilted box with a loose lid and a bow that hangs down to the moss on both sides.
  2. It is three things, one inside the other: ribbon, paper, wooden box. All of them share one origin and one tilt.
- 3. The loops of the bow are bridges: planks are sewn on them, with a rope at the side. So a child sees how large it is.
+ 3. The bow is a bow at first sight: full loops with a visible inside, and a fat knot. A narrow path of planks on them shows how large it is.
  4. Paper is thick and old: soft edges, creases, a printed pattern that faded, water that climbs from the ground.
  5. Red belongs to ribbon, toadstools and lanterns only. Doors, windows and pots stay blue, clay and ochre.
  6. A teapot is glazed clay: the glaze ran and stopped above the foot, it has fine cracks, and one break was mended with staples.
@@ -19,264 +19,16 @@ import numpy as np
 from geo import *
 import bpy
 import studio
-from studio import Studio, say
+from studio import say
+from parts import PartStudio as Studio
 import mats
-from village import _beam, _fine, arch, door, no_floor, soft_box, window
+from bands import *
+from village import _beam, _fine, _lo_beam, arch, door, inside, no_floor, soft_box, window
+import gift
+from gift import LID, PITCH, ROLL, TOP
 
-OUT = sys.argv[1]; DO = [a for a in sys.argv[2:] if a in ("clay", "color", "bake", "mesh", "count")] or ["clay"]; ONLY = [a for a in sys.argv[2:] if a not in DO and not a.startswith("to=")]; studio.MODELS = next((a[3:] for a in sys.argv if a.startswith("to=")), studio.MODELS)
+OUT = sys.argv[1]; DO = [a for a in sys.argv[2:] if a in ("clay", "color", "bake", "mesh", "count")] or ["clay"]; ONLY = [a for a in sys.argv[2:] if a not in DO and a not in ("small", "fast") and not a.startswith("to=")]; studio.MODELS = next((a[3:] for a in sys.argv if a.startswith("to=")), studio.MODELS)
 rnd = np.random.RandomState(4)
-HI = lambda d, a, b: a if d else b
-ARR = lambda *p: np.array(p, float)
-GLOBE = 16.0
-unit = lambda v: np.asarray(v, float) / np.maximum(np.linalg.norm(np.asarray(v, float), axis=-1, keepdims=True), 1e-9)
-
-
-def ground(x, z): return np.sqrt(GLOBE ** 2 - np.asarray(x, float) ** 2 - np.asarray(z, float) ** 2) - GLOBE
-
-
-# ------------------------------------------------------------------ bands and blades
-
-class Band:
-    """A surface along a line: s from -1 to 1 across, t from 0 to 1 along. Ribbons and leaves are made of it.
-    side: the direction of s at every control point. width: half width over t. cup: how far the edges rise. fork: how deep the end is notched."""
-    def __init__(b, points, side, width, cup=0.0, fork=0.0, wave=None):
-        b.p = spline(points, 400); k = np.linspace(0, 1, len(points)); d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.asarray(points, float), axis=0), axis=1))]); d /= d[-1]
-        side = np.asarray(side, float); side = np.repeat(side[None], len(points), 0) if side.ndim == 1 else side; t = np.linspace(0, 1, 400)
-        b.t = unit(np.gradient(b.p, axis=0)); s = np.stack([np.interp(t, d, side[:, i]) for i in range(3)], 1); b.s = unit(s - b.t * (s * b.t).sum(1)[:, None]); b.n = np.cross(b.t, b.s)
-        b.w = width if callable(width) else (lambda q: np.full(np.shape(q), float(width))); b.cup, b.fork, b.wave = cup, fork, wave
-        b.length = float(np.sum(np.linalg.norm(np.diff(b.p, axis=0), axis=1)))
-
-    def at(b, s, t, lift=0.0):
-        s, t = np.broadcast_arrays(np.asarray(s, float), np.asarray(t, float)); q = np.clip(t * (1 - b.fork * (1 - np.abs(s)) * smoothstep(.5, 1, t)), 0, 1) * 399
-        i = np.clip(q.astype(int), 0, 398); f = (q - i)[..., None]; L = lambda a: a[i] * (1 - f) + a[i + 1] * f; n = unit(L(b.n)); w = b.w(t)
-        cup = b.cup(t) if callable(b.cup) else b.cup; h = lift + cup * w * s * s + (b.wave(s, t) if b.wave else 0)
-        return L(b.p) + L(b.s) * (w * s)[..., None] + n * np.asarray(h)[..., None]
-
-
-def steps(b, n):
-    """Places along a band for its light form: more of them where the line bends."""
-    turn = np.concatenate([[0], np.arccos(np.clip((b.t[1:] * b.t[:-1]).sum(1), -1, 1))]); k = np.cumsum(turn / max(turn.sum(), 1e-6) + .6 / 400); k = (k - k[0]) / (k[-1] - k[0]); return np.interp(np.linspace(0, 1, n + 1), k, np.linspace(0, 1, 400))
-
-
-def patch(b, S, T, lift=0.0, flip=False):
-    """A piece of a band. S and T are tables of the same shape (rows along t, columns along s)."""
-    r, c = S.shape; v = b.at(S, T, lift).reshape(-1, 3); f = [(j * c + i, (j + 1) * c + i, (j + 1) * c + i + 1, j * c + i + 1) for j in range(r - 1) for i in range(c - 1)]
-    return Geo(v, [q[::-1] for q in f] if flip else f)
-
-
-def table(ns, nt, s0=-1, s1=1, t0=0, t1=1):
-    S, T = np.meshgrid(np.linspace(s0, s1, ns + 1), np.linspace(t0, t1, nt + 1)); return S, T
-
-
-def thick(b, ns, nt, h, t0=0, t1=1, back=True, relief=None, edge=None):
-    """A band as a solid: front, back, and the narrow rim between them. relief(s, t) raises the front (and lowers the back)."""
-    S, T = table(ns, nt, t0=t0, t1=t1); r = relief(S, T) if relief is not None else 0.0
-    if edge is not None: S = S * (1 + edge(np.sign(S), T) * smoothstep(.8, 1, np.abs(S)))
-    a = b.at(S, T, h / 2 + r).reshape(-1, 3); z = b.at(S, T, -h / 2 + (r if np.ndim(r) else 0.0)).reshape(-1, 3); c = ns + 1; n = len(a); f = [(j * c + i, (j + 1) * c + i, (j + 1) * c + i + 1, j * c + i + 1) for j in range(nt) for i in range(ns)]
-    if back: f += [tuple(i + n for i in q[::-1]) for q in f]
-    rim = [j * c for j in range(nt + 1)] + [nt * c + i for i in range(1, ns + 1)] + [j * c + ns for j in range(nt - 1, -1, -1)] + [i for i in range(ns - 1, 0, -1)]; m = len(rim)
-    if h > 0: f += [(rim[i], rim[i] + n, rim[(i + 1) % m] + n, rim[(i + 1) % m]) for i in range(m)]
-    seams = [(rim[i] + k, rim[(i + 1) % m] + k) for i in range(m) for k in (0, n)]
-    g = Geo(np.vstack([a, z]), f, seams); return g
-
-
-def two_sided(b, ns, nt, gap=.004, t0=0, t1=1):
-    """The light form of a leaf: a front and a back without a rim."""
-    S, T = table(ns, nt); T = np.repeat(steps(b, nt)[:, None], ns + 1, 1) if t0 == 0 and t1 == 1 else table(ns, nt, t0=t0, t1=t1)[1]; a = patch(b, S, T, gap); z = patch(b, S, T, -gap, True)
-    for g in (a, z): g.seams = [(0, 1)]
-    return a, z
-
-
-# ------------------------------------------------------------------ the giant present
-
-W2, D2, BODY, LID, TOP = 3.55, 3.05, 3.45, 3.25, 4.55          # half width, half depth, top of the body, foot and top of the lid
-ROLL, PITCH, SINK = -6.5, 5.0, -.25                             # it leans to the right and toward the village
-
-
-def lean(g): return g.rot("x", PITCH).rot("z", ROLL).move(0, SINK, 0)
-def leaned(*p): return lean(Geo([p], [])).v[0]
-
-
-def lidded(g): return g.move(0, -LID, 0).rot("z", 1.8).rot("x", -2.2).rot("y", 1.5).move(.03, LID + .10, .02)
-
-
-def ring(hw, hd, r, side, corner):
-    """A rectangle with round corners, seen from above, from the middle of the back over the right side. side, corner: steps."""
-    out = []
-    for cx, cz, a0, ax in ((1, -1, 180, 0), (1, 1, 90, 1), (-1, 1, 0, 0), (-1, -1, -90, 1)):          # corners, walked around with (sin, cos)
-        c = ARR(cx * (hw - r), cz * (hd - r)); out.append([c + r * ARR(math.sin(math.radians(a)), math.cos(math.radians(a))) for a in np.linspace(a0, a0 - 90, corner + 1)])
-    pts = []
-    for k in range(4):
-        a, b = out[k][-1], out[(k + 1) % 4][0]; pts += out[k] + [a + (b - a) * j / side for j in range(1, side)]
-    return np.array(pts)[::-1]
-
-
-def carton(hw, hd, r, rows, side, corner, cap=(), bottom=False):
-    """A box from rings. rows: (height, how much wider). cap: shrink factors toward the middle of the top."""
-    base = ring(hw, hd, r, side, corner); m = len(base); v, f = [], []; k = 1
-    for y, o in rows: q = base * [(hw + o) / hw, (hd + o) / hd]; v += [(x, y, z) for x, z in q]
-    y, o = rows[-1]; top = base * [(hw + o) / hw, (hd + o) / hd]
-    for c in cap: v += [(x * c, y, z * c) for x, z in top]
-    n = len(rows) + len(cap); f = [(j * m + i, j * m + (i + 1) % m, (j + 1) * m + (i + 1) % m, (j + 1) * m + i) for j in range(n - 1) for i in range(m)]
-    if cap: v.append((0, y, 0)); f += [((n - 1) * m + i, (n - 1) * m + (i + 1) % m, n * m) for i in range(m)]
-    seams = [(j * m, (j + 1) * m) for j in range(len(rows) - 1)] + [((len(rows) - 1) * m + i, (len(rows) - 1) * m + (i + 1) % m) for i in range(m)]
-    corners = [i for i in range(0, m) if i % (side + corner) == 0][1:]; seams += [(j * m + i, (j + 1) * m + i) for i in corners for j in range(len(rows) - 1)]
-    return Geo(v, f, seams)
-
-
-def swell(v, hw, hd, y0, y1, amount=.10, pinch=.10):
-    """The soft form of a wrapped box: sides belly out, and the ribbon pulls the middle in."""
-    x, y, z = v.T; k = np.clip((y - y0) / (y1 - y0), 0, 1); belly = np.sin(np.clip(k, 0, 1) * math.pi) * amount; nx, nz = np.clip((np.abs(x) - hw + .4) / .4, 0, 1), np.clip((np.abs(z) - hd + .4) / .4, 0, 1); up = np.clip((y - y1 + .06) / .06, 0, 1)
-    waist = np.exp(-(x / .75) ** 2) * nz + np.exp(-(z / .75) ** 2) * nx; o = v.copy()
-    o[:, 0] += np.sign(x) * nx * (belly * (1 - (z / hd) ** 2 * .6) - pinch * waist); o[:, 2] += np.sign(z) * nz * (belly * (1 - (x / hw) ** 2 * .6) - pinch * waist)
-    o[:, 1] += up * (.10 * (1 - (x / hw) ** 2) * (1 - (z / hd) ** 2) - pinch * .8 * np.maximum(np.exp(-(x / .75) ** 2), np.exp(-(z / .75) ** 2)) * (1 - np.maximum(np.abs(x) / hw, np.abs(z) / hd) ** 6)); return o
-
-
-def creases(p, seed, size=1.0):
-    """Paper that was folded and pressed flat again: flat fields with sharp lines between them."""
-    out = 0
-    for k, (s, a) in enumerate(((.55, .045), (1.3, .022), (3.1, .009))): n = noise(p + fbm(p, .9, 2, seed + 40)[:, None] * .25, s, seed + k); out = out - a * np.exp(-(np.abs(n) / .055) ** 1.3) + a * .8 * n
-    return out * size
-
-
-def gift_paper(st):
-    def body(d):
-        rows = [(y, 0) for y in np.linspace(-1.7, BODY, HI(d, 110, 4))]; g = carton(W2, D2, HI(d, .26, .24), rows, HI(d, 100, 2), HI(d, 14, 2), cap=(.96,) if not d else tuple(np.linspace(.99, .02, 30)))
-        g = Geo(swell(g.v, W2, D2, -.6, BODY + .4), g.f, g.seams)
-        if d:
-            # The paper is folded in at the top edge and overlaps itself at one side of the front.
-            v = g.v; lap = smoothstep(-2.02, -1.98, v[:, 0] + .10 * np.sin(v[:, 1] * 2)) * (v[:, 2] > D2 - .5) * .035; g = push(g, creases(v, 3) + lap)
-        return lean(g)
-    st.both(body, "paper", cage=.16, dens=.40)
-    def lid(d):
-        hw, hd = W2 + .27, D2 + .27; rows = [(LID, -.16), (LID - .02, -.03), (LID, 0)] + [(y, 0) for y in np.linspace(LID + .1, TOP - .07, HI(d, 40, 1))] + [(TOP, -.07)] if d else [(LID + .02, -.25), (LID - .02, 0), (TOP - .10, 0), (TOP, -.10)]
-        g = carton(hw, hd, HI(d, .20, .20), rows, HI(d, 100, 2), HI(d, 14, 2), cap=tuple(np.linspace(.985, .03, 60)) if d else (.52,)); g = Geo(swell(g.v, hw, hd, LID - .3, TOP, .05, .07), g.f, g.seams)
-        if d: g = push(g, creases(g.v + 20, 5))
-        return lean(lidded(g))
-    st.both(lid, "paper", cage=.14, dens=.42); embers(st, W2 + .15, D2 + .15)
-
-
-def embers(st, hw, hd):
-    """The fire inside shows as a broken line under the lid. It belongs to the paper and to the wooden box."""
-    st.both(lambda d: lean(carton(hw, hd, .24, [(LID - .09, 0), (LID + .12, 0)], HI(d, 60, 2), HI(d, 10, 2))), "embers", cage=.05, dens=.5)
-
-
-def gift_box(st):
-    """The wooden box inside: boards with gaps, a frame, iron corners. The fire shows between the boards."""
-    q = np.random.RandomState(8); hi = []; hw, hd = W2 - .10, D2 - .10; y = -1.7; k = 0
-    while y < BODY - .05:
-        h = min(q.uniform(.46, .66), BODY - y); 
-        for ax, L, off in (("x", 2 * hw, hd), ("x", 2 * hw, -hd), ("z", 2 * hd, hw), ("z", 2 * hd, -hw)):
-            b = _fine(bevel(box(L - .06, h - .045, .12), .022, 2), .16); b = push(b, fbm(b.v * [.35, 2.2, 1] + k * 3.1, 1.6, 3, k) * .02).rot("z", q.uniform(-.35, .35)).move(0, 0, q.uniform(-.015, .015)); k += 1
-            hi.append((b.rot("y", 90) if ax == "z" else b).move(off if ax == "z" else 0, y + h / 2, 0 if ax == "z" else off))
-        y += h
-    st.hi(lean(join(*hi)), "crate"); st.hi(lean(carton(hw - .09, hd - .09, .05, [(-1.7, 0), (BODY - .06, 0)], 1, 1, cap=(.5,))), "ember")
-    st.lo(lean(carton(hw + .05, hd + .05, .06, [(-1.7, 0), (.6, 0), (BODY, 0)], 2, 1, cap=(.5,))), "crate", cage=.24, dens=.42)
-    post = lambda x, z, d: (_fine(bevel(box(.46, BODY + 1.6, .46), .05, 3), .2) if d else box(.46, BODY + 1.6, .46)).move(x, (BODY - 1.75) / 2, z)
-    for x in (-1, 1):
-        for z in (-1, 1): st.both(lambda d: lean(post(x * (hw - .10), z * (hd - .10), d)), "crateframe", cage=.05, dens=.42)
-    for s in (-1, 1):          # crossed braces on front and back, one on each side
-        st.hi(lean(_beam((-hw + .3, -.2 if s > 0 else 2.9, s * (hd + .11)), (hw - .3, 2.9 if s > 0 else -.2, s * (hd + .11)), .42, .12, wob=.02)), "crateframe"); st.hi(lean(_beam((s * (hw + .11), .1, -hd + .3), (s * (hw + .11), 2.9, hd - .3), .42, .12, side=True, wob=.02)), "crateframe")
-    def lid(d):
-        a, b = W2 + .14, D2 + .14; g = []
-        n = 7
-        if d:
-            for i in range(n): w = 2 * b / n; g.append(push(_fine(bevel(box(2 * a, .15, w - .04), .025, 2), .16), lambda v: fbm(v * [.35, 1, 2.2] + i * 5, 1.6, 3, i) * .02).move(0, TOP - .20, -b + w * (i + .5)))
-        else: g.append(no_floor(box(2 * a, .15, 2 * b).move(0, TOP - .20, 0)))
-        return lean(lidded(join(*g)))
-    st.both(lid, "crate", cage=.08, dens=.42)
-    def rim(d):
-        a, b = W2 + .17, D2 + .17; h = TOP - .22 - LID; g = []
-        for x, z, L, t in ((0, b, 2 * a, 0), (0, -b, 2 * a, 0), (a, 0, 2 * b, 1), (-a, 0, 2 * b, 1)):
-            e = box(L + .1, h, .13); e = _fine(bevel(e, .025, 2), .2) if d else e; g.append((e.rot("y", 90) if t else e).move(x, LID + h / 2, z))
-        return lean(lidded(join(*g)))
-    st.both(rim, "crateframe", cage=.06, dens=.42)
-    for x in (-1.9, 1.9): st.both(lambda d: lean(lidded((_fine(bevel(box(.44, .12, 2 * D2 + .3), .03, 2), .2) if d else box(.44, .12, 2 * D2 + .3)).move(x, TOP - .07, 0))), "crateframe", cage=.05, dens=.4)
-    for x in (-1, 1): st.hi(lean(lidded(join(*[bevel(box(.62, .5, .03), .01, 2).move(x * (W2 - .06), LID + .45, D2 + .25), *[ball(.045, 14, 8).move(x * (W2 - .06) + a, LID + .45 + b, D2 + .27) for a in (-.2, .2) for b in (-.15, .15)]]))), "iron")
-
-
-RIBBON = .62          # half width of the ribbon
-
-
-def ribbon(st, b, light, hi_t=260, solid=True, dens=.42, hide_back=False, seed=0, soft=.05, cage=.09, frame=None):
-    """Heavy woven ribbon: a satin face with two pale lines near the edges, waves along it, and worn edges."""
-    fix = frame or (lambda g: g)
-    folds = lambda s, t: noise(np.stack([s.ravel() * 1.3, t.ravel() * b.length * .55, s.ravel() * 0 + seed], 1), 1.0, seed).reshape(s.shape) * soft + noise(np.stack([s.ravel() * 5, t.ravel() * b.length * .4, s.ravel() * 0 + seed], 1), 1.0, seed + 3).reshape(s.shape) * soft * .3
-    fray = lambda s, t: noise(np.stack([t.ravel() * b.length * 7, s.ravel() * 9, t.ravel() * 0], 1), 1.0, seed + 5).reshape(s.shape) * .018
-    st.hi(fix(thick(b, 26, hi_t, .05, relief=folds, edge=fray)), "ribbon")
-    for a, z in ((-.88, -.79), (.79, .88), (-.73, -.70), (.70, .73)):
-        S, T = table(4, hi_t, a, z, .003, .997)
-        for side in ((1, -1) if solid else (1,)): g = patch(b, S, T, 0, side < 0); n = patch(b, S, T, 1.0); st.hi(fix(Geo(g.v + (n.v - g.v) * (folds(S, T).reshape(-1, 1) + side * .031), g.f)), "ribbonline")
-    ns, nt = light
-    if hide_back:          # lies on something: a face and two narrow edges that reach down
-        S, T = table(ns, nt); T = np.repeat(steps(b, nt)[:, None], ns + 1, 1); S2 = np.concatenate([S[:, :1], S, S[:, -1:]], 1); T2 = np.concatenate([T[:, :1], T, T[:, -1:]], 1); lift = np.full(S2.shape, .035); lift[:, 0] = lift[:, -1] = -.12
-        st.lo(fix(patch(b, S2, T2, lift)), "ribbon", cage=cage, dens=dens); st.los[-1].geo.seams = [(0, 1)]
-    else:
-        for g in two_sided(b, ns, nt, .02): st.lo(fix(g), "ribbon", cage=cage * .6, dens=dens)
-
-
-def gift_ribbon(st):
-    wide = lambda t: np.full(np.shape(t), RIBBON)
-    # Two bands around the box. They go in under the lid, so they are drawn from the ground to the lid and once over the lid.
-    def around(ax, half, hl):
-        for s in (1, -1):
-            P = [(0, -1.5, half + .02), (0, .4, half + .05), (0, 2.2, half + .05), (0, LID + .1, half + .02)]; g = Band(P, (-1, 0, 0), wide)
-            ribbon(st, g, (1, 2), 120, dens=.40, hide_back=True, seed=3 + s + (7 if ax else 0), soft=.03, frame=lambda q, s=s: lean(q.rot("y", (0 if s > 0 else 180) + (90 if ax else 0))))
-        P = [(0, LID - .03, hl + .02), (0, LID + .5, hl + .05), (0, TOP - .28, hl + .03), (0, TOP - .02, hl - .16), (0, TOP + .00, hl - .7), (0, TOP - .02, 0)]; P = P + [(0, y, -z) for _, y, z in P[-2::-1]]
-        ribbon(st, Band(P, (-1, 0, 0), wide), (1, 11), 260, dens=.40, hide_back=True, seed=9 + (7 if ax else 0), soft=.03, frame=lambda q: lean(lidded(q.rot("y", 90 if ax else 0))))
-    around(False, D2, D2 + .27); around(True, W2, W2 + .27)
-    # The bow. The knot sits on the lid, and the loops hang over the edge down to the moss.
-    K = lambda x, y, z: lean(lidded(Geo([(x, TOP + .05 + y, z)], []))).v[0]; g = lambda x, z, up: ARR(x, ground(x, z) + up, z)
-    pinch = lambda big: (lambda t: big * (.30 + .70 * smoothstep(.0, .17, t) * smoothstep(1, .83, t)))
-    right = [K(.25, .22, 0), K(2.0, .10, .0), K(3.55, .10, .25), K(4.75, -.95, .75), ARR(6.05, .75, 1.35), g(7.0, 1.75, .62), g(8.0, 1.95, .80), ARR(8.15, .75, 1.85), ARR(7.45, 3.05, 1.45), ARR(6.05, 4.75, .95), ARR(4.1, 6.05, .45), ARR(2.1, 6.15, .10), K(.30, .62, 0)]
-    left = [K(-.25, .22, 0), K(-2.0, .10, .10), K(-3.6, .10, .30), K(-4.7, -1.0, .65), ARR(-5.7, 1.35, 1.15), g(-6.45, 1.55, .62), g(-7.35, 1.75, .80), ARR(-7.55, 1.10, 1.65), ARR(-7.0, 3.55, 1.25), ARR(-5.8, 5.65, .75), ARR(-4.0, 6.75, .35), ARR(-2.1, 6.75, .05), K(-.30, .62, 0)]
-    # The upper half of a loop leans toward the village, so that its face and the planks are seen from there, and not only its edge.
-    tip = np.interp(np.arange(13), [0, 3, 6, 8, 10, 12], [.10, .10, .25, .75, .80, .45]); out = np.interp(np.arange(13), [5, 7, 8, 9, 11], [0, .75, .85, .45, 0]); turn = lambda d: np.stack([.10 - out * d, -tip, tip * 0 + 1], 1) * d
-    loops = [Band(right, turn(1), pinch(1.24), cup=lambda t: .10), Band(left, turn(-1), pinch(1.18), cup=lambda t: .10)]
-    for i, b in enumerate(loops): ribbon(st, b, (2, 30), 300, dens=.42, seed=20 + i, soft=.06, cage=.30); deck(st, b, i)
-    # The knot: gathered cloth, wider than deep.
-    def knot(d):
-        q = ball(1, HI(d, 160, 12), HI(d, 90, 7)); v = np.sign(q.v) * np.abs(q.v) ** .74 * [.98, .66, .86]; q = Geo(v, q.f, q.seams)
-        if d: a = np.arctan2(v[:, 1], v[:, 2]); q = push(q, (np.sin(v[:, 0] * 10 + .8 * noise(v, 2, 5)) * .055 + noise(np.stack([v[:, 0] * 5, a * .8, a * 0], 1), 1, 7) * .05) * smoothstep(.0, .35, np.hypot(v[:, 1], v[:, 2])))
-        return lean(lidded(q.move(0, TOP + .46, 0)))
-    st.both(knot, "ribbon", cage=.20, dens=.5)
-    # Two ends. One hangs down in front and runs out over the moss, where the burning ribbons of the land begin.
-    f = D2 + .27; long = [K(-.1, .30, .35), K(-.75, .12, 1.4), K(-1.45, .06, 2.6), K(-1.80, -.10, f - .02), K(-1.95, -.75, f + .12), leaned(-2.10, 2.2, f + .02), leaned(-2.35, .7, D2 + .30), g(-2.9, 4.35, .22), g(-2.8, 5.6, .10), g(-3.5, 6.9, .13), g(-3.35, 7.9, .08)]
-    short = [K(.1, .30, .35), K(.70, .14, 1.4), K(1.35, .06, 2.6), K(1.68, -.12, f - .02), K(1.85, -.85, f + .12), leaned(2.05, 2.4, f + .05), leaned(1.95, 1.45, D2 + .38)]
-    tail = lambda t: .60 * (.45 + .55 * smoothstep(0, .16, t))
-    ribbon(st, Band(long, (1, 0, .05), tail, fork=.055), (2, 20), 300, dens=.42, seed=31, soft=.05, cage=.20); ribbon(st, Band(short, (1, 0, -.05), tail, fork=.10), (2, 13), 240, dens=.42, seed=33, soft=.05, cage=.20)
-
-
-def deck(st, b, k):
-    """Planks and a rope on the upper side of a loop, so that people can walk over it."""
-    n = 17; planks = []; t0, t1 = .50, .90
-    for i in range(n):
-        t = t0 + (t1 - t0) * i / (n - 1); S, T = table(6, 2, -.60, .60, t - .0075, t + .0075); lo = b.at(S, T, .04).reshape(-1, 3); up = b.at(S, T, .12).reshape(-1, 3); c = 7; f = [(j * c + a, (j + 1) * c + a, (j + 1) * c + a + 1, j * c + a + 1) for j in range(2) for a in range(6)]
-        rim = [0, 7, 14] + list(range(15, 21)) + [13, 6] + list(range(5, 0, -1)); m = len(rim); g = Geo(np.vstack([up, lo]), f + [tuple(a + 21 for a in q[::-1]) for q in f] + [(rim[a], rim[a] + 21, rim[(a + 1) % m] + 21, rim[(a + 1) % m]) for a in range(m)]); planks.append(bevel(g, .016, 2, 50))
-    st.hi(join(*planks), "plank")
-    posts = np.linspace(t0 + .015, t1 - .01, 5)
-    for s in (-1, 1):
-        top = []
-        for t in posts:
-            a, up = b.at(ARR(s * .66), ARR(t), .0).ravel(), b.at(ARR(s * .66), ARR(t), 1.0).ravel(); up = unit(unit(up - a) + ARR(0, .8, 0)); e = a + up * .74; top.append(a + up * .66)
-            st.both(lambda d: sweep([a, (a + e) / 2, e] if d else [a, e], HI(d, .052, .058), HI(d, 14, 4), up=(.3, 0, 1)), "plank", cage=.02, dens=.5)
-        line = [];
-        for p, q in zip(top, top[1:]): line += [p, (p + q) / 2 - ARR(0, .15, 0)]
-        line.append(top[-1]); st.both(lambda d: sweep(spline(line, HI(d, 160, 9)), HI(d, .026, .030), HI(d, 10, 3), caps=False, up=(.3, 0, 1)), "rope", cage=.02, dens=.5)
-
-
-def gift_moss(st):
-    """The land that swallowed the present: a thick collar of moss around its foot, higher where it leans. It stays in every state."""
-    def form(d):
-        n, m = HI(d, 360, 26), HI(d, 60, 3); inner = ring(W2 - .25, D2 - .25, .6, 40, 12); i = np.linspace(0, len(inner), n, endpoint=False); inner = np.stack([np.interp(i, np.arange(len(inner) + 1), np.append(inner[:, k], inner[0, k])) for k in (0, 1)], 1)
-        outer = inner * 1.0 + unit(inner) * 2.35; v, f = [], []
-        for j in range(m + 1):
-            k = j / m; q = inner + (outer - inner) * k; a = np.arctan2(q[:, 0], q[:, 1]); wob = noise(np.stack([np.sin(a) * 2, np.cos(a) * 2, a * 0], 1), 1, 6); e = q + unit(q) * (wob * .5 * k)[:, None]
-            h = (.95 + .55 * wob + .35 * np.sin(a - .4)) * (1 - smoothstep(0, 1, k)) ** 1.15 - .45 * k ** 2; y = ground(e[:, 0], e[:, 1]) + h; v += list(np.stack([e[:, 0], y, e[:, 1]], 1))
-        f = [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(m) for i in range(n)]; g = Geo(v, f, [(j * n, (j + 1) * n) for j in range(m)]); 
-        if d: p = g.v; g = push(g, np.abs(noise(p, 1.1, 3)) * .26 - .06 + np.abs(noise(p, 4.2, 4)) * .07 + noise(p, 13, 5) * .02)
-        return g if normals(g)[:, 1].mean() > 0 else g.flip()
-    st.both(form, "moss", cage=.30, dens=.42)
 
 
 # ------------------------------------------------------------------ houses
@@ -286,12 +38,15 @@ def leaf(points, side, half, cup=.18, fork=0.0, shape=None, wave=0.0, seed=0):
     return Band(points, side, lambda t: half * np.maximum(prof(t), .03), cup=cup, fork=fork, wave=(lambda s, t: wave * half * np.sin(t * 9 + seed + np.sign(s) * .8) * np.abs(s) ** 2) if wave else None)
 
 
-def blade(st, b, mat, light, veins=7, h=.02, dens=.8, cage=.05, mark=None, back=None, nt=90, rib=.03, puff=.02):
+def blade(st, b, mat, light, veins=7, h=.02, dens=.8, cage=.05, mark=None, back=None, nt=90, rib=.03, puff=.02, T=None, T2=None, away=None):
     """A thick leaf with a middle rib and side veins. Its two faces are separate light parts."""
     def relief(s, t): a = np.abs(s); vein = np.abs(((t - a * .22) * veins) % 1 - .5) * 2; w = b.w(t); return (puff * (np.sin(np.clip(vein, 0, 1) * math.pi / 2) - 1) * smoothstep(.02, .15, a) * smoothstep(1.0, .8, a) + rib * np.exp(-(a / .05) ** 2) * (1 - .7 * t) - rib * .6 * np.exp(-((a - .11) / .05) ** 2))
-    st.hi(thick(b, 44, nt, h, relief=relief), mat)
+    rows = (T, T2 if T2 is not None else T); n0 = len(st.his); st.hi(thick(b, 44, nt, h, relief=relief), mat)
     if mark: S, T = table(34, 4, -mark[1], mark[1]); T = mark[0] + mark[2] * (1 - (np.abs(S) / mark[1]) ** 1.3) * 1.0 + (T - .5) * mark[3] * (1 - .6 * np.abs(S) / mark[1]); g = patch(b, S, T, 0); n = patch(b, S, T, 1.0); st.hi(Geo(g.v + (n.v - g.v) * (relief(S, T).reshape(-1, 1) + h / 2 + .004), g.f), mat + "mark")
-    for k, g in enumerate(two_sided(b, *light, h * .5)): st.lo(g, mat if k == 0 or not back else back, cage=cage, dens=dens * (1 if k == 0 else .55))
+    for k in (0, 1):
+        q = rows[k]; g = two_sided(b, light[0], light[1] if q is None else len(q) - 1, h * .5, None if q is None else ARR(*q))[k]; st.lo(g, mat if k == 0 or not back else back, cage=cage, dens=dens * (1 if k == 0 else .5))
+        if away: st.los[-1].aside = ARR(*away)
+    if away: gift.away_from(st, len(st.his) - n0, away)
 
 
 def house_teapot(st):
@@ -301,8 +56,8 @@ def house_teapot(st):
         if not d: return lathe(lo, 15, start=180)
         g = lathe(spline(prof, 130), 260); v = g.v; a = np.arctan2(v[:, 0], v[:, 2]); return push(g, fbm(v, 1.5, 2, 4) * .022 + np.sin(v[:, 1] * 62 + np.sin(a) * 1.4) * .0022)
     st.both(body, "glaze", cage=.06)
-    st.both(lambda d: lathe(fillet([(.62, 1.55), (.70, 1.58), (.70, 1.66), (.50, 1.86), (.24, 1.97), (0, 1.99)], .03, HI(d, 5, 0)) if d else [(.70, 1.56), (.70, 1.67), (.44, 1.90), (0, 2.0)], HI(d, 120, 10), start=180), "glaze", cage=.04, dens=.6)
-    st.both(lambda d: lathe(spline([(.0, 1.95), (.09, 1.98), (.075, 2.07), (.15, 2.17), (.13, 2.29), (0, 2.33)], 40) if d else [(.09, 1.95), (.08, 2.07), (.155, 2.19), (.11, 2.30), (0, 2.33)], HI(d, 50, 6)), "glaze", cage=.05, dens=.8)
+    st.both(lambda d: lathe(fillet([(.62, 1.55), (.70, 1.58), (.70, 1.66), (.50, 1.86), (.24, 1.97), (0, 1.99)], .03, HI(d, 5, 0)) if d else [(.70, 1.56), (.70, 1.67), (.44, 1.90), (0, 2.0)], HI(d, 120, 10), start=180), "glaze", cage=.04, dens=.6); gone(st, 1)
+    st.both(lambda d: lathe(spline([(.0, 1.95), (.09, 1.98), (.075, 2.07), (.15, 2.17), (.13, 2.29), (0, 2.33)], 40) if d else [(.09, 1.95), (.08, 2.07), (.155, 2.19), (.11, 2.30), (0, 2.33)], HI(d, 50, 6)), "glaze", cage=.05, dens=.8); gone(st, 1)
     # Spout with a torn lip, and a small iron hat above it.
     sp = [(.80, .52, 0), (1.08, .62, 0), (1.27, .90, 0), (1.36, 1.22, 0), (1.52, 1.47, 0)]; rr = lambda t: np.interp(t, [0, .3, .7, .92, 1], [.27, .20, .125, .125, .155])
     st.both(lambda d: sweep(spline(sp, HI(d, 90, 6)), rr(np.linspace(0, 1, HI(d, 90, 6))), HI(d, 60, 7), up=(0, 0, 1), seam_side=0), "glaze", cage=.05, dens=.9)
@@ -322,47 +77,178 @@ def house_teapot(st):
     door(st, lambda g: g.rot("x", 3).move(0, .10, .985), .52, .88); st.both(lambda d: soft_box(.72, .30, .40, .05, d, 4, .03, .02, 1).move(0, -.03, 1.10), "mossstone", cage=.04, dens=.7)
     window(st, put(-46, .66, .02, -6), .30, .34, True)
     window(st, put(172, .60, .02, -4), .34, .38, True)
-    # The roof: leaves laid over the lid like a hat, held by a cord.
-    for i, (turn, L, half, dip) in enumerate(((8, 1.30, .50, .0), (64, 1.18, .47, .03), (122, 1.26, .50, .0), (178, 1.20, .48, .02), (236, 1.28, .50, .0), (300, 1.22, .48, .04))):
-        f = lambda r, y: ARR(0, y, r); P = [f(.02, 2.10 + .012 * i), f(.34, 2.03 + .014 * i), f(.70, 1.83 + .012 * i), f(.99, 1.55 - dip), f(1.0 + .22 * (L - 1), 1.30 - dip), f(1.20 + .3 * (L - 1), 1.10 - dip)]
-        R = Geo(P + [(1, 0, 0)], []).rot("y", turn).v; blade(st, leaf(R[:-1], R[-1], half, cup=-.16, wave=.05, seed=i, shape=lambda t: np.interp(t, [0, .10, .30, .55, .78, .92, 1], [.20, .52, .90, 1.0, .74, .34, .04])), "roofleaf", (2, 4), 7, .024, dens=1.0, cage=.09, back="leafback", rib=.045, puff=.034)
+    # The roof: leaves laid over the lid like a hat.
+    leaf_roof(st, ((8, 1.30, .50, .0), (64, 1.18, .47, .03), (122, 1.26, .50, .0), (178, 1.20, .48, .02), (236, 1.28, .50, .0), (300, 1.22, .48, .04)), [(.02, 2.10), (.34, 2.03), (.70, 1.83), (.99, 1.55), (1.0, 1.30), (1.12, 1.08)])
+
+
+CHAR = lambda st, p, q, w=.09: (st.hi(_beam(p, q, w, w), "char"), st.lo(_lo_beam(p, q, w), "char", cage=.02, dens=.5))
+gone = lambda st, n: [setattr(p, "stays", False) for p in st.los[-n:]]          # these parts burn away
+
+
+def leaf_roof(st, leaves, lifts, put=lambda g: g, tail=.0):
+    """Big leaves laid over a roof like a hat. leaves: (turn, length, half width, dip). lifts: (r, y) of the roof from the middle outward."""
+    for i, (turn, L, half, dip) in enumerate(leaves):
+        P = [ARR(0, y + .012 * i - dip * smoothstep(.3, 1, k / (len(lifts) - 1)), r * (1 + (L - 1) * smoothstep(.4, 1, k / (len(lifts) - 1)))) for k, (r, y) in enumerate(lifts)]; R = put(Geo(P + [(1, 0, 0), (0, 0, 0)], []).rot("y", turn)).v; n0 = len(st.los)
+        blade(st, leaf(R[:-2], R[-2] - R[-1], half, cup=-.16, wave=.05, seed=i, shape=lambda t: np.interp(t, [0, .10, .30, .55, .78, .92, 1], [.20, .52, .90, 1.0, .76, .40, .06])), "roofleaf", (2, 4), 7, .024, dens=1.0, cage=.09, back="leafback", rib=.045, puff=.034, away=(0, 5 + 3 * i, 0)); gone(st, len(st.los) - n0)
+
+
+def lathe_put(prof): return lambda turn, y, o=0.0, tip=0.0: (lambda g: g.rot("x", tip).move(0, y, float(np.interp(y + .15, [p[1] for p in prof], [p[0] for p in prof])) + o).rot("y", turn))
+
+
+def house_gourd(st):
+    """House 1: a dried bottle gourd, two rooms high. Its bent neck is the chimney."""
+    low = [(.62, -.16), (.80, .10), (1.00, .48), (1.04, .82), (.92, 1.16), (.70, 1.46), (.59, 1.62)]; top = [(.59, 1.60), (.62, 1.76), (.72, 2.02), (.70, 2.30), (.52, 2.56), (.30, 2.72), (.17, 2.84)]
+    bend = lambda g: g.warp(lambda v: v + np.stack([.05 * np.sin(v[:, 1] * 2.2), v[:, 1] * 0, .04 * np.sin(v[:, 1] * 1.7)], 1)); skin = lambda g: push(g, fbm(g.v, 1.6, 3, 9) * .03 + np.cos(np.arctan2(g.v[:, 0], g.v[:, 2]) * 9) * .006)
+    st.both(lambda d: bend(skin(lathe(spline(low, 110), 240)) if d else lathe(low, 13, start=180)), "gourd", cage=.07); n0 = len(st.los)
+    st.both(lambda d: bend(skin(lathe(spline(top, 110), 200)) if d else lathe(top[:1] + top[2:], 12, start=180)), "gourd", cage=.07)
+    neck = spline([(.0, 2.80, .0), (.03, 2.98, 0), (.14, 3.14, .02), (.32, 3.20, .04), (.46, 3.14, .05)], 60); st.both(lambda d: sweep(neck if d else resample(neck, 5), np.linspace(.17, .10, HI(d, 60, 5)), HI(d, 40, 6), up=(0, 0, 1)), "gourd", cage=.05, dens=.8); st.hi(sweep([neck[-1] - (neck[-1] - neck[-4]) * .2, neck[-1] + (neck[-1] - neck[-4]) * .15], .075, 30), "soot"); gone(st, 2)
+    put = lathe_put(low); door(st, lambda g: g.rot("x", 2).move(0, .08, 1.00), .54, .90); st.both(lambda d: soft_box(.74, .30, .40, .05, d, 4, .03, .02, 1).move(0, -.05, 1.13), "mossstone", cage=.04, dens=.7)
+    window(st, put(58, .72, .07, 2), .32, .36, True); window(st, put(-150, .66, .06, 0), .32, .36, True); up = lathe_put(top); window(st, up(-16, 1.92, .03, 0), .34, .38, True); gone(st, 3)
+    # A cord around the waist holds the roof of leaves over the door.
+    st.both(lambda d: bend(sweep([(math.sin(a) * .62, 1.62 + .012 * math.sin(a * 3), math.cos(a) * .62) for a in np.linspace(0, TAU, HI(d, 90, 13))], .045, HI(d, 14, 4), up=(0, 1, 0), caps=False)), "rope", cage=.03, dens=.6); gone(st, 1)
+    leaf_roof(st, ((0, 1.12, .50, .0), (75, 1.0, .44, .02), (150, 1.05, .46, .0), (222, 1.0, .44, .03), (292, 1.04, .45, .01)), [(.50, 1.70), (.70, 1.66), (.96, 1.52), (1.16, 1.30), (1.27, 1.08)], bend)
+
+
+def house_pumpkin(st):
+    """House 2: a wide pumpkin with ribs, pale as clay in the rain. A clay pipe is its chimney."""
+    low = [(.86, -.16), (1.12, .16), (1.30, .56), (1.26, .92), (1.06, 1.20)]; top = [(1.06, 1.20), (.78, 1.42), (.44, 1.52), (.20, 1.46), (0, 1.42)]; ribs = lambda g, a=.075: g.warp(lambda v: v * (1 + a * np.stack([o := np.abs(np.cos(np.arctan2(v[:, 0], v[:, 2]) * 5)) ** .7 - .62, o * .5, o], 1)))
+    def body(prof, d):
+        if not d: return ribs(lathe(prof, 20, start=180))
+        g = lathe(spline(low + top[1:], 190), 300); g = push(ribs(g), fbm(g.v, 1.7, 3, 4) * .02); y = g.v[:, 1]; keep = [q for q in g.f if (y[list(q)].mean() < 1.20) == (prof is low)]; return Geo(g.v, keep)
+    st.both(lambda d: body(low, d), "pumpkin", cage=.08); st.both(lambda d: body(top, d), "pumpkin", cage=.09); gone(st, 1)
+    stalk = spline([(0, 1.36, 0), (.02, 1.62, .02), (-.08, 1.84, .05), (-.24, 1.96, .06)], 50); st.both(lambda d: sweep(stalk if d else resample(stalk, 4), np.interp(np.linspace(0, 1, HI(d, 50, 4)), [0, .2, 1], [.19, .11, .10]), HI(d, 40, 6), up=(0, 0, 1), shape=(lambda a: 1 + .16 * math.cos(a * 5)) if d else None), "stalk", cage=.05, dens=.8); gone(st, 1)
+    pipe = [(.10, 1.0), (.10, 1.80), (.15, 1.82), (.15, 1.92), (.085, 1.92), (.08, 1.80)]; st.both(lambda d: lathe(fillet(pipe, .01, HI(d, 3, 0)) if d else [(.105, 1.0), (.105, 1.80), (.155, 1.86), (.15, 1.92), (0, 1.84)], HI(d, 60, 7)).rot("z", -5).move(.62, 0, -.42), "claypipe", cage=.04, dens=.7); gone(st, 1)
+    put = lathe_put(low); door(st, lambda g: g.rot("x", -1).move(0, .06, 1.385), .56, .86); st.both(lambda d: soft_box(.78, .30, .42, .05, d, 4, .03, .02, 1).move(0, -.06, 1.50), "mossstone", cage=.04, dens=.7)
+    for a in (-54, 54, 162): window(st, put(a, .52, .07, -2), .34, .34, True)
+    leaf_roof(st, ((4, 1.05, .52, .0), (92, 1.0, .46, .02), (178, 1.0, .50, .0), (270, 1.05, .46, .02)), [(.16, 1.60), (.46, 1.66), (.86, 1.52), (1.16, 1.30), (1.36, 1.04)])
+
+
+def ruin(st, kind):
+    """What a fire leaves: the lower wall with soot (shared with the whole house), a black inside, and curved ribs of the roof."""
+    R, top, H = ((.60, 1.60, 1.95), (.59, 1.60, 2.30), (1.03, 1.18, 1.62))[kind]; q = np.random.RandomState(3 + kind); inside(st, R, R, top, 13, 1.0, 1.0)
+    for i, a in enumerate(np.linspace(0, TAU, 7 if kind == 2 else 6)[:-1] + .4):
+        k = [1, .55, .85, .4, .95, .6][i]; f = lambda t: ARR(math.sin(a) * R * (1 - t * t * .8) * 1.0, top - .12 + (H - top) * math.sin(t * math.pi / 2) * 1.05, math.cos(a) * R * (1 - t * t * .8)); L = [f(0), f(.5 * k), f(k)]; st.hi(sweep(spline(L, 20), np.linspace(.050, .030, 20), 14, up=(.1, 0, 1)), "char"); st.lo(sweep(L, ARR(.055, .048, .034), 4, up=(.1, 0, 1)), "char", cage=.03, dens=.5)
+    CHAR(st, (-R * .5, .30, .1), (R * .55, top + .12, -.15), .08); CHAR(st, (R * .3, .25, -R * .4), (-R * .45, top - .1, .1), .07)
 
 
 # ------------------------------------------------------------------ plants and lights
 
+def heads_of(k):
+    """Every head of clover: place, size, turn, tilt."""
+    return [((.16, 2.15, .10), .98, 14, (10, 0)), ((-.62, 1.52, .30), .80, 62, (14, 12)), ((.52, 1.02, .58), .66, 100, (16, -10))] if k == 0 else [((-.10, 1.30, .05), 1.02, 40, (12, 4)), ((.66, .84, .22), .70, 5, (14, -14)), ((-.52, .58, .52), .54, 80, (18, 10))]
+
+
+def stem_of(top): foot = ARR(top[0] * .10, -.15, top[2] * .10 - .05); return [foot, foot * .6 + ARR(top[0] * .25, top[1] * .38, top[2] * .1), ARR(top[0] * .75, top[1] * .78, top[2] * .7), np.array(top)]
+
+
 def clover(st, k=0):
     """Clover as tall as a house: three heads at three heights, and rain that stays in the leaves."""
-    heads = [((.16, 2.15, .10), .98, 14, (10, 0)), ((-.62, 1.52, .30), .80, 62, (14, 12)), ((.52, 1.02, .58), .66, 100, (16, -10))]
-    for h, (top, size, turn, tip) in enumerate(heads):
-        top = np.array(top); foot = ARR(top[0] * .10, -.15, top[2] * .10 - .05); line = [foot, foot * .6 + ARR(top[0] * .25, top[1] * .38, top[2] * .1), ARR(top[0] * .75, top[1] * .78, top[2] * .7), top]
-        st.both(lambda d: sweep(spline(line, HI(d, 50, 3)), np.linspace(.060, .036, HI(d, 50, 3)) * (.7 + .3 * size), HI(d, 20, 3), caps=False, up=(1, 0, 0)), "stem", cage=.03, dens=.5)
+    for h, (top, size, turn, tip) in enumerate(heads_of(k)):
+        top = np.array(top); line = stem_of(top); st.both(lambda d: sweep(spline(line, 50) if d else ARR(line[0], line[2], line[3]), np.linspace(.060, .036, HI(d, 50, 3)) * (.7 + .3 * size), HI(d, 20, 3), caps=False, up=(1, 0, 0)), "stem", cage=.05, dens=.45)
         for i in range(3):
-            P = Geo([(0, .0, .02), (0, .10, .22), (0, .16, .50), (0, .11, .80), (0, -.02, 1.04), (1, 0, 0)], []).scale(size, size, size).rot("y", 120 * i + turn).rot("x", tip[0]).rot("z", tip[1]).v; side = Geo([(1, 0, 0)], []).rot("y", 120 * i + turn).rot("x", tip[0]).rot("z", tip[1]).v[0]
-            b = leaf(P[:-1] + top, side, .54 * size, cup=.26, fork=.17, wave=.05, seed=h * 3 + i, shape=lambda t: np.interp(t, [0, .10, .30, .55, .78, .93, 1], [.08, .30, .72, 1.0, 1.04, .90, .62]))
-            blade(st, b, "clover", (2, 4), 8, .018 * size, dens=1.0 if h == 0 else .80, cage=.06, mark=(.36, .84, .20, .17), back="leafback", rib=.030, puff=.022)
+            b = clover_leaf(top, size, turn + 120 * i, tip, h * 3 + i); blade(st, b, "clover", (2, 5), 8, .018 * size, T=(0, .15, .38, .64, .88, 1), T2=(0, .30, .70, 1), dens=(1.0, .82, .74)[h], cage=.06, mark=(.44, .66, .14, .09), back="leafback", rib=.030, puff=.022)
             for a, t, q in ((.30, .30, .050), (-.42, .55, .036), (.10, .72, .042), (.55, .62, .024)): st.hi(ball(q * size, 20, 12, .5).move(*b.at(ARR(a), ARR(t), .016).ravel()), "drop")
 
 
+def clover_leaf(top, size, turn, tip, seed, wave=.05):
+    way = lambda g: g.rot("y", turn).rot("x", tip[0]).rot("z", tip[1]); P = way(Geo([(0, .0, .02), (0, .10, .22), (0, .16, .50), (0, .11, .80), (0, -.02, 1.04), (1, 0, 0)], [])).v
+    return leaf(P[:-1] * size + top, P[-1], .54 * size, cup=.26, fork=.20, wave=wave, seed=seed, shape=lambda t: np.interp(t, [0, .07, .15, .26, .38, .51, .64, .77, .88, .95, 1], [.06, .24, .44, .69, .89, 1.02, 1.07, 1.03, .89, .71, .47]))
+
+
+def far_clover(st, k):
+    """For a distance: every head is three plain leaves with soft shade."""
+    for h, (top, size, turn, tip) in enumerate(heads_of(k)):
+        line = stem_of(top); st.both(lambda d: sweep(spline(line, 30) if d else ARR(line[0], line[3]), .06, HI(d, 12, 3), caps=False, up=(1, 0, 0)), "stem", cage=.35, dens=.25)
+        for i in range(3):
+            b = clover_leaf(np.array(top), size * 1.04, turn + 120 * i, tip, 0, 0); st.hi(thick(b, 20, 40, .02), "clover"); n0 = len(st.los)
+            for k2, g in enumerate(two_sided(b, 1, 2, .01, ARR(0, .60, 1))): st.lo(g, "clover" if k2 == 0 else "leafback", cage=.12, dens=.40 if k2 == 0 else .2); st.los[-1].soft = .7
+
+
+def far_fern(st):
+    for i, (turn, L, up) in enumerate(FRONDS):
+        b = frond(turn, L, up); W2 = b.w; b.w = lambda t: np.maximum(W2(t), .03) * 1.15; S, T = table(16, 90); teeth = lambda S, T: S * (.52 + .50 * np.abs(np.sin(T * 27)) ** .45); under = patch(b, S * .95, T, -.02); st.hi(under, "ferndeep"); g = patch(b, teeth(S, T), T); st.hi(Geo(np.vstack([g.v, g.v - [0, .012, 0]]), g.f + [tuple(j + len(g.v) for j in q[::-1]) for q in g.f]), "fern"); st.hi(sweep(b.p[::8] + [0, .012, 0], np.linspace(.03, .010, 50), 8, up=(.3, 0, 1)), "fernvein")
+        for k, g in enumerate(two_sided(b, 1, 4, .008, ARR(0, .25, .5, .78, 1))): st.lo(g, "fern" if k == 0 else "fernback", cage=.10, dens=.42 if k == 0 else .2); st.los[-1].soft = .6
+
+
+def toadstool(st, k=0, far=False):
+    """Three toadstools with red caps. The largest is a roof for two children."""
+    for i, (x, z, H, R, lx, lz) in enumerate(((0, 0, 1.55, .92, .10, .04), (.78, .42, .82, .50, .12, .10), (-.62, .50, .56, .36, -.10, .08))):
+        n = (12, 9, 8)[i] if not far else (6, 5, 4)[i]; cap = [(R * .16, -.02), (R * .80, -.10 * R), (R * 1.0, -.03), (R * .95, .16 * R), (R * .68, .45 * R), (R * .34, .60 * R), (0, .65 * R)]; tilt = lambda g: g.rot("z", -lx * 60).rot("x", lz * 60).move(x + lx, H, z + lz)
+        def form(d):
+            if not d: return tilt(lathe([cap[0], cap[2], cap[4], cap[6]] if far else [cap[0]] + cap[2:] if i == 0 else [cap[0], cap[2], cap[3], cap[4], cap[6]], n, start=180))
+            g = lathe(np.vstack([[cap[0]], spline(cap[1:], 90)]), 180); a = np.arctan2(g.v[:, 0], g.v[:, 2]); return tilt(push(g, fbm(g.v, 2.4, 2, i) * .025 * R))
+        st.both(form, "toadcap", cage=.07 if not far else .13, dens=(1.0, .9, .8)[i] * (1 if not far else .5))
+        if far: st.los[-1].soft = .5
+        q = np.random.RandomState(5 + i); dots = []          # warts: bits of the old skin
+        for a, t, s in ((.3, .30, .13), (1.5, .55, .11), (2.7, .35, .12), (4.0, .60, .12), (5.2, .40, .14), (.9, .82, .08), (3.3, .85, .08), (4.7, .84, .07), (2.1, .80, .09), (6.0, .78, .08), (0, .02, .10)): r = float(np.interp(t, [0, .35, .7, .95, 1], [0, .34, .68, .95, 1])) * R; y = float(np.interp(t, [0, .35, .7, .95, 1], [.65, .60, .45, .16, -.03])) * R; g = ball(s * R * 1.15, 16, 9, .45).rot("x", math.degrees(math.atan2(t * t * .9, .8))); dots.append(tilt(push(g, fbm(g.v + a, 9 / R, 2, i) * .018 * R).move(0, y, r).rot("y", math.degrees(a))))
+        st.hi(join(*dots), "toadwart")
+        st.both(lambda d: (lambda g: push(g, fbm(g.v * [5, 1, 5], 1.5, 3, i) * .012) if d else g)(sweep(spline([(x, -.16, z), (x + lx * .2, H * .4, z + lz * .2), (x + lx, H + .02, z + lz)], 60) if d else ARR((x, -.16, z), (x + lx * .2, H * .4, z + lz * .2), (x + lx, H + .02, z + lz)), np.interp(np.linspace(0, 1, HI(d, 60, 3)), [0, .2, .5, 1], [.27, .23, .16, .14]) * R * 1.15, HI(d, 40, (7, 6, 5)[i] if not far else 4), caps=False, up=(1, 0, 0))), "toadstem", cage=.05, dens=.6 if not far else .3)
+        if not far: st.both(lambda d: tilt(lathe(fillet([(.24, -.35), (.30, -.34), (.17, -.16)], .015, 3) if d else [(.30, -.35), (.16, -.15)], HI(d, 60, 7)).scale(R)), "toadstem", cage=.04, dens=.5)
+
+
+def far_lantern(st):
+    st.both(lambda d: sweep([(0, -.2, 0), (-.03, 1.3, 0), (.10, 2.30, 0), (.68, 2.36, 0)], ARR(.07, .055, .042, .028), HI(d, 16, 3), up=(0, 0, 1)), "stick", cage=.06, dens=.4)
+    st.both(lambda d: lathe([(0, -.36), (.16, -.33), (.17, -.28), (.30, 0), (.17, .28), (.16, .33), (0, .36)] if d else [(0, -.36), (.17, -.30), (.30, 0), (.17, .30), (0, .36)], HI(d, 60, 7)).move(.70, 1.82, 0), "lanternred", cage=.05, dens=.8); st.los[-1].soft = .4
+
+
+def moss_stone(st, k):
+    """A stone that has lain in the rain for ever: moss like a cushion on top."""
+    q = np.random.RandomState(20 + k); s = ((1.05, .62, .82), (.62, .74, .55), (.80, .34, .66))[k]
+    def form(d):
+        g = ico(1, HI(d, 6, 2)); v = g.v; d1 = np.random.RandomState(20 + k).normal(size=(9, 3)); d1 /= np.linalg.norm(d1, axis=1)[:, None]; r = np.minimum(1, (.80 / np.maximum(v @ d1.T, 1e-3)).min(1)); v = v * r[:, None] * s; g = Geo(v, g.f); g = push(g, fbm(v, 1.8, 2, k) * .05) if not d else push(g, fbm(v, 1.8, 2, k) * .05 + fbm(v, 5, 3, k + 3) * .022); n = normals(g); 
+        if d: g = push(g, smoothstep(.45, .75, n[:, 1] + fbm(g.v, 2.6, 3, 8) * .35) * (.05 + np.abs(noise(g.v, 7, 2)) * .03))
+        g = g.move(0, s[1] * .52, 0); f = [q for q in g.f if d or g.v[list(q)][:, 1].max() > -.12]; return Geo(g.v, f)
+    st.both(form, "mossstone2", cage=.24, dens=.8)
+
+
+def ribbon_path(st, burned=False):
+    """A piece of the ribbon that runs over the land like a fuse. Both ends fit to the next piece (every 2.6 m along x). It follows the round planet."""
+    P = 2.6; wave = lambda x: .20 * np.sin(x / P * TAU) + .05 * np.sin(x / P * TAU * 2 + 1) - .05 * math.sin(1); lift = lambda x: .075 + .055 * np.sin(x / P * TAU + 1.4) + .02 * np.sin(x / P * TAU * 3); x = np.linspace(-P / 2 - 2 * P / 30, P / 2 + 2 * P / 30, 35); rad = lambda x: ARR(0, -GLOBE, 0) + np.stack([np.sin(x / GLOBE), np.cos(x / GLOBE), x * 0], -1) * (GLOBE + lift(x))[..., None] + np.stack([x * 0, x * 0, wave(x)], -1)
+    X = np.linspace(-P / 2, P / 2, 400); w = .52; b = Band(rad(X), (0, 0, -1), (lambda t: w * (1 + .0 * t)) if not burned else (lambda t: w * (.80 + .16 * np.cos(t * TAU * 3) * .5 + .10 * np.cos(t * TAU * 7 + 1) - .10 * math.cos(1))), cup=.0 if not burned else .22, raw=True); per = lambda f: (lambda S, T: f(S, np.cos(T * TAU), np.sin(T * TAU)))
+    folds = per(lambda S, c, s: noise(np.stack([S.ravel() * 1.6, c.ravel() * .9, s.ravel() * .9], 1), 1.0, 5).reshape(S.shape) * (.03 if not burned else .06)); crack = per(lambda S, c, s: noise(np.stack([S.ravel() * 4, c.ravel() * 4, s.ravel() * 4], 1), 1.0, 7).reshape(S.shape) * .03); face = lambda S, T: folds(S, T) + (crack(S, T) if burned else 0)
+    n0 = len(st.his); st.hi(thick(b, 26, 220, .05, relief=face, edge=lambda S, T: per(lambda S2, c, s: noise(np.stack([S2.ravel() * 9, c.ravel() * 6, s.ravel() * 6], 1), 1.0, 9).reshape(S2.shape) * (.02 if not burned else .12))(S, T)), "ribbon" if not burned else "ribbonash")
+    if not burned:
+        for a, z in ((-.88, -.79), (.79, .88), (-.73, -.70), (.70, .73)): S, T = table(4, 220, a, z); g = patch(b, S, T, 0); n = patch(b, S, T, 1.0); st.hi(Geo(g.v + (n.v - g.v) * (face(S, T).reshape(-1, 1) + .031), g.f), "ribbonline")
+    S, T = table(2, 9); S = np.concatenate([S[:, :1], S, S[:, -1:]], 1); T = np.concatenate([T[:, :1], T, T[:, -1:]], 1); up = np.full(S.shape, .03); up[:, 0] = up[:, -1] = -.20; g = patch(b, S, T, up); g = g if normals(g)[:, 1].mean() > 0 else g.flip(); g.seams = [(0, 1)]; st.lo(g, "ribbon" if not burned else "ribbonash", cage=.16, dens=.95)
+
+
+def leaf_hat(st):
+    """A rain hat of leaves for a child. It sits on the head between y = 0.54 and 0.70, and the ears look out of it."""
+    for i, (turn, L, dip) in enumerate(((0, 1.0, 0), (72, 1.05, .008), (144, 1.0, .0), (216, 1.03, .010), (288, .98, .004))):
+        P = [ARR(0, y + .003 * i - (dip if r > .15 else 0), r * (L if r > .1 else 1)) for r, y in ((.012, .705), (.075, .688), (.150, .640), (.215, .585), (.262, .535))]; R = Geo(P + [(1, 0, 0)], []).rot("y", turn).v
+        b = leaf(R[:-1], R[-1], .150, cup=-.14, wave=.04, seed=i, shape=lambda t: np.interp(t, [0, .15, .40, .66, .86, 1], [.22, .50, .88, 1.0, .74, .16])); blade(st, b, "hatleaf", (2, 3), 5, .008, dens=2.2, cage=.028, back="hatback", rib=.007, puff=.008, T=(0, .36, .72, 1), T2=(0, .55, 1), away=(0, 3 + 2 * i, 0))
+    st.both(lambda d: ball(.030, HI(d, 24, 6), HI(d, 14, 3)).move(0, .712, 0), "hatknob", cage=.010, dens=1.6)
+
+
+def leaflet(p, d, e, n, l, w, curl=.22):
+    """One round leaflet of a fern. p: its foot, d: outward, e: along the rib, n: up. Returns light front, light back, and the detailed parts."""
+    at = lambda x, y, o=0.0: p + d * (l * x) + e * (w * y) - n * (l * curl * x * x - o); P = [at(0, 0), at(.42, -1), at(.42, 1), at(.93, -.52), at(.93, .52)]; F = [(0, 1, 2), (1, 3, 4), (1, 4, 2)]; c = np.cross(P[1] - P[0], P[2] - P[0]); F = F if c.dot(n) > 0 else [q[::-1] for q in F]
+    front = Geo(np.array(P) + n * .006, F); back = Geo(np.array(P) - n * .006, [q[::-1] for q in F]); m = np.mean(P, 0); under = Geo(np.vstack([m + (np.array(P) - m) * 1.3 + n * .000, m + (np.array(P) - m) * 1.3 - n * .003]), F + [tuple(i + 5 for i in q[::-1]) for q in F]); lobes = []
+    for x in np.linspace(.13, .84, 6):          # the notched edge: round lobes on both sides of a small rib
+        y = float(np.interp(x, [0, .42, .84, 1], [.42, .98, .74, .4]))
+        for sg in (-1, 1): a, b = at(x - .05, 0, .008), at(x + .06, sg * y, .006); lob = ball(1, 12, 6); lobes.append(Geo((a + b) / 2 + lob.v[:, :1] * (b - a) * .60 + lob.v[:, 2:] * d * l * .078 + lob.v[:, 1:2] * n * .012, lob.f if np.dot(np.cross(b - a, n), d) > 0 else lob.flip().f))
+    lobes.append(Geo(at(.89, 0, .006) + ball(1, 12, 6).v @ np.stack([d * l * .10, n * .012, e * w * .34]), ball(1, 12, 6).f if np.dot(np.cross(d, n), e) > 0 else ball(1, 12, 6).flip().f))
+    return front, back, under, join(*lobes), sweep([at(x, 0, .017) for x in np.linspace(0, .9, 8)], np.linspace(.010, .003, 8), 6, up=tuple(e), caps=False)
+
+
+FRONDS = ((14, 1.65, 1.62), (104, 1.45, 1.20), (196, 1.60, 1.50), (286, 1.50, 1.34))
+
+
+def frond(turn, L, up):
+    s = lambda r, y: ARR(0, y, r); P = [s(.03, -.12), s(.12, up * .42), s(.36, up * .80), s(.74 * L / 1.3, up * .98), s(L * .84, up * .88), s(L, up * .62)]; R = Geo(P + [(1, 0, 0)], []).rot("y", turn).v
+    return Band(R[:-1], R[-1], lambda t: np.interp(t, [0, .22, .36, .55, .78, 1], [0, 0, .30, .44, .32, .10]), cup=-.22)
+
+
 def fern(st):
-    """Six fronds that bend outward from one crown. Between the leaflets is air."""
-    for i, (turn, L, up) in enumerate(((10, 1.75, 1.75), (80, 1.45, 1.30), (150, 1.70, 1.60), (222, 1.45, 1.25), (292, 1.65, 1.70))):
-        s = lambda r, y: ARR(0, y, r); P = [s(.03, -.12), s(.12, up * .42), s(.36, up * .80), s(.74 * L / 1.3, up * .98), s(L * .84, up * .88), s(L, up * .66)]; R = Geo(P + [(1, 0, 0)], []).rot("y", turn).v
-        b = Band(R[:-1], R[-1], lambda t: np.interp(t, [0, .22, .36, .55, .78, 1], [0, 0, .30, .44, .30, .03]), cup=-.22); n = 9
-        st.both(lambda d: sweep(b.p[np.linspace(0, 399, HI(d, 60, 6)).astype(int)], np.linspace(.034, .010, HI(d, 60, 6)), HI(d, 12, 3), caps=False, up=(1, 0, 0) if abs(math.cos(math.radians(turn))) > .5 else (0, 0, 1)), "fernrib", cage=.02, dens=.4)
-        ts = .28 + .69 * (np.arange(n) / (n - 1)) ** .92; step = np.gradient(ts); front, back, hi = [], [], []
-        for t, dt in zip(ts, step):
-            for sd in (-1, 1):
-                T3, S3 = ARR(t - dt * .46, t + dt * .52, t + dt * .85), ARR(0, 0, sd)          # one leaflet: broad at the rib, pointed, and swept forward
-                p = b.at(S3, np.minimum(T3, 1), .0); nrm = unit(b.at(ARR(0), ARR(t), 1.0) - b.at(ARR(0), ARR(t), 0.0))[0]
-                q = p if sd > 0 else p[[1, 0, 2]]; tri = [(0, 1, 2)]; c = np.cross(q[1] - q[0], q[2] - q[0]); tri = tri if c.dot(nrm) > 0 else [(0, 2, 1)]
-                front.append(Geo(q + nrm * .006, tri)); back.append(Geo(q - nrm * .006, [tri[0][::-1]]))
-                mid = q.mean(0); wide = mid + (q - mid) * 1.22; hi.append(Geo(np.vstack([wide + nrm * .0075, wide - nrm * .0075]), [tri[0], tuple(a + 3 for a in tri[0][::-1])]))
-                m = 7; K = (np.arange(m) + .4) / m          # the detailed leaflet: two rows of small round lobes on its own rib
-                A, B, C = p[0], p[1], p[2]; mid0 = (A + B) / 2
-                for e in K:
-                    for o, base in ((A, 1), (B, -1)):
-                        w = 1.10 * (1 - e) + .10; c0 = mid0 + (C - mid0) * e; edge = c0 + (o - mid0) * w; lob = ball(1, 10, 6); ax = edge - c0; l = np.linalg.norm(ax); along = unit(C - mid0) * np.linalg.norm(C - mid0) / m * .74; hi.append(Geo((c0 + edge) / 2 + lob.v[:, :1] * ax * .56 + lob.v[:, 2:] * along + lob.v[:, 1:2] * nrm * .010, lob.f))
-        st.hi(join(*hi), "fern"); st.lo(join(*front), "fern", cage=.03, dens=.85); st.lo(join(*back), "fernback", cage=.03, dens=.5)
+    """Four fronds that bend outward from one crown, with round leaflets. Between the leaflets is air."""
+    for i, (turn, L, up) in enumerate(FRONDS):
+        b = frond(turn, L, up); n = 5; parts = []
+        st.both(lambda d: sweep(b.p[np.linspace(0, 399, 60).astype(int)] if d else b.p[[0, 150, 290, 385]], np.linspace(.036, .012, 60) if d else ARR(.042, .034, .024, .008), HI(d, 12, 3), caps=False, up=(1, 0, 0) if abs(math.cos(math.radians(turn))) > .5 else (0, 0, 1)), "fernrib", cage=.02, dens=.4)
+        for j in range(n):
+            t = .33 + .56 * j / (n - 1); k = int(t * 399); dt = .56 / (n - 1) * b.length
+            for sg in (-1, 1): N, A = b.n[k], b.s[k] * sg; d = unit(A + b.t[k] * .34 - N * .10); e = unit(b.t[k] - d * b.t[k].dot(d)); up2 = unit(np.cross(d, e)); parts.append(leaflet(b.p[k] + b.t[k] * sg * dt * .10, d, e, up2 if up2.dot(N) > 0 else -up2, float(b.w(t)) * 1.26, dt * .50))
+        k = 372; parts.append(leaflet(b.p[k], b.t[k], b.s[k], b.n[k], .26, .10)); F, B, U, O, R = ([q[c] for q in parts] for c in range(5))
+        st.hi(join(*U), "ferndeep"); st.hi(join(*O), "fern"); st.hi(join(*R), "fernvein"); st.lo(join(*F), "fern", cage=.035, dens=.85); st.lo(join(*B), "fernback", cage=.03, dens=.4)
 
 
 def fern_rolled(st):
@@ -398,6 +284,9 @@ def lantern(st):
     st.lo(lathe([(.058, -.24), (.030, -.02), (0, 0)], 5).move(*(C + ARR(0, -.32, 0))), "lanterncord", cage=.03, dens=.6)
 
 
+KEEP = ("glaze", "cane", "gourd", "pumpkin", "trim", "doorwood", "pane", "mossstone", "iron")          # surfaces that stay after a fire
+
+
 # ------------------------------------------------------------------ surfaces
 
 def upright(s):
@@ -418,15 +307,16 @@ def mossy(s, c, up, low=None, color=("#2c5230", "#6f9a48")):
 
 def surfaces():
     s = mats.Surface("paper"); p = upright(s); q = upright_normal(s); x, y, z = (s.axis(i, p) for i in range(3)); flat = s.ramp(s.math("ABSOLUTE", s.axis(1, q)), .6, .8); wob = s.mul(s.sub(s.noise(1.1, 2), .5), .10)
-    u = s.add(s.add(x, z), wob); v = s.add(s.mul(y, s.inv(flat)), s.mul(s.sub(x, z), flat)); saw = s.math("PINGPONG", u, .55); broad = s.ramp(saw, .285, .300); thin = s.mul(s.ramp(saw, .205, .215), s.ramp(saw, .245, .235))
+    u = s.add(s.add(x, z), wob); v = s.add(s.mul(y, s.inv(flat)), s.mul(s.sub(x, z), flat)); saw = s.math("PINGPONG", u, .72); broad = s.ramp(saw, .373, .393); thin = s.mul(s.ramp(saw, .268, .281), s.ramp(saw, .321, .308))
     n = s.noise(.9, 5); f = s.noise(8, 5, rough=.65); c = s.mix(s.ramp(n, .3, .7), "#e2cfa6", "#f2e6c8"); fade = s.ramp(s.add(n, s.mul(f, .5)), .50, .95, .92, .45); c = s.mix(s.mul(broad, fade), c, "#4f9a96"); c = s.mix(s.mul(thin, fade), c, "#d39a3c")
-    grid = s.n.new("ShaderNodeCombineXYZ"); s.l.new(s.add(s.math("DIVIDE", u, 1.1), .5), grid.inputs[0]); s.l.new(s.math("DIVIDE", v, .74), grid.inputs[1]); dot = s.ramp(s.cells(1.0, vec=grid.outputs[0], random=0.0), .115, .095); c = s.mix(s.mul(dot, fade), c, "#f4e6c0")
+    grid = s.n.new("ShaderNodeCombineXYZ"); s.l.new(s.add(s.math("DIVIDE", u, 1.44), .5), grid.inputs[0]); s.l.new(s.math("DIVIDE", v, .96), grid.inputs[1]); dot = s.ramp(s.cells(1.0, vec=grid.outputs[0], random=0.0), .115, .095); c = s.mix(s.mul(dot, fade), c, "#f4e6c0")
     edge = s.edge(.06); c = s.mix(s.mul(s.ramp(s.add(s.mul(edge, .7), s.mul(s.sub(f, .5), 1.1)), .32, .52), .85), c, "#fbf4e2"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.35)), .75), c, "#6a5236")
     streak = s.ramp(s.noise(1.0, 4, s.stretch(3.2, .22, 3.2, p)), .52, .74); c = s.mix(s.mul(s.mul(streak, s.inv(flat)), .32), c, "#6f6a4c")
-    soak = s.ramp(s.sub(s.add(y, s.mul(s.sub(s.noise(.8, 4, s.stretch(1.6, .5, 1.6, p)), .5), -2.6)), 0.0), 1.7, .5); c = s.mix(s.mul(soak, .50), c, "#7d7448"); lidlow = s.mul(s.ramp(y, 2.55, 3.35), s.ramp(y, 3.50, 3.40)); burnt = s.mul(lidlow, s.ramp(s.add(s.noise(1.1, 4), s.mul(s.ramp(z, 1, 3), .12)), .42, .66)); c = s.mix(s.mul(burnt, .88), c, "#1f1512")
+    soak = s.ramp(s.sub(s.add(y, s.mul(s.sub(s.noise(.8, 4, s.stretch(1.6, .5, 1.6, p)), .5), -2.6)), 0.0), 2.3, .9); c = s.mix(s.mul(soak, .50), c, "#7d7448"); lidlow = s.mul(s.ramp(y, LID - .95, LID - .05), s.ramp(y, LID + .20, LID + .08)); burnt = s.mul(lidlow, s.ramp(s.add(s.noise(1.1, 4), s.mul(s.ramp(z, 1, 3), .12)), .42, .66)); c = s.mix(s.mul(burnt, .88), c, "#1f1512")
     c, k = mossy(s, c, -.02, .95); s.finish(c, s.add(s.sub(.66, s.mul(soak, .22)), s.mul(k, .2)), s.add(s.mul(f, .5), s.mul(k, s.noise(22, 3))), .4, .03)
-    s = mats.Surface("ribbon", glow=.16); s.soft = .15; n = s.noise(.8, 4); f = s.noise(5, 5, rough=.65); weave = s.noise(46, 2); c = s.mix(s.ramp(n, .3, .7), "#a8141c", "#d42a28"); c = s.mix(s.mul(s.ramp(f, .56, .80), .35), c, "#e85a44"); c = s.mix(s.mul(s.edge(.03), .45), c, "#f08a6a"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.30)), .8), c, "#4a0814"); wet = s.ramp(s.noise(1.3, 4, s.stretch(1.5, .5, 1.5)), .50, .66); c = s.mix(s.mul(wet, .30), c, "#6e0c18")
-    s.finish(c, s.sub(s.add(.62, s.mul(s.sub(weave, .5), .2)), s.mul(wet, .16)), s.add(weave, s.mul(f, .8)), .35, .014)
+    s = mats.Surface("ribbon", glow=.16); s.soft = .15; n = s.noise(.8, 4); f = s.noise(5, 5, rough=.65); weave = s.noise(46, 2); c = s.mix(s.ramp(n, .3, .7), "#8c0d0e", "#b91d12"); c = s.mix(s.mul(s.ramp(f, .56, .80), .30), c, "#cc3a1a"); c = s.mix(s.mul(s.edge(.03), .40), c, "#d4581f"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.30)), .8), c, "#3c0608"); wet = s.ramp(s.noise(1.3, 4, s.stretch(1.5, .5, 1.5)), .50, .66); c = s.mix(s.mul(wet, .30), c, "#5c080c")
+    s.finish(c, s.sub(s.add(.80, s.mul(s.sub(weave, .5), .2)), s.mul(wet, .14)), s.add(weave, s.mul(f, .8)), .35, .014)
+    s = mats.Surface("ribbonash", glow=.9); s.soft = .3; n = s.noise(3, 6, rough=.7); f = s.noise(11, 5, rough=.7); g = s.cells(5.5, "DISTANCE_TO_EDGE"); hot = s.mul(s.ramp(g, .035, .008), s.ramp(s.noise(2.1, 3), .50, .66)); c = s.mix(s.ramp(n, .3, .7), "#0d0a0b", "#2c2524"); c = s.mix(s.mul(s.ramp(f, .58, .78), .5), c, "#6d625c"); c = s.mix(s.mul(s.ramp(s.noise(1.4, 3), .60, .74), .7), c, "#4a0f0c"); s.finish(s.mix(hot, c, "#ff6a1c"), .9, s.add(n, f), .6, .02)
     s = mats.Surface("ribbonline"); n = s.noise(6, 4); c = s.mix(s.ramp(n, .35, .7), "#e0b060", "#f6e0a8"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .6), c, "#7a3018"), .5, s.noise(60, 2), .3, .008)
     s = mats.Surface("moss"); s.soft = .15; n = s.noise(.9, 5); f = s.noise(7, 5, rough=.7); i = s.cells(5.5, random=1.0); up = s.normal(1); c = s.mix(s.ramp(n, .3, .7), "#1f3f28", "#3b6a36"); c = s.mix(s.mul(s.ramp(s.add(s.mul(up, .35), f), .62, .98), .6), c, "#6f9548"); c = s.mix(s.mul(s.ramp(i, .45, .15), .25), c, "#a9c674"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.40)), .85), c, "#0e2218"); s.finish(c, .85, s.add(s.noise(20, 4), s.mul(f, .6)), .8, .05)
     for nm, a, b in (("crate", "#b98654", "#7c4f30"), ("crateframe", "#8f6238", "#573620")):
@@ -439,29 +329,58 @@ def surfaces():
     c = s.mix(g, raw, blue); chip = s.ramp(s.add(s.mul(s.edge(.03), .75), s.mul(s.sub(s.noise(17, 5), .5), 1.2)), .50, .56); c = s.mix(s.mul(chip, .9), c, "#c58a5c"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.20)), .75), c, "#2c1f22")
     foot = s.ramp(s.add(y, s.mul(s.sub(s.noise(4, 5), .5), .55)), .16, .04); c = s.mix(s.mul(foot, .85), c, "#5b6f2c"); s.finish(c, s.add(s.add(.22, s.mul(s.inv(g), .58)), s.add(s.mul(chip, .4), s.mul(foot, .5))), s.add(s.mul(g, .8), s.mul(n, .5)), .35, .012)
     mats.plain("soot", "#241a18", .9, vary=.4); mats.steel("iron", "#4a4c58", .5, (8, 8, 8), "#25252e", metal=.6); mats.steel("brass", "#c8923c", .34, (8, 8, 8), "#5a3a18", metal=.8)
-    mats.wood("trim", "#d8b47a", "#8a5a34", (7, 1.5, 7), .62); mats.wood("doorwood", "#c08a3a", "#7c5026", (9, 1, 9), .55); mats.wood("plank", "#c69a66", "#7a5234", (3, 3, 3), .75); mats.wood("stick", "#8a6844", "#4c3526", (6, 1, 6), .8); mats.plain("rope", "#dcc08a", .85); mats.plain("cane", "#c8a060", .7, vary=.3); mats.plain("lacquer", "#33221e", .35); mats.stone("mossstone", "#93958a", "#5a5f58", "#c8c8b4", moss="#7f963a")
+    mats.wood("trim", "#d8b47a", "#8a5a34", (7, 1.5, 7), .62); mats.wood("doorwood", "#c08a3a", "#7c5026", (9, 1, 9), .55); mats.wood("plank", "#dcb47c", "#a87c50", (2.2, 2.2, .35), .78); mats.plain("plankdeep", "#5c2018", .9); mats.wood("stick", "#8a6844", "#4c3526", (6, 1, 6), .8); mats.plain("rope", "#dcc08a", .85); mats.plain("cane", "#c8a060", .7, vary=.3); mats.plain("lacquer", "#33221e", .35); mats.stone("mossstone", "#93958a", "#5a5f58", "#c8c8b4", moss="#7f963a")
     p = mats.Surface("pane", glow=1.0, glass=1.0); p.finish(p.mix(p.ramp(p.noise(3, 2), .3, .7), "#ffae48", "#ffd884"), .16, p.noise(14, 2), .05)
     # Leaves: light from above, dark ribs toward the foot, wet.
-    for nm, dark, mid, light, r in (("roofleaf", "#27562c", "#548c3a", "#a3c45a", .42), ("clover", "#1a5236", "#3c8646", "#8cc060", .40), ("fern", "#1f5a30", "#4c9440", "#a4cc5c", .55), ("fernback", "#25501f", "#4c7c2e", "#8fae48", .65), ("leafback", "#4a7440", "#7ea45c", "#b8cc88", .62)):
+    for nm, dark, mid, light, r in (("roofleaf", "#27562c", "#548c3a", "#a3c45a", .42), ("clover", "#1a5236", "#3c8646", "#8cc060", .40), ("fern", "#1f5a30", "#4c9440", "#a4cc5c", .55), ("fernback", "#25501f", "#4c7c2e", "#8fae48", .65), ("leafback", "#56864a", "#8ab466", "#c0d490", .62)):
         s = mats.Surface(nm, sway=1); s.soft = .25; n = s.noise(1.8, 4); f = s.noise(5, 3); c = s.mix(s.ramp(n, .3, .7), s.mix(.40, dark, mid), mid); c = s.mix(s.mul(s.ramp(s.add(s.mul(s.normal(1), .3), f), .66, .98), .35), c, light); c = s.mix(s.mul(s.edge(.03), .75), c, light); c = s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .8), c, dark); c = s.mix(s.mul(s.sub(1.0, s.cavity(.16)), .8), c, dark); c = s.mix(s.mul(s.ramp(s.noise(3.1, 5, rough=.7), .66, .74), .55), c, "#b08a3c"); s.finish(c, s.add(r, s.mul(s.sub(f, .5), .3)), s.add(f, n), .3, .012)
-    s = mats.Surface("clovermark", sway=1); s.soft = .25; s.finish(s.mix(s.ramp(s.noise(8, 4), .3, .7), "#62a860", "#9cc97e"), .45)
+    s = mats.Surface("clovermark", sway=1); s.soft = .25; s.finish(s.mix(s.ramp(s.noise(8, 4), .3, .7), "#5fa254", "#86bb6c"), .45)
     s = mats.Surface("stem", sway=1); s.finish(s.mix(s.ramp(s.axis(1), .1, 1.6), "#7a5a48", "#6fa24a"), .5, s.noise(8, 3), .2); s = mats.Surface("fernrib", sway=1); s.finish(s.mix(s.ramp(s.add(s.axis(1), s.mul(s.noise(14, 4), .9)), .35, 1.0), "#7a4e2c", "#7fa840"), .6, s.noise(22, 3), .4, .01)
     s = mats.Surface("drop", glass=1.0, sway=1); s.soft = .6; s.finish(s.mix(s.ramp(s.normal(1), -.2, .9), "#4f9a72", "#eafff2"), .05)
     s = mats.Surface("lanternred", glow=.85); s.soft = .3; y = s.axis(1); n = s.noise(5, 4); c = s.mix(s.ramp(n, .3, .7), "#d42a1c", "#f0502c"); mid = s.ramp(s.math("ABSOLUTE", s.sub(y, 1.82)), .28, .02); c = s.mix(s.mul(mid, .55), c, "#ff8a3c"); rib = s.math("POWER", s.math("ABSOLUTE", s.math("SINE", s.mul(y, 38))), 7); c = s.mix(s.mul(rib, .55), c, "#7a1010"); s.finish(c, .6, n, .2)
-    mats.plain("lanterncord", "#c22a22", .8, vary=.3)
+    mats.plain("lanterncord", "#b0201a", .8, vary=.3)
+    # Inside of the giant box: the wall paint of a child's room, a floor of old boards, and a warm light from below.
+    for nm, a, b, wear in (("paint", "#2f5f86", "#234a70", "#c89c68"), ("blockblue", "#2f7f9c", "#1f5a78", "#d8b888"), ("blockyellow", "#e0a63a", "#b87a24", "#f0d8a0"), ("blockgreen", "#7a9a48", "#566f34", "#d8c898")):
+        s = mats.Surface(nm); n = s.noise(1.6, 5); f = s.noise(9, 5, rough=.7); g = s.noise(3, 4, s.stretch(1, 7, 7)); c = s.mix(s.ramp(n, .3, .7), b, a); chip = s.ramp(s.add(s.mul(s.edge(.05), .75), s.mul(s.sub(f, .5), 1.2)), .42, .50); c = s.mix(s.mul(chip, .85), c, wear); c = s.mix(s.mul(s.ramp(g, .56, .74), .30), c, wear); c = s.mix(s.mul(s.sub(1.0, s.cavity(.25)), .75), c, "#141a2a"); s.finish(c, .62, s.sub(n, s.mul(chip, .8)), .3, .012)
+    s = mats.Surface("paintstar"); n = s.noise(7, 5, rough=.7); s.finish(s.mix(s.ramp(n, .36, .56), "#b8935c", "#f4dda0"), .6)
+    s = mats.Surface("gatefloor"); x, z = s.axis(0), s.axis(2); chk = s.math("FRACT", s.mul(s.add(s.math("FLOOR", s.mul(x, .9)), s.math("FLOOR", s.mul(z, .9))), .5)); g = s.noise(2, 6, s.stretch(1, 1, 7), warp=.4); c = s.mix(s.ramp(chk, .2, .3), "#caa068", "#7d5434"); c = s.mix(s.mul(s.ramp(g, .4, .7), .5), c, "#5c3c26"); line = s.big(s.ramp(s.math("PINGPONG", s.mul(x, .9), .5), .02, .008), s.ramp(s.math("PINGPONG", s.mul(z, .9), .5), .02, .008)); c = s.mix(s.mul(line, .8), c, "#20120c"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.5)), .8), c, "#1c100c"); s.finish(c, .55, g, .3, .01)
+    s = mats.Surface("gateglow", glow=1.0); s.soft = 1; q = s.n.new("ShaderNodeVectorMath"); q.operation = "LENGTH"; s.l.new(s.stretch(1, 0, 1), q.inputs[0]); d = q.outputs["Value"]; s.finish(s.mix(s.ramp(d, .4, 2.3), "#ffd98a", "#d8641c"), .6)
+    # Gourd and pumpkin: hard dry skins with spots of rain.
+    s = mats.Surface("gourd"); y = s.axis(1); a = s.math("ARCTAN2", s.axis(0), s.axis(2)); n = s.noise(1.8, 5); f = s.noise(9, 5, rough=.7); stripe = s.math("SINE", s.add(s.mul(a, 9), s.mul(s.sub(s.noise(2.2, 4), .5), 5))); c = s.mix(s.ramp(n, .3, .7), "#c98a34", "#e8bc62"); c = s.mix(s.mul(s.ramp(stripe, .1, .8), .72), c, "#6f7f34"); c = s.mix(s.mul(s.ramp(f, .60, .70), .6), c, "#f4dc9c"); c = s.mix(s.mul(s.ramp(s.noise(4.2, 5, rough=.7), .60, .70), .6), c, "#7a4a22"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.20)), .8), c, "#2c1a14"); foot = s.ramp(s.add(y, s.mul(s.sub(f, .5), .8)), .34, .10); c = s.mix(s.mul(foot, .8), c, "#5b6f2c"); s.finish(c, s.add(.46, s.mul(s.sub(f, .5), .5)), s.add(n, s.mul(f, .6)), .4, .015)
+    s = mats.Surface("pumpkin"); y = s.axis(1); a = s.math("ARCTAN2", s.axis(0), s.axis(2)); n = s.noise(1.8, 5); f = s.noise(8, 5, rough=.7); rib = s.math("ABSOLUTE", s.math("COSINE", s.mul(a, 5))); c = s.mix(s.ramp(n, .3, .7), "#7f9c92", "#b8c6ac"); c = s.mix(s.mul(s.ramp(rib, .45, .05), .75), c, "#3f6660"); c = s.mix(s.mul(s.ramp(s.noise(2.6, 5, rough=.65), .52, .66), .7), c, "#d49a4c"); c = s.mix(s.mul(s.ramp(f, .62, .72), .6), c, "#e6e2c4"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.20)), .8), c, "#1c2826"); foot = s.ramp(s.add(y, s.mul(s.sub(f, .5), .8)), .34, .10); c = s.mix(s.mul(foot, .8), c, "#4f682c"); s.finish(c, s.add(.52, s.mul(s.sub(f, .5), .5)), s.add(n, s.mul(f, .6)), .4, .015)
+    mats.wood("stalk", "#a8925c", "#5f5a30", (9, 1.2, 9), .8); mats.plaster("claypipe", "#c07c50", "#7a4428"); mats.wood("char", "#3a3236", "#121014", (7, 7, 7), .9); mats.plain("ash", "#2e2a2c", .95, vary=.5)
+    # Toadstools: a red cap with bits of old skin, wet and a little eaten.
+    s = mats.Surface("toadcap", glow=.10); s.soft = .1; up = s.normal(1); n = s.noise(2.0, 4); f = s.noise(9, 5, rough=.7); c = s.mix(s.ramp(n, .3, .7), "#8e1410", "#c42a16"); c = s.mix(s.mul(s.ramp(f, .62, .74), .4), c, "#e0743a"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .7), c, "#3c0a0a"); under = s.ramp(up, -.10, -.35); gills = s.math("SINE", s.mul(s.math("ARCTAN2", s.axis(0), s.axis(2)), 70)); c = s.mix(under, c, s.mix(s.ramp(gills, -.4, .6), "#8f7a58", "#e4d2a4")); s.finish(c, s.add(.42, s.mul(under, .4)), s.add(n, s.mul(f, .4)), .3, .012)
+    s = mats.Surface("toadwart"); n = s.noise(12, 5); s.finish(s.mix(s.ramp(n, .3, .7), "#c8b184", "#f4e8c8"), .8, n, .4, .01); s = mats.Surface("toadstem"); n = s.noise(3, 5, s.stretch(5, 1, 5)); f = s.noise(9, 4); c = s.mix(s.ramp(n, .3, .7), "#b79c70", "#ece0bc"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.25)), .8), c, "#4a3a2c"); c = s.mix(s.ramp(s.add(s.axis(1), s.mul(s.sub(f, .5), .5)), .22, .0), c, "#5f7434"); s.finish(c, .75, n, .5, .015)
+    s = mats.Surface("mossstone2"); n = s.noise(2.2, 6, warp=.5); f = s.noise(12, 5, rough=.7); c = s.mix(s.ramp(n, .3, .7), "#565e5c", "#969a8e"); c = s.mix(s.mul(s.ramp(f, .56, .74), .5), c, "#c2c4b0"); c = s.mix(s.mul(s.edge(.05), .5), c, "#c8ccb8"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.16)), .75), c, "#1a201e"); k = s.ramp(s.add(s.normal(1), s.mul(s.sub(n, .5), 1.6)), .42, .62); c = s.mix(k, c, s.mix(s.ramp(f, .35, .65), "#335a30", "#7fa24c")); s.finish(c, s.add(.66, s.mul(k, .2)), s.add(s.add(n, s.mul(f, .5)), s.mul(k, .5)), .6, .03)
+    s = mats.Surface("ferndeep", sway=1); s.finish("#2a6230", .7); s = mats.Surface("fernvein", sway=1); s.finish("#a9c86a", .6)
+    for nm, src, a, b, c2 in (("hatleaf", 0, "#2f6a30", "#5f9a40", "#acca62"), ("hatback", 1, "#4a7440", "#7ea45c", "#b8cc88")):
+        s = mats.Surface(nm); s.soft = .2; n = s.noise(9, 4); c = s.mix(s.ramp(n, .3, .7), a, b); c = s.mix(s.mul(s.edge(.008), .7), c, c2); c = s.mix(s.mul(s.sub(1.0, s.cavity(.02)), .8), c, "#1d4a26"); s.finish(c, .5, n, .3, .004)
+    mats.plain("hatknob", "#c89a50", .6)
 
 
-ALL = {"giftribbon": gift_ribbon, "giftpaper": gift_paper, "giftbox": gift_box, "giftmoss": gift_moss, "teapot0": house_teapot, "clover0": clover, "fern0": fern, "fernroll0": fern_rolled, "lantern0": lantern}
-VIEW = {"giftribbon": (2.4, 18), "giftpaper": (2.0, 11), "giftbox": (2.0, 11), "giftmoss": (.0, 13), "teapot0": (1.1, 3.6), "clover0": (1.2, 3.2), "fern0": (.9, 3.4), "fernroll0": (.8, 2.2), "lantern0": (1.25, 3.1)}
+ALL = {"giftribbon": gift.gift_ribbon, "giftknot": gift.gift_knot, "giftpaper": gift.gift_paper, "giftbox": gift.gift_box, "giftgate": gift.gift_gate, "giftmoss": gift.gift_moss, "teapot0": house_teapot, "gourd0": house_gourd, "gourd1": house_pumpkin,
+       "clover0": clover, "clover1": lambda s: clover(s, 1), "clover0far": lambda s: far_clover(s, 0), "clover1far": lambda s: far_clover(s, 1), "fern0": fern, "fern0far": far_fern, "fernroll0": fern_rolled, "toadstool0": toadstool, "toadstool0far": lambda s: toadstool(s, far=True), "lantern0": lantern, "lantern0far": far_lantern,
+       "mossrock0": lambda s: moss_stone(s, 0), "mossrock1": lambda s: moss_stone(s, 1), "mossrock2": lambda s: moss_stone(s, 2), "ribbonpath": ribbon_path, "ribbonpathburned": lambda s: ribbon_path(s, True), "leafhat": leaf_hat}
+HOUSES = ("teapot0", "gourd0", "gourd1")
+VIEW = {"giftribbon": (4.0, 24), "giftknot": (0, 3.6), "giftpaper": (2.8, 14), "giftbox": (2.8, 14), "giftgate": (1.2, 11), "giftmoss": (.0, 17), "teapot0": (1.1, 3.6), "gourd0": (1.55, 4.0), "gourd1": (.95, 3.6), "clover0": (1.2, 3.2), "clover1": (.8, 3.0), "clover0far": (1.2, 3.2), "clover1far": (.8, 3.0), "fern0": (.9, 3.4), "fern0far": (.9, 3.4), "fernroll0": (.8, 2.2), "toadstool0": (.95, 2.8), "toadstool0far": (.95, 2.8), "lantern0": (1.25, 3.1), "lantern0far": (1.25, 3.1),
+        "mossrock0": (.35, 2.3), "mossrock1": (.4, 1.9), "mossrock2": (.2, 1.9), "ribbonpath": (0, 3.0), "ribbonpathburned": (0, 3.0), "leafhat": (.62, .72)}
+
+
+def build(names):
+    st = Studio("green", 1024 if "small" in sys.argv else 2048, ao=.16, margin=.0020); surfaces()
+    for i, n in enumerate(names):
+        st.model(n, ((i % 6) * 34.0, 0, (i // 6) * -34.0)); ALL[n](st)
+        if n in HOUSES: st.model(n + "burned", (HOUSES.index(n) * 34.0, 0, 34.0)); ruin(st, HOUSES.index(n)); st.share(n, n + "burned", KEEP, w=.5)
+    return st
+
 
 if __name__ == "__main__":
-    names = [n for n in ALL if not ONLY or n in ONLY]; st = Studio("green", 1024 if "small" in sys.argv else 2048, ao=.16, margin=.0024); surfaces()
-    for i, n in enumerate(names): st.model(n, ((i % 4) * 26.0, 0, (i // 4) * -26.0)); ALL[n](st)
-    say(st.triangles()); st.heavy(24)
+    names = [n for n in ALL if not ONLY or n in ONLY]; gift.APART = "bake" in DO or "mesh" in DO; st = build(names); say(st.triangles()); st.heavy(24)
     if "count" in DO: sys.exit()
     V = []
-    for n in names: h, w = VIEW[n]; c = tuple(st.place[n] + [0, h, 0]); V += [(24, 16, c, w), (205, 20, c, w)]
+    for n in names: h, w = VIEW[n]; c = tuple(st.place[n] + [0, h, 0]); V += [(24, 16, c, w), (205, 20, c, w)] + ([(24, 16, tuple(st.place[n + "burned"] + [0, h, 0]), w)] if n in HOUSES else [])
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/green-{what}{'-' + ONLY[0] if ONLY else ''}.png", V, clay=what == "clay", samples=20, size=520)
-    if "bake" in DO: st.bake(tint=(.42, .28, .40))
-    if "bake" in DO or "mesh" in DO: st.write((66, 58), low=(54, 42))
+    if "bake" in DO: st.bake(up=1 if "fast" in sys.argv else 2, tint=(.42, .28, .40))
+    if "bake" in DO or "mesh" in DO: st.write((62, 54), low=(54, 42)); gift.moves(os.path.join(studio.MODELS, "green.bin"))

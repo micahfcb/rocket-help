@@ -2,9 +2,12 @@
  * A tall column of smoke over each fire. It stands above the horizon, so it shows the way from the other side of the planet.
  * One draw call. Near a fire it thins out, because there the flames are seen.
  */
-import { AddEquation, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
+import { AddEquation, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, Vector4 } from "three";
 import type { LevelState, PlaceDef } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
+import { styleOf } from "../styles.ts";
+import { BREATH, breathUniforms } from "./breath.ts";
+import { drawnPoint } from "./shape.ts";
 
 const MOST = 8;
 /** Age 0 to 1 of the smoke at a height 0 to 1, and back: it leaves the fire fast and slows down. Puffs get larger with age. */
@@ -14,21 +17,24 @@ const PUFF = `
       float ageAt(float h) { return 1. - pow(max(0., 1. - h), .74); }
       float highAt(float age) { return 1. - pow(max(0., 1. - age), 1.351); }
       float sizeAt(float age) { return .62 + 2.5 * pow(age, .85); }`;
+/** Smoke over the desert: brown grey, gold where the low sun meets it. `far` is how dark and how light it is. */
+const PINKISH = { dark: "vec3(.020, .018, .036)", light: "vec3(.180, .158, .285)" }, DUSTY = { dark: "vec3(.050, .030, .022)", light: "vec3(.30, .205, .150)" }, PEARLY = { dark: "vec3(.150, .150, .165)", light: "vec3(.66, .65, .64)" };
 type Column = { at: Vector3; on: number; size: number };
 
 export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: LevelState, dt: number): void; dispose(): void } {
   const columns: Column[] = Array.from({ length: Math.min(MOST, place.fires.length + 1) }, () => ({ at: new Vector3(0, 1, 0), on: 0, size: 0 }));
   const shape = new InstancedBufferGeometry(), strip = new PlaneGeometry(2, 1, 1, 16).translate(0, 0.5, 0); shape.index = strip.index; shape.setAttribute("position", strip.getAttribute("position"));
   const at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(MOST * 2), 2); shape.setAttribute("aAt", at); shape.setAttribute("aKind", kind); shape.instanceCount = 0;
+  const dry = !!place.sleeper, tone = dry ? DUSTY : styleOf(place).wet ? PEARLY : PINKISH, homes = { value: place.houses.slice(0, 6).map((h) => { const p = drawnPoint(place, h.dir, 1.3); return new Vector4(p.x, p.y, p.z, 1); }) }; while (homes.value.length < 6) homes.value.push(new Vector4(0, 0, 0, 0));
   const mesh = new Mesh(shape, new ShaderMaterial({
-    uniforms: look, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-    vertexShader: `${SHADE} attribute vec4 aAt; attribute vec2 aKind; varying vec3 vQ, vL, vW; varying vec4 vK;
+    uniforms: dry ? { ...look, ...breathUniforms, uHomes: homes } : look, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    vertexShader: `${SHADE} ${dry ? BREATH : ""} attribute vec4 aAt; attribute vec2 aKind; varying vec3 vQ, vL, vW; varying vec4 vK;
       ${PUFF}
       void main() {
         // One wind for the planet. The column stands up from the fire, then leans with it more and more.
         vec3 up = normalize(aAt.xyz), wind = normalize(cross(up, vec3(.2, .9, .35))); float h = position.y, tall = aKind.x, thick = .55 + tall * .022;
-        float lean = tall * (.05 * h + .30 * h * h), sway = sin(uTime * .32 - h * 4. + aKind.y * 9.) * h * .55;
-        vec3 mid = aAt.xyz + up * (h * tall) + wind * (lean + sway), along = normalize(up + wind * (.05 + .6 * h)), eye = normalize(cameraPosition - mid), side = normalize(cross(along, eye));
+        ${dry ? "wind = awayAt(up); " : ""}float lean = tall * ${dry ? "(.03 * h + h * h * (.16 + .34 * uBreath))" : "(.05 * h + .30 * h * h)"}, sway = sin(uTime * .32 - h * 4. + aKind.y * 9.) * h * .55;
+        vec3 mid = aAt.xyz + up * (h * tall) + wind * (lean + sway), along = normalize(up + wind * ${dry ? "(.03 + 2. * h * (.16 + .34 * uBreath))" : "(.05 + .6 * h)"}), eye = normalize(cameraPosition - mid), side = normalize(cross(along, eye));
         float x = position.x * sizeAt(ageAt(h)) * thick * 1.95; vW = mid + side * x;
         vec3 sun = sunAt(vW); vL = vec3(dot(side, sun), dot(along, sun), dot(eye, sun));
         vQ = vec3(x / thick, h, position.x); vK = vec4(aAt.w * mix(.10, 1., smoothstep(9., 15., distance(cameraPosition, aAt.xyz))), aKind.y, tall / thick, 0.);
@@ -36,7 +42,7 @@ export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: Leve
       }`,
     // Round puffs that rise, slow down and swell. Together they are one mass: one outline, one light.
     fragmentShader: `#define SHADE_FRAGMENT
-      ${SHADE} varying vec3 vQ, vL, vW; varying vec4 vK;
+      ${SHADE} varying vec3 vQ, vL, vW; varying vec4 vK;${dry ? " uniform vec4 uHomes[6];" : ""}
       ${PUFF}
       float hash(float n) { return fract(sin(n * 12.9898 + vK.y * 37.) * 4375.5453); }
       void main() {
@@ -52,9 +58,11 @@ export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: Leve
         n = normalize(n / max(sum, 1e-3) + vec3(0., 0., .25));
         // Dark grey violet with a lit side. The fire lights the bellies of the lowest puffs, and its light is gone after a third.
         float lit = clamp(dot(n, vL) * .75 + .3, 0., 1.), low = exp(-h * 17.), belly = clamp(.45 - n.y * .75, 0., 1.);
-        vec3 c = mix(vec3(.020, .018, .036), vec3(.180, .158, .285), lit * (.55 + .45 * a.g) * mix(.22, 1., smoothstep(.07, .30, h))) + vec3(1.6, .36, .05) * low * (.10 + belly) + vec3(.20, .035, .03) * exp(-h * 8.) * belly * .5;
+        vec3 c = mix(${tone.dark}, ${tone.light}${dry ? " + uSunColor * vec3(.040, .024, .012) * lit * lit" : ""}, lit * (.55 + .45 * a.g) * mix(.22, 1., smoothstep(.07, .30, h))) + vec3(1.6, .36, .05) * low * (.10 + belly) + vec3(.20, .035, .03) * exp(-h * 8.) * belly * .5;
         // The top gets thin and torn until nothing is left.
-        float thin = smoothstep(.98, .38, h + (a.b - .5) * .35), alpha = (1. - clear) * thin * smoothstep(0., .035, h) * smoothstep(1., .86, abs(vQ.z)) * vK.x * .9; if (alpha < .004) discard;
+        float thin = smoothstep(.98, .38, h + (a.b - .5) * .35), alpha = (1. - clear) * thin * smoothstep(0., .035, h) * smoothstep(1., .86, abs(vQ.z)) * vK.x * .9;${dry ? `
+        // It is thin where a house stands behind it.
+        vec3 ray = normalize(vW - cameraPosition); float mine = distance(vW, cameraPosition); for (int i = 0; i < 6; i++) { vec3 to = uHomes[i].xyz - cameraPosition; float far = dot(to, ray); alpha *= 1. - .68 * uHomes[i].w * smoothstep(3., 1.5, length(to - ray * far)) * step(mine - 2.5, far); }` : ""} if (alpha < .004) discard;
         gl_FragColor = vec4(shadeGrade(mix(c, hazeColor(vW), hazeAt(vW) * .6)), alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -72,7 +80,11 @@ export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: Leve
         if (i < place.fires.length) {
           let best = 0; for (const f of state.fires) if ((f.source ?? state.fires.indexOf(f)) === i && f.size > best) { best = f.size; c.at.set(f.pos[0], f.pos[1], f.pos[2]); }
           want = best > 0.1 ? 1 : 0; if (best > 0) c.size += (Math.min(best, 5) - c.size) * (c.on < 0.02 ? 1 : 1 - Math.exp(-2 * dt));
-        } else if (state.opening) { want = state.opening.smoke > 0.05 ? 0.6 + 0.4 * state.opening.smoke : 0; c.size = 4; c.at.set(state.opening.pos[0], state.opening.pos[1], state.opening.pos[2]); }
+        } else if (state.opening) { want = state.opening.smoke > 0.05 ? 0.6 + 0.4 * state.opening.smoke : 0; c.size = 4; c.at.set(state.opening.pos[0], state.opening.pos[1], state.opening.pos[2]);
+          // Out of the nose of the animal, over its face. Near it the face must be seen, so the column is only a sign from far away.
+          if (place.opening.kind === "mouth") { c.at.multiplyScalar(1 + 2.2 / (c.at.length() || 1)); const p = state.rocket.pos, k = Math.min(1, Math.max(0, (Math.hypot(p[0] - c.at.x, p[1] - c.at.y, p[2] - c.at.z) - 12) / 8)); want *= 0.8 * k; }
+          // Over the lid of the giant present. Near it the smoke of the gap is seen, and the column only shows the way from far.
+          if (place.opening.kind === "present") { const l = c.at.length() || 1, p = state.rocket.pos; c.at.multiplyScalar(1 + 5.4 / l); want *= 0.75 * Math.min(1, Math.max(0, (Math.hypot(p[0] - c.at.x, p[1] - c.at.y, p[2] - c.at.z) - 17) / 8)); } }
         c.on += ((flying ? want : 0) - c.on) * (1 - Math.exp(-(want ? 3 : 1.1) * dt)); if (c.on < 0.02) return;
         // It begins in the upper half of the flames, or low in the opening.
         const start = i < place.fires.length ? 0.35 + c.size * 0.4 : 0.3, k = 1 + start / (c.at.length() || 1);

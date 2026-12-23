@@ -128,8 +128,8 @@ export const letters: BossRules = {
         break;
       }
       case "stuck":
-        // After two losses the eyes stay wet: who has found the trick gets a second try at once.
-        if (b.t >= b.len) { if (w.s.setup.losses < 2) v.eyeL = v.eyeR = 0; act(b, "idle", st.idle); }
+        // After a loss the eyes stay wet: who has found the trick gets a second try at once.
+        if (b.t >= b.len) { if (w.s.setup.losses < 1) v.eyeL = v.eyeR = 0; act(b, "idle", st.idle); }
         break;
       case "hurt":
         if (b.t < b.len) break;
@@ -208,7 +208,7 @@ function shuffle(w: World, b: BossState) {
 function eyes(b: BossState, o: Own, losses: number) {
   const v = b.v;
   for (const [eye, shut] of [["eyeL", "shutL"], ["eyeR", "shutR"]] as const) {
-    if (o.dry > 0.1 || v[eye] === 1) v[eye] = Math.max(0, v[eye] - STEP / (losses > 1 ? DRY_LATER : DRY));
+    if (o.dry > 0.1 || v[eye] === 1) v[eye] = Math.max(0, v[eye] - STEP / (losses > 0 ? DRY_LATER : DRY));
     if (v[eye] > 0.97) v[shut] = 1; else if (v[eye] < 0.3) v[shut] = v.fake;
   }
 }

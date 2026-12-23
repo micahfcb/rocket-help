@@ -12,6 +12,7 @@ import {
 } from "three";
 import { ICE } from "./ice.ts";
 import { asset } from "../asset.ts";
+import { BREATH, breathUniforms } from "./globe/breath.ts";
 import type { Tier } from "../contract.ts";
 import { finish, type Finish } from "./shade.ts";
 
@@ -29,8 +30,14 @@ type PackDef = {
   glow?: [number, number];
   /** Leaves sway, burned walls carry soot. */
   village?: boolean;
+  /** Its cloth moves with the breath of the sleeping animal. */
+  breath?: boolean;
+  /** The tint of a copy works only where the flag w is about 0.15 (painted walls, curtains), and the lamp light painted on the walls shines. */
+  paint?: boolean;
   /** The flag z marks ice: a deep core that changes with the view, see `ICE`. */
   ice?: boolean;
+  /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
+  light?: boolean;
 };
 /** One more change to a material of a pack, for example the poses of the children. */
 export type Change = NonNullable<Finish["extra"]>;
@@ -58,10 +65,26 @@ export const PACKS: Record<string, PackDef> = {
   },
   red: {
     names: ["clay0", "clay1", "clay2", "clay0burned", "clay1burned", "clay2burned", "cactus0", "cactus1", "cactus0far", "cactus1far", "arch0", "mesa0", "mesa1", "mesa2",
-      "spring", "jar", "chime", "feather", "rib", "streetlamp", "clock", "comet"],
-    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.5, 2.6], village: true,
+      "spring", "jar", "chime", "feather", "rib", "streetlamp", "clock", "comet", "drop"],
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.5, 2.6], village: true, breath: true,
   },
-  green: { names: ["giftribbon", "giftpaper", "giftbox", "giftmoss", "teapot0", "clover0", "fern0", "fernroll0", "lantern0"], look: { rim: 0.3, snow: 0, thin: 0.3 }, glow: [1.5, 2.6], village: true },
+  /** The giant present is one thing: use `createGift` in cast/gift.ts. `leafhat` is for `createKids`. */
+  green: {
+    names: ["giftribbon", "giftknot", "giftpaper", "giftbox", "giftgate", "giftmoss", "teapot0", "gourd0", "gourd1", "teapot0burned", "gourd0burned", "gourd1burned",
+      "clover0", "clover1", "clover0far", "clover1far", "fern0", "fern0far", "fernroll0", "toadstool0", "toadstool0far", "lantern0", "lantern0far",
+      "mossrock0", "mossrock1", "mossrock2", "ribbonpath", "ribbonpathburned", "leafhat"],
+    look: { rim: 0.3, snow: 0, thin: 0.3 }, glow: [1.5, 2.6], village: true, light: true,
+  },
+  orange: {
+    names: ["town0", "town1", "town2", "town3", "town0burned", "town1burned", "town2burned", "town3burned", "town0far", "town1far", "town2far", "town3far", "clocktower", "stairs", "skybridge", "skybridgefar",
+      "bay", "curtainL", "curtainR", "burnedL", "burnedR", "cat", "bather", "baker", "stall", "stallfar", "lamppost", "lamppostfar", "washline", "washlinefar", "apple", "landbite"],
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true,
+  },
+  /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
+  attic: {
+    names: ["storey0", "storey1", "atticbay", "atticwall", "horse", "bear", "blocks", "toydrum", "spintop", "chest", "hanglamp"],
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true,
+  },
   /** The animal that lies around the red planet. Use `createSleeper` in cast/sleeper.ts: the pack is sculpted lying straight. */
   sleeper: { names: ["sleeper"], look: { rim: 0.35, snow: 0 }, glow: [1.8, 2.6] },
   cast: { names: ["kid0", "kid1", "monster"], look: { rim: 0.5 }, glow: [2, 2] },
@@ -178,7 +201,7 @@ function need(name: string): Loaded {
 async function loadPack(pack: string, tier: Tier): Promise<void> {
   const def = PACKS[pack], small = tier === "low" ? "-s" : "";
   const [data, color, relief] = await Promise.all([
-    fetch(fileUrl(`${pack}.bin`)).then(unpack), loadTexture(`${pack}-color${small}.webp`, tier), loadTexture(`${pack}-relief${small}.webp`, tier),
+    fetch(fileUrl(`${pack}.bin`)).then(unpack), loadTexture(`${pack}-color${small}.webp`, tier), loadTexture(`${pack}-relief${small}.webp`, tier, def.light && tier === "mid"),
   ]);
   color.colorSpace = SRGBColorSpace;
   readMeshes(data, pack);
@@ -191,11 +214,13 @@ async function unpack(r: Response): Promise<ArrayBuffer> {
   return new Response(r.body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
 }
 
-async function loadTexture(file: string, tier: Tier): Promise<Texture> {
+async function loadTexture(file: string, tier: Tier, half = false): Promise<Texture> {
   const r = await fetch(fileUrl(file));
   if (!r.ok) throw new Error(`${r.url} ${r.status}`);
   // The alpha is gloss, not transparency, so the colour must not be multiplied by it.
-  const t = new Texture(await createImageBitmap(await r.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
+  const plain = { premultiplyAlpha: "none", colorSpaceConversion: "none" } as const; let image = await createImageBitmap(await r.blob(), plain);
+  if (half) { const whole = image; image = await createImageBitmap(whole, { ...plain, resizeWidth: whole.width / 2, resizeHeight: whole.height / 2, resizeQuality: "high" }); whole.close(); }
+  const t = new Texture(image);
   t.flipY = false; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter;
   t.anisotropy = tier === "high" ? 8 : tier === "mid" ? 4 : 2; t.needsUpdate = true;
   return t;
@@ -252,7 +277,7 @@ function makeMaterial(pack: string, more?: Change): Material {
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -264,7 +289,8 @@ function makeMaterial(pack: string, more?: Change): Material {
           .replace("#include <emissivemap_fragment>", `
             totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (lamp * mix(uGlow.x, uGlow.y, vParty));
             diffuseColor.rgb *= 1. - .75 * lamp;`);
-        if (def.village) livingVillage(s);
+        if (def.village) livingVillage(s, !!def.breath);
+        if (def.paint) painted(s);
         if (def.ice) deepIce(s);
         more?.change(s);
       },
@@ -274,7 +300,8 @@ function makeMaterial(pack: string, more?: Change): Material {
 }
 
 /** Leaves move in the wind and let light through. Burned walls are black toward the top. */
-function livingVillage(s: Parameters<Change["change"]>[0]): void {
+function livingVillage(s: Parameters<Change["change"]>[0], breath: boolean): void {
+  if (breath) { Object.assign(s.uniforms, breathUniforms); s.vertexShader = s.vertexShader.replace("void main() {", `${BREATH}\nvoid main() {`); }
   s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `
     if (aFlag.w > .75) {
       vec3 place = modelMatrix[3].xyz;
@@ -283,7 +310,11 @@ function livingVillage(s: Parameters<Change["change"]>[0]): void {
       #endif
       float phase = dot(place, vec3(.7, .9, .5)), h = max(transformed.y, 0.);
       transformed.xz += .02 * h * vec2(sin(uTime * 1.2 + phase), .6 * sin(uTime * 1.6 + phase * 1.3));
-      transformed += .012 * sin(uTime * 3.1 + phase + transformed.yzx * 9.);
+      transformed += .012 * sin(uTime * 3.1 + phase + transformed.yzx * 9.);${breath ? `
+      // Cloth leans away from the breath and flaps in it.
+      #ifdef USE_INSTANCING
+        transformed += (awayAt(normalize(place)) * mat3(instanceMatrix)) * h * (.045 * uBreath + .022 * abs(uBreath) * sin(uTime * 11. + transformed.y * 5. + transformed.x * 4. + phase));
+      #endif` : ""}
     }
     #include <project_vertex>`);
   s.fragmentShader = s.fragmentShader
@@ -301,6 +332,17 @@ function livingVillage(s: Parameters<Change["change"]>[0]): void {
         material.specularColor *= .3; material.specularColorBlended = mix(material.specularColor, material.specularColorBlended, metalnessFactor);
       #endif
       directLight.direction = normalize(`);
+}
+
+/** Walls are gray in the picture, with warm light around the windows. So the tint colours the wall, and the warm part shines on its own. */
+function painted(s: Parameters<Change["change"]>[0]): void {
+  s.fragmentShader = s.fragmentShader
+    .replace("#include <color_fragment>", `
+      float paint = step(.1, vFlag.w) * step(vFlag.w, .6), spill = paint * step(vFlag.w, .25) * step(vFlag.y, .02) * smoothstep(.12, .75, tex.r - tex.b);
+      #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+        diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, paint);
+      #endif`)
+    .replace("diffuseColor.rgb *= 1. - .75 * lamp;", "diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += vec3(1., .40, .09) * (spill * .30 * mix(uGlow.x, uGlow.y, vParty));");
 }
 
 function deepIce(s: Parameters<Change["change"]>[0]): void {

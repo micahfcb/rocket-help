@@ -65,7 +65,7 @@ void main() {
   }
   else if (paint < 1.5) { edge = vec3(1.1, .16, .03); body = vec3(2.6, .75, .12); hot = vec3(3.6, 2.6, 1.5); core = vec3(3.4, 4.6, 6.4); }
   else {
-    vec3 hue = clamp(abs(fract(paint + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.);
+    vec3 hue = clamp(abs(fract(paint + y * .78 + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.);
     edge = hue * hue * .6; body = (hue * .94 + .06) * 1.6; hot = mix(hue, vec3(1.), .16) * 2.2; core = mix(hue, vec3(1.), .5) * 2.8;
   }
   float power = 1. + .12 * a3.w;

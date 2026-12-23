@@ -46,9 +46,9 @@ export function createUnicorn(): UnicornActor {
   const parts = buildUnicorn(files), J = (n: string): Joint => parts.joints.get(n)!, bits = createBits("#f7c343"), drops = createDrops(), magic = createMagic();
   const root = new Group(), place = new Group(); root.name = "unicorn boss"; place.add(parts.mesh); root.add(place, bits.group, drops.mesh, magic.mesh);
 
-  const now = newPose(), from = newPose(), goal = newPose(), cue: Cue = { t: 0, len: 1, clock: 0, stage: 0, side: 0, turn: 0, lock: -1, wet: 0, fake: false, react: 0, wrong: 0, show: 0, speed: 0, free: 1 };
+  const now = newPose(), from = newPose(), goal = newPose(), cue: Cue = { t: 0, len: 1, clock: 0, stage: 0, side: 0, turn: 0, lock: -1, wet: 0, hide: 0, fake: false, react: 0, wrong: 0, show: 0, speed: 0, free: 1 };
   let act = "", last = 0, clock = 0, calm = false, first = true, blinkAt = 2, blinks = 0, drip = 0, sparkle = 0, oldX = 0, cutAt = -99, grown = 1, hadWrong = 0, done = 0;
-  const turn = new Lag(), wet = new Lag(), free = new Lag(), speed = new Lag(), gaze = [new Lag(), new Lag()], railX = new Lag(), railY = new Lag(), hair = [new Spring(), new Spring()], ears = [new Spring(), new Spring()], tail = new Spring(), bands = [new Lag(), new Lag(), new Lag()], headTurn = [new Lag(), new Lag(), new Lag()];
+  const turn = new Lag(), wet = new Lag(), hide = new Lag(), free = new Lag(), speed = new Lag(), gaze = [new Lag(), new Lag()], railX = new Lag(), railY = new Lag(), hair = [new Spring(), new Spring()], ears = [new Spring(), new Spring()], tail = new Spring(), bands = [new Lag(), new Lag(), new Lag()], headTurn = [new Lag(), new Lag(), new Lag()];
   const mouthAt = new Vector3(), hornAt = new Vector3();
 
   // Scratch. Nothing is made while the game runs.
@@ -80,7 +80,8 @@ export function createUnicorn(): UnicornActor {
     const X = s.pos[0], Y = s.pos[1], side = clamp(f.side ?? 0, -1, 1), quick = first ? 9 : dt;
     cue.t = T; cue.len = Math.max(0.05, s.len || 1); cue.clock = clock; cue.stage = s.stage ?? 0; cue.side = side; cue.turn = turn.to(act === "sign" || act === "blow" ? side : 0, 0.09, quick); cue.wet = wet.to(act === "out" ? 0 : clamp(f.wet ?? (act === "perch" ? 1 : 0), 0, 1), 0.12, quick);
     if (act === "sign") cue.lock = (f.locked ?? (cue.len - T < 1.1 ? 1 : 0)) ? Math.max(0, cue.lock) + dt : -1;
-    cue.fake = (f.fake ?? 0) > 0; cue.react = f.react ?? 0; cue.wrong = clamp(f.wrong ?? 0, 0, 1);
+    { const want = act === "intro" ? 1 : 0.1 + 0.4 * clamp(f.hide ?? 0, 0, 1), e = unicornLook.uEdge; e.value += (want - e.value) * (quick > 1 ? 1 : 1 - Math.exp(-3 * dt)); } // the closed curtain stands dark before the sun
+    cue.hide = hide.to(clamp(f.hide ?? 0, 0, 1), 0.07, quick); cue.fake = (f.fake ?? 0) > 0; cue.react = f.react ?? 0; cue.wrong = clamp(f.wrong ?? 0, 0, 1);
     cue.free = clamp(free.to(cue.wrong > 0 && cue.react ? 0 : 1 - smooth(cue.wet * 4), 0.06, quick), 0, 1); cue.speed = speed.to(first || dt <= 0 ? 0 : clamp((X - oldX) / dt, -14, 14), 0.10, quick); oldX = X;
     if (cue.react === 5 && cue.wrong > hadWrong + 0.3) { cutAt = clock; grown = 0; } hadWrong = cue.wrong; if (clock - cutAt > 2 && (act === "sign" || act === "idle")) grown = Math.min(1, grown + dt * 2.5);
     poseAct(goal, act, cue); blendPose(now, from, goal, first ? 1 : smooth(T / intoTime(act))); const p = now; if (calm && p.spray > 0) { p.roll *= 0.4; p.hroll *= 0.4; p.hyaw *= 0.4; p.L_mess *= 0.3; p.R_mess *= 0.3; }

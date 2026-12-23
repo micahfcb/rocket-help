@@ -24,7 +24,7 @@ FILES = {
     "plate": (360, 80, "part"), "strip": (330, 80, "part"),
     "port": (420, 66, "part", 900, 62), "switch-on": (150, 80, "part", 300, 76), "switch-off": (150, 80, "part", 300, 76),
     **{f"rocket{i}": (300, 74, "plain", 420, 74) for i in range(1, 6)},
-    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house")},
+    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house")},
     "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
     **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
     **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "ess", "teeth")},
@@ -33,6 +33,8 @@ FILES = {
     "caustic": (128, 46, "plain"),
     "flame-strip": (720, 60, "plain", 1300, 56),
     **{f"try-{n}": (240, 62, "round", 480, 56) for n in ("spray", "spray-low", "lake", "bonk", "throw")}, **{f"do-{n}": (240, 62, "round", 480, 56) for n in ("climb", "cave", "give")},
+    # The same steps on the ice planet.
+    **{f"ice-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-eyes", "try-cut", "do-climb", "do-chunk", "do-melt", "do-cave", "do-flood", "do-give")},
     "title": (800, 72, "part", 1600, 66), "title-fire": (330, 40, "light"),
 }
 
@@ -137,10 +139,10 @@ if __name__ == "__main__":
         f = os.path.join(work, name + ".png")
         if os.path.exists(f):
             off(Image.open(f).convert("RGBA").resize((120, 120), Image.LANCZOS)).save(os.path.join(OUT, name + "-off.webp"), "WEBP", quality=70, method=6)
-    tries = [n for n in FILES if n.startswith(("try-", "do-"))]
+    tries = [n for n in FILES if n.startswith(("try-", "do-", "ice-try", "ice-do"))]
     if names == ["scene"]:
         names = []
-        FILES = {n: FILES[n] for n in tries + ["boss-egg", "kid"]}
+        FILES = {n: FILES[n] for n in tries + ["boss-egg", "boss-letters", "kid"]}
     planets = [f[:-4] for f in sorted(os.listdir(work)) if f.endswith(("-saved.png", "-burning.png", "-dark.png"))]
     total = [0, 0]
     for name in names or [n for n in FILES if os.path.exists(os.path.join(work, n + ".png"))] + planets:

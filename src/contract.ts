@@ -27,9 +27,9 @@ export const ARENA_Y = 5;
 
 export type V3 = [number, number, number];
 
-export type PlaceId = "pink" | "ice" | "red" | "belly" | "gift" | "houses"
+export type PlaceId = "pink" | "ice" | "red" | "green" | "belly" | "gift" | "houses"
   | "p6" | "p7" | "p8" | "p9" | "p10" | "p11"; // designed after the first place is finished
-export type BossId = "egg" | "letters" | "unicorn" | "ess" | "teeth"
+export type BossId = "egg" | "letters" | "unicorn" | "hose" | "ess" | "teeth"
   | "b6" | "b7" | "b8" | "b9" | "b10" | "b11";
 export type RocketId = 1 | 2 | 3 | 4 | 5;
 
@@ -134,6 +134,8 @@ export type Opening = {
   glow?: V3;
   /** Kind "ice": 0 to 1, bubbles under the ice at `pos`. */
   bubbles?: number;
+  /** Kind "present": how far the ribbon, the paper and the wooden box are open, each 0 to 1. Without it all are closed. */
+  layers?: [number, number, number];
 };
 
 export type ThingKind = Found
@@ -141,6 +143,7 @@ export type ThingKind = Found
   | "sprinkle" | "present" | "racecar" | "monster" | "icechunk"
   | "block" | "plant" // letter blocks (skin 0 to 3: B, O, S, S), and a space plant with stalks that a star cuts. `alert` 1: cut
   | "feather" // dark, and with `alert` 0 to 1 it turns white and fluffy: the clue of the red planet
+  | "drop" // a ball of lake water that floats: it puts out what it touches, or washes the rocket
   | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
 
 /** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
@@ -247,7 +250,7 @@ export type LevelState = {
   /** The frozen waterfall of PlaceDef.inside.falls: 0 frozen, 1 melted. Then its flood is a pool. */
   falls?: number;
   /**
-   * Red planet, -1 to 1: the breath of the sleeping animal. Over 0 it breathes out, under 0 in. Under -0.3 all fires duck, and water works twice as fast.
+   * Red planet, -1 to 1: the breath of the sleeping animal. Over 0 it breathes out, under 0 in. Under -0.3 all fires duck, and one splash puts them out. It comes soon when the rocket hovers near a fire without water.
    * Everything on the planet moves with this one number. The event "breath" comes at each turn.
    */
   breath?: number;
@@ -347,7 +350,12 @@ export type FireWay =
   /** It wanders between its place and `to` with the breath of the planet: out to `to`, in and back. It stands still while water hits it. */
   | { kind: "sway"; to: Dir }
   /** Small flames in a ring, `spread` metres from the middle. One that is out is lit again by a neighbour after `again` seconds, or never when it is 0. */
-  | { kind: "group"; count: number; spread: number; again: number };
+  | { kind: "group"; count: number; spread: number; again: number }
+  /**
+   * It runs along a ribbon like along a fuse, in metres per second, from the first place of `path` to the last. At every place between them a bow
+   * lies, and there it leaves a small flame. Water on the fire, or on the ribbon before it, stops it. `LevelState.ribbons` says how far it is.
+   */
+  | { kind: "fuse"; path: Dir[]; speed: number };
 
 /** One fact, one owner: rules, picture, map and tests all read the same description. */
 export type PlaceDef = {
@@ -428,6 +436,6 @@ export type FxApi = {
   jet(jet: Jet): void;
   smoke(opening: Opening | null): void;
   engine(pos: V3, back: V3, power: number): void;
-  burst(kind: "steam" | "splash" | "sparks" | "shell" | "confetti" | "snow" | "poof" | "stars" | "shock", pos: V3, normal: V3, power: number): void;
+  burst(kind: "steam" | "splash" | "sparks" | "shell" | "confetti" | "snow" | "seeds" | "poof" | "stars" | "shock", pos: V3, normal: V3, power: number): void;
   update(dt: number): void;
 };

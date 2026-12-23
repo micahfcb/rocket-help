@@ -4,7 +4,23 @@ import { test } from "node:test";
 import { egg as eggBank } from "../src/audio/banks/egg.ts";
 import { game } from "../src/audio/banks/game.ts";
 import { music } from "../src/audio/banks/music.ts";
+import { green as greenBank } from "../src/audio/banks/green.ts";
+import { hose as hoseBank } from "../src/audio/banks/hose.ts";
+import { orange as orangeBank } from "../src/audio/banks/orange.ts";
+import { teeth as teethBank } from "../src/audio/banks/teeth.ts";
+import { red as redBank } from "../src/audio/banks/red.ts";
+import { unicorn as unicornBank } from "../src/audio/banks/unicorn.ts";
+import { ice as iceBank } from "../src/audio/banks/ice.ts";
+import { letters as lettersBank } from "../src/audio/banks/letters.ts";
 import { egg } from "../src/audio/bosses/egg.ts";
+import { letters } from "../src/audio/bosses/letters.ts";
+import { unicorn } from "../src/audio/bosses/unicorn.ts";
+import { ice } from "../src/audio/places/ice.ts";
+import { hose } from "../src/audio/bosses/hose.ts";
+import { teeth } from "../src/audio/bosses/teeth.ts";
+import { green } from "../src/audio/places/green.ts";
+import { orange } from "../src/audio/places/orange.ts";
+import { red } from "../src/audio/places/red.ts";
 import type { Mixer } from "../src/audio/mixer.ts";
 import { celebration, climb, loss, title, win } from "../src/audio/music/pieces.ts";
 import { Player } from "../src/audio/music/player.ts";
@@ -12,8 +28,9 @@ import type { Score } from "../src/audio/music/score.ts";
 import type { Play, Voices } from "../src/audio/voices.ts";
 import { pink } from "../src/audio/places/pink.ts";
 
-const SCORES: Score[] = [title, climb, win, loss, celebration, pink.planet, pink.inside, egg.music];
-const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds };
+const SCORES: Score[] = [title, climb, win, loss, celebration, pink.planet, pink.inside, egg.music, ice.planet, ice.inside, ice.party!, letters.music, red.planet, red.inside, red.party!, unicorn.music,
+  green.planet, green.inside, green.party!, hose.music, orange.planet, orange.inside, orange.party!, teeth.music];
+const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds, ...iceBank.sounds, ...lettersBank.sounds, ...redBank.sounds, ...unicornBank.sounds, ...greenBank.sounds, ...hoseBank.sounds, ...orangeBank.sounds, ...teethBank.sounds };
 type Hit = Play & { name: string };
 
 function stage() {

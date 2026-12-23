@@ -92,7 +92,7 @@
 .goals .check { left: 60%; top: 58%; width: 48%; height: 48%; }
 .goals .open { transform: scale(.88); }
 .goals .prize { left: 58%; top: 56%; width: 52%; height: 52%; object-fit: contain; filter: drop-shadow(0 0 calc(var(--u) * .5) rgba(4, 6, 20, .9)); }
-.goals .socket.action { display: block; width: 100%; }
+.stage .goals li .socket.action { display: block; width: 100%; }
 
 .result .words { position: absolute; left: 0; right: 0; text-align: center; top: calc(var(--safe-t) + var(--u) * 4); font-size: calc(var(--u) * 11); animation: rise .4s var(--ease-out) backwards; }
 .result .goals { --size: 30; position: absolute; left: 50%; bottom: calc(var(--safe-b) + var(--u) * 9); transform: translateX(-60%); gap: calc(var(--u) * 5); }
@@ -178,14 +178,18 @@
 .dust { position: absolute; left: 0; right: 0; top: calc(var(--u) * -68); bottom: 0; background: url("./img/stars.webp") 0 0 / calc(var(--u) * 68); will-change: transform; }
 .sun { position: absolute; left: calc(var(--u) * -52); top: calc(var(--u) * -56); width: calc(var(--u) * 116); height: calc(var(--u) * 116); background: url("./img/sun.webp") center / contain; animation: breathe-sun 7s ease-in-out infinite; }
 @keyframes breathe-sun { 50% { transform: scale(1.03); } }
-/* The origin of the world is the middle of the lower edge, lifted so that the nearest stop stands a little under the middle. */
-.world { position: absolute; left: 50%; top: 52%; width: 0; height: 0; will-change: transform; }
-.way { position: absolute; left: calc(var(--u) * -60); width: calc(var(--u) * 120); bottom: 0; overflow: visible; pointer-events: none; }
+/* The origin of the world is where the chosen planet stands: left of the middle, so that the coming one has room beside it. */
+.world { position: absolute; left: 41%; top: 51%; width: 0; height: 0; }
+.way { position: absolute; left: 0; top: 0; width: calc(var(--u) * 100); height: calc(var(--u) * 100); overflow: visible; pointer-events: none; }
 .way path { fill: none; stroke: rgba(150, 178, 235, .42); stroke-width: .9; stroke-linecap: round; stroke-dasharray: 0 3.4; }
 .way path.flown { stroke: #ffc65c; stroke-width: 1.2; }
 .stop { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .stop .press { position: absolute; width: calc(var(--u) * 42); height: calc(var(--u) * 42); left: calc(var(--u) * -21); top: calc(var(--u) * -21); border-radius: 50%; scale: .72; transition: scale .45s var(--ease-out), transform .14s; }
 .stop.near .press { scale: 1.12; }
+/* The planet that waits for the rocket calls. */
+.stop.next .press { scale: .8; animation: call 1.6s ease-in-out infinite; }
+@keyframes call { 0%, 100% { transform: none; } 50% { transform: scale(1.09); } }
+.calm .stop.next .press { animation: none; }
 .stop img { grid-area: 1 / 1; width: 125%; max-width: none; height: auto; animation: bob 6s ease-in-out infinite; }
 .stop:nth-child(odd) img { animation-delay: -3s; }
 @keyframes bob { 0%, 100% { transform: translateY(-1.2%) rotate(-1deg); } 50% { transform: translateY(1.2%) rotate(1deg); } }
@@ -193,19 +197,22 @@
 .stop.burning .air { background: radial-gradient(closest-side, rgba(255, 120, 30, .62) 42%, rgba(255, 70, 10, .20) 70%, transparent); animation: flicker-air 2.3s linear infinite; }
 .stop.dark .air { background: radial-gradient(closest-side, rgba(96, 140, 255, .50) 50%, rgba(70, 110, 255, .16) 70%, transparent); }
 .stop.dark img { filter: brightness(1.35); }
-.soon { position: absolute; left: 0; top: calc(var(--u) * 15); translate: -50% 0; width: max-content; pointer-events: none; font-weight: 800; font-size: calc(var(--u) * 5.4); line-height: 1; color: var(--ink); text-shadow: 0 .06em .3em rgba(0, 0, 0, .8); animation: rise .35s .1s var(--ease-out) backwards; transition: font-size .3s; }
-.stop.near .soon { top: calc(var(--u) * 19); font-size: calc(var(--u) * 8); }
-.stage.wide .stop.near .soon { font-size: calc(var(--u) * 6.8); }
+.soon { position: absolute; left: 0; top: calc(var(--u) * 14); translate: -50% 0; width: max-content; pointer-events: none; font-weight: 800; font-size: calc(var(--u) * 4.2); line-height: 1; color: var(--ink); text-shadow: 0 .06em .3em rgba(0, 0, 0, .8); animation: rise .35s .1s var(--ease-out) backwards; transition: font-size .3s; }
+.stop:not(.near) .soon .name-plate { padding: 0 calc(var(--u) * 2); border-width: calc(var(--u) * 3.4) calc(var(--u) * 3.2); }
+.stop.near .soon { top: calc(var(--u) * 23); font-size: calc(var(--u) * 7); }
+.stage.wide .stop.near .soon { top: calc(var(--u) * 22.5); font-size: calc(var(--u) * 5.6); }
 .way-back { position: absolute; right: calc(var(--safe-r) + var(--u) * 9); bottom: calc(var(--safe-b) + var(--u) * 9); width: calc(var(--u) * 28); height: calc(var(--u) * 28); border-radius: 50%; animation: rise .3s var(--ease-out) backwards; }
 .stage.wide .way-back { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
 .way-back img { grid-area: 1 / 1; width: 110%; margin: -5%; }
 .way-back .globe { width: 84%; margin: 8%; border-radius: 50%; }
 .stop.saved .air { background: radial-gradient(closest-side, rgba(255, 224, 160, .42) 50%, rgba(255, 210, 140, .10) 78%, transparent); }
 @keyframes flicker-air { 0%, 100% { opacity: .75; } 21% { opacity: 1; } 37% { opacity: .82; } 58% { opacity: .98; } 79% { opacity: .7; } }
-.parked { position: absolute; left: calc(var(--u) * -7); top: calc(var(--u) * -9.5); width: calc(var(--u) * 14); transition: transform .7s var(--ease-out); }
+.parked { position: absolute; left: calc(var(--u) * 23); top: calc(var(--u) * 7); width: calc(var(--u) * 13); }
+.parked.beside { left: calc(var(--u) * 25); top: calc(var(--u) * -5); }
 .leaving .parked { animation: lift-off .62s ease-in forwards; }
 @keyframes lift-off { to { translate: 0 calc(var(--u) * -34); scale: .5; opacity: 0; } }
 .corner-goals { --size: 17; position: absolute; left: calc(var(--safe-l) + var(--u) * 7); bottom: calc(var(--safe-b) + var(--u) * 7); animation: rise .35s var(--ease-out) backwards; }
+.stage.wide .corner-goals { --size: 14; }
 
 /* ------------------------------------------------ upright screen */
 .turn-device { position: absolute; inset: 0; display: none; place-items: center; pointer-events: none; background: rgba(5, 8, 24, .55); }

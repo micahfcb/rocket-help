@@ -2,7 +2,7 @@
  * The same planet from far away: the goal of the climb inside its crown of flames, and the dark horizon behind a boss.
  * It uses the painted pictures of the globe, so it always shows the real place, burning or celebrating.
  */
-import { AddEquation, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type BufferGeometry, type Camera } from "three";
+import { AddEquation, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type BufferGeometry, type Camera, type Object3D } from "three";
 import { GLOBE_R, type V3 } from "../contract.ts";
 import { RELIEF, type Painted } from "./globe/paint.ts";
 import { look, SHADE } from "./shade.ts";
@@ -10,12 +10,12 @@ import { look, SHADE } from "./shade.ts";
 export type Far = {
   group: Group;
   /** Middle, size, slow turn. `crown`: 0 to 1 flames around it. `rim`: strength of the light behind its edge. */
-  set(to: { middle: V3; scale: number; /** Without hills: a clean edge for the light behind it. */ flat: boolean; turn: number; crown: number; rim: number; rimColor: string; light: V3; dim: number }): void;
+  set(to: { middle: V3; scale: number; /** Without hills: a clean edge for the light behind it. */ flat: boolean; turn: number; crown: number; rim: number; rimColor: string; light: V3; dim: number; /** This direction on the ball is turned to `eye`. */ face?: V3; eye?: Vector3 }): void;
   update(camera: Camera): void;
   dispose(): void;
 };
 
-export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false): Far {
+export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false, /** What lies on the ball and shows from far: the sleeping animal. */ rider: Object3D | null = null): Far {
   const group = new Group(), ball = new Group(); group.name = "far"; group.add(ball);
   const u = {
     ...look, uColour: { value: painted.colour.texture }, uRelief: { value: painted.relief.texture }, uMiddle: { value: new Vector3() }, uSize: { value: 1 }, uFlat: { value: 0 },
@@ -55,6 +55,11 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
   });
   for (const f of faces) ball.add(new Mesh(f, land));
 
+  if (rider) {
+    ball.add(rider); let was = 0;
+    // The haze of the ground is not meant for this distance.
+    rider.traverse((o) => { if (!(o as Mesh).isMesh) return; o.frustumCulled = false; o.onBeforeRender = () => { was = look.uHaze.value.z; look.uHaze.value.z = 0; }; o.onAfterRender = () => { look.uHaze.value.z = was; }; });
+  }
   // Flames, or thin air, on one flat piece that faces the camera, behind the ball.
   const halo = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
@@ -87,12 +92,13 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
       }`,
   }));
   halo.frustumCulled = false; halo.renderOrder = -40; group.add(halo);
-  const q = new Quaternion(), tilt = new Quaternion().setFromAxisAngle(new Vector3(0.3, 0, 0.95).normalize(), 0.35), Y = new Vector3(0, 1, 0);
+  const q = new Quaternion(), tilt = new Quaternion().setFromAxisAngle(new Vector3(0.3, 0, 0.95).normalize(), 0.35), Y = new Vector3(0, 1, 0), toEye = new Vector3(), faceOf = new Vector3();
   return {
     group,
     set(o) {
-      group.position.set(...o.middle); u.uMiddle.value.copy(group.position); u.uSize.value = o.scale; u.uFlat.value = o.flat ? 1 : 0;
+      group.position.set(...o.middle); u.uMiddle.value.copy(group.position); u.uSize.value = o.scale; u.uFlat.value = o.flat ? 1 : 0; if (rider) rider.visible = !o.flat;
       ball.scale.setScalar(o.scale); ball.quaternion.copy(tilt).multiply(q.setFromAxisAngle(Y, o.turn));
+      if (o.face && o.eye) { toEye.copy(o.eye).sub(group.position).normalize(); ball.quaternion.setFromAxisAngle(toEye, 0.5 + 0.16 * Math.sin(o.turn * 3)).multiply(q.setFromUnitVectors(faceOf.set(...o.face), toEye)); }
       u.uCrown.value = o.crown; u.uRim.value = o.rim; u.uRimTint.value.set(o.rimColor); u.uLight.value.set(...o.light).normalize(); u.uDim.value = o.dim;
     },
     update(camera) {

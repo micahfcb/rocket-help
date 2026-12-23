@@ -20,8 +20,8 @@ import { Solids } from "./solids.ts";
 import { Water } from "./water.ts";
 
 export type Fx = Omit<FxApi, "fires" | "smoke"> & {
-  /** `call` 0 to 1: the opening glows and breathes. */
-  smoke(opening: Opening | null, call?: number): void;
+  /** `call` 0 to 1: the opening glows and breathes. `nose`: the opening is a mouth, and its smoke comes out of these places. */
+  smoke(opening: Opening | null, call?: number, nose?: readonly V3[] | null, /** Not a nose but a gap under a lid: soft puffs that roll out and climb. */ lid?: boolean): void;
   /** `threat` 0 to 1: fire will come to the place of entry i. `high`: metres over the ground. */
   fires(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number): void;
   /** Compiles every program and uploads every picture and buffer. Call behind the loading picture. */
@@ -29,6 +29,12 @@ export type Fx = Omit<FxApi, "fires" | "smoke"> & {
   setTier(tier: Tier): void;
   /** Reduced motion: no flashes, fewer drifting bits. Starts with the setting of the device. */
   setCalm(on: boolean): void;
+  /** Colour of the dark smoke over flames. Set it with each place. */
+  setSmoke(color: V3): void;
+  /** A puff in seven colours, with a small rainbow in it. */
+  rainbow(pos: V3): void;
+  /** The hidden fire burns blue in its middle. */
+  setBlue(on: boolean): void;
   /** Optional: laser, gunk, rainbow fire. Other shots are models. */
   shots(list: readonly Shot[]): void;
   /** Optional: dust that rolls over the ground at the start. Call in each frame while the engine blows on the ground. */
@@ -62,7 +68,7 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
   const engine = { on: false, pos: [0, 0, 0] as V3, back: [0, -1, 0] as V3, power: 0, shown: 0 }, launch = { pos: [0, 0, 0] as V3, up: [0, 1, 0] as V3, power: 0, due: 0 }, fly = { way: [0, 1, 0] as V3, amount: 0, due: 0 }, ill = { pos: [0, 0, 0] as V3, amount: 0, due: 0 };
   let column = 0, blaze = 0, balls = 0, sparks = 0, bow = 0, exhaust = 0, trail = 0;
   /** 0 to 1: the way in calls the player. */
-  let calls = 0;
+  let calls = 0, nostrils: readonly V3[] | null = null, lidded = false, snort = 0;
   const thrower = { to: [0, 0, 0] as V3, on: 0 };
   const levels = { jet: 0, flame: 0, hiss: 0, tips: 0, splash: 0, drips: 0 };
   const copy = (to: V3, from: readonly number[]) => { to[0] = from[0]; to[1] = from[1]; to[2] = from[2]; };
@@ -111,10 +117,36 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
     while (exhaust > 1) { exhaust -= 1; const s = 1.5 * p; v[0] = pos[0] + back[0] * s; v[1] = pos[1] + back[1] * s; v[2] = pos[2] + back[2] * s; emit.puff(v, back, 0.7, 0.4, 2, 0.6, 0.5, 0.2, 0.35); }
   };
 
+  /** The animal has a fire in its belly: two thin streams out of its nose, forward and up, with a few sparks. They leave its face free. The open mouth glows. */
+  const snore = (o: Opening, from: readonly V3[], dt: number) => {
+    const n = o.normal; column += dt * 13 * Math.max(0, o.smoke - 0.12) * (0.5 + 0.5 * emit.many);
+    while (column > 1) {
+      column -= 1; const p = from[snort++ % from.length], b = front.start(CELL.puff + Math.floor(emit.rnd() * 5), p[0] + n[0] * 0.15, p[1] + n[1] * 0.15, p[2] + n[2] * 0.15), g = emit.range(0.8, 1.15), fast = emit.range(2.6, 4) * (0.5 + 0.5 * o.smoke);
+      b.size = emit.range(1.3, 1.9); b.from = 0.16; b.life = emit.range(1.1, 1.7); b.angle = emit.range(-0.4, 0.4); b.spin = emit.range(-0.5, 0.5); b.r = 0.34 * g; b.g = 0.25 * g; b.b = 0.19 * g; b.opacity = 0.42; b.drag = 1.5; b.gravity = -1.5;
+      b.vx = n[0] * fast + up[0] * 0.3; b.vy = n[1] * fast + up[1] * 0.3; b.vz = n[2] * fast + up[2] * 0.3; front.add(emit.now);
+      if (emit.rnd() < 0.35 * emit.many) emit.ember(p, n, 0.4, 3, 0.1, 0.07);
+    }
+    const wide = o.open * o.open, beat = 0.85 + 0.15 * Math.sin(emit.now * 3.1); if (wide < 0.03) return;
+    const h = held.start(CELL.glow, o.pos[0] - n[0], o.pos[1] - n[1], o.pos[2] - n[2]); h.size = 4 + 1.6 * calls; h.r = 1.7 * beat; h.g = 0.66 * beat; h.b = 0.10; h.opacity = 0.55 * wide; held.add(emit.now);
+  };
+
+  /** The giant present burns inside: smoke rolls out under its lid, lit from below, and climbs along the paper. */
+  const seep = (o: Opening, from: readonly V3[], dt: number) => {
+    const n = o.normal, k = 0.6 + 0.4 * o.smoke + 0.5 * calls; column += dt * 15 * o.smoke * (0.4 + 0.5 * emit.many);
+    while (column > 1) {
+      column -= 1; const p = from[Math.floor(emit.rnd() ** 1.5 * from.length)], g = emit.range(0.8, 1.2), b = behind.start(CELL.puff + Math.floor(emit.rnd() * 5), p[0] + emit.range(-0.35, 0.35), p[1] + emit.range(-0.2, 0.2), p[2] + emit.range(-0.35, 0.35));
+      b.size = emit.range(1.7, 2.9) * k; b.from = 0.42; b.life = emit.range(2.2, 3.4); b.angle = emit.range(-0.6, 0.6); b.spin = emit.range(-0.3, 0.3); b.r = 0.30 * g; b.g = 0.275 * g; b.b = 0.28 * g; b.opacity = 0.62; b.drag = 0.9; b.gravity = -0.62;
+      const out = emit.range(0.9, 1.7); b.vx = n[0] * out + up[0] * 0.25; b.vy = n[1] * out + up[1] * 0.25; b.vz = n[2] * out + up[2] * 0.25; behind.add(emit.now);
+      if (emit.rnd() < 0.5 * emit.many) emit.ember(p, up, 0.5, 2.6, 0.5, 0.08);
+    }
+    const beat = 0.85 + 0.15 * Math.sin(emit.now * 3.1), p = from[0], h = held.start(CELL.glow, p[0] + n[0] * 0.5, p[1] + n[1] * 0.5, p[2] + n[2] * 0.5); h.size = 3.2 + 3 * calls; h.r = (1.3 + calls) * beat; h.g = (0.42 + 0.4 * calls) * beat; h.b = 0.06; h.opacity = 0.6 * o.smoke; held.add(emit.now);
+  };
+
   /** A tall column of dark smoke with a warm foot. It says "look here" from the other side of the village. */
   const smokeColumn = (dt: number) => {
     const o = openingNow; if (!o || o.smoke <= 0.02) return;
     const n = o.normal, p = o.pos; emit.up(p, up);
+    if (nostrils) { (lidded ? seep : snore)(o, nostrils, dt); return; }
     column += dt * 5 * o.smoke * (0.5 + 0.5 * emit.many);
     while (column > 1) {
       column -= 1;
@@ -199,7 +231,7 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
     group, levels,
     fires(list, threat, high) { fires.take(list, threat, high); },
     jet(jet) { jetNow = jet; },
-    smoke(opening, call = 0) { openingNow = opening; calls = call; },
+    smoke(opening, call = 0, nose = null, lid = false) { openingNow = opening; calls = call; nostrils = nose; lidded = lid; },
     engine(pos, back, power) { engine.on = true; copy(engine.pos, pos); copy(engine.back, back); engine.power = Math.min(Math.max(power, 0), 1.6); },
     shots(list) { shotsNow = list; },
     launchCloud(pos, n, power) { copy(launch.pos, pos); copy(launch.up, n); launch.power = power; },
@@ -228,6 +260,15 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
       meshes.forEach((m, i) => { m.visible = seen[i]; });
     },
     setTier(t) { tierNow = t; applyTier(); },
+    rainbow(p) {
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * 6.283, h = (i / 14) * 6.283, b = front.start(CELL.puff + (i % 5), p[0] + Math.cos(a) * 0.4, p[1], p[2] + Math.sin(a) * 0.4);
+        b.size = emit.range(1.0, 1.5); b.from = 0.3; b.life = emit.range(0.8, 1.2); b.spin = emit.range(-1, 1); b.r = 0.62 + 0.55 * Math.cos(h); b.g = 0.62 + 0.55 * Math.cos(h - 2.1); b.b = 0.62 + 0.55 * Math.cos(h - 4.2); b.opacity = 0.85; b.drag = 2.2; b.vx = Math.cos(a) * 4.4; b.vy = Math.sin(a * 2) * 1.2; b.vz = Math.sin(a) * 4.4; front.add(emit.now);
+      }
+      const b = front.start(CELL.bow, p[0], p[1], p[2]); b.size = 3.8; b.from = 0.5; b.life = 0.9; b.glow = 1; b.r = b.g = b.b = 1; b.opacity = 0.7; b.drag = 1; front.add(emit.now);
+    },
+    setBlue(on) { fires.blue = on; },
+    setSmoke(color) { copy(emit.smoke, color); },
     setCalm(on) { emit.calm = on; applyTier(); },
     clear() { front.clear(); behind.clear(); solids.clear(); fires.clear(); water.clear(); thrower.on = 0; engine.shown = 0; },
     alive: () => ({ soft: front.alive(emit.now), dark: behind.alive(emit.now), solid: solids.alive(emit.now), flames: flames.count }),
