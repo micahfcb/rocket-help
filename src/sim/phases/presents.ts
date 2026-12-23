@@ -1,9 +1,10 @@
 /** After the boss: collect presents, give them to the children, the planet celebrates, the children offer a power. */
 import type { Power, V3 } from "../../contract.ts";
 import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
-import { surfaceRadius } from "../ground.ts";
+import { byHand } from "../goal.ts";
+import { surfacePoint, surfaceRadius } from "../ground.ts";
 import { angle, clamp01, cross, dist, ease, norm, rotate, scale, smooth, tangent, toward, turn } from "../math.ts";
-import { GIVE_R, PARTY_TIME, PRESENT_TIME } from "../tuning.ts";
+import { CARRY_AFTER, GIVE_R, PARTY_TIME, PRESENT_TIME } from "../tuning.ts";
 import { addThing, drop, go, pump, type PhaseRules, type World } from "../world.ts";
 import { reached } from "./globe.ts";
 import { along, createOrbit, gather, lead, moveOrbit, showOrbit, type Orbit } from "./orbit.ts";
@@ -12,11 +13,11 @@ const GIVE_GAP = 0.28;
 const LEAD_AFTER = 1.2, LEAD_FROM = 9; // seconds, metres
 /** Seconds of the flight home, and how high it goes over the hills. */
 const HOME_TIME = 2.5, HOME_HIGH = 5;
-type Party = { orbit: Orbit; from: { dir: V3; view: V3 } | null; wait: number; end: number; /** Seconds without a find or a gift. */ quiet: number; homes: Map<number, { dir: V3; age: number }> };
+type Party = { orbit: Orbit; from: { dir: V3; view: V3 } | null; wait: number; end: number; /** Seconds without a find or a gift, until sprinkles lead on. */ quiet: number; /** The same, also counting taps, until the party. */ lazy: number; /** Seconds without steering. */ free: number; homes: Map<number, { dir: V3; age: number }> };
 
 export const presents: PhaseRules = {
   enter(w) {
-    const s = w.s, def = w.rules.def, p: Party = { orbit: createOrbit(w), from: null, wait: 0, end: -1, quiet: 0, homes: new Map() };
+    const s = w.s, def = w.rules.def, p: Party = { orbit: createOrbit(w), from: null, wait: 0, end: -1, quiet: 0, lazy: 0, free: 0, homes: new Map() };
     w.own.party = p;
     s.things = []; s.fires = [];
     showOrbit(w, p.orbit);
@@ -34,15 +35,18 @@ export const presents: PhaseRules = {
     if (p.end < 0) moveOrbit(w, o, input, 1); else flyHome(w, p);
     pump(w, input, true);
     reached(w, o);
-    p.wait -= STEP; p.quiet += STEP;
-    if (gather(w)) p.quiet = 0;
+    p.wait -= STEP; p.quiet += STEP; p.lazy += STEP;
+    p.free = byHand(input) ? 0 : p.free + STEP;
+    if (gather(w)) p.quiet = p.lazy = 0;
+    if (input.tap) p.lazy = 0;
     for (const t of s.things) {
       if (t.kind !== "present") continue;
       const h = p.homes.get(t.id)!;
       h.age += STEP;
       t.pos = scale(h.dir, surfaceRadius(def, h.dir) + HOVER * 0.9 + Math.sin(h.age * 1.4) * 0.35);
       if (dist(t.pos, s.rocket.pos) > w.tune.pick * 1.7 + t.r) continue;
-      drop(w, t); p.homes.delete(t.id); p.quiet = 0;
+      drop(w, t); p.homes.delete(t.id); p.quiet = p.lazy = 0;
+      if (s.goal?.kind === "present" && s.goal.id === t.id) { s.goal = null; p.free = CARRY_AFTER; }
       s.presents = { ...s.presents, held: s.presents.held + 1 };
       w.events.push({ e: "pickup", kind: "present", pos: t.pos });
     }
@@ -53,14 +57,15 @@ export const presents: PhaseRules = {
         const pos = scale(def.kids[kid].dir, surfaceRadius(def, def.kids[kid].dir));
         s.kidsGiven = [...given, kid];
         s.presents = { held: s.presents.held - 1, given: s.presents.given + 1, total: s.presents.total };
-        s.partyFrom = pos; p.wait = GIVE_GAP; p.quiet = 0;
+        s.partyFrom = pos; p.wait = GIVE_GAP; p.quiet = p.lazy = 0;
         w.events.push({ e: "give", pos, left: s.presents.total - s.presents.given });
       }
     }
+    if (p.end < 0) bring(w, p);
     if (p.end < 0 && p.quiet > LEAD_AFTER) { p.quiet = 0; guide(w, p); }
-    if (p.end < 0 && (s.presents.given === s.presents.total || s.t > PRESENT_TIME)) {
+    if (p.end < 0 && (s.presents.given === s.presents.total || p.lazy > PRESENT_TIME)) {
       // The change sweeps over the globe from the last present.
-      p.end = 0; s.things = [];
+      p.end = 0; s.things = []; s.give = null;
       s.goals.allPresents = s.presents.given === s.presents.total;
       if (!s.presents.given) s.partyFrom = scale(o.dir, GLOBE_R);
       w.events.push({ e: "party" });
@@ -88,6 +93,18 @@ function flyHome(w: World, p: Party) {
   const high = surfaceRadius(w.rules.def, o.dir) + HOVER + HOME_HIGH * Math.sin(Math.PI * k) * Math.min(1, (far * GLOBE_R) / 12);
   o.height += (high - o.height) * ease(8, STEP);
   showOrbit(w, o);
+}
+
+/** Which child gets the present: the tapped one, else the nearest without one. Who does not steer is flown there. */
+function bring(w: World, p: Party) {
+  const s = w.s, kids = w.rules.def.kids, given = s.kidsGiven!, far = (i: number) => along(p.orbit.dir, kids[i].dir);
+  if (s.presents.held === 0) { s.give = null; return; }
+  let kid = s.goal?.kind === "kid" ? s.goal.id! : s.give && !given.includes(s.give.kid) ? s.give.kid : -1;
+  // The mark stays with a child until another one is clearly nearer. So it never flickers.
+  if (s.goal?.kind !== "kid") kids.forEach((_, i) => { if (!given.includes(i) && (kid < 0 || far(i) < far(kid) - (i === kid ? 0 : 2))) kid = i; });
+  if (kid < 0 || given.includes(kid)) { s.give = null; return; }
+  if (s.give?.kid !== kid) s.give = { kid, pos: surfacePoint(w.rules.def, kids[kid].dir) };
+  if (!s.goal && p.free >= CARRY_AFTER) s.goal = { kind: "kid", pos: s.give!.pos, id: kid, t: 0 };
 }
 
 /** Sprinkles lead to what is next: a child when there is something to give, else a present. The far side is dark and wide. */

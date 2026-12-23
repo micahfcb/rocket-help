@@ -5,7 +5,7 @@ import type { Burn } from "./fires.ts";
 import type { PlaceRules } from "./places.ts";
 import type { Rnd } from "./rng.ts";
 import { createRnd } from "./rng.ts";
-import { HELD_FULL, REFILL_HELD, REFILL_TIME, REFILL_WAIT, SAFE_TIME, SHOTS, SHOT_GAP, tune, type Tune } from "./tuning.ts";
+import { HELD_FULL, HOLD_TIME, REFILL_HELD, REFILL_TIME, REFILL_WAIT, SAFE_TIME, SHOTS, SHOT_GAP, tune, type Tune } from "./tuning.ts";
 import { clamp01, toward } from "./math.ts";
 
 export type PhaseRules = {
@@ -89,15 +89,22 @@ export function lose(w: World, by: string, to: "boss" | "heat") {
   go(w, "lost");
 }
 
-/** A found thing goes into a slot. A third kind takes the place of the oldest one, which is returned. */
+/** No free slot for this kind: it is only taken after a moment beside it. */
+export const full = (w: World, kind: Found) => w.s.slots.every((x) => x && x.kind !== kind);
+/** Fills or empties the bubble around a thing. True when it is full. */
+export function fillHold(t: Thing, near: boolean): boolean {
+  t.hold = clamp01((t.hold ?? 0) + (near ? STEP : -STEP) / HOLD_TIME);
+  return t.hold === 1;
+}
+/** A found thing goes into a slot. A third kind takes the place of the oldest one, which is returned. What beats the boss of this place stays. */
 export function carry(w: World, kind: Found): Found | null {
   const s = w.s, i = s.slots.findIndex((x) => x?.kind === kind);
   const stamp = (n: number) => { w.slotAge[n] = s.time; };
   if (i >= 0) { s.slots[i] = { kind, left: SHOTS }; stamp(i); return null; }
   const free = s.slots.findIndex((x) => x === null);
   if (free >= 0) { s.slots[free] = { kind, left: SHOTS }; stamp(free); return null; }
-  let old = 0;
-  for (let n = 1; n < s.slots.length; n++) if (w.slotAge[n] < w.slotAge[old]) old = n;
+  let old = -1;
+  s.slots.forEach((x, n) => { if (x!.kind !== w.rules.needs && (old < 0 || w.slotAge[n] < w.slotAge[old])) old = n; });
   const lost = s.slots[old]!.kind;
   s.slots[old] = { kind, left: SHOTS }; stamp(old);
   w.events.push({ e: "swap", lost });

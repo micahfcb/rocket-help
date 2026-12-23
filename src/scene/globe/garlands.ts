@@ -1,13 +1,14 @@
 /** Coloured lamps on strings between the houses and around some trees. The children hang them up for the party: they appear and light up behind the party front. */
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Points, ShaderMaterial, Vector3 } from "three";
-import { GLOBE_R, type PlaceDef } from "../../contract.ts";
+import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
 import { pathsOf, randomFrom } from "./layout.ts";
 import { drawnPoint } from "./shape.ts";
 
 const COLORS = ["#ff4d4d", "#ffc53d", "#46d67a", "#4aa8ff", "#ff7ad1"];
 
-export function createGarlands(place: PlaceDef): { group: Group; dispose(): void } {
+/** `more`: other strings, from, to, the heights of both ends, how far they hang down. */
+export function createGarlands(place: PlaceDef, more: [Dir, Dir, number, number, number][] = [], /** Firs instead of round trees. */ cones = false): { group: Group; dispose(): void } {
   const at: Vector3[] = [], wire: Vector3[] = [], rnd = randomFrom(3), p = new Vector3(), last = new Vector3();
   const string = (a: Vector3, b: Vector3, sag: number, gap: number) => {
     const n = Math.max(4, Math.round(a.distanceTo(b) / gap));
@@ -23,12 +24,14 @@ export function createGarlands(place: PlaceDef): { group: Group; dispose(): void
     if (!place.houses.some((h) => h.dir === b)) continue;
     string(drawnPoint(place, a, 2.25), drawnPoint(place, b, 2.25), 0.5, 0.42);
   }
+  for (const [a, b, ha, hb, sag] of more) string(drawnPoint(place, a, ha), drawnPoint(place, b, hb), sag, 0.42);
   // A spiral of lamps on trees near houses.
   const up = new Vector3(), e = new Vector3(), f = new Vector3();
   const near = [...place.trees].sort((a, b) => Math.min(...place.houses.map((h) => new Vector3(...h.dir).distanceTo(new Vector3(...a.dir)))) - Math.min(...place.houses.map((h) => new Vector3(...h.dir).distanceTo(new Vector3(...b.dir)))));
   for (const t of near.slice(0, 9)) {
     up.set(...t.dir); e.set(0, 1, 0.01).cross(up).normalize(); f.copy(up).cross(e);
-    for (let i = 0; i < 13; i++) { const k = i / 13, w = k * 15 + rnd(), r = 0.95 * t.scale * Math.sin(Math.PI * (0.22 + 0.72 * k)); at.push(drawnPoint(place, t.dir, (1.05 + 1.45 * k) * t.scale).addScaledVector(e, Math.cos(w) * r).addScaledVector(f, Math.sin(w) * r)); }
+    for (let i = 0; i < 13; i++) { const k = i / 13, w = k * 15 + rnd(); if (cones) { const r = 0.12 + 0.72 * t.scale * (1 - k) ** 0.8; at.push(drawnPoint(place, t.dir, (0.45 + 1.45 * k) * t.scale).addScaledVector(e, Math.cos(w) * r).addScaledVector(f, Math.sin(w) * r)); continue; }
+      const r = 0.95 * t.scale * Math.sin(Math.PI * (0.22 + 0.72 * k)); at.push(drawnPoint(place, t.dir, (1.05 + 1.45 * k) * t.scale).addScaledVector(e, Math.cos(w) * r).addScaledVector(f, Math.sin(w) * r)); }
   }
   const position = new Float32Array(at.length * 3), color = new Float32Array(at.length * 3), c = new Color();
   at.forEach((v, i) => { v.toArray(position, i * 3); c.set(COLORS[i % 5]).toArray(color, i * 3); });

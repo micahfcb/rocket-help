@@ -98,3 +98,8 @@ test("mashing loses, beginners often win, planners win", () => {
   for (const lazy of ["none", "masher", "tapper", "collector"] as const) assert.equal(wins(lazy, 6), 0, lazy);
   for (const name of ["beginner", "sloppy"] as const) { const some = wins(name, 30); assert.ok(some >= 0.75, `${name} ${some}`); } assert.ok(wins("planner", 10) >= 0.9);
 });
+test("ice: mashing loses, small children win more than two of three, planners win", () => {
+  const wins = (name: (typeof PLAYERS)[number], n: number) => { let k = 0; for (let i = 0; i < n; i++) k += Number(playRound(name, setupOf(i * 17 + 3, { place: "ice" })).won); return k / n; };
+  for (const lazy of ["none", "masher", "tapper"] as const) assert.equal(wins(lazy, 5), 0, lazy);
+  for (const name of ["beginner", "sloppy"] as const) { const some = wins(name, 30); assert.ok(some >= 0.66, `${name} ${some}`); } assert.ok(wins("planner", 10) >= 0.9);
+});

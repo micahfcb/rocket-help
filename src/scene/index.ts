@@ -1,30 +1,37 @@
 /** The picture of the game. It follows the rules and never changes them. See SceneApi in src/contract.ts. */
-import { Color, Group, Scene, Vector3, type Object3D, type Texture, type WebGLRenderTarget } from "three";
+import { Color, Group, Scene, Vector3, Vector4, type InstancedMesh, type Object3D, type SkinnedMesh, type Texture, type WebGLRenderTarget } from "three";
 import type { Ev, LevelSetup, LevelState, PlaceDef, SceneApi, Tier, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
+import { ice } from "../places/ice.ts";
 import { pink } from "../places/pink.ts";
-import { surfacePoint } from "../sim/ground.ts";
+import { onIce, surfacePoint } from "../sim/ground.ts";
+import { SLASH_HIT } from "../sim/bosses/letters.ts";
 import { CLIMB_SPEED, tune } from "../sim/tuning.ts";
+import { createIceCave } from "./cave/ice.ts";
 import { createCave, type Cave } from "./cave/index.ts";
-import { createEgg, loadEgg, type EggActor } from "./cast/egg.ts";
+import { createEgg, freeEgg, loadEgg } from "./cast/egg.ts";
+import { createLetters, freeLetters, loadLetters, type LettersActor } from "./cast/letters.ts";
 import { createEye, spaceOf, type SpaceName } from "./camera.ts";
 import { createArenaDrift, type Drift } from "./drift.ts";
 import { createFar, type Far } from "./far.ts";
 import { createFloaters } from "./floaters.ts";
 import { above, threatAt } from "./globe/burns.ts";
+import { frontOf } from "./globe/drifts.ts";
+import { createIceAir } from "./globe/ice-air.ts";
 import { createGlobe, type Globe } from "./globe/index.ts";
 import { createJourney } from "./journey.ts";
-import { loadFx, loadKit, type Fx } from "./kit.ts";
+import { dropKit, loadFx, loadKit, type Fx } from "./kit.ts";
 import { createMark } from "./mark.ts";
-import { applyMood, MOODS, type Mood } from "./moods.ts";
+import { applyMood, type Mood } from "./moods.ts";
 import { createPad } from "./pad.ts";
 import { createPick } from "./pick.ts";
 import { createPicture } from "./picture.ts";
 import { createHero } from "./rocket.ts";
-import { createLights } from "./lights.ts";
+import { createLights, type Lights } from "./lights.ts";
 import { look, setEnv, setShadeDetail } from "./shade.ts";
-import { createCrack, createRing } from "./signs.ts";
+import { createCrack, createRing, createWhoosh } from "./signs.ts";
 import { createSpace } from "./space.ts";
+import { LOCAL, styleOf } from "./styles.ts";
 
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 /** Phases in which the player aims. In all others there is no ring on the ground. */
@@ -33,23 +40,19 @@ const UP: V3 = [0, 1, 0], PAD_FLOOR: V3 = [0, -1.2, 0], engineAt: V3 = [0, 0, 0]
 const tuple = (v: Vector3, out: V3): V3 => { out[0] = v.x; out[1] = v.y; out[2] = v.z; return out; };
 /** The rules may give a place on the ground instead of a direction. */
 const unit = (p: V3): V3 => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
-const PLACES: Partial<Record<string, PlaceDef>> = { pink };
-const MODELS = ["house0", "house1", "house2", "house0burned", "house1burned", "house2burned", "lamp", "fence", "bridge", "well", "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "rim0", "rim1", "rim2", "flower0", "flower1",
-  "land0", "land1", "land2", "wheel", "star", "ornament0", "ornament1", "ornament2", "present0", "present1", "present2", "racecar", "icechunk", "shell0", "shell1", "shell2", "monster", "kid0", "kid1"];
-/** How the painted sky is turned in each space, so that its best part stands in the frame. */
-export const SKY_TURN: Record<SpaceName, V3> = { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] };
-
-export type StageScene = SceneApi & { frame: { camera: ReturnType<typeof createEye>["camera"]; scene: Scene }; missing: string[]; skyTurn: typeof SKY_TURN; enter(space: SpaceName): void; /** Reflections of all spaces, for the size check. */ pictures(): Texture[] };
+const PLACES: Partial<Record<string, PlaceDef>> = { pink, ice };
+export type StageScene = SceneApi & { frame: { camera: ReturnType<typeof createEye>["camera"]; scene: Scene }; missing: string[]; lights: Lights; skyTurn: Record<SpaceName, V3>; enter(space: SpaceName): void; /** Reflections of all spaces, for the size check. */ pictures(): Texture[] };
 
 export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }): StageScene {
-  let tier = options.tier, calm = false, time = 0, place: PlaceDef = pink, space: SpaceName = "climb", live = false;
+  let tier = options.tier, calm = false, time = 0, place: PlaceDef = pink, style = styleOf(pink), space: SpaceName = "climb", live = false;
   setShadeDetail(tier === "low");
   const picture = createPicture(canvas, tier), { renderer } = picture, scene = new Scene(), eye = createEye(), finger = createPick();
-  const sky = createSpace(tier), hero = createHero(), floaters = createFloaters(), mark = createMark(), ring = createRing(), crack = createCrack(), worlds: Record<SpaceName, Group> = { climb: new Group(), globe: new Group(), inside: new Group(), boss: new Group() };
-  scene.add(sky.group, hero.group, floaters.group, mark.mesh, ring.mesh, crack.mesh, ...Object.values(worlds));
-  let globe: Globe | null = null, fx: Fx | null = null, cave: Cave | null = null, far: Far | null = null, drifts: Partial<Record<SpaceName, Drift>> = {}, pad: ReturnType<typeof createPad> | null = null, egg: EggActor | null = null;
+  const sky = createSpace(tier), hero = createHero(), floaters = createFloaters(), mark = createMark(), ring = createRing(), crack = createCrack(), whoosh = createWhoosh(), worlds: Record<SpaceName, Group> = { climb: new Group(), globe: new Group(), inside: new Group(), boss: new Group() };
+  scene.add(sky.group, hero.group, floaters.group, mark.mesh, ring.mesh, crack.mesh, whoosh.mesh, ...Object.values(worlds));
+  let globe: Globe | null = null, fx: Fx | null = null, cave: Cave | null = null, far: Far | null = null, drifts: Partial<Record<SpaceName, Drift>> = {}, pad: ReturnType<typeof createPad> | null = null, egg: (LettersActor & { /** May be drawn larger when it is far away. */ grows: boolean }) | null = null;
+  let night: ReturnType<typeof createIceAir> | null = null;
   const envs = {} as Record<SpaceName, WebGLRenderTarget>;
-  let mood: Mood = MOODS.climb, dark = 0, flakes = 0, cheer = 1, call = 0, shown = false;
+  let blade = 0, boil = 0, mood: Mood = style.moods.climb, dark = 0, flakes = 0, cheer = 1, hiss = 0, call = 0, shown = false;
   const v = new Vector3(), fire = new Color("#ff7a26"), engineGlow = new Color("#ffb060"), windowGlow = new Color("#ffb45a"), lights = createLights(), pause = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 
   let now1: LevelState | null = null;
@@ -57,8 +60,8 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
 
   const enter = (next: SpaceName) => {
     space = next; for (const [name, g] of Object.entries(worlds)) g.visible = name === next;
-    sky.group.visible = true; sky.turn(...SKY_TURN[next]); setEnv(envs[next]?.texture ?? null);
-    look.uGlobe.value = next === "globe" ? 1 : 0; mood = MOODS[next];
+    sky.group.visible = true; sky.turn(...style.turn[next]); setEnv(envs[next]?.texture ?? null);
+    look.uGlobe.value = next === "globe" ? 1 : 0; mood = style.moods[next];
     if (far) { far.group.visible = next === "climb" || next === "boss"; }
   };
 
@@ -88,8 +91,12 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     if (space === "globe" && s.party > 0) place.houses.forEach((h, i) => {
       // Warm windows of the houses that the party has reached.
       const from = unit(s.partyFrom), far = Math.acos(Math.min(1, h.dir[0] * from[0] + h.dir[1] * from[1] + h.dir[2] * from[2])) / Math.PI;
+      // On snow the light falls out of the door.
+      if (style.cold) { const f = frontOf(h.dir, h.turn), r = GLOBE_R + 0.9; lights.want(-10 - i, h.dir[0] * r + f[0] * 2, h.dir[1] * r + f[1] * 2, h.dir[2] * r + f[2] * 2, 2 * Math.min(1, Math.max(0, (s.party * 1.1 - far) / 0.07)), windowGlow); return; }
       lights.want(-10 - i, h.dir[0] * (GLOBE_R + 2), h.dir[1] * (GLOBE_R + 2), h.dir[2] * (GLOBE_R + 2), 2.4 * Math.min(1, Math.max(0, (s.party * 1.1 - far) / 0.07)), windowGlow);
     });
+    // The strings of lamps over the square light the faces of the children.
+    if (space === "globe" && globe!.square && s.party > 0) [[-2.6, 7.8], [1.4, 7.8]].forEach(([x, z], i) => { const p = globe!.square!.at(x, z), r = GLOBE_R + 2.3; lights.want(-30 - i, p[0] * r, p[1] * r, p[2] * r, 2.1 * smooth(s.party * 2 - 0.5), windowGlow, s.phase === "gift" || s.phase === "won"); });
     lights.end(dt);
   };
 
@@ -98,28 +105,36 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     const goal = s.goal; let n: V3 | null = null, r = 1.5;
     if (goal && space === "globe") {
       const fire = s.fires.find((f) => Math.hypot(f.pos[0] - goal.pos[0], f.pos[1] - goal.pos[1], f.pos[2] - goal.pos[2]) < 1.5);
-      if (above(place, goal.pos) < 1.6) { n = fire?.normal ?? (goal.kind === "cave" ? s.opening?.normal : null) ?? unit(goal.pos); r = goal.kind === "cave" ? 4 : fire ? 1.6 + fire.size * 0.5 : goal.kind === "lake" ? 2.6 : goal.kind === "spot" ? 1.1 : 1.5; }
+      if (above(place, goal.pos) < 1.6) { n = fire?.normal ?? (goal.kind === "cave" || goal.kind === "melt" ? s.opening?.normal : null) ?? unit(goal.pos); r = goal.kind === "cave" ? 4 : goal.kind === "melt" ? 3 : fire ? 1.6 + fire.size * 0.5 : goal.kind === "lake" ? 2.6 : goal.kind === "spot" ? 1.1 : 1.5; }
     } else if (goal && space === "inside") { n = UP; r = 2.6; }
     ring.update(goal?.pos ?? null, n, r, eye.camera, dt);
   };
 
+  /** Bones and copies keep small pictures and lists on the graphics card. They go before a new level is built, and come back by themselves for what stays. */
+  const freeCopies = () => scene.traverse((o) => { (o as SkinnedMesh).skeleton?.dispose(); if ((o as InstancedMesh).isInstancedMesh) (o as InstancedMesh).dispose(); });
+
   const api: StageScene = {
-    frame: { camera: eye.camera, scene }, missing: [], skyTurn: SKY_TURN, enter, pictures: () => Object.values(envs).map((e) => e.texture),
+    lights, frame: { camera: eye.camera, scene }, missing: [], get skyTurn() { return style.turn; }, enter, pictures: () => Object.values(envs).map((e) => e.texture),
     async prepare(setup: LevelSetup, progress = () => {}) {
-      place = PLACES[setup.place] ?? pink; live = false;
-      api.missing = await loadKit([`rocket${setup.rocket}`, ...MODELS], tier); progress(0.35);
-      hero.use(setup.rocket); floaters.fill();
-      sky.bake(renderer); await pause();
+      live = false; const next = PLACES[setup.place] ?? pink; freeCopies();
+      if (next !== place) {
+        // Another planet: what only the old one needs goes first, so that a small device never holds both.
+        globe?.dispose(); globe = null; worlds.globe.clear(); cave?.dispose(); cave = null; worlds.inside.clear(); floaters.empty(); egg?.dispose(); egg = null; worlds.boss.clear(); worlds.climb.clear();
+        const wanted = styleOf(next).models; dropKit(LOCAL.filter((pack) => !pack.some((n) => wanted.includes(n))).flat()); if (next.boss === "letters") freeEgg(); else freeLetters();
+      }
+      place = next; style = styleOf(place); lights.lamps = true;
+      api.missing = await loadKit([`rocket${setup.rocket}`, ...style.models], tier); progress(0.35);
+      hero.use(setup.rocket); floaters.fill(style.cold);
+      sky.bake(renderer, style.sky); await pause();
       globe?.dispose(); worlds.globe.clear();
       globe = await createGlobe(renderer, place, tier, { map: sky.sky.texture, turn: (sky.uniforms as unknown as { uTurn: { value: unknown } }).uTurn }, pause); worlds.globe.add(globe.group); progress(0.6);
       far?.dispose(); if (far) scene.remove(far.group);
-      far = createFar(globe.painted, globe.faces, place.fires.map((f) => f.dir)); scene.add(far.group);
-      cave?.dispose(); worlds.inside.clear(); cave = await createCave(renderer, place, tier, pause); worlds.inside.add(cave.group); progress(0.75);
-      worlds.climb.clear(); worlds.boss.clear(); drifts = { climb: createJourney(tier, tune(setup).climbTime * CLIMB_SPEED), boss: createArenaDrift(tier) };
-      pad = createPad(); worlds.climb.add(drifts.climb!.group, pad.group); worlds.boss.add(drifts.boss!.group);
-      egg?.dispose(); egg = null; if (place.id === "pink") { await loadEgg(tier); egg = createEgg(); egg.setCalm(calm); worlds.boss.add(egg.root); } progress(0.85);
-      const ground: Record<SpaceName, string> = { climb: "#2a3a9a", globe: "#a8427c", inside: "#10151c", boss: "#3a1a3a" }, sun: Record<SpaceName, string> = { climb: "#ff9a55", globe: "#ffd09a", inside: "#ff8a3c", boss: "#ff7a5a" };
-      for (const name of Object.keys(worlds) as SpaceName[]) { envs[name]?.dispose(); sky.turn(...SKY_TURN[name]); envs[name] = sky.makeEnv(renderer, new Color(ground[name]), new Color(sun[name])); await pause(); }
+      far = createFar(globe.painted, globe.faces, place.fires.map((f) => f.dir), style.cold); scene.add(far.group);
+      cave?.dispose(); worlds.inside.clear(); cave = await (style.cold ? createIceCave : createCave)(renderer, place, tier, pause); worlds.inside.add(cave.group); progress(0.75);
+      worlds.climb.clear(); worlds.boss.clear(); drifts.climb?.dispose?.(); drifts = { climb: createJourney(tier, tune(setup).climbTime * CLIMB_SPEED, style.cold), boss: createArenaDrift(tier, style.cold) }; night?.geometry.dispose(); night?.material.dispose(); night = style.cold ? createIceAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), 0.13, tier === "low" ? 0.7 : 1) : null; if (night) worlds.boss.add(night);
+      pad ??= createPad(); worlds.climb.add(drifts.climb!.group, pad.group); worlds.boss.add(drifts.boss!.group);
+      egg?.dispose(); egg = null; if (place.boss === "letters") { await loadLetters(tier); egg = { ...createLetters(), grows: false }; } else { await loadEgg(tier); egg = { ...createEgg(), grows: true }; } egg.setCalm(calm); worlds.boss.add(egg.root); progress(0.85);
+      for (const name of Object.keys(worlds) as SpaceName[]) { envs[name]?.dispose(); sky.turn(...style.turn[name]); envs[name] = sky.makeEnv(renderer, new Color(style.ground[name]), new Color(style.light[name])); await pause(); }
       fx ??= await loadFx({ scene, camera: eye.camera, tier });
       fx?.prewarm(renderer); progress(0.9); for (const name of Object.keys(worlds) as SpaceName[]) { warm(name); await pause(); }
       enter("climb"); live = true; progress(1);
@@ -131,20 +146,20 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       const next = spaceOf(s.phase, space); if (next !== space) { enter(next); eye.cut(); lights.cut(); fx?.clear(); }
       if (space === "climb") {
         // The light and the sky change with the way: home, ornaments, embers.
-        const k = s.phase === "launch" ? 0 : s.climb, late = k > 0.5; picture.glow = applyMood(late ? MOODS.climb2 : MOODS.climb, late ? MOODS.climb3 : MOODS.climb2, smooth(late ? (k - 0.6) / 0.35 : (k - 0.12) / 0.33), sky.uniforms, null);
-        const [x, y, z] = SKY_TURN.climb; sky.turn(x + k * 0.25, y + k * 0.9, z - k * 0.35);
-      } else picture.glow = applyMood(mood, s.party > 0 && space === "globe" ? MOODS.party : mood, s.party, sky.uniforms, space === "globe" ? MOODS.party : null);
+        const moods = style.moods, k = s.phase === "launch" ? 0 : s.climb, late = k > 0.5; picture.glow = applyMood(late ? moods.climb2 : moods.climb, late ? moods.climb3 : moods.climb2, smooth(late ? (k - 0.6) / 0.35 : (k - 0.12) / 0.33), sky.uniforms, null);
+        const [x, y, z] = style.turn.climb; sky.turn(x + k * 0.25, y + k * 0.9, z - k * 0.35);
+      } else picture.glow = applyMood(mood, s.party > 0 && space === "globe" ? style.moods.party : mood, s.party, sky.uniforms, space === "globe" ? style.moods.party : null);
       // Without its fire the cave is lit by the plants alone. The eye gets used to it.
       if (space === "inside") { dark += ((s.fires.some((f) => f.size > 0.05) ? 0 : 1) - dark) * (1 - Math.exp(-1.2 * dt)); look.uSky.value.multiplyScalar(1 + dark * 0.9); }
       const from = unit(s.partyFrom); look.uParty.value.set(from[0], from[1], from[2], space === "globe" ? s.party : 0);
       hero.group.scale.setScalar(space === "boss" ? 1.35 : 1); hero.pose(s, space !== "climb", time, calm); // in the arena the eye is far away
       // All fires outside are out: the way in calls, and the eye turns to it once.
-      const calls = s.phase === "planet" && !!s.opening && s.opening.smoke > 0.05 && s.t > 1 && !s.fires.some((f) => f.size > 0.02);
+      const calls = s.phase === "planet" && !!s.opening && (s.opening.smoke > 0.05 || !!s.opening.glow) && s.t > 1 && !s.fires.some((f) => f.size > 0.02);
       call += ((calls ? 1 : 0) - call) * (1 - Math.exp(-(calls ? 3.5 : 7) * dt)); if (s.show && s.opening && !shown && !calm) eye.show(s.opening.pos, s.opening.normal, place); shown = !!s.show;
       eye.place(s, place, dt, calm); now1 = s;
       light(s, dt);
       floaters.update(s, time, space, eye.camera); mark.update(s.jet, space === "globe", dt, AIMS.has(s.phase) && s.party <= 0 && s.boss?.act !== "out");
-      target(s, dt); crack.update(eye.camera, dt);
+      target(s, dt); crack.update(eye.camera, dt); whoosh.update(eye.camera, dt);
       const saved = s.party > 0 || s.phase === "won";
       if (space === "globe") globe!.update(s, eye.camera, dt, call, calm);
       else if (space === "inside") cave!.update(s);
@@ -154,16 +169,27 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         const p = s.rocket.pos, near = s.phase === "launch" ? 0 : s.climb, d = 78 + 210 * (1 - near) ** 1.35;
         far!.set({ middle: [p[0] * 0.8 + (0.04 + 0.24 * smooth((0.92 - near) / 0.5)) * d, p[1] + d * 0.985, p[2] * 0.6 - d * 0.2], scale: 1, flat: false, turn: time * 0.03, crown: saved ? 0 : 1, rim: 0.7, rimColor: "#ff9a5a", light: [-0.5, 0.35, 0.8], dim: 1 }); far!.update(eye.camera);
       } else {
-        far!.set({ middle: [5, -47, -72], scale: 2.7, flat: true, turn: 0.6 + time * 0.006, crown: 0, rim: 4, rimColor: "#ff7a4a", light: [0.12, 0.5, -0.86], dim: 0.35 }); far!.update(eye.camera);
+        const h = style.horizon; far!.set({ middle: h.middle, scale: h.scale, flat: true, turn: h.still ? 0.62 + 0.05 * Math.sin(time * 0.05) : 0.6 + time * 0.006, crown: 0, rim: h.rim * (tier === "low" && style.cold ? 0.65 : 1), rimColor: h.color, light: h.light, dim: h.dim }); far!.update(eye.camera);
       }
       drifts[space]?.update(eye.camera, time);
       if (egg) { egg.root.visible = space === "boss" && !!s.boss; if (egg.root.visible) {
         egg.pose(s.boss!, dt, s.rocket.pos);
         // Far away it is drawn a little larger, so that its face can be read. Beside the rocket it has its true size.
-        const b = s.boss!.pos, big = 0.18 * smooth((-b[2] - 3) / 8); egg.root.scale.setScalar(1 + big); egg.root.position.set(-b[0] * big, -b[1] * big, -b[2] * big);
+        const b = s.boss!.pos, big = !egg.grows ? 0 : 0.18 * smooth((-b[2] - 3) / 8); if (egg.grows) egg.root.scale.setScalar(1 + big); if (egg.grows) egg.root.position.set(-b[0] * big, -b[1] * big, -b[2] * big);
       } }
       if (fx) {
         fx.fires(s.fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(s.opening, call); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
+        // Flame on ice, or on the frozen waterfall: steam.
+        if (style.cold && s.jet.on && s.jet.kind === "fire" && s.jet.hit && (space === "globe" ? onIce(place, unit(s.jet.to)) : space === "inside") && (hiss -= dt) < 0) { hiss = calm ? 0.5 : 0.22; fx.burst("steam", s.jet.to, s.jet.hit, 0.55); }
+        // A geyser that is about to jump throws drops and steam.
+        if (style.cold && space === "globe" && (boil -= dt) < 0) { boil = calm ? 0.34 : 0.17; s.geysers?.forEach((h, i) => { if (h < 0.02 || h > 0.21) return; const d = place.geysers![i].dir, k = GLOBE_R + 0.95; fx!.burst("splash", [d[0] * k, d[1] * k, d[2] * k], d, 0.3 + h * 1.2); }); }
+        // One wet eye: the blade goes past beside the rocket, with a whoosh and torn ice.
+        const cut = s.boss?.id === "letters" && s.boss.act === "slash" ? s.boss.t : 0;
+        if (cut >= SLASH_HIT && blade < SLASH_HIT && (s.boss!.v.shutL ?? 0) + (s.boss!.v.shutR ?? 0) === 1) {
+          const side = s.boss!.v.side < 0 ? -1 : 1, p = s.rocket.pos, at: V3 = [p[0] + side * 2.3, p[1] + 0.3, p[2] + 0.4]; whoosh.start(at, 3.4, side); eye.kick(0, 0.5);
+          fx.burst("snow", at, [side, 0.4, 0.2], 0.8); fx.burst("splash", [at[0], at[1] - 1.4, at[2]], [side * 0.4, 1, 0], 0.9);
+        }
+        blade = cut;
         const start = s.phase === "launch", boost = Math.min(1, (s.boost ?? 0) * 2), power = start ? 0.12 + s.launchRing * 0.6 : 0.42 + s.rocket.speed / 26 + boost * 0.5;
         const [e, b] = [tuple(hero.engine, engineAt), tuple(hero.back, engineBack)]; fx.engine(e, b, power);
         if (space === "climb" && s.rocket.pos[1] < 7) fx.launchCloud(PAD_FLOOR, UP, (start ? s.launchRing * 0.7 : 1) * Math.max(0, 1 - s.rocket.pos[1] / 7));
@@ -191,6 +217,9 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         case "bossDone": eye.kick(1.4, 0.6); if (state.boss) { fx?.burst("shell", state.boss.pos, front, 1.6); fx?.burst("stars", state.boss.pos, front, 1.4); } break;
         case "bump": eye.kick(0, 0.45); fx?.burst("poof", ev.pos, up(ev.pos), 0.5); break;
         case "hurt": eye.kick(0, 2.6); hero.hit(); fx?.burst("sparks", ev.pos, up(ev.pos), 1.5); fx?.burst("shock", ev.pos, up(ev.pos), 0.8); break;
+        case "thaw": eye.kick(0.4, 0.6); fx?.burst("steam", ev.pos, up(ev.pos), 1.8); fx?.burst("splash", ev.pos, up(ev.pos), 1.4); fx?.burst("sparks", ev.pos, up(ev.pos), 1.4); break;
+        case "flood": eye.kick(0.3, 0.9); for (const [dx, k] of [[0, 1.8], [-2.4, 1.2]] as const) fx?.burst("splash", [ev.pos[0] + dx, ev.pos[1] + 0.6, ev.pos[2] + 1.4], UP, k); fx?.burst("steam", ev.pos, UP, 1.6); break;
+        case "cut": fx?.burst("stars", ev.pos, up(ev.pos), 0.9); fx?.burst("poof", ev.pos, up(ev.pos), 0.6); break;
         case "heal": fx?.burst("stars", ev.pos, up(ev.pos), 1.6); break;
         case "wash": fx?.burst("splash", r.pos, r.up, 0.6); break;
         case "give": fx?.burst("confetti", ev.pos, up(ev.pos), 0.8); fx?.burst("stars", ev.pos, up(ev.pos), 0.5); break;

@@ -4,14 +4,14 @@
  * It lifts one sword and slashes the half of the sky where the rocket is when its eyes lock on. Water in the eyes during the
  * sign makes them blink: then the sword misses and sticks in the ice. Now a ninja star cuts the stalk that stretches.
  *
- * Stage 1: one wet eye is enough. Stage 2: both must be wet, so the player sweeps. Stage 3: the letters change places before
+ * Stage 1: one wet eye is enough. Stage 2: both must be wet, so the player sweeps. With only one wet eye it misses, but the sword does not stick. Stage 3: the letters change places before
  * each slash, and once the eyes shut early by themselves: a fake.
  *
  * Water outside the sign opens a tiny umbrella. It stays open as long as water falls on it: so holding the button never works.
- * Flame dries the eyes. A shot piece of land takes one slash. Who only runs away makes it angry: then it chooses the side late.
+ * Flame dries the eyes. A shot piece of land takes one slash.
  *
  * Acts: "intro" "idle" "sign" "slash" "stuck" (the opening) "hurt" "shuffle" "out". The numbers in `v` are listed in run/plan/ice.md
- * and here: side, locked, eyeL, eyeR, shutL, shutR, lx, ly, rx, ry, cx, cy, fake, loose, order, was, umbrella, react, wrong, angry.
+ * and here: side, locked, eyeL, eyeR, shutL, shutR, lx, ly, rx, ry, cx, cy, fake, loose, order, was, umbrella, react, wrong.
  */
 import type { BossState, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
@@ -28,20 +28,27 @@ const slotX = (slot: number) => slot * 2 - 3;
 export const letterX = (order: number, letter: number) => slotX(ORDERS[order].indexOf(letter));
 const EYE_Y = 3.4, EYE_Z = 1.2, STALK_Y = 2.7;
 const LOCK = 1.2; // seconds before the slash at which it chooses the side. Until then its eyes follow the rocket
-const ANGRY_MISSES = 4, ANGRY_AFTER = 100, ANGRY_LOCK = 0.85; // an angry one chooses the side this long before the slash
-const SLASH = 0.55, SHUFFLE = 1.1, FAKE = 1.3;
+/** Seconds in the act "slash" at which the blade hits, or goes into the ice. */
+export const SLASH_HIT = 0.275;
+/** After this long the letters are tired: one wet eye is enough in every stage. */
+const TIRED = 60;
+/** Seconds from the last shut eye to the slash. */
+const QUICK = 0.4;
+const SLASH = 0.55, SHUFFLE = 0.8, FAKE = 1.3;
 /** The slash also reaches this far over the middle. */
 const OVER = 1;
 /** Seconds of water until an eye shuts, and until a wet one is dry. It stays shut for 70% of that: so who wets one eye in this sign can wet the other one in the next. */
-const WET = 0.9, DRY = 7.5;
+const WET = 0.9, DRY = 12, DRY_LATER = 20;
 const STAGES = [
-  { idle: 1.6, sign: 2.1, open: 4, eyes: 1 },
-  { idle: 1.4, sign: 2.3, open: 3.8, eyes: 2 },
-  { idle: 0.9, sign: 2.3, open: 3.8, eyes: 2 },
+  { idle: 0.7, sign: 2.1, open: 4, eyes: 1 },
+  { idle: 0.7, sign: 2.3, open: 3.8, eyes: 2 },
+  { idle: 0.4, sign: 2.3, open: 3.8, eyes: 2 },
 ];
 
-type Own = { misses: number; age: number; faked: boolean; done: boolean; dry: number; shield: number; blind: boolean };
+type Own = { /** Seconds of the fight. */ age: number; faked: boolean; done: boolean; opened: boolean; dry: number; shield: number; blind: boolean };
 const own = (w: World) => w.own.letters as Own;
+/** Wet eyes until the sword sticks. After a loss the letters are tired sooner, after two from the start. */
+const needed = (w: World) => (own(w).age > TIRED / (w.s.setup.losses + 1) || w.s.setup.losses > 1 ? 1 : STAGES[Math.min(2, w.s.boss!.stage)].eyes);
 
 export const letters: BossRules = {
   id: "letters",
@@ -53,10 +60,10 @@ export const letters: BossRules = {
   wet: true,
 
   start(w) {
-    w.own.letters = { misses: 0, age: 0, faked: false, done: false, dry: 1, shield: 0, blind: false } satisfies Own;
+    w.own.letters = { age: 0, faked: false, done: false, opened: false, dry: 1, shield: 0, blind: false } satisfies Own;
     const b: BossState = {
       id: "letters", pos: [0, -9, HOME[2]], nose: [0, 0, 1], act: "intro", t: 0, len: 1.2, stage: 0,
-      v: { side: 0, locked: 0, eyeL: 0, eyeR: 0, shutL: 0, shutR: 0, lx: 0, ly: 0, rx: 0, ry: 0, cx: 0, cy: 0, fake: 0, loose: 0, order: 0, was: 0, umbrella: 0, react: 0, wrong: 0, angry: 0 },
+      v: { side: 0, locked: 0, eyeL: 0, eyeR: 0, shutL: 0, shutR: 0, lx: 0, ly: 0, rx: 0, ry: 0, cx: 0, cy: 0, fake: 0, loose: 0, order: 0, was: 0, umbrella: 0, react: 0, wrong: 0 },
     };
     stalks(b);
     return b;
@@ -77,14 +84,20 @@ export const letters: BossRules = {
     else if (b.act !== "idle") { act(b, "idle", 0.6); b.v.locked = b.v.side = b.v.eyeL = b.v.shutL = 0; }
   },
 
+  begin(w) {
+    const b = w.s.boss!;
+    b.pos = HOME; b.v.side = b.v.locked = b.v.eyeL = b.v.eyeR = b.v.shutL = b.v.shutR = 0;
+    act(b, "idle", 1.8); // time to look around
+  },
+
   step(w) {
     const s = w.s, b = s.boss!, v = b.v, o = own(w), st = STAGES[Math.min(2, b.stage)], r = s.rocket;
-    if (b.t > 1e8) { b.pos = HOME; v.side = v.locked = v.eyeL = v.eyeR = 0; act(b, "idle", 1.4); }
     o.age += STEP; o.dry += STEP;
     v.wrong = Math.max(0, v.wrong - STEP / 1.4);
     if (o.dry > 0.15) v.umbrella = Math.max(0, v.umbrella - STEP / 0.5);
-    v.angry = o.misses >= ANGRY_MISSES || o.age > ANGRY_AFTER ? 1 : 0;
-    eyes(b, o);
+    eyes(b, o, s.setup.losses);
+    // Until it has worked once in this stage, a picture tells what to do. Stage 2 needs both eyes: that is new.
+    s.tip = b.act === "sign" && !o.opened ? "eyes" : null;
 
     switch (b.act) {
       case "idle":
@@ -95,25 +108,28 @@ export const letters: BossRules = {
         if (b.t >= b.len) sign(w, b, o, st.sign);
         break;
       case "sign": {
-        const lock = b.len - (v.angry ? ANGRY_LOCK : LOCK);
+        const lock = v.fake ? b.len : Math.max(0.6, b.len - LOCK - w.tune.signMore);
         if (b.t < lock) v.side = r.pos[0] < 0 ? -1 : 1; else v.locked = 1;
+        // Blind enough: it slashes at once, and nobody waits for the rest of the sign.
+        if (!v.fake && b.len - b.t > QUICK && v.shutL + v.shutR >= needed(w)) { v.locked = 1; b.len = b.t + QUICK; }
         if (b.t < b.len) break;
         // The eyes open again, and the real sign begins.
         if (v.fake) { sign(w, b, o, st.sign); break; }
-        o.blind = v.shutL + v.shutR >= st.eyes;
+        o.blind = v.shutL + v.shutR >= needed(w);
         act(b, "slash", SLASH); w.events.push({ e: "bossAttack", what: "slash" });
         break;
       }
       case "slash": {
-        if (b.t >= SLASH * 0.5 && b.t - STEP < SLASH * 0.5 && !o.blind) slash(w, b, o);
+        if (b.t >= SLASH_HIT && b.t - STEP < SLASH_HIT && v.shutL + v.shutR === 0) slash(w, b, o);
         if (b.t < b.len) break;
         v.was = v.order;
-        if (o.blind) { o.misses = 0; act(b, "stuck", st.open + w.tune.openMore); w.events.push({ e: "bossOpen" }); }
-        else { o.misses++; act(b, "idle", st.idle); }
+        if (o.blind) { o.opened = true; act(b, "stuck", st.open + w.tune.openMore); w.events.push({ e: "bossOpen" }); }
+        else act(b, "idle", st.idle);
         break;
       }
       case "stuck":
-        if (b.t >= b.len) { v.eyeL = v.eyeR = 0; act(b, "idle", st.idle + 0.6); }
+        // After two losses the eyes stay wet: who has found the trick gets a second try at once.
+        if (b.t >= b.len) { if (w.s.setup.losses < 2) v.eyeL = v.eyeR = 0; act(b, "idle", st.idle); }
         break;
       case "hurt":
         if (b.t < b.len) break;
@@ -135,7 +151,7 @@ export const letters: BossRules = {
     if (o.done || b.act === "hurt") return "none";
     if (tool === "star") {
       if (b.act === "stuck" && Math.abs(pos[0] - b.pos[0] - v.cx) < 1.2) {
-        b.stage++; v.loose = b.stage; o.done = b.stage >= 3; o.faked = false;
+        b.stage++; o.opened = false; v.loose = b.stage; o.done = b.stage >= 3; o.faked = false;
         v.locked = v.side = v.eyeL = v.eyeR = 0;
         act(b, "hurt", 1.3);
         return "hurt";
@@ -189,10 +205,10 @@ function shuffle(w: World, b: BossState) {
 }
 
 /** Wet eyes shut, and stay shut until they are dry again. */
-function eyes(b: BossState, o: Own) {
+function eyes(b: BossState, o: Own, losses: number) {
   const v = b.v;
   for (const [eye, shut] of [["eyeL", "shutL"], ["eyeR", "shutR"]] as const) {
-    if (o.dry > 0.1 || v[eye] === 1) v[eye] = Math.max(0, v[eye] - STEP / DRY);
+    if (o.dry > 0.1 || v[eye] === 1) v[eye] = Math.max(0, v[eye] - STEP / (losses > 1 ? DRY_LATER : DRY));
     if (v[eye] > 0.97) v[shut] = 1; else if (v[eye] < 0.3) v[shut] = v.fake;
   }
 }

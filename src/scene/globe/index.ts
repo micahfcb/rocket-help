@@ -1,26 +1,33 @@
 /** A little inhabited planet, built from its PlaceDef. The middle of the globe is the origin. */
-import { Color, Group, InstancedMesh, Matrix4, Mesh, type Vector3, type BufferGeometry, type Camera, type ShaderMaterial, type Texture, type WebGLRenderer } from "three";
-import { GLOBE_R, type Dir, type LevelState, type PlaceDef, type Tier } from "../../contract.ts";
+import { Color, Group, InstancedMesh, Matrix4, Mesh, Vector3, Vector4, type BufferGeometry, type Camera, type ShaderMaterial, type Texture, type WebGLRenderer } from "three";
+import { GLOBE_R, type LevelState, type PlaceDef, type Tier } from "../../contract.ts";
 import { has, many } from "../kit.ts";
 import { look } from "../shade.ts";
+import { styleOf } from "../styles.ts";
 import { createBurns } from "./burns.ts";
 import { createChildren } from "./children.ts";
 import { createColumns } from "./columns.ts";
 import { createLandmarks, landmarksOf } from "./landmarks.ts";
 import { createGarlands } from "./garlands.ts";
 import { createLakes, groundMaterial } from "./ground.ts";
+import { createIceAir } from "./ice-air.ts";
+import { iceGroundMaterial, updateLake } from "./ice-ground.ts";
+import { iceLand } from "./ice-land.ts";
+import { createHoles } from "./ice-hole.ts";
+import { createIceMouth } from "./ice-mouth.ts";
+import { createGeysers } from "./geysers.ts";
+import { createScenery } from "./scenery.ts";
+import { createLoads } from "./sledges.ts";
+import { squareOf, type Square } from "./square.ts";
 import { propsOf, randomFrom, scatter, type Prop } from "./layout.ts";
 import { paintGlobe, type Painted } from "./paint.ts";
 import { createAir } from "./air.ts";
 import { createPlants, stand, standFacing } from "./plants.ts";
 import { createMouth } from "./mouth.ts";
 import { createSectors } from "./sectors.ts";
-import { globeFaces } from "./shape.ts";
+import { drawnPoint, globeFaces } from "./shape.ts";
 
-/** The sun runs around this axis. Chosen so that it stands low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
-export const SUN_AXIS: Dir = [0.548, -0.813, 0.194];
-export const SUN_RISE = 0.5;
-
+export { SUN_AXIS, SUN_RISE } from "../styles.ts";
 export type Globe = {
   group: Group;
   painted: Painted;
@@ -30,6 +37,8 @@ export type Globe = {
   /** `call` 0 to 1: the way in calls the player. */
   update(state: LevelState, camera: Camera, dt: number, call: number, calm: boolean): void;
   setTier(tier: Tier): void;
+  /** The open snow of the last picture, on the ice planet. */
+  square: Square | null;
   dispose(): void;
 };
 
@@ -40,50 +49,52 @@ const FAR_TREES = 25;
 const GREEN: Record<Tier, number> = { low: 0.5, mid: 1.2, high: 2 };
 
 export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier: Tier, sky: { map: Texture; turn: { value: unknown } }, pause: () => Promise<void>): Promise<Globe> {
-  const group = new Group(); group.name = "globe";
+  const group = new Group(), style = styleOf(place), { cold, trees } = style, { axis, rise } = style.sun; group.name = "globe";
   const rnd = randomFrom(41), looks = place.trees.map(() => rnd());
   // Trees of one kind stand together.
-  const kind = (i: number) => (!has("tree0") ? 0 : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => kind(i) === 2;
-  const faces = globeFaces(place, CUTS[tier], SUN_AXIS, SUN_RISE); await pause();
-  const small = scatter(place, GREEN[tier]); await pause();
-  const props = propsOf(place), drawn = { lamps: has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] };
+  const kind = (i: number) => (!has(trees[0]) ? 0 : trees.length < 3 ? (looks[Math.floor(i / 4)] < 0.55 ? 0 : 1) : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => cold || kind(i) === 2;
+  const faces = globeFaces(place, CUTS[tier], axis, rise); await pause();
+  const small = cold ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); await pause();
+  const props = propsOf(place), drawn = { lamps: cold || has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] }, land = cold ? iceLand(place, props, tier === "low") : null;
   // The painter lays a soft shade under each landmark, as under a tree.
   const marks = landmarksOf(place), shaded = { ...place, trees: [...place.trees, ...marks.map((l) => ({ dir: l.dir, scale: l.room * 0.42 }))] };
-  const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), SUN_AXIS, SUN_RISE, PICTURE[tier]); await pause();
+  const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), axis, rise, PICTURE[tier], land?.casters); await pause();
 
-  const material = groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
+  const material = cold ? iceGroundMaterial(painted, place, tier, props.lamps.map((l) => drawnPoint(place, l.dir, 0.78).toArray())) : groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
   group.add(...sides);
-  const lakes = createLakes(place, sky.map, sky.turn); group.add(lakes);
-  const garlands = createGarlands(place); group.add(garlands.group);
-  const air = createAir(); group.add(air);
-  const mouth = createMouth(place); group.add(mouth.group, mouth.arrow);
-  const sectors = createSectors(), plants = createPlants(place, small, sectors); group.add(plants.group); await pause();
+  const square = cold ? squareOf(place) : null, holes = land && createHoles(place, land.geysers.map((m) => new Vector3(0, 0.55, 0).applyMatrix4(m).toArray()), tier === "low"), lakes = holes?.group ?? createLakes(place, sky.map, sky.turn); group.add(lakes);
+  // Two more strings cross the last picture, from the wood and a gable to the other side of the square.
+  const garlands = createGarlands(place, square ? [[square.at(-11, 2.6), square.at(3.8, 2.7), 2.8, 3.05, 0.5], [square.at(-3.3, -0.7), square.at(3.8, 2.7), 2.2, 3.05, 0.5]] : [], cold); group.add(garlands.group);
+  const air = cold ? createIceAir(undefined, undefined, tier === "low" ? 0.75 : 1) : createAir(); group.add(air);
+  const scenery = land && createScenery(land.pieces, 26), geysers = land && createGeysers(land.geysers), loads = land && createLoads(land.sledges); if (scenery) group.add(scenery.group, geysers!.mesh, ...loads!.meshes);
+  const mouth = place.opening.kind === "ice" ? createIceMouth(place) : createMouth(place); group.add(mouth.group, mouth.arrow);
+  const sectors = createSectors(), plants = cold ? null : createPlants(place, small, sectors); if (plants) group.add(plants.group); await pause();
 
-  const c = new Color();
+  const c = new Color(), near = new Vector4(), seen = new Vector3();
   const plant = (name: string, picked: number[], from = 0, to = 1e9) => {
     if (!picked.length) return [];
     const parts = many(name, picked.length);
     for (const p of parts) {
-      picked.forEach((t, i) => { p.setMatrixAt(i, stand(place, { dir: place.trees[t].dir, scale: place.trees[t].scale, turn: looks[t] * 40 }, 0.06, 0.92 + looks[t] * 0.2)); });
+      picked.forEach((t, i) => { p.setMatrixAt(i, stand(place, { dir: place.trees[t].dir, scale: place.trees[t].scale, turn: cold ? (looks[t] - 0.5) * 0.7 : looks[t] * 40 }, 0.06, 0.92 + looks[t] * 0.2)); });
       group.add(p); sectors.add(p, picked.map((t) => place.trees[t].dir), 3.6, from, to);
     }
     return parts;
   };
   const all = place.trees.map((_, i) => i);
-  for (const k of [0, 1, 2]) {
-    const picked = all.filter((i) => kind(i) === k), far = has(`tree${k}far`), edge = !far ? 1e9 : tier === "low" ? 13 : FAR_TREES;
-    if (edge > 0) plant(`tree${k}`, picked, 0, edge); if (far) plant(`tree${k}far`, picked, edge);
+  for (const k of trees.keys()) {
+    const picked = all.filter((i) => kind(i) === k), far = has(`${trees[k]}far`), edge = !far ? 1e9 : tier === "low" ? 13 : FAR_TREES;
+    if (edge > 0) plant(trees[k], picked, 0, edge); if (far) plant(`${trees[k]}far`, picked, edge);
   }
 
   const put = (name: string, list: Prop[], tall: number) => {
     if (list.length) for (const p of many(name, list.length)) { list.forEach((x, i) => p.setMatrixAt(i, standFacing(place, x.dir, x.toward, 0.04))); group.add(p); sectors.add(p, list.map((x) => x.dir), tall); }
   };
-  put("lamp", drawn.lamps, 1.5); put("fence", drawn.fences, 1); put("well", drawn.wells, 1.6);
+  if (!cold) put("lamp", drawn.lamps, 1.5); put("fence", drawn.fences, 1); put("well", drawn.wells, 1.6);
 
   const homes = new Map<number, { parts: InstancedMesh[]; burnt: InstancedMesh[]; houses: number[] }>(), gone = new Matrix4().makeScale(0, 0, 0);
   place.houses.forEach((h, i) => { const s = homes.get(h.skin) ?? { parts: [], burnt: [], houses: [] }; s.houses.push(i); homes.set(h.skin, s); });
   for (const [skin, home] of homes) {
-    home.parts = many(`house${skin}`, home.houses.length); if (has(`house${skin}burned`)) home.burnt = many(`house${skin}burned`, home.houses.length);
+    const name = style.house(skin); home.parts = many(name, home.houses.length); if (has(`${name}burned`)) home.burnt = many(`${name}burned`, home.houses.length);
     for (const p of [...home.parts, ...home.burnt]) {
       home.houses.forEach((h, i) => { p.setMatrixAt(i, stand(place, { ...place.houses[h], scale: 1 }, 0.08)); p.setColorAt(i, c.set("#ffffff")); });
       p.frustumCulled = false; group.add(p);
@@ -92,14 +103,14 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
 
   const houseAt = place.houses.map((h) => stand(place, { ...h, scale: 1 }, 0.08).clone());
 
-  const children = createChildren(place); group.add(children.group);
+  const children = createChildren(place, square); group.add(children.group);
   const burns = createBurns(place), columns = createColumns(place); group.add(columns.mesh, createLandmarks(place, marks));
 
   return {
-    group, painted, faces, glow: mouth.glow,
+    group, painted, faces, glow: mouth.glow, square,
     update(state, camera, dt, call, calm) {
-      sectors.update(camera); mouth.update(state.opening, call, camera.position, calm);
-      look.uAxis.value.set(...SUN_AXIS); look.uRise.value = SUN_RISE;
+      sectors.update(camera); near.set(...state.rocket.pos, seen.set(...state.rocket.pos).project(camera).x > 0 ? -1 : 1); mouth.update(state.opening, call, camera.position, calm, near); if (cold) { updateLake(state, dt); scenery!.update(camera); geysers!.update(state, dt); loads!.update(state); }
+      look.uAxis.value.set(...axis); look.uRise.value = rise;
       const eye = camera.position;
       sides.forEach((s) => { s.visible = s.geometry.boundingSphere!.center.dot(eye) > -GLOBE_R * eye.length() * 0.42; });
       burns(state); children.update(state, dt, eye); columns.update(state, dt);
@@ -115,7 +126,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
         for (const p of home.burnt) { p.instanceMatrix.needsUpdate = true; p.visible = lost > 0; }
       }
     },
-    setTier(t) { sectors.thin(plants.loose, GREEN[t] / GREEN[tier]); },
-    dispose() { children.dispose(); columns.dispose(); garlands.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
+    setTier(t) { if (plants) sectors.thin(plants.loose, GREEN[t] / GREEN[tier]); },
+    dispose() { children.dispose(); columns.dispose(); garlands.dispose(); holes?.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants?.dispose(); scenery?.dispose(); geysers?.dispose(); loads?.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
   };
 }

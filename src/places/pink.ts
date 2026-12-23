@@ -39,7 +39,7 @@ export const pink: PlaceDef = {
   // Each asks for another plan. The ways are explained in src/sim/README.md.
   fires: [
     { dir: at(-31, 23), size: 5 }, // on the meadow by the lake, ahead on arrival: big and calm. Hold the jet, refill at the lake
-    { dir: at(0, 47), size: 3, way: { kind: "creep", to: at(4, 34), speed: 0.3 } }, // it creeps out of the wood to the village, in the middle of the first view: go there first
+    { dir: at(5, 46), size: 3, way: { kind: "creep", to: at(4, 34), speed: 0.3 } }, // it creeps out of the wood to the village, in the middle of the first view: go there first
     { dir: at(112, 34), size: 3, way: { kind: "leap", to: at(130, 22) } }, // behind the eastern hill: it leaps toward the cave
     { dir: at(-120, -16), size: 1.8, way: { kind: "group", count: 3, spread: 2.3, again: 0 } }, // behind the western hill: three small ones, beside the lonely house
   ],

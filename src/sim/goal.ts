@@ -21,15 +21,16 @@ export function keepGoal(w: World, input: Input) {
     for (const t of targetsOf(s)) { const d = dist(t.pos, input.tap); if (d < least) { least = d; best = { ...t, t: 0 }; } }
     best ??= { kind: s.phase === "planet" && overLake(w.rules.def, norm(input.tap)) ? "lake" : "spot", pos: input.tap, t: 0 };
     s.goal = best;
-    if (best.kind === "cave" && s.fires.some((f) => f.size > 0)) because(w, "fires");
+    if ((best.kind === "cave" || best.kind === "melt") && s.phase === "planet" && s.fires.some((f) => f.size > 0)) because(w, "fires");
     w.events.push({ e: "goal", kind: best.kind, pos: best.pos });
   } else if (s.goal) {
     const g = s.goal;
     if (byHand(input)) s.goal = null;
     else if (g.kind === "spot" || g.kind === "lake" || g.kind === "cave") s.goal = { ...g, t: g.t + STEP };
     else {
-      const now = targetsOf(s).find((t) => t.kind === g.kind && t.id === g.id);
-      s.goal = now ? { ...g, pos: now.pos, t: g.t + STEP } : null;
+      // The ice is open now: the rocket goes on into it.
+      const now = targetsOf(s).find((t) => t.id === g.id && (t.kind === g.kind || (g.kind === "melt" && t.kind === "cave")));
+      s.goal = now ? { ...g, kind: now.kind, pos: now.pos, t: g.t + STEP } : null;
     }
   }
   w.whyFor = Math.max(0, w.whyFor - STEP);
@@ -39,7 +40,7 @@ export function keepGoal(w: World, input: Input) {
 }
 
 /** Metres before the goal at which the rocket stops. */
-export const stopBefore = (w: World, g: Goal) => (g.kind === "fire" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
+export const stopBefore = (w: World, g: Goal) => (g.kind === "fire" || g.kind === "melt" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
 
 /** Tells the screens why nothing happens, for a moment. */
 export function because(w: World, why: NonNullable<LevelState["why"]>, seconds = 2) { w.s.why = why; w.whyFor = Math.max(w.whyFor, seconds); }

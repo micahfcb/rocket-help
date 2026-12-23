@@ -13,8 +13,8 @@ export function giveHint(w: World, input: Input) {
   const want = wish(w, k, input);
   k.since = want === k.want ? k.since + STEP : 0;
   k.want = want;
-  // The first planet helps soon. Later, and after a loss, a hint waits until the player seems stuck.
-  const patience = s.setup.place === "pink" && s.setup.losses === 0 ? 0.5 : 5;
+  // The gentle planets help soon. Later, and after a loss, a hint waits until the player seems stuck.
+  const patience = w.rules.gentle && s.setup.losses === 0 ? 0.5 : 5;
   s.hint = want && k.since >= (k.done[want] ? 9 : patience) ? want : null;
 }
 
@@ -38,12 +38,15 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     case "launch": return s.launchRing > 0.02 ? null : "launch";
     case "climb":
       if (!k.done.steer) return "steer";
+      if (!input.water && s.jet.aimOn && s.fires.some((f) => f.size > 0)) return "water";
       return !k.done.pickup && s.things.some((t) => t.kind === w.rules.needs && t.pos[1] > s.rocket.pos[1] && t.pos[1] < s.rocket.pos[1] + 45) ? "pickup" : null;
     case "planet": case "inside": {
       if (input.water && s.tank === 0) return "refill";
       if (s.fires.some((f) => f.miss > 0.6)) return "root";
-      if (s.jet.aimOn && !input.water && s.tank > 0.2 && !(k.done.refill && s.tank < 0.9)) return "water";
+      if (s.jet.aimOn && !w.aimSpot && !input.water && s.tank > 0.2 && !(k.done.refill && s.tank < 0.9)) return "water";
       if (s.phase === "planet" && s.fires.every((f) => f.size === 0)) {
+        // Shut ice: the picture of flame on ice says it (`state.tip`).
+        if (s.tip === "melt") return null;
         const o = (w.own.globe as { orbit: Orbit }).orbit;
         return along(o.dir, norm(s.opening!.pos)) < 14 ? "goIn" : "smoke";
       }
@@ -51,6 +54,8 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     }
     case "boss": {
       const b = s.boss!, rules = w.rules.boss;
+      if (rules.water && (s.tip === "meet" || b.act === rules.openAct)) return input.water ? null : "water";
+      if (rules.water) return null; // it needs no found thing
       if (rules.signActs.includes(b.act)) return k.done.dodge ? null : "dodge";
       if (b.act === rules.openAct && holds(w, w.rules.needs)) return k.done.slot ? null : "slot";
       if (!holds(w, w.rules.needs) && s.things.some((t) => t.kind === w.rules.needs)) return "pickup";

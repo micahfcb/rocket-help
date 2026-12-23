@@ -1,5 +1,5 @@
 /** The way in to the hidden fire: a ring of old stones around a hole that glows from far inside. */
-import { CircleGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3, type Material } from "three";
+import { CircleGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3, type Material, type Vector4 } from "three";
 import type { Opening, PlaceDef } from "../../contract.ts";
 import { groundNormal, surfacePoint } from "../../sim/ground.ts";
 import { changed, has, many } from "../kit.ts";
@@ -22,7 +22,7 @@ const glowing = (hot: Hot): NonNullable<Finish["extra"]> => ({
   },
 });
 
-export type Mouth = { group: Group; arrow: Mesh; /** Where its light stands. */ glow: Vector3; /** `call` 0 to 1: everything outside is out. It glows and breathes, and the arrow stands over it. */ update(opening: Opening | null, call: number, eye: Vector3, calm: boolean): void; dispose(): void };
+export type Mouth = { group: Group; arrow: Mesh; /** Where its light stands. */ glow: Vector3; /** `call` 0 to 1: everything outside is out. It glows and breathes, and the arrow stands over it. */ update(opening: Opening | null, call: number, eye: Vector3, calm: boolean, rocket?: Vector4): void; dispose(): void };
 
 export function createMouth(place: PlaceDef): Mouth {
   const group = new Group(); group.name = "mouth";

@@ -25,6 +25,6 @@ export const Result = ({ place, goals, onNext, onAgain }: ResultProps) => (
     <h2 className="words"><span className="name-plate">Planet saved!</span></h2>
     <GoalMarks place={place} goals={goals} className="one-by-one" />
     <LampButton sign="next" size={34} label="Next" sound="choose" className="main" onPress={onNext} />
-    <Knob sign="again" size={17} label="Again" className="corner-bl" onPress={onAgain} />
+    <Knob sign="redo" size={17} label="Again" className="corner-bl" onPress={onAgain} />
   </Screen>
 );

@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from "three";
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { groundHeight, LAKE_LEVEL } from "../../sim/ground.ts";
+import { driftHeight } from "./drifts.ts";
 import { add, clamp01, cross, norm, scale } from "../../sim/math.ts";
 
 /** Toward the sun at a place on a globe. The same formula as `sunAt` in shade.ts. */
@@ -23,7 +24,9 @@ export function noise3(x: number, y: number, z: number): number {
 
 /** Fine relief that only the picture has. Small enough that nothing seems to float. */
 const relief = (d: Dir) => (noise3(d[0] * 9 + 20, d[1] * 9 + 20, d[2] * 9 + 20) - 0.5) * 0.2 + (noise3(d[0] * 22 + 50, d[1] * 22 + 50, d[2] * 22 + 50) - 0.5) * 0.09;
-export const drawnRadius = (place: PlaceDef, d: Dir) => GLOBE_R + groundHeight(place, d) + relief(d);
+/** Ice is flat. */
+const rough = (place: PlaceDef, d: Dir) => { let k = 1; for (const l of place.lakes) if (l.frozen) k = Math.min(k, clamp01((Math.acos(Math.min(1, d[0] * l.dir[0] + d[1] * l.dir[1] + d[2] * l.dir[2])) / l.angle - 0.98) / 0.12)); return k; };
+export const drawnRadius = (place: PlaceDef, d: Dir) => GLOBE_R + groundHeight(place, d) + (relief(d) + driftHeight(place, d)) * rough(place, d);
 export const drawnPoint = (place: PlaceDef, d: Dir, lift = 0) => new Vector3(...scale(d, drawnRadius(place, d) + lift));
 
 /**
@@ -44,7 +47,7 @@ export function globeFaces(place: PlaceDef, cuts: number, axis: Dir, rise: numbe
       // Walk toward the sun and look for a hill in the way.
       const sun = sunOver(axis, rise, d); let light = 1;
       for (let m = 0.6; m < 9; m *= 1.45) {
-        const q = add(p, sun, m), l = Math.hypot(...q), over = l - GLOBE_R - groundHeight(place, scale(q, 1 / l));
+        const q = add(p, sun, m), l = Math.hypot(...q), under = scale(q, 1 / l), over = l - GLOBE_R - groundHeight(place, under) - driftHeight(place, under);
         light = Math.min(light, clamp01(0.5 + (over / m) * 6));
       }
       // Compare with the ground around: hollows get less sky.

@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Matrix, Vector
 from kit import *
+from buttons import candy
 
 
 def striped(base, band, lo, hi, wear=.7):
@@ -88,15 +89,8 @@ def porthole(cx, cy, r):
         o.location = (cx, cy, .02)
     ring([(.66, -.3), (.66, .52), (.72, .60), (.96, .52), (1.02, .40), (1.02, -.5)], steel(rough=.24), rr=.05)
     ring([(.62, -.3), (.62, .50), (.655, .60), (.70, .56), (.70, .3)], enamel(RED, .7, .25, 2), rr=.03)
-    m, n, l, b = material("window")
-    b.inputs["Emission Color"].default_value = (1, .43, .03, 1)
-    b.inputs["Base Color"].default_value = (.4, .15, .01, 1)
-    lw = n.new("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .35
-    rp = ramp(n, 0, .8, (1, 1, 1, 1), (.25, .25, .25, 1)); l.new(lw.outputs["Facing"], rp.inputs[0])
-    mu = n.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; mu.inputs[1].default_value = 2.2
-    l.new(rp.outputs[0], mu.inputs[0]); l.new(mu.outputs[0], b.inputs["Emission Strength"])
-    b.inputs["Roughness"].default_value = .08
-    b.inputs["Coat Weight"].default_value = 1
+    # The same lit glass as the big buttons, in the yellow of the rocket's window.
+    m = candy((.50, .10, .0), (1, .50, .04), 2.6, (cx - .02, cy - .10, .5), k)
     ring([(0, .52), (.3, .48), (.5, .36), (.63, .16)], m, rr=.1)
     for i in range(8):
         a = math.pi * 2 * i / 8 + .39
@@ -148,13 +142,16 @@ def light_title():
 if __name__ == "__main__":
     folder, rest = args()
     draft = "--draft" in rest
-    start(760 if draft else 1360, 48 if draft else 200, height=460 if draft else 823)
+    start(380 if draft else 800, 48 if draft else 200, height=230 if draft else 484)
+    sc = bpy.context.scene  # the same clear colors as the buttons
+    sc.view_settings.view_transform, sc.view_settings.look, sc.view_settings.exposure = "Standard", "None", -1.1
     build(rest[0])
     look()
     light_title()
     render(folder, "title")
     if not draft:
         clear_lights()
+        sc.view_settings.exposure = 0
         world(0)
         area((6, -4.5, 2.4), 4, (1, .36, .08), 1500, size_y=3)
         render(folder, "title-fire")

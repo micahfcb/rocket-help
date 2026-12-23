@@ -11,7 +11,7 @@ export const pinkRules: PlaceRules = {
   growEvery: 25,
   hiding: cave,
   // The first planet is for somebody who has never played.
-  gentle: { hearts: 5, tank: 6, sign: 0.7, open: 1.5, heat: 2 },
+  gentle: { hearts: 5, tank: 6, sign: 0.7, open: 1.5, heat: 2, sparks: true, lookBack: true },
   offers: ["tank", "reach", "heart", "magnet", "split", "slot"],
   climb: [
     { at: -0.7, trail: 5, x: 0, to: 0 }, // over the launch pad
@@ -20,10 +20,11 @@ export const pinkRules: PlaceRules = {
     { at: 5.4, trail: 6, x: 2.5, to: -3 },
     { at: 7.4, rock: true, x: 1.5 },
     { at: 8.4, put: "shell", x: -4.2 }, // eggshell with tyre tracks: the clue
+    { at: 9.4, ember: true, x: -2.6 }, // the first fire: water puts it out in a moment
     { at: 9.4, trail: 6, x: -3, to: 1 },
     // Fork 1: ornaments on one side, a race car to follow on the other.
     { at: 12, rock: true, x: 0 }, { at: 13.6, rock: true, x: 0, z: 1.5 },
-    { at: 11.8, trail: 5, x: -3.5, to: -5 }, { at: 13.2, put: "ornament", x: -5 }, { at: 15.2, put: "ornament", x: -4.4 },
+    { at: 11.8, trail: 5, x: -3.5, to: -5 }, { at: 13.2, put: "ornament", x: -5 }, { at: 14.8, trail: 5, x: -5, to: -3.5 },
     { at: 12.4, put: "racecar", x: 4.5 },
     { at: 19, put: "shell", x: -2.5, skin: 1 },
     { at: 20.4, put: "wheel", x: 1.5 },

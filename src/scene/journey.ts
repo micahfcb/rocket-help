@@ -9,12 +9,13 @@ import { has, many } from "./kit.ts";
 import { finish, look, SHADE } from "./shade.ts";
 
 type Bit = { at: Vector3; size: number; turn: Vector3; tint: Color };
-export type Journey = { group: Group; update(camera: Camera, time: number): void };
+export type Journey = { group: Group; update(camera: Camera, time: number): void; dispose(): void };
 const AHEAD = 170, BEHIND = 34;
 /** A small piece beside the path must not look like something to catch: everything starts this far from the middle. */
 const FREE = 13;
 
-export function createJourney(tier: Tier, length: number): Journey {
+/** `cold`: the way to the ice planet. Its last part is a field of ice in green light, not embers. */
+export function createJourney(tier: Tier, length: number, cold = false): Journey {
   const group = new Group(), rnd = randomFrom(31), sets = new Map<string, Bit[]>(), full = tier === "low" ? 0.6 : 1; group.name = "journey";
   const put = (name: string, x: number, y: number, z: number, size: number, tint = "#a59cc8") => {
     let list = sets.get(name); if (!list) sets.set(name, list = []);
@@ -27,7 +28,7 @@ export function createJourney(tier: Tier, length: number): Journey {
   // Rocks: thick near home, a few everywhere, and glowing from the heat of the goal at the end.
   along(-0.05, 0.36, 26, (y, side, far) => put(land(i++), side * (FREE + far * 30 + rnd() * 5), y, 4 - far * 46, 1 + far * 3.6 * (0.4 + rnd() * 0.8)));
   along(0.36, 0.82, 10, (y, side, far) => put(land(i++), side * (FREE + 6 + far * 26), y, -8 - far * 40, 1.6 + far * 3));
-  along(0.8, 1.3, 26, (y, side, far) => put(land(i++), side * (FREE + far * 26 + rnd() * 5), y, 2 - far * 44, 1.2 + far * 3.6 * (0.4 + rnd() * 0.8), "#a88890"));
+  along(0.8, 1.3, 26, (y, side, far) => put(cold ? "icechunk" : land(i++), side * (FREE + far * 26 + rnd() * 5), y, 2 - far * 44, 1.2 + far * 3.6 * (0.4 + rnd() * 0.8), cold ? "#c4e4f4" : "#a88890"));
   // Glass ornaments as large as houses, on two swinging lines.
   along(0.3, 0.62, 18, (y, side, far, k) => put(`ornament${i++ % 3}`, side * (FREE + 11 + 9 * (0.5 + 0.5 * Math.sin(k * 9 + side)) + far * 6), y, -10 - 16 * (0.5 + 0.5 * Math.cos(k * 9)) - far * 8, 3 + rnd() * 3, "#d8d8e8"));
   // Ice: many pieces, from splinters to towers.
@@ -77,7 +78,7 @@ export function createJourney(tier: Tier, length: number): Journey {
 
   // Banks of thin cloud between the layers. They carry the colour of the part.
   const count = tier === "low" ? 12 : 22, shape = new InstancedBufferGeometry(), quad = new PlaneGeometry(2, 2); shape.index = quad.index; shape.setAttribute("position", quad.getAttribute("position"));
-  const at = new Float32Array(count * 4), tint = new Float32Array(count * 4), hues = ["#3f7dff", "#7a5cff", "#c05ad8", "#4fa8f0", "#8a5cff", "#f0508a", "#ff7a4e"].map((h) => new Color(h)), c = new Color();
+  const at = new Float32Array(count * 4), tint = new Float32Array(count * 4), hues = (cold ? ["#3f7dff", "#4a6cff", "#3f9cff", "#3fc4e8", "#38d8c0", "#4ff0b0", "#8ff4d8"] : ["#3f7dff", "#7a5cff", "#c05ad8", "#4fa8f0", "#8a5cff", "#f0508a", "#ff7a4e"]).map((h) => new Color(h)), c = new Color();
   for (let k = 0; k < count; k++) {
     const f = (k + rnd() * 0.5) / count, far = rnd(), h = Math.min(f, 0.999) * (hues.length - 1); c.copy(hues[Math.floor(h)]).lerp(hues[Math.floor(h) + 1], h % 1);
     at.set([(k % 2 ? 1 : -1) * (20 + far * 26), f * 1.15 * length, -14 - far * 44, 13 + far * 16], k * 4); tint.set([c.r, c.g, c.b, rnd()], k * 4);
@@ -121,5 +122,6 @@ export function createJourney(tier: Tier, length: number): Journey {
       }
       striped.visible = Math.abs(striped.position.y - eye) < 190; moon.visible = Math.abs(moon.position.y - eye) < 170; striped.rotation.y = 0.4 + time * 0.02; moon.rotation.y = time * 0.03;
     },
+    dispose() { for (const o of [striped, moon, ring, mist]) { o.geometry.dispose(); o.material.dispose(); } },
   };
 }

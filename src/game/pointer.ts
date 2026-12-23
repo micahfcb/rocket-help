@@ -14,7 +14,7 @@ import { targetsOf } from "../sim/targets.ts";
 /** Touch areas: this many pixels around a thing, and never more than this part of the height. */
 const TOUCH_PX = 56, TOUCH_MOST = 0.12;
 /** Smoke columns stand this high, in metres. A tap on one means the fire or the way in below it, also when that is behind a house or over the horizon. */
-const SMOKE = [0, 1, 2, 4, 6, 8, 10, 12], SMOKE_PX = 60;
+const SMOKE = [0, 1, 2, 4, 6, 8, 10, 12], SMOKE_PX = 60, GEYSER = [0, 1, 2, 3.5], FALLS = [0, 1.5, 3, 4.5, 6, 7.5];
 /** Who slides this far away from the thing steers by hand again. */
 const LEAVE_PX = 48;
 /** In the climb and in the fight the rocket flies this part of the height above the finger, so that the finger does not hide it. */
@@ -30,14 +30,23 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
   let locked = false;
   const same = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.05;
 
+  /** The frozen waterfall. */
+  const falls = (x: number, y: number, w: number, h: number): V3 | null => {
+    const foot = state.phase === "inside" ? targetsOf(state).find((t) => t.kind === "melt")?.pos : undefined;
+    return foot && FALLS.some((m) => { const at = scene.project([foot[0], foot[1] + m, foot[2]]); return !!at && Math.hypot(at[0] * w - x, at[1] * h - y) < Math.min(SMOKE_PX, h * TOUCH_MOST); }) ? foot : null;
+  };
   const smoke = (x: number, y: number, w: number, h: number): V3 | null => {
-    if (state.phase !== "planet") return null;
+    if (state.phase !== "planet") return falls(x, y, w, h);
     const burning = state.fires.filter((f) => f.size > 0), feet = burning.length ? burning.map((f) => f.pos) : state.opening ? [state.opening.pos] : [];
     let found: V3 | null = null, least = Math.min(SMOKE_PX, h * TOUCH_MOST);
     for (const foot of feet) for (const m of SMOKE) {
       const k = 1 + m / Math.hypot(...foot), spot: V3 = [foot[0] * k, foot[1] * k, foot[2] * k], at = overHorizon(state, spot) ? scene.project(spot) : null, d = at ? Math.hypot(at[0] * w - x, at[1] * h - y) : 1e9;
       if (d < least) { least = d; found = foot; }
     }
+    // A geyser is a column too, also while it rests. Who taps the light under the ice means the way in.
+    const near = (p: V3, m: number, foot: V3) => { const k = 1 + m / Math.hypot(...p), spot: V3 = [p[0] * k, p[1] * k, p[2] * k], at = overHorizon(state, spot) ? scene.project(spot) : null, d = at ? Math.hypot(at[0] * w - x, at[1] * h - y) : 1e9; if (d < least) { least = d; found = foot; } };
+    for (const t of targetsOf(state)) if (t.kind === "geyser") for (const m of GEYSER) near(t.pos, m, t.pos);
+    if (state.opening?.glow && state.opening.open < 1) for (const p of [state.opening.pos, state.opening.glow]) near(p, 0, state.opening.pos);
     return found;
   };
 

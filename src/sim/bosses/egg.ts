@@ -40,12 +40,16 @@ const STOP_Z = -3;
 const LOOK_Z = -9;
 /** A skid ends in the open space over the rocks, so that nothing hides the face. */
 const SKID_Y = 2.4, SKID_X = 7;
+/** More time before the first sign. */
+const LOOK_AROUND = 1.5;
+/** After this many charges in stage 1 without a rock, the nearest rock glows. */
+const TEACH_AFTER = 1;
 /** The rock shakes for this long before the push. */
 const WARN = 1.6;
-const PUSH = 0.75, PUSH_LESS = 0.3; // the pushed rock reaches this far around itself, and less after each of two losses
+const PUSH = 0.75, PUSH_LESS = 0.6; // the pushed rock reaches this far around itself, and less after each of two losses
 
 type Rock = { id: number; home: V3; age: number; firm: boolean };
-type Own = { rocks: Rock[]; next: number; from: V3; faked: boolean; misses: number; age: number; done: boolean; /** The side to which it skids after a miss. */ skid: number };
+type Own = { rocks: Rock[]; next: number; from: V3; faked: boolean; misses: number; age: number; done: boolean; /** The side to which it skids after a miss. */ skid: number; /** Charges in stage 1, and whether one of them ran into a rock. */ charges: number; learned: boolean; /** The rock that glows, and how much. */ shows: number; glow: number };
 const own = (w: World) => w.own.egg as Own;
 
 const rockThing = (w: World, r: Rock) => w.s.things.find((t) => t.id === r.id)!;
@@ -71,9 +75,9 @@ export const egg: BossRules = {
   signActs: ["sign"],
 
   start(w) {
-    w.own.egg = { rocks: [], next: 0, from: [0, 1, HOME_Z], faked: false, misses: 0, age: 0, done: false, skid: 1 } satisfies Own;
+    w.own.egg = { rocks: [], next: 0, from: [0, 1, HOME_Z], faked: false, misses: 0, age: 0, done: false, skid: 1, charges: 0, learned: false, shows: 0, glow: 0 } satisfies Own;
     addRock(w, -5, ROCK_Y); addRock(w, 5, ROCK_Y + 0.1);
-    return { id: "egg", pos: [0, 9, HOME_Z - 8], nose: [0, 0, 1], act: "idle", t: 0, len: 1, stage: 0, v: { hard: 0, blink: 0, wrong: 0, fake: 0, angry: 0, locked: 0, tx: 0, ty: 0, stuck: 0 } };
+    return { id: "egg", pos: [0, 9, HOME_Z - 8], nose: [0, 0, 1], act: "idle", t: 0, len: 1.15, stage: 0, v: { hard: 0, blink: 0, wrong: 0, fake: 0, angry: 0, locked: 0, tx: 0, ty: 0, stuck: 0 } };
   },
 
   // It comes up, lowers its head, runs into a rock beside the rocket, and pulls itself out.
@@ -94,17 +98,20 @@ export const egg: BossRules = {
     }
   },
 
+  // The first pause is longer: time to look at the rocks.
+  begin(w) { const b = w.s.boss!; b.v.stuck = 0; b.pos = [0, 1, HOME_Z]; act(b, "idle", 1.2 + LOOK_AROUND); },
+
   step(w) {
     const s = w.s, b = s.boss!, o = own(w), st = STAGES[Math.min(2, b.stage)], r = s.rocket;
     b.v.hard = Math.max(0, b.v.hard - STEP / COOKED);
     b.v.blink = Math.max(0, b.v.blink - STEP * 1.5);
     b.v.wrong = Math.max(0, b.v.wrong - STEP * 1.6);
-    if (b.t > 1e8) { b.v.stuck = 0; b.pos = [0, 1, HOME_Z]; act(b, "idle", 1.2); }
     o.age += STEP;
     b.v.angry = o.misses >= ANGRY_MISSES || o.age > ANGRY_AFTER ? 1 : 0;
     supply(w, st.rocks);
     rocks(w);
     warn(w, b, o);
+    teach(w, b, o);
 
     switch (b.act) {
       case "idle":
@@ -125,7 +132,7 @@ export const egg: BossRules = {
         if (b.t >= b.len) {
           o.from = b.pos;
           if (b.v.fake) { act(b, "fake", 0.9); o.faked = true; }
-          else { act(b, "attack", CHARGE); o.faked = false; w.events.push({ e: "bossAttack", what: "charge" }); }
+          else { act(b, "attack", CHARGE); o.faked = false; o.charges++; w.events.push({ e: "bossAttack", what: "charge" }); }
         }
         break;
       case "fake": {
@@ -236,7 +243,7 @@ function charge(w: World, b: BossState, o: Own, open: number) {
     const t = rockThing(w, rock);
     if (before > t.pos[2] || b.pos[2] < t.pos[2] - 1.5) continue;
     if (Math.abs(b.pos[0] - t.pos[0]) > t.r + 0.9 || Math.abs(b.pos[1] - t.pos[1]) > t.r + 1.5) continue;
-    b.v.stuck = rock.id; o.misses = 0;
+    b.v.stuck = rock.id; o.misses = 0; o.learned = true;
     act(b, "open", open + w.tune.openMore);
     b.pos = stuckAt(t.pos);
     w.events.push({ e: "bossOpen" });
@@ -256,6 +263,16 @@ function warn(w: World, b: BossState, o: Own) {
     const t = rockThing(w, rock), hit = b.stage > 0 && !rock.firm && catches(t, b.v.tx, b.v.ty);
     t.warn = hit && left < WARN ? clamp(1 - left / WARN, 0.02, 1) : 0;
   }
+}
+
+/** Who has not stood behind a rock yet: the one next to the rocket glows until a charge runs into it. */
+function teach(w: World, b: BossState, o: Own) {
+  const on = b.stage === 0 && !o.learned && o.charges >= TEACH_AFTER && b.act !== "attack" && b.act !== "miss", x = w.s.rocket.pos[0];
+  if (on && (o.glow === 0 || !o.rocks.some((r) => r.id === o.shows)))
+    o.shows = o.rocks.reduce<Rock | null>((best, r) => (!best || Math.abs(r.home[0] - x) < Math.abs(best.home[0] - x) ? r : best), null)?.id ?? 0;
+  o.glow = toward(o.glow, on ? 1 : 0, STEP * 3);
+  for (const r of o.rocks) rockThing(w, r).glow = r.id === o.shows ? o.glow : 0;
+  w.s.tip = on ? "hide" : null;
 }
 
 function release(w: World, b: BossState, o: Own) {

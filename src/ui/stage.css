@@ -47,19 +47,29 @@ img { display: block; -webkit-user-drag: none; pointer-events: none; }
 .press:focus-visible::after { content: ""; position: absolute; inset: calc(var(--u) * -.8); border-radius: inherit; border: calc(var(--u) * .5) solid #bfe6ff; }
 .press[aria-disabled="true"] { opacity: .45; cursor: default; }
 
-.knob, .lamp-button { width: calc(var(--u) * var(--size)); aspect-ratio: 1; border-radius: 50%; font-size: calc(var(--u) * var(--size)); }
+.knob, .lamp-button { width: calc(var(--u) * var(--size)); aspect-ratio: 1; border-radius: 50%; isolation: isolate; --cap: 35.6%; }
+.lamp-button { --cap: 30%; }
+.knob.domed { --cap: 33.6%; }
 .knob > img, .lamp-button > img { grid-area: 1 / 1; width: 110%; max-width: none; height: 110%; }
-.knob > .sign { grid-area: 1 / 1; width: 44%; font-size: calc(var(--u) * var(--size) * .44); }
-.knob.down > .sign { opacity: .8; }
+/* The cap stands in the ring. Pressed, it sinks and shows the dark pit around it, and comes back with a bounce. */
+.press > .pit, .press > .cap { position: absolute; inset: -5%; border-radius: 50%; }
+.press > .pit { background: radial-gradient(circle, #050308 0 var(--cap), transparent calc(var(--cap) + .4%)); opacity: 0; transition: opacity .1s .1s; }
+.press > .cap { clip-path: circle(var(--cap)); transition: transform .34s cubic-bezier(.3, 2.1, .5, 1); }
+.press > .cap img { width: 100%; height: 100%; max-width: none; }
+.press > .cap .shine { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 56%, rgba(255, 236, 170, .95), rgba(255, 170, 50, .55) 18%, rgba(255, 120, 20, 0) 34%); mix-blend-mode: screen; transition: opacity .3s; }
+.lamp-button > .cap .shine { animation: lit 2.8s ease-in-out infinite; }
+@keyframes lit { 0%, 100% { opacity: 0; } 50% { opacity: .42; } }
+.press.down > .cap { transform: scale(.93) translateY(1.2%); filter: brightness(1.1); transition-duration: .05s; }
+.press.down > .cap .shine { opacity: .85; animation: none; transition-duration: .04s; }
+.press.down > .pit { opacity: 1; transition: none; }
+.knob.down, .lamp-button.down { transform: none; }
 
-.lamp-button > .cut { width: 47%; height: 47%; }
-.lamp-button { isolation: isolate; }
 .lamp-button > .halo { z-index: -1; grid-area: 1 / 1; width: 190%; height: 190%; margin: -45%; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(255, 170, 60, .50), rgba(255, 130, 30, .16) 58%, transparent); animation: breathe 2.8s ease-in-out infinite; }
+  background: radial-gradient(closest-side, rgba(255, 120, 40, .62), rgba(255, 90, 20, .18) 60%, transparent); animation: breathe 2.8s ease-in-out infinite; }
 .lamp-button.down > .halo { opacity: 1; animation: none; }
 @keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.03); } }
 
 @media (hover: hover) and (pointer: fine) {
-  .press:hover:not(.down):not([aria-disabled="true"]) { transform: scale(1.025); }
+  .press:hover:not(.down):not([aria-disabled="true"]) { transform: scale(1.04); }
 }
 .calm *, .calm *::before, .calm *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

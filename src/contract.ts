@@ -27,7 +27,7 @@ export const ARENA_Y = 5;
 
 export type V3 = [number, number, number];
 
-export type PlaceId = "pink" | "ice" | "belly" | "gift" | "houses"
+export type PlaceId = "pink" | "ice" | "red" | "belly" | "gift" | "houses"
   | "p6" | "p7" | "p8" | "p9" | "p10" | "p11"; // designed after the first place is finished
 export type BossId = "egg" | "letters" | "unicorn" | "ess" | "teeth"
   | "b6" | "b7" | "b8" | "b9" | "b10" | "b11";
@@ -121,8 +121,10 @@ export type Fire = {
   breath?: number;
   /** A small burning thing on the climb: it moves with a floating thing, and water puts it out. No ground, no burnt patch. `normal` points toward the camera. */
   adrift?: boolean;
-  /** Outside fires: which entry of `PlaceDef.fires` it came from. The flames of a group share it, and so does the spark that shows where a fire will land. */
+  /** Outside fires: which entry of `PlaceDef.fires` it came from. The flames of a group share it, and so does the spark that shows where a fire will land. In the cave: 0, also for the two small flames that the hidden fire throws. */
   source?: number;
+  /** On the climb of the red planet: it burns in all colours. Water on it leaves a dark feather that turns white. */
+  rainbow?: boolean;
 };
 
 /** The way in to a hidden fire. Smoke leaves it as long as the hidden fire burns. */
@@ -138,6 +140,7 @@ export type ThingKind = Found
   | "heart" // drifts by in a boss fight when few are left
   | "sprinkle" | "present" | "racecar" | "monster" | "icechunk"
   | "block" | "plant" // letter blocks (skin 0 to 3: B, O, S, S), and a space plant with stalks that a star cuts. `alert` 1: cut
+  | "feather" // dark, and with `alert` 0 to 1 it turns white and fluffy: the clue of the red planet
   | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
 
 /** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
@@ -152,11 +155,15 @@ export type Thing = {
   alert: number;
   /** Big rocks in a boss fight: 0 to 1 in the second before the push of a charge can hurt who hides behind. Shake and glow with it. */
   warn?: number;
+  /** Big rocks in stage 1 of a boss fight, 0 to 1: "come behind me". Only while the player has not found out by itself. `LevelState.tip` is "hide" at the same time. */
+  glow?: number;
   /** Found things while all slots are full: 0 to 1, how long the rocket has been beside it. At 1 it is swapped in. Draw it as a filling bubble. */
   hold?: number;
 };
 
-export type Shot = { id: number; kind: Tool | "gunk" | "laser" | "rainbow"; pos: V3; vel: V3; mine: boolean };
+export type Shot = { id: number; kind: Tool | "gunk" | "laser" | "rainbow"; pos: V3; vel: V3; mine: boolean;
+  /** Kind "rainbow", a slow wheel of fire: its radius in metres, how much of it is left (water makes it 0), and true when it is only sparkles. */
+  r?: number; left?: number; fake?: boolean };
 
 export type Jet = {
   on: boolean;
@@ -231,12 +238,21 @@ export type LevelState = {
   houseHeat?: number[];
   /** Children that hold a present, by index in PlaceDef.kids. */
   kidsGiven?: number[];
+  /** While the rocket carries a present: the child that gets it. Mark it. The rocket flies there by itself, unless the player steers. */
+  give?: { kid: number; pos: V3 } | null;
   /** Places where the player melted thick ice: `size` 0 to 1. They freeze again by themselves. At most 4. */
   puddles?: { pos: V3; size: number }[];
   /** 0 to 1 for each of PlaceDef.geysers: how high it stands now. Over 0.5 it fills the tank of a rocket that flies through. */
   geysers?: number[];
   /** The frozen waterfall of PlaceDef.inside.falls: 0 frozen, 1 melted. Then its flood is a pool. */
   falls?: number;
+  /**
+   * Red planet, -1 to 1: the breath of the sleeping animal. Over 0 it breathes out, under 0 in. Under -0.3 all fires duck, and water works twice as fast.
+   * Everything on the planet moves with this one number. The event "breath" comes at each turn.
+   */
+  breath?: number;
+  /** The button that is right now: light it up. It is set with `tip`, and while a boss is open for water. */
+  wants?: "water" | "fire" | null;
   lostTo: "boss" | "heat" | null;
   /** One hint at a time. Pictures and a voice show it, beside the control. */
   hint: Hint | null;
@@ -262,13 +278,20 @@ export type LevelState = {
   clue?: boolean;
   /** The rules turn the view to this place for a moment (the cave, when nothing burns outside). No steering is needed or lost. */
   show?: V3 | null;
-  /** The same for the tricks of later planets: "melt" the thin ice, "flood" (melt the waterfall), "eyes" (water into the eyes during the sign). */
-  tip?: "melt" | "flood" | "eyes" | null;
+  /** What to do now, when the player has not found it out: "hide" behind the rock that glows, "melt" the thin ice, "flood" (melt the waterfall), "eyes" (water into the eyes during the sign). On the climb, "melt" means the chunk of ice that flies ahead. */
+  tip?: "hide" | "melt" | "flood" | "eyes"
+    | "breath" // red planet: spray while the animal breathes in
+    | "gate" // red planet: the rocket waits before the mouth, and slips in at the next breath
+    | "meet" // winged unicorn: spray the wave of rainbow fire
+    | "horn" // winged unicorn on its perch: spray the horn
+    | null;
 };
 
 export type Hint = "steer" | "launch" | "water" | "root" | "refill" | "smoke" | "goIn" | "pickup" | "slot" | "dodge" | "give";
 
-export type GoalKind = "fire" | "cave" | "lake" | "kid" | "present" | "thing" | "rock" | "spot";
+export type GoalKind = "fire" | "cave" | "lake" | "kid" | "present" | "thing" | "rock" | "spot"
+  | "geyser" // it jumps as soon as the rocket is over it
+  | "melt"; // thin ice, the frozen waterfall, a chunk of ice on the climb: the rocket stops before it, and flame opens it. Light up the fire button
 
 /** Things that happen once. The picture, the sound and the screens react. */
 export type Ev =
@@ -293,6 +316,8 @@ export type Ev =
   | { e: "goal"; kind: GoalKind; pos: V3 } | { e: "heal"; pos: V3 }
   /** The ice over the hidden fire breaks, the frozen waterfall comes down, a stalk of a space plant or a chunk of ice opens. */
   | { e: "thaw"; pos: V3 } | { e: "flood"; pos: V3 } | { e: "cut"; pos: V3 }
+  /** The sleeping animal begins to breathe in (`into`) or out. A wave of rainbow fire was put out by water: steam, a rainbow, and spray on the wings. */
+  | { e: "breath"; into: boolean } | { e: "meet"; pos: V3 }
   | { e: "give"; pos: V3; left: number }
   | { e: "party" }
   | { e: "power"; power: Power }
@@ -319,6 +344,8 @@ export type FireWay =
   | { kind: "creep"; to: Dir; speed: number }
   /** At half size it leaps once. A spark burns at the landing place first: who puts it out stops the leap. */
   | { kind: "leap"; to: Dir }
+  /** It wanders between its place and `to` with the breath of the planet: out to `to`, in and back. It stands still while water hits it. */
+  | { kind: "sway"; to: Dir }
   /** Small flames in a ring, `spread` metres from the middle. One that is out is lit again by a neighbour after `again` seconds, or never when it is 0. */
   | { kind: "group"; count: number; spread: number; again: number };
 
@@ -338,7 +365,10 @@ export type PlaceDef = {
   kids: { dir: Dir }[];
   trees: { dir: Dir; scale: number }[];
   fires: { dir: Dir; size: number; way?: FireWay }[];
-  opening: { dir: Dir; kind: string };
+  /** Kind "mouth": `high` metres over the ground, open when the animal breathes in, and `gate` is where the rocket waits before it. */
+  opening: { dir: Dir; kind: string; high?: number; gate?: Dir };
+  /** The animal that sleeps around the planet, the same numbers as in src/scene/cast/sleeper.ts. The rocket flies over its back. */
+  sleeper?: { middle: Dir; ring: number; nose: number };
   /** Kind "ice": the places where the ice is thin. The seed picks one, and `state.opening.pos` is there. */
   thin?: Dir[];
   /** The hidden fire, in the space of "inside". */

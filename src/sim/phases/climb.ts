@@ -1,10 +1,10 @@
 /** The launch and the climb: steer across the path, collect, choose a side at the forks. */
-import type { Found, Input, Thing, V3 } from "../../contract.ts";
+import type { Fire, Found, Input, Thing, V3 } from "../../contract.ts";
 import { CLIMB_X, CLIMB_Z, STEP } from "../../contract.ts";
 import { clamp, clamp01, dist, ease, norm, toward } from "../math.ts";
 import { steerAcross, type Across } from "../steer.ts";
-import { BOOST, CLIMB_GAIN, CLIMB_SPEED, LIFT_TIME, RING_BEST, RING_TIME, SHOT_SPEED, SPRINKLES_PER_BOOST } from "../tuning.ts";
-import { addThing, carry, drop, go, hurt, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
+import { BESIDE, BOOST, CLIMB_GAIN, CLIMB_SPEED, EMBER, EMBER_AHEAD, EMBER_STAY, HOLD_R, LIFT_TIME, RING_BEST, RING_TIME, SHOT_SPEED, SPRINKLES_PER_BOOST } from "../tuning.ts";
+import { addThing, carry, drop, fillHold, full, go, hurt, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
 import { LAND_BIG, planClimb, sizeOf, type Planned } from "./climb-plan.ts";
 
 const LIFT_UP = 16; // metres per second, each second
@@ -12,6 +12,8 @@ const LIFT_UP = 16; // metres per second, each second
 const LIFT_HIGH = CLIMB_SPEED * (LIFT_TIME - CLIMB_SPEED / LIFT_UP / 2);
 const VIEW = 120; // things exist from this far ahead
 const MELT = 0.7; // seconds of flame until a chunk of ice opens
+const FEATHER_STAY = 4;
+const ICE_STAY = 7; // seconds that the first chunk of ice flies ahead
 const FOUND: Record<string, true> = { wheel: true, star: true, ornament: true, land: true };
 
 type Launch = { up: boolean; lift: number };
@@ -47,14 +49,14 @@ export const launch: PhaseRules = {
   },
 };
 
-type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number };
-type Climb = { plan: Planned[]; start: number; length: number; across: Across; slow: number; move: Map<number, Motion> };
+type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number; /** Seconds beside a rocket with full slots, and where it floats then. */ beside: number; x: number; /** A chunk of ice that flies ahead: seconds left. */ stay: number };
+type Climb = { plan: Planned[]; start: number; length: number; across: Across; slow: number; move: Map<number, Motion>; embers: Map<number, { base: V3; near: number }> };
 
 export const climb: PhaseRules = {
   enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
   step(w, input) {
     const s = w.s, c = w.own.climb as Climb, r = s.rocket;
-    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind === "thing" ? (s.goal = null) : s.goal, to = input.at ?? g?.pos;
+    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, to = input.at ?? g?.pos;
     steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z, 30, to ? [to[0], to[2]] : null);
     if (g?.kind === "spot" && g.t > 0.8) s.goal = null;
     s.boost = Math.max(0, (s.boost ?? 0) - STEP);
@@ -69,28 +71,52 @@ export const climb: PhaseRules = {
     s.climb = clamp01((y - c.start) / c.length);
 
     appear(w);
+    embers(w, c);
     spray(w, c, input);
     shoot(w, input);
     for (const t of s.things) meet(w, c, t);
-    if (s.climb >= 1) { s.things = []; go(w, "arrive"); }
+    if (s.climb >= 1) { s.things = []; s.fires = []; go(w, "arrive"); }
   },
 };
 
 function prepare(w: World, start: number) {
   const plan = planClimb(w.s.setup.losses > 0 ? w.rules.again : w.rules.climb, w.rnd);
-  w.own.climb = { plan, start, length: w.tune.climbTime * CLIMB_SPEED, slow: 0, move: new Map(), across: { x: 0, y: 0, vx: 0, vy: 0 } } satisfies Climb;
+  w.own.climb = { plan, start, length: w.tune.climbTime * CLIMB_SPEED, slow: 0, move: new Map(), embers: new Map(), across: { x: 0, y: 0, vx: 0, vy: 0 } } satisfies Climb;
 }
 /** Puts the planned things in the sky as the rocket comes near. */
 function appear(w: World) {
   const c = w.own.climb as Climb;
   while (c.plan.length && c.plan[0].y + c.start < w.s.rocket.pos[1] + VIEW) {
     const p = c.plan.shift()!;
-    float(w, c, addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin));
+    if (p.ember) {
+      const pos: V3 = [p.x, p.y + c.start, p.z], f: Fire = { id: w.nextId++, pos, normal: [0, 0.42, 0.908], size: EMBER, wet: 0, miss: 0, adrift: true, ...(p.rainbow && { rainbow: true }) };
+      w.s.fires = [...w.s.fires, f]; c.embers.set(f.id, { base: pos, near: 0 });
+      continue;
+    }
+    const t = addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin);
+    float(w, c, t);
+    if (p.stay) c.move.get(t.id)!.stay = ICE_STAY;
   }
 }
 
 const float = (_w: World, c: Climb, t: Thing, vel: V3 = [0, 0, 0], wait = 0) =>
-  c.move.set(t.id, { base: t.pos, age: 0, vel, wait, gone: false, drip: 0 });
+  c.move.set(t.id, { base: t.pos, age: 0, vel, wait, gone: false, drip: 0, beside: 0, x: 0, stay: 0 });
+
+/** The burning lump waits until the rocket is near, flies ahead for a while, and leaves. */
+function embers(w: World, c: Climb) {
+  const s = w.s, r = s.rocket;
+  for (const f of s.fires) {
+    const m = c.embers.get(f.id)!, dy = m.base[1] - r.pos[1];
+    f.wet = toward(f.wet, 0, STEP * 4);
+    if (f.size > 0 && dy < EMBER_AHEAD + 1) {
+      m.near += STEP;
+      const up = m.near < EMBER_STAY ? r.speed + (EMBER_AHEAD - dy) * 1.5 : 34;
+      m.base = [m.base[0], m.base[1] + up * STEP, m.base[2]];
+    }
+    f.pos = [m.base[0] + Math.sin(m.near * 1.1) * 0.8, m.base[1], m.base[2]];
+  }
+  if (s.fires.some((f) => f.pos[1] < r.pos[1] - 14 || f.pos[1] > r.pos[1] + VIEW + 20)) s.fires = s.fires.filter((f) => f.pos[1] > r.pos[1] - 14 && f.pos[1] < r.pos[1] + VIEW + 20);
+}
 
 /** Moves one floating thing, and handles what happens when the rocket is near. */
 function meet(w: World, c: Climb, t: Thing) {
@@ -111,6 +137,13 @@ function meet(w: World, c: Climb, t: Thing) {
       if (near && dy < 17) { if (!s.boost) w.events.push({ e: "pickup", kind: "racecar", pos: t.pos }); s.boost = Math.max(s.boost ?? 0, 0.5); }
     }
   }
+  if (t.kind === "feather") {
+    m.stay -= STEP; t.alert = clamp01((FEATHER_STAY - m.stay - 0.8) / 1.4);
+    m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 4, 10, 0];
+  } else if (m.stay > 0 && dy < EMBER_AHEAD + 1) {
+    m.stay -= STEP; s.tip = m.stay > 0 ? "melt" : null;
+    m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 22, 0];
+  }
   if (t.kind === "monster" && !m.gone) {
     const side = Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]);
     if (dy > 0 && dy < 26 && side < 4.2) t.alert = Math.min(1, t.alert + STEP / 1.5);
@@ -125,7 +158,8 @@ function meet(w: World, c: Climb, t: Thing) {
   if (t.kind === "sprinkle") {
     if (d < w.tune.pick) take(w, c, t);
   } else if (FOUND[t.kind] && t.skin !== LAND_BIG) {
-    if (d < w.tune.pick + t.r * 0.7) take(w, c, t);
+    if (!full(w, t.kind as Found)) { if (d < w.tune.pick + t.r * 0.7) take(w, c, t); }
+    else if (beside(w, m, t, dy, d)) take(w, c, t);
   } else if (t.kind === "monster") {
     if (d < t.r + 0.75 && !m.gone) {
       // The climb never takes the last heart.
@@ -139,6 +173,21 @@ function meet(w: World, c: Climb, t: Thing) {
       m.vel = [Math.sign(t.pos[0] - r.pos[0] || 1) * 5, 4, 0]; m.wait = 1.5;
     }
   }
+}
+
+/** All slots are full: the thing floats beside the rocket for a while. Who flies to it and stays a moment swaps it in. Nobody does that by accident. */
+function beside(w: World, m: Motion, t: Thing, dy: number, d: number): boolean {
+  const s = w.s, r = s.rocket, off = t.pos[0] - r.pos[0];
+  if (m.beside === 0) {
+    if (dy > 9 || dy < 0 || Math.abs(off) > 6) return false;
+    // It makes room, except for somebody who has asked for it.
+    const asked = s.goal?.kind === "thing" && s.goal.id === t.id, side = Math.abs(r.pos[0]) > CLIMB_X - 3.6 ? -Math.sign(r.pos[0]) : Math.sign(off) || 1;
+    m.x = asked || Math.abs(off) > 3.4 ? m.base[0] : r.pos[0] + side * 3.6;
+  }
+  m.beside += STEP;
+  const stays = m.beside < BESIDE;
+  m.vel = stays ? [(m.x - m.base[0]) * 5, r.speed + (r.pos[1] + 1.2 - m.base[1]) * 3, 0] : [0, 0, 0];
+  return fillHold(t, stays && d < HOLD_R);
 }
 
 function shoo(m: Motion, t: Thing, from: V3) {
@@ -156,9 +205,8 @@ function take(w: World, c: Climb, t: Thing) {
     return;
   }
   const lost = carry(w, t.kind as Found);
-  // The old thing floats ahead for a moment, so that a change of mind is possible. It is far enough to the side
-  // that nobody catches it without wanting to.
-  if (lost) float(w, c, addThing(w, lost, [s.rocket.pos[0] + (s.rocket.pos[0] > 0 ? -5 : 5), s.rocket.pos[1] + 8, s.rocket.pos[2]], sizeOf(lost)), [0, 10, 0], 0.7);
+  // The old thing floats off to the side. It was a choice, and it cannot be caught again.
+  if (lost) float(w, c, addThing(w, lost, [s.rocket.pos[0] + (s.rocket.pos[0] > 0 ? -2.5 : 2.5), s.rocket.pos[1] + 1, s.rocket.pos[2]], sizeOf(lost)), [s.rocket.pos[0] > 0 ? -9 : 9, 16, 0], 99);
 }
 
 function spray(w: World, c: Climb, input: Input) {
@@ -166,6 +214,7 @@ function spray(w: World, c: Climb, input: Input) {
   const from: V3 = [r.pos[0], r.pos[1] + 1.1, r.pos[2]];
   let to: V3 = [r.pos[0] + r.nose[0] * 14, r.pos[1] + 13, r.pos[2] + r.nose[2] * 14];
   let aimed: Thing | null = null;
+  const ember = s.fires.find((f) => { const dy = f.pos[1] - r.pos[1]; return f.size > 0 && dy > 0 && dy < 15 && Math.hypot(f.pos[0] - r.pos[0], f.pos[2] - r.pos[2]) < 4.2; });
   for (const t of s.things) {
     const dy = t.pos[1] - r.pos[1];
     if (t.kind === "monster" && dy > 0 && dy < 14 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) aimed = t;
@@ -173,8 +222,9 @@ function spray(w: World, c: Climb, input: Input) {
   // Flame opens a chunk of ice. Water does nothing to it.
   const flame = input.fire && !input.water;
   if (flame && !aimed) aimed = s.things.find((t) => t.kind === "icechunk" && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
-  if (aimed) to = aimed.pos;
-  s.jet = { on: input.water || input.fire, pressure: input.water ? s.jet.pressure : input.fire ? 1 : s.jet.pressure, from, to, hit: aimed ? [0, -1, 0] : null, kind: input.water || !input.fire ? "water" : "fire", aim: to, aimOn: !!aimed };
+  if (aimed) to = aimed.pos; else if (ember) to = ember.pos;
+  s.jet = { on: input.water || input.fire, pressure: input.water ? s.jet.pressure : input.fire ? 1 : s.jet.pressure, from, to, hit: aimed || ember ? [0, -1, 0] : null, kind: input.water || !input.fire ? "water" : "fire", aim: to, aimOn: !!aimed || !!ember };
+  if (ember && !aimed && power > 0.3) quench(w, c, ember, power);
   if (aimed?.kind === "icechunk") {
     aimed.alert = Math.min(1, aimed.alert + STEP / MELT);
     if (aimed.alert === 1) open(w, c, aimed);
@@ -185,8 +235,23 @@ function spray(w: World, c: Climb, input: Input) {
   }
 }
 
+/** Water on the burning lump. Sprinkles are the thanks. */
+function quench(w: World, c: Climb, f: Fire, power: number) {
+  const was = f.size;
+  f.size = Math.max(0, f.size - (power * STEP * EMBER) / 0.8); f.wet = 1;
+  if (f.size === 0) { w.events.push({ e: "fireOut", id: f.id, pos: f.pos, last: false }); spill(w, c, f.pos, 8); if (f.rainbow) feather(w, c, f.pos); }
+  else if (Math.ceil(f.size) < Math.ceil(was)) w.events.push({ e: "fireSmaller", id: f.id, pos: f.pos });
+}
+
+/** The clue: a dark feather flies ahead for a while and turns white, because it is wet. */
+function feather(w: World, c: Climb, at: V3) {
+  const t = addThing(w, "feather", at, sizeOf("feather"));
+  float(w, c, t); c.move.get(t.id)!.stay = FEATHER_STAY;
+}
+
 /** Sprinkles were inside. */
 function open(w: World, c: Climb, t: Thing) {
+  if (c.move.get(t.id)!.stay > 0) w.s.tip = null;
   drop(w, t); c.move.delete(t.id);
   w.events.push({ e: "cut", pos: t.pos });
   spill(w, c, t.pos, 6);

@@ -70,6 +70,10 @@ void main() {
   gl_FragColor = vec4(max(c, 0.), 1.);
 }`;
 
+/** Colours of the painted sky, from empty space to the brightest knots. */
+export type SkyPalette = { deep: string; cool: string; ice: string; violet: string; rose: string };
+const NIGHT: SkyPalette = { deep: "#070b24", cool: "#2350b8", ice: "#8fd0ff", violet: "#5a2fae", rose: "#d0508c" };
+
 export type Space = {
   group: Group;
   /** Turns the sky so that the composed part stands in front of this moment's camera. */
@@ -77,7 +81,7 @@ export type Space = {
   /** Tint and strength of the nebula, strength of the dust, from the mood. */
   uniforms: { uTint: { value: Color }; uDust: { value: number }; uDustColor: { value: Color }; uDustStretch: { value: Vector3 } };
   sky: WebGLCubeRenderTarget;
-  bake(renderer: WebGLRenderer): void;
+  bake(renderer: WebGLRenderer, palette?: SkyPalette): void;
   /** Reflections: this sky above, a ground colour below, a soft sun. */
   makeEnv(renderer: WebGLRenderer, ground: Color, sun: Color): WebGLRenderTarget;
   setTier(tier: Tier): void;
@@ -172,16 +176,14 @@ export function createSpace(tier: Tier): Space {
   }));
   dust.frustumCulled = false; dust.renderOrder = 50; group.add(dust);
 
-  const colors = {
-    uDeep: { value: new Color("#070b24") }, uCool: { value: new Color("#2350b8") }, uIce: { value: new Color("#8fd0ff") },
-    uViolet: { value: new Color("#5a2fae") }, uRose: { value: new Color("#d0508c") },
-  };
+  const colors = { uDeep: { value: new Color() }, uCool: { value: new Color() }, uIce: { value: new Color() }, uViolet: { value: new Color() }, uRose: { value: new Color() } };
   const spin = new Matrix4(), euler = new Euler();
 
   return {
     group, uniforms, sky,
     turn(x, y, z) { turnTo.setFromMatrix4(spin.makeRotationFromEuler(euler.set(x, y, z))); },
-    bake(renderer) {
+    bake(renderer, p = NIGHT) {
+      colors.uDeep.value.set(p.deep); colors.uCool.value.set(p.cool); colors.uIce.value.set(p.ice); colors.uViolet.value.set(p.violet); colors.uRose.value.set(p.rose);
       const m = new ShaderMaterial({ uniforms: { ...look, ...colors }, vertexShader: BAKE_VERTEX, fragmentShader: NEBULA, side: BackSide, depthTest: false, depthWrite: false, toneMapped: false });
       const s = new Scene(), box = new Mesh(new BoxGeometry(2, 2, 2), m); s.add(box);
       new CubeCamera(0.1, 10, sky).update(renderer, s);

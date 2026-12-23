@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ICONS, IMG = os.path.join(HERE, "..", "..", "public", "icons"), os.path.join(HERE, "..", "..", "src", "ui", "img")
 load = lambda n: Image.open(os.path.join(W, n + ".png")).convert("RGBA")
 
+SHARP = 4 / 3
 WIDE, HIGH = 1920, 800            # the title picture. Screens show its right part
 ROCKET = (837, 288, 1576, 880)    # left, top, right, bottom of the rocket's box in it. The same box is in src/ui/screens.css and in pictures.ts
 
@@ -32,25 +33,36 @@ def shadow(canvas, im, at, blur, strength):
     canvas.alpha_composite(pad.filter(ImageFilter.GaussianBlur(blur)))
 
 
-def webp(im, name, quality, **more):
-    f = os.path.join(IMG, name + ".webp")
+def webp(im, name, quality, sharp=False, **more):
+    f = os.path.join(IMG, "sharp" if sharp else "", name + ".webp")
     im.save(f, "WEBP", quality=quality, method=6, **more)
-    print(f"{os.path.getsize(f) / 1024:6.1f} kB  {name} {im.size}")
+    print(f"{os.path.getsize(f) / 1024:6.1f} kB  {name} {im.size}{' sharp' if sharp else ''}")
 
 
 def title():
-    poster = load("poster")
+    """Each picture for the tablet, and once more for sharp screens, SHARP times as wide."""
+    large = load("poster")
+    assert large.width >= WIDE * SHARP, "drawn too small"
+    poster = large.resize((WIDE, HIGH), Image.LANCZOS)
     x0, y0, x1, y1 = ROCKET
-    layer = load("poster-rocket").resize((x1 - x0, y1 - y0), Image.LANCZOS)
-    # The points of nearly clear water mist cost much and show little.
-    a = np.asarray(layer).copy(); a[a[..., 3] < 10] = 0; layer = Image.fromarray(a, "RGBA")
+
+    def rocket(k):
+        a = np.asarray(load("poster-rocket").resize((round((x1 - x0) * k), round((y1 - y0) * k)), Image.LANCZOS)).copy()
+        a[a[..., 3] < 10] = 0       # the points of nearly clear water mist cost much and show little
+        return Image.fromarray(a, "RGBA")
+
     webp(poster.convert("RGB"), "cover", 56)
+    webp(large.resize((round(WIDE * SHARP), round(HIGH * SHARP)), Image.LANCZOS).convert("RGB"), "cover", 46, True)
+    layer = rocket(1)
     webp(layer, "cover-rocket", 58, alpha_quality=60)
+    webp(rocket(SHARP), "cover-rocket", 50, True, alpha_quality=50)
     for n in ("ornament", "present", "star"):
         t = load(f"poster-{n}"); box = t.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
         assert min(box[0], box[1], t.width - box[2], t.height - box[3]) > 4, f"{n} is cut off: give it a larger span"
-        t = lighter(trim(t)); k = 160 / max(t.size)
-        webp(t.resize((round(t.width * k), round(t.height * k)), Image.LANCZOS), f"cover-{n}", 66, alpha_quality=70)
+        t = lighter(trim(t))
+        for size, sharp in ((160, False), (300, True)):
+            k = min(1, size / max(t.size))
+            webp(t.resize((round(t.width * k), round(t.height * k)), Image.LANCZOS), f"cover-{n}", 66 if not sharp else 58, sharp, alpha_quality=70)
     poster.alpha_composite(layer.crop((0, 0, layer.width, HIGH - y0)), (x0, y0))
     return poster
 

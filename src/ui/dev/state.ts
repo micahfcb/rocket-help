@@ -14,8 +14,9 @@ export function sample(phase: Phase, over: Partial<LevelState> = {}): LevelState
     heat: .42, things: [], shots: [],
     jet: { on: false, pressure: 0, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water" },
     boss: phase === "boss" ? { id: "egg", pos: [0, 0, -8], nose: [0, 0, 1], act: "idle", t: 0, len: 1, stage: 1, v: {} } : null,
-    presents: { held: 1, given: 3, total: 6 }, party: .5, partyFrom: [0, 1, 0], offer: null,
+    presents: { held: 1, given: 3, total: 6 }, party: phase === "presents" ? 0 : .5, partyFrom: [0, 1, 0], offer: null,
     goals: { saved: false, noHouseLost: true, allPresents: false }, housesLost: [], lostTo: null, hint: null,
+    part: ({ launch: "launch", climb: "climb", planet: "fires", inside: "cave", boss: "boss", presents: "presents", gift: "gift" } as Partial<Record<Phase, LevelState["part"]>>)[phase],
     ...over,
   };
 }

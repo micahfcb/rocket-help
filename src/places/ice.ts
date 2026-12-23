@@ -36,8 +36,8 @@ export const ice: PlaceDef = {
     { dir: at(-13, 22), scale: 0.8 }, { dir: at(30, 20), scale: 0.9 }, { dir: at(-124, 10), scale: 0.9 },
   ],
   fires: [
-    { dir: at(-37, 13), size: 1.4, way: { kind: "group", count: 4, spread: 2.6, again: 4.4 } }, // the wood piles, beside the village: sweep them
-    { dir: at(54, 16), size: 3, way: { kind: "creep", to: at(35, 15), speed: 0.3 } }, // it creeps to the cabins
+    { dir: at(-37, 13), size: 1.4, way: { kind: "group", count: 3, spread: 2.6, again: 0 } }, // the wood piles, beside the village: sweep them
+    { dir: at(54, 16), size: 3, way: { kind: "creep", to: at(35, 15), speed: 0.2 } }, // it creeps to the cabins
     { dir: at(-151, 8), size: 4, way: { kind: "leap", to: at(-131, 6) } }, // on the far side: it leaps to the lonely cabin
   ],
   opening: { dir: at(8, 60), kind: "ice" },
@@ -45,4 +45,5 @@ export const ice: PlaceDef = {
   // A hall of clear ice. The frozen waterfall hangs beside the fire.
   inside: { length: 34, caveR: 14, fires: [{ pos: [-1, -5.5, -49], size: 5 }], pools: [], falls: { pos: [7.5, -5.5, -54] } },
   arrive: { dir: at(-3, -3), heading: at(-3, 87) },
+  party: { dir: at(-14, -10), heading: at(-14, 80) }, // beside the village, clear of the children
 };

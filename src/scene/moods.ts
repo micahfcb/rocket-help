@@ -49,6 +49,34 @@ export const MOODS: Record<MoodName, Mood> = {
   },
 };
 
+/** The ice planet: polar dawn. Ivory sun, turquoise shade, and the way there gets colder and brighter instead of hot. */
+export const ICE_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, sky: "#6fc0f0", nebula: "#9ce0ee", rim: "#9cdcff" },
+  climb2: { ...MOODS.climb2, sky: "#7ab8ff", bounce: "#3a62c8", rim: "#a8dcff", haze: "#2a5cae", hazeSun: "#2a5cae", nebula: "#b8f0f4", dustColor: "#c8f0ff" },
+  climb3: { ...MOODS.climb3, sun: "#ffdcb4", sunPower: 5, sky: "#7ad0e8", skyPower: 1.3, bounce: "#2f6a9c", rim: "#b8f4ff", rimPower: 2.6, haze: "#2a7c96", hazeSun: "#3a8c9c", shade: "#ecfaff", nebula: "#b8fff0", nebulaPower: 1.05, dust: 1.4, dustColor: "#e8ffff" },
+  globe: {
+    sun: "#ffcf98", sunPower: 4.6, sunFrom: [-0.8, 0.34, 0.5], sky: "#6fb4d8", skyPower: 0.72, bounce: "#3f8fa8", bouncePower: 0.45,
+    rim: "#a8ecff", rimPower: 1.3, haze: "#2a7490", hazePower: 0.55, hazeSun: "#e8a880", hazeSunPower: 0.7, fog: [0.018, 12, 0.55],
+    shade: "#e8f8ff", light: "#fff4e4", grade: [1.06, 1.12, 0.34, 1.0], nebula: "#7fb0d8", nebulaPower: 0.42, dust: 0.5, dustColor: "#f4ffff", glow: 0.13,
+  },
+  inside: {
+    sun: "#a8f0ff", sunPower: 2.6, sunFrom: [0.1, 1, 0.16], sky: "#5fd0e8", skyPower: 0.42, bounce: "#1f5a86", bouncePower: 0.5,
+    rim: "#a8f4ff", rimPower: 1, haze: "#145a78", hazePower: 0.5, hazeSun: "#145a78", hazeSunPower: 0.5, fog: [0.018, 11, 0.6],
+    shade: "#e6fbff", light: "#fff4e6", grade: [1.1, 1.16, 0.4, 1.06], nebula: "#000000", nebulaPower: 0, dust: 0.8, dustColor: "#d8ffff", glow: 0.18,
+  },
+  boss: {
+    sun: "#ffe0bc", sunPower: 3.6, sunFrom: [-0.55, 0.42, 0.72], sky: "#7ac8dc", skyPower: 0.8, bounce: "#2f6a9c", bouncePower: 0.6,
+    rim: "#8ff4dc", rimPower: 2.6, haze: "#12445c", hazePower: 0.7, hazeSun: "#1f6a74", hazeSunPower: 0.7, fog: [0.010, 26, 0.7],
+    shade: "#e8f8ff", light: "#fff6ea", grade: [1.08, 1.1, 0.4, 1.04], nebula: "#6f9fd0", nebulaPower: 0.5, dust: 0.9, dustColor: "#e0ffff", glow: 0.15,
+  },
+  // Late blue dusk, so that windows, lamps and ice houses glow.
+  party: {
+    sun: "#ff9c86", sunPower: 1.6, sunFrom: [-0.7, 0.45, 0.55], sky: "#4f7cdc", skyPower: 0.85, bounce: "#28488f", bouncePower: 0.4,
+    rim: "#8fc8ff", rimPower: 1.2, haze: "#1f3f86", hazePower: 0.5, hazeSun: "#a86a90", hazeSunPower: 0.5, fog: [0.014, 14, 0.45],
+    shade: "#e6eeff", light: "#fff6ea", grade: [1.14, 1.1, 0.34, 1.04], nebula: "#7f98e0", nebulaPower: 0.55, dust: 1, dustColor: "#ffffff", glow: 0.2,
+  },
+};
+
 type Live = { uTint: { value: Color }; uDust: { value: number }; uDustColor: { value: Color } };
 const to = new Color(), from = new Color(), v = new Vector3();
 const mix = (out: Color, a: string, ka: number, b: string, kb: number, t: number) => out.copy(from.set(a).multiplyScalar(ka)).lerp(to.set(b).multiplyScalar(kb), t);

@@ -4,8 +4,9 @@ import { GLOBE_R, STEP } from "../../contract.ts";
 import { lightFires, stepFires } from "../fires.ts";
 import { lean } from "../fly.ts";
 import { byHand } from "../goal.ts";
-import { groundNormal, overLake, surfacePoint } from "../ground.ts";
-import { geyserHeight, geyserNear } from "../geysers.ts";
+import { GATE_R } from "../hiding.ts";
+import { backHeight, groundNormal, overLake, surfacePoint } from "../ground.ts";
+import { geyserNear, stepGeysers } from "../geysers.ts";
 import { add, clamp01, cross, ease, lerp, mix, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
 import { easeOff, growFires, sprayFires } from "../spray.ts";
 import { HEAT_TIME, HOUSE_RISK, HOUSE_TIME, REACH, SHOT_SPEED, TRAIL_AFTER, burnRadius } from "../tuning.ts";
@@ -29,7 +30,10 @@ export const arrive: PhaseRules = {
     w.own.globe = { orbit: createOrbit(w), toys: new Map(), quiet: 0, show: 0 } satisfies Globe;
     lightFires(w);
     const way = w.rules.hiding.start?.(w) ?? def.opening.dir;
-    s.opening = { pos: surfacePoint(def, way), normal: groundNormal(def, way), smoke: 0.35, open: 0 };
+    const { high, gate } = def.opening, pos = add(surfacePoint(def, way), way, high ?? 0);
+    // A mouth looks along the ground, to the place where the rocket waits.
+    s.opening = { pos, normal: gate ? tangent(gate, norm(way)) : groundNormal(def, way), smoke: 0.35, open: 0 };
+    if (def.sleeper) s.breath = 0;
     s.geysers = def.geysers?.map(() => 0);
     place(w, 0);
   },
@@ -51,13 +55,15 @@ export const planet: PhaseRules = {
   step(w, input) {
     const s = w.s, g = w.own.globe as Globe, o = g.orbit, ground = orbitGround(w, o);
     moveOrbit(w, o, input, easeOff(w, ground));
-    const { touch, look } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), w.rules.hiding.spot?.(w));
+    const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), w.rules.hiding.spot?.(w));
+    // Before the mouth the nose looks into it.
+    const gate = w.rules.def.opening.gate, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
     lean(o.f, o.dir, look, REACH, STEP, input.water || input.fire);
     if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
     s.dry = w.dryTime / Math.max(STEP, s.t);
     reached(w, o);
 
-    if (s.geysers) s.geysers = s.geysers.map((_, i) => geyserHeight(s.time, i));
+    if (s.geysers) stepGeysers(w, o.dir);
     growFires(w);
     stepFires(w);
     for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
@@ -68,7 +74,7 @@ export const planet: PhaseRules = {
     op.open = open;
     turnToWay(w, g, input);
     op.smoke += ((w.rules.hiding.smoke?.(w) ?? (s.fires.every((f) => f.size === 0) ? 1 : 0.35)) - op.smoke) * ease(1.5, STEP);
-    if (open >= 1 && along(o.dir, norm(op.pos)) < ENTER_R) { s.goal = null; go(w, "enter"); }
+    if (open >= 1 && (gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
     toys(w, g, input);
     trail(w, g);
   },
@@ -77,8 +83,8 @@ export const planet: PhaseRules = {
 /** Ends a goal that the rocket has reached. */
 export function reached(w: World, o: Orbit) {
   const s = w.s, g = s.goal;
-  if (!g || g.kind === "fire" || g.kind === "cave" || along(o.dir, norm(g.pos)) > 0.7) return;
-  if (g.kind !== "lake" || s.tank > 0.98) s.goal = null;
+  if (!g || g.kind === "fire" || g.kind === "cave" || g.kind === "melt" || along(o.dir, norm(g.pos)) > 0.7) return;
+  if ((g.kind !== "lake" && g.kind !== "geyser") || s.tank > 0.98) s.goal = null;
 }
 
 /** All fires outside are out: the rocket and the view turn to the way in, for everybody to see. Who steers is not disturbed. */
@@ -100,7 +106,7 @@ function trail(w: World, g: Globe) {
   if (w.s.fires.some((f) => f.size > 0)) return;
   const was = g.quiet, after = w.rules.hiding.trailAfter ?? TRAIL_AFTER;
   g.quiet += STEP;
-  if (was < after && g.quiet >= after) lead(w, g.orbit, norm(w.s.opening!.pos));
+  if (was < after && g.quiet >= after) lead(w, g.orbit, norm(w.rules.def.opening.gate ?? w.s.opening!.pos));
 }
 
 function touchFlames(w: World, o: Orbit, pos: V3, size: number) {
@@ -169,7 +175,7 @@ function toys(w: World, g: Globe, input: Input) {
 export const enter: PhaseRules = {
   step(w, input) {
     const s = w.s, r = s.rocket, op = s.opening!, k = ease(3.5, STEP);
-    r.pos = mix(r.pos, op.pos, k);
+    r.pos = mix(r.pos, w.rules.def.opening.gate ? add(op.pos, op.normal, -2.5) : op.pos, k);
     r.nose = norm(mix(r.nose, scale(op.normal, -1), k)); r.up = tangent(r.up, r.nose);
     if (s.t >= ENTER_TIME || (input.launch && s.t > 0.4)) go(w, "inside");
   },

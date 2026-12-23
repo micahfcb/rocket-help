@@ -1,7 +1,7 @@
 // The egg: its trick, its three stages, and the wrong answers.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Found } from "../src/contract.ts";
+import type { Found, Thing } from "../src/contract.ts";
 import { FIRE, IDLE, WATER, at, has, moveTo, press } from "./help/sim.ts";
 
 function fight(more = {}, seed = 7) {
@@ -55,6 +55,18 @@ test("hiding behind a rock is safe in stage 1. Later the rock shakes first, and 
     const ev = g.run(5, () => { if (!["sign", "attack"].includes(g.s.boss!.act)) return IDLE; g.float(tx, ty); moveTo(g.w, tx, ty); if (g.s.things.some((t) => t.warn)) shook += 1 / 60; return IDLE; }, () => g.s.boss!.act === "open");
     assert.equal(g.s.boss!.act, "open"); assert.equal(has(ev, "hurt"), stage > 0); assert.ok(stage ? shook >= 1 : shook === 0, `stage ${stage}: ${shook} s`);
   }
+});
+test("stage 1: after a charge without a rock, the nearest rock glows until a charge runs into one", () => {
+  const g = fight(); assert.ok(g.s.boss!.len > 2.6, "the first pause is long"); g.until("sign"); assert.ok(!g.s.tip && !g.s.things.some((t) => t.glow));
+  moveTo(g.w, 1, 3.5); g.s.rocket.safe = 9; g.until("idle", 8, press({ touch: true, at: [1, 4.9, 0] })); g.s.rocket.safe = 9; g.run(1);
+  const glows = g.s.things.filter((t) => (t.glow ?? 0) > 0.9); assert.equal(glows.length, 1); assert.equal(g.s.tip, "hide"); assert.ok(glows[0].pos[0] > 0, "the nearer one");
+  g.lure(); g.run(0.5); assert.equal(g.s.tip, null); assert.ok(g.s.things.every((t) => !((t.glow ?? 0) > 0.1)));
+});
+test("with full slots a thing is swapped in only after 0.6 s beside it, and the wheel stays", () => {
+  const g = fight(); g.s.slots = [{ kind: "wheel", left: 3 }, { kind: "star", left: 3 }]; g.s.time = 1; g.s.boss!.t = -99;
+  const t: Thing = { id: 900, kind: "land", skin: 0, pos: [0, 0, 0], r: 1, alert: 0 }; g.s.things.push(t);
+  (g.w.own.arena as { moving: Map<number, object> }).moving.set(900, { vel: [0, 0, 0], age: 1, y: 0 }); moveTo(g.w, 0, 0);
+  g.run(0.4); assert.ok(t.hold! > 0.5 && t.hold! < 1); assert.equal(g.s.slots[1]!.kind, "star"); g.run(0.3); assert.deepEqual(g.s.slots.map((x) => x!.kind), ["wheel", "land"]);
 });
 test("a miss skids off to the side and never comes near the camera", () => {
   const g = fight(); g.until("sign"); g.run(0.7); const x = g.s.boss!.v.tx; let near = -99;

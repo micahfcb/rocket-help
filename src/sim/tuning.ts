@@ -13,6 +13,11 @@ export const CLIMB_GAIN = 25; // metres per screen height: one stroke of the thu
 export const BOOST = 0.55; // extra speed
 export const SPRINKLES_PER_BOOST = 10;
 
+/** The burning lump on the climb: its size, and how far ahead and how long it stays near. 0.8 s of water put it out. */
+export const EMBER = 2;
+export const EMBER_AHEAD = 9;
+export const EMBER_STAY = 6;
+
 // ---- water
 export const TANK_TIME = 4;
 export const REFILL_TIME = 3;
@@ -55,16 +60,27 @@ export const HOUSE_TIME = 18; // at size 3. A bigger fire is faster, a small one
 export const BLOW_R = 4.6; // a hidden fire blows a ring of flame this far
 export const BLOW_EVERY = 5;
 export const BLOW_SIGN = 1.9;
+/** At half size the hidden fire takes one deep breath and throws two small flames. This much water in it (seconds) makes it cough: then they are tiny. */
+export const COUGH = 1;
+export const SPLIT = 1.5, SPLIT_COUGH = 0.7; // their size
+export const SPLIT_AWAY = 3.6;
 
 // ---- rocket
 export const SAFE_TIME = 1.5;
 export const PICK_R = 2.2;
+/** With full slots a found thing floats beside the rocket for a while. Who stays this near for this long swaps it in. */
+export const HOLD_R = 2.4;
+export const HOLD_TIME = 0.6;
+export const BESIDE = 2.6;
 export const SHOTS = 3;
 export const SHOT_GAP = 0.45;
 export const SHOT_SPEED: Record<Exclude<Tool, "water" | "fire">, number> = { wheel: 24, star: 42, ornament: 22, land: 16 };
 
 // ---- presents
+/** The party begins when nobody has found, given or tapped anything for this long. */
 export const PRESENT_TIME = 60;
+/** Who carries a present and does not steer for this long is flown to the next child. */
+export const CARRY_AFTER = 1.2;
 export const GIVE_R = 4.6;
 export const PARTY_TIME = 3.5;
 
@@ -88,7 +104,7 @@ export type Tune = {
 };
 
 /** How forgiving a place is. The first planets give more of everything. */
-export type Gentle = { hearts?: number; tank?: number; sign?: number; open?: number; heat?: number };
+export type Gentle = { hearts?: number; tank?: number; sign?: number; open?: number; heat?: number; /** The two flames that the hidden fire throws never grow, go out at a touch of water, and go out with the big one. */ sparks?: boolean; /** In the cave the nose finds the fire from every place, also from the far wall, and the view never leaves it outside the picture. */ lookBack?: boolean };
 
 export function tune(setup: LevelSetup, gentle: Gentle = {}): Tune {
   const has = (p: string) => setup.powers.includes(p as never);

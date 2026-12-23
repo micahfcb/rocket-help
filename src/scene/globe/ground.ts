@@ -90,7 +90,7 @@ export function groundMaterial(painted: Painted): ShaderMaterial {
 }
 
 /** A lake: a cap of a ball at the water level. Depth is known at every point of the mesh, so foam and colour are free. */
-function lakeShape(place: PlaceDef, lake: { dir: Dir; angle: number }): BufferGeometry {
+export function lakeShape(place: PlaceDef, lake: { dir: Dir; angle: number }): BufferGeometry {
   const reach = lake.angle * 1.22, rings = 9, around = 56;
   const up = new Vector3(...lake.dir), e = new Vector3(0, 1, 0).cross(up).normalize(), f = up.clone().cross(e);
   const position: number[] = [], depth: number[] = [], index: number[] = [], v = new Vector3();
@@ -149,6 +149,6 @@ export function createLakes(place: PlaceDef, sky: Texture, skyTurn: { value: unk
         #include <dithering_fragment>
       }`,
   });
-  for (const l of place.lakes) { const m = new Mesh(lakeShape(place, l), material); m.renderOrder = 1; group.add(m); }
+  for (const l of place.lakes) if (!l.frozen) { const m = new Mesh(lakeShape(place, l), material); m.renderOrder = 1; group.add(m); }
   return group;
 }

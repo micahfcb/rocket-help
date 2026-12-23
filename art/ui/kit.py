@@ -24,7 +24,12 @@ def hexa(h):
     return tuple(x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c)
 
 
+# Every picture is made once, large enough for a sharp screen. pack.py makes both sizes from it.
+SHARP = 2
+
+
 def start(size=512, samples=160, height=None):
+    """`size` is in points of the page. The picture gets SHARP pixels for each."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
@@ -40,8 +45,8 @@ def start(size=512, samples=160, height=None):
     sc.cycles.samples = samples
     sc.cycles.use_denoising = True
     sc.render.film_transparent = True
-    sc.render.resolution_x = size
-    sc.render.resolution_y = height or size
+    sc.render.resolution_x = size * SHARP
+    sc.render.resolution_y = (height or size) * SHARP
     sc.view_settings.view_transform = "AgX"
     sc.view_settings.look = "AgX - Punchy"
     sc.render.image_settings.color_mode = "RGBA"
@@ -401,6 +406,12 @@ def screw(x, y, z, r, mat, turn=0.0):
     ob.location = (x, y, z)
     ob.rotation_euler = (0, 0, turn)
     return ob
+
+
+def screws(n, r, z, size, mat, off=0.0):
+    for i in range(n):
+        a = 2 * math.pi * i / n + off
+        screw(math.cos(a) * r, math.sin(a) * r, z, size, mat, a * 3.7 + i)
 
 
 def plate(name, outline, depth, mat, bevel=.03, holes=(), z=0.0):

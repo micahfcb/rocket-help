@@ -44,9 +44,9 @@ const float = (kind: ThingKind, pos: V3, r: number, skin = 0): Thing => ({ id: i
 
 pink.kids = [];
 const scene = createScene(canvas, { tier }), world = scene.frame.scene;
-const cam = scene.frame.camera, view = { eye: [0, 0, 50] as V3, at: [0, 0, 0] as V3, up: [0, 1, 0] as V3, fov: 40, on: true };
+const cam = scene.frame.camera, view = { /* The game clears the part of the picture in each frame, so it is set again here. */ eye: [0, 0, 50] as V3, at: [0, 0, 0] as V3, up: [0, 1, 0] as V3, fov: 40, on: true, part: null as Recipe["part"] | null };
 cam.updateMatrixWorld = function (force?: boolean) {
-  if (view.on) { cam.position.set(...view.eye); cam.up.set(...view.up); cam.lookAt(...view.at); cam.fov = view.fov; cam.updateProjectionMatrix(); }
+  if (view.on) { cam.position.set(...view.eye); cam.up.set(...view.up); cam.lookAt(...view.at); cam.fov = view.fov; if (view.part) cam.setViewOffset(...view.part); else cam.updateProjectionMatrix(); }
   PerspectiveCamera.prototype.updateMatrixWorld.call(cam, force);
 };
 
@@ -123,7 +123,7 @@ const RECIPES: Record<string, Recipe> = {
    * It is wider than any screen and stays at the right edge. The rocket is a picture of its own, because it moves.
    */
   "poster": {
-    size: [1920, 800], seconds: 2.2, hide: ["halos", "ribbon"],
+    size: [2560, 1067], seconds: 2.2, hide: ["halos", "ribbon"],
     make() {
       const { s, hero, hit } = title(); s.fires = [hit]; s.rocket.pos = AWAY;
       children([{ lon: 13.5, lat: -1, to: mid(hero, view.eye), body: 0, color: 0, act: "wave", size: 1.35 }, { lon: 19, lat: 1, to: mid(hero, view.eye), body: 1, color: 1, act: "cheer", size: 1.35 }]);
@@ -269,7 +269,7 @@ const boss = (part: "bonk" | "throw"): Recipe => ({
     const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = AWAY;
     s.boss = { id: "egg", pos: [0, 0, -5.4], nose: [0, 0, 1], act: "open", t: 0.2, len: 4, stage: 0, v: {} }; s.things = [float("land", [0, 0.3, -2.2], 1.7, 1)]; s.rocket.speed = 4;
     if (part === "bonk") {
-      view.eye = [11.5, 2.4, 3]; view.at = [0, 0.75, -3.5]; view.up = [0, 1, 0]; view.fov = 35; const hero: V3 = [0.6, 2.9, 0.4]; rocketAt(s, hero, [0.2, 1, 0.75], [1, 0, 0.1]);
+      view.eye = [11.5, 2.4, 3]; view.at = [0, 0.75, -2.15]; view.up = [0, 1, 0]; view.fov = 43; const hero: V3 = [0.4, 0.5, 0.35]; rocketAt(s, hero, [0.1, 1, 0.12], [1, 0, 0.1]);
     } else {
       view.eye = [6.6, 2.6, 7.6]; view.at = [-0.2, 0.3, -2.6]; view.up = [0, 1, 0]; view.fov = 37;
       const hero = point(0.24, 0.74, 7); rocketAt(s, hero, toward(hero, 0.62, 0.42, -0.7), toward(hero, -0.2, 0.3, 1)); 
@@ -281,6 +281,46 @@ const boss = (part: "bonk" | "throw"): Recipe => ({
 });
 Object.assign(RECIPES, { "try-spray": spray(4.2, 0, 0.75), "try-spray-low": spray(1, 1, 2), "try-lake": drink, "try-bonk": boss("bonk"), "try-throw": boss("throw") });
 
+// ------------------------------------------------------------ what to do now, at the start of each part
+RECIPES["do-climb"] = {
+  size: [720, 720], seconds: 0.9, hide: ["halos"],
+  make() {
+    const s = blank(); s.phase = "climb"; children([]); s.rocket.pos = AWAY; s.climb = 0.7;
+    view.eye = [0, 60, 12]; view.at = [0, 61, 0]; view.up = [0, 1, 0]; view.fov = 40;
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    const put = (name: string, x: number, y: number, far: number, size: number, near: V3) => { const o = thing(name), p = point(x, y, far); o.position.set(...p); o.scale.setScalar(size); o.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...toward(p, ...near))); props.add(o); };
+    props.clear(); put("wheel", 0.66, 0.27, 7, 1.02, [-0.3, -0.3, 1]); put("star", 0.86, 0.58, 8, 0.8, [-0.2, 0.1, 1]); put("ornament0", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+    return s;
+  },
+  then: (s) => scene.event({ e: "pickup", kind: "wheel", pos: point(0.64, 0.3, 7.6) }, s),
+};
+RECIPES["do-cave"] = {
+  size: [720, 720], seconds: 2.4, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), dir = norm(pink.opening.dir), pos = surfacePoint(pink, dir), g = ground(178, 14, 0); children([]);
+    s.opening = { pos, normal: dir, smoke: 1, open: 1 };
+    view.eye = add(add(add(pos, g.ahead, -9.2), g.up, 5.4), g.right, 1.6); view.at = add(add(pos, g.up, 1.9), g.ahead, 1); view.up = g.up; view.fov = 45;
+    const hero = point(0.3, 0.6, 6); rocketAt(s, hero, toward(hero, 0.62, 0.62, -0.5), toward(hero, -0.2, 0.3, 1)); return s;
+  },
+};
+RECIPES["do-give"] = {
+  size: [720, 720], seconds: 0.9, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(12, -1, 0); s.party = 0;
+    view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+    children([{ lon: 15.4, lat: -0.5, to: view.eye, body: 0, color: 1, act: "cheer", size: 1.9 }]);
+    const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+    o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+  },
+};
+/** The face over the arrow to a child. */
+RECIPES["kid"] = {
+  size: [600, 600], seconds: 0.7, only: ["kids"],
+  make() {
+    const s = blank(), g = ground(0, 0, 0); children([{ lon: 0, lat: 0, to: g.at(0.4, 1, -8), body: 0, color: 1, act: "cheer", size: 2 }]);
+    view.eye = g.at(0.3, 1.5, -9); view.at = g.at(0, 1.05, 0); view.up = g.up; view.fov = 19; return s;
+  },
+};
 /** The picture for the home screen: few large things, because it is 1 cm wide there. */
 RECIPES["icon"] = {
   size: [1024, 1024], seconds: 0.8, hide: ["decals"],
@@ -298,7 +338,7 @@ RECIPES["boss-egg"] = {
   make() {
     const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [-2, 1, 40];
     s.boss = { id: "egg", pos: [0, 0, 0], nose: [0, 0, 1], act: "idle", t: 0.3, len: 3, stage: 0, v: {} };
-    view.eye = [-1.6, 0.9, 16]; view.at = [0, 0.35, 0]; view.up = [0, 1, 0]; view.fov = 27; return s;
+    view.eye = [-1.6, 0.9, 16]; view.at = [0.05, 0.5, 0]; view.up = [0, 1, 0]; view.fov = 31; return s;
   },
 };
 
@@ -335,10 +375,10 @@ async function make(name: string) {
   // Seen from far away, the haze of the meadows would cover the planet.
   MOODS.globe.fog = MOODS.party.fog = r.place ? [0, 1, 0] : calmAir;
   scene.resize(r.size[0], r.size[1], 1); if (r.part) cam.aspect = r.part[0] / r.part[1];
-  state = r.make(); if (r.part) cam.setViewOffset(...r.part); run(r.seconds); if (r.then) { r.then(state); run(0.22); }
+  state = r.make(); view.part = r.part ?? null; run(r.seconds); if (r.then) { r.then(state); run(0.22); }
   const hidden = (r.hide ?? []).map((n) => named(n)).filter((o): o is Object3D => !!o); for (const o of hidden) o.layers.set(31);
   if (r.only) await save(name, cut(r.only, r.night)); else { frame(0); await save(name); }
-  for (const o of hidden) o.layers.set(0); props.clear(); cam.clearViewOffset(); return "ok";
+  for (const o of hidden) o.layers.set(0); props.clear(); view.part = null; cam.clearViewOffset(); return "ok";
 }
 
 /** Makes the pictures on a clear ground first, then loads itself again for the finer ones with glow. */

@@ -16,12 +16,6 @@ def passes(folder, name, fire=True):
         render(folder, name + "-fire")
 
 
-def screws(n, r, z, size, mat, off=0.0):
-    for i in range(n):
-        a = 2 * math.pi * i / n + off
-        screw(math.cos(a) * r, math.sin(a) * r, z, size, mat, a * 3.7 + i)
-
-
 def porthole(color, bolts=8, well=(.012, .02, .03), window=.74, wear=.8, bolt=.036):
     """A ring of brushed steel with screws, a raised enamel collar, and a dark well behind the window."""
     w = window
@@ -111,15 +105,6 @@ def launch(folder):
     passes(folder, "launch-cap", fire=False)
 
 
-def knob(folder):
-    """The small push buttons of the menus and the pause button. Signs are cut in by the page."""
-    start(260)
-    lathe("ring", [(.80, -.1), (.80, .10), (.84, .15), (.93, .13), (1, .02), (1, -.1)], steel(rough=.24), r=.025)
-    lathe("cap", [(0, .10), (.60, .10), (.74, .075), (.785, .0), (.79, -.1)], enamel((.030, .055, .125), .8, .30, 2), r=.04)
-    camera(2.2)
-    passes(folder, "knob", fire=False)
-
-
 def pointer(folder):
     """The sign that shows the way to a fire: an enamel plate with one tip. The page turns it around the middle of its disc."""
     start(360)
@@ -134,66 +119,6 @@ def pointer(folder):
     screw(0, .86, .115, .05, steel((.75, .76, .78), .25, False), .6)
     camera(2.4)
     passes(folder, "pointer", fire=False)
-
-
-def lamp(folder):
-    """The one main action of a screen: the round window of the rocket with the light on behind it."""
-    start(640)
-    lathe("flange", [(.80, .0), (.80, .115), (.955, .07), (1, .03), (1, -.1)], steel(rough=.27), r=.02)
-    lathe("collar", [(.735, -.05), (.745, .19), (.775, .235), (.835, .215), (.865, .06)], enamel(RED, .8, scale=2.2), r=.03)
-    lathe("lip", [(.685, -.12), (.685, .10), (.705, .14), (.737, .14), (.74, 0)], steel((.72, .74, .77), .20), r=.014)
-    screws(12, .918, .085, .032, steel((.75, .76, .78), .25, False), math.pi / 12)
-    # Behind the amber glass is a real little room: a pale bowl with a bulb in it.
-    bowl, n, l, b = material("bowl")
-    b.inputs["Base Color"].default_value = (.42, .30, .05, 1)
-    b.inputs["Roughness"].default_value = .55
-    lathe("bowl", [(0, -.62), (.40, -.58), (.62, -.36), (.70, .02)], bowl, r=.12)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=.17, location=(0, -.12, -.42))
-    bulb = bpy.context.object
-    bpy.ops.object.shade_smooth()
-    bulb.data.materials.append(glow((1, .66, .10), 15))
-    m, n, l, b = material("amber")
-    b.inputs["Base Color"].default_value = (1, .74, .07, 1)
-    b.inputs["Transmission Weight"].default_value = 1
-    b.inputs["Roughness"].default_value = .30
-    b.inputs["IOR"].default_value = 1.25
-    b.inputs["Coat Weight"].default_value = 1
-    b.inputs["Coat Roughness"].default_value = .02
-    # Fine rings in the pressed glass, as in an old signal lamp. They break the light.
-    tc = n.new("ShaderNodeTexCoord"); ln = n.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; l.new(tc.outputs["Object"], ln.inputs[0])
-    mu = n.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; mu.inputs[1].default_value = 78; l.new(ln.outputs["Value"], mu.inputs[0])
-    si = n.new("ShaderNodeMath"); si.operation = "SINE"; l.new(mu.outputs[0], si.inputs[0])
-    bp = n.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .22; bp.inputs["Distance"].default_value = .02
-    l.new(si.outputs[0], bp.inputs["Height"]); l.new(bp.outputs[0], b.inputs["Normal"])
-    lathe("glass", [(0, .20), (.35, .175), (.58, .10), (.69, .0)], m, r=.1)
-    camera(2.2)
-    lights(front=False)
-    bpy.context.scene.cycles.samples = 400
-    render(folder, "lamp")
-
-
-def signs(folder):
-    """The signs of the main button, cut from dark steel, lit from behind by the lamp and from above by the room."""
-    def bow(cx, cy, r, w, a0, a1, n=40):
-        o = [(cx + (r + w / 2) * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + (r + w / 2) * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
-        k = [(cx + (r - w / 2) * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + (r - w / 2) * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
-        return o + k[::-1]
-    shapes = {
-        "play": [[(-.52, .74), (.80, 0), (-.52, -.74)]],
-        "next": [[(-.80, .20), (.10, .20), (.10, .66), (.86, 0), (.10, -.66), (.10, -.20), (-.80, -.20)]],
-        "check": [[(-.82, .02), (-.52, .30), (-.20, -.06), (.52, .72), (.82, .44), (-.20, -.66)]],
-        "again": [bow(0, -.04, .56, .30, 62, 372)[:-1], [(.12, .92), (.12, .16), (.72, .60)]],
-    }
-    for name, parts in shapes.items():
-        start(260, 200)
-        for i, p in enumerate(parts):
-            p = p if sum((b[0] - a[0]) * (b[1] + a[1]) for a, b in zip(p, p[1:] + p[:1])) < 0 else p[::-1]
-            plate("sign", p, .16, enamel((.045, .060, .105), .9, .30, 1.6), .05, z=.0 + i * .004)
-        camera(2.2)
-        lights(1.1)
-        area((0, 0, -4), 3, (1, .5, .1), 200)
-        area((0, -5, 1.0), 4, (1, .55, .15), 340, size_y=1)
-        render(folder, "sign-" + name)
 
 
 def heart_shape(s, n=120):
@@ -323,8 +248,7 @@ def switch(folder):
         render(folder, "switch-on" if on else "switch-off")
 
 
-PARTS = {"water": water, "fire": fire, "slot": slot, "pipe": pipe, "launch": launch, "knob": knob, "pointer": pointer, "lamp": lamp,
-         "hearts": hearts, "hit": hit, "gauge": gauge, "plates": plates, "port": port, "switch": switch, "signs": signs}
+PARTS = {"water": water, "fire": fire, "slot": slot, "pipe": pipe, "launch": launch, "pointer": pointer, "hearts": hearts, "hit": hit, "gauge": gauge, "plates": plates, "port": port, "switch": switch}
 
 if __name__ == "__main__":
     folder, names = args()

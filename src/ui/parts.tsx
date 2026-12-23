@@ -1,7 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { UiSound } from "./api.ts";
 import { img } from "./img.ts";
-import { Sign, type SignName } from "./signs.tsx";
 import { uiSound } from "./sound.ts";
 
 /** A finger that still rests where the last screen had a button must not press the new one. */
@@ -38,16 +37,20 @@ export function Press({ label, onPress, sound = "tap", className = "", style, ch
   );
 }
 
-/** The one main action of a screen: the rocket's round window with the light on. */
+/** A modeled button. The cap lies over the picture once more, cut out: it sinks into its ring when it is pressed, and it breathes light. */
+const Cap = ({ name }: { name: string }) => <><img src={img(name)} alt="" /><i className="pit" /><span className="cap"><img src={img(name)} alt="" /><i className="shine" /></span></>;
+
+/** The one main action of a screen: a launch button that glows. */
 export const LampButton = ({ sign, size = 30, ...rest }: Omit<PressProps, "children"> & { sign: "play" | "next" | "check" | "again"; size?: number }) => (
   <Press {...rest} className={`lamp-button ${rest.className ?? ""}`} style={{ "--size": size, ...rest.style } as CSSProperties}>
-    <i className="halo" /><img src={img("lamp")} alt="" /><img src={img(`sign-${sign}`)} alt="" className="cut" />
+    <i className="halo" /><Cap name={`button-${sign}`} />
   </Press>
 );
 
 /** Every other round button. */
-export const Knob = ({ sign, size = 13, ...rest }: Omit<PressProps, "children"> & { sign: SignName; size?: number }) => (
-  <Press {...rest} className={`knob ${rest.className ?? ""}`} style={{ "--size": size, ...rest.style } as CSSProperties}>
-    <img src={img("knob")} alt="" /><Sign name={sign} />
+export type KnobName = "pause" | "settings" | "rocket" | "map" | "back" | "left" | "right" | "redo";
+export const Knob = ({ sign, size = 13, ...rest }: Omit<PressProps, "children"> & { sign: KnobName; size?: number }) => (
+  <Press {...rest} className={`knob ${sign === "rocket" || sign === "map" ? "domed" : ""} ${rest.className ?? ""}`} style={{ "--size": size, ...rest.style } as CSSProperties}>
+    <Cap name={`button-${sign}`} />
   </Press>
 );

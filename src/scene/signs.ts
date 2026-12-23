@@ -1,4 +1,4 @@
-/** Two short signs in the world: the ring on what the player tapped, and the golden crack of a hit on the boss. */
+/** Short signs in the world: the ring on what the player tapped, the golden crack of a hit on the boss, and the wind of a blade that missed. */
 import { AdditiveBlending, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Camera } from "three";
 import type { V3 } from "../contract.ts";
 import { look } from "./shade.ts";
@@ -57,5 +57,23 @@ export function createCrack(): Crack {
     mesh,
     start(at, size) { u.uAge.value = 0; u.uSeed.value = (u.uSeed.value + 1.37) % 10; mesh.position.set(...at); mesh.scale.setScalar(size); mesh.visible = true; },
     update(camera, dt) { u.uAge.value += dt; mesh.visible = u.uAge.value < 0.86; if (mesh.visible) mesh.quaternion.copy(camera.quaternion); },
+  };
+}
+
+export type Whoosh = { mesh: Mesh; start(at: V3, size: number, side: number): void; update(camera: Camera, dt: number): void };
+/** The wind of a blade that goes past: a pale crescent that runs from above to below and tears into threads. */
+export function createWhoosh(): Whoosh {
+  const u = { uAge: { value: 9 }, uSide: { value: 1 } };
+  const mesh = card("whoosh", 25, `varying vec2 vQ; uniform float uAge, uSide;
+    void main() {
+      vec2 q = vec2(vQ.x * uSide + .55, vQ.y); float r = length(q), a = atan(q.y, q.x), t = uAge / .16, along = (1.15 - a) / 2.3, front = min(t, 1.);
+      float body = smoothstep(front, front - .06, along) * smoothstep(front - 1.1 - max(t - 1., 0.) * -.8, front, along + .25) * step(0., along) * smoothstep(1.02, .9, along), wide = .16 * sin(clamp(along, 0., 1.) * 3.1416), d = (r - .98) / max(wide, .001);
+      float edge = smoothstep(1., .75, d) * smoothstep(-1., .6, d), lines = .55 + .45 * sin(r * 90. + a * 3.), fade = smoothstep(.46, .12, uAge);
+      gl_FragColor = vec4((vec3(.55, .95, 1.) * edge * lines + vec3(1.2, 1.4, 1.4) * smoothstep(.22, .0, abs(d - .55))) * body * fade, 1.);
+    }`, u);
+  return {
+    mesh,
+    start(at, size, side) { u.uAge.value = 0; u.uSide.value = side; mesh.position.set(...at); mesh.scale.setScalar(size); mesh.visible = true; },
+    update(camera, dt) { mesh.visible = u.uAge.value < 0.46; if (mesh.visible) mesh.quaternion.copy(camera.quaternion); u.uAge.value += dt; },
   };
 }

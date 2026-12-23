@@ -9,6 +9,8 @@ export type BossRules = {
   /** The reveal: it shows its trick once, and nothing hurts. `t` in seconds. */
   introTime: number;
   intro(w: World, t: number): void;
+  /** The reveal is over: it starts its first act. */
+  begin(w: World): void;
   /** One step of the fight. Hearts go through `hurt(w, by, "boss")`. Call `beaten(w)` at the end. */
   step(w: World, input: Input): void;
   /**
@@ -17,7 +19,7 @@ export type BossRules = {
    */
   hit(w: World, tool: Tool, pos: V3): "hurt" | "wrong" | "none";
   /** Water or flame touches the body in this step, at `at`. `power` 0 to 1. */
-  spray(w: World, tool: "water" | "fire", power: number, at: V3): "wrong" | "none" | "wash";
+  spray(w: World, tool: "water" | "fire", power: number, at: V3): "wrong" | "none" | "wash" | "hurt";
   /** A shot piece of land floats in front of the rocket now. Leave out when the boss has no use for it: then it drifts off. */
   placed?(w: World, pos: V3): void;
   /** Special places of the body for the light pull, now: eyes for water, a stalk for a shot. Without it, or when none is near, the pull goes to the body. */
@@ -32,6 +34,8 @@ export type BossRules = {
   /** The act in which the needed thing counts. Hints and scripted players use it. */
   openAct: string;
   signActs: string[];
+  /** Water counts in the opening, and not a found thing. */
+  water?: boolean;
 };
 
 /** Starts an act of the boss. */

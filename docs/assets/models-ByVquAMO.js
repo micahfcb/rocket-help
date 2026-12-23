@@ -1,1 +1,0 @@
-export{t as ICE,n as PACKS,r as changedMaterial,i as disposeModels,a as foldLegs,o as geometryOf,s as instanced,c as loadModels,l as materialOf,u as model,d as setTank,f as spinWheels}from"./models-CYPsk1Qf.js";

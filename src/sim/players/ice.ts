@@ -19,7 +19,8 @@ export function meltIce(m: Mind, s: LevelState, i: Input): boolean {
   const o = m.ice;
   if (o.rest > 0) { o.rest -= STEP; letGo(h); return true; }
   const there = flyTo(h, s, i, o.at, 5.8), at = bearing(s, o.at);
-  if (!there && !(at.d < 7.4 + k.wrong * 3 && Math.abs(at.off) < 0.5 + k.wrong)) return true;
+  // The mark on the ice says that a tool works from here.
+  if (!there && !s.jet.aimOn && !(at.d < 7.4 + k.wrong * 3 && Math.abs(at.off) < 0.5 + k.wrong)) return true;
   i[o.tool] = true;
   o.held += STEP;
   // It looks at what happens. Nothing: it tries the other tool, or the place with the bubbles.
@@ -44,7 +45,7 @@ export function meltFalls(m: Mind, s: LevelState, i: Input): boolean {
 export function trickLetters(m: Mind, s: LevelState, i: Input): boolean {
   const { k, h } = m, b = s.boss!, v = b.v, r = s.rocket;
   if (b.act === "sign") {
-    if (b.t < 2 * STEP) m.trick = m.rnd() < Math.min(1, k.lures + m.signs * (k.learns ?? 0.12));
+    if (b.t < 2 * STEP) m.trick = m.rnd() < Math.min(1, k.lures + (s.tip === "eyes" ? 0.35 : 0) + m.signs * (k.learns ?? 0.12));
     if (!noticed(m, s, "act")) return true;
     const enough = v.shutL + v.shutR >= (b.stage === 0 ? 1 : 2), left = b.len - b.t;
     if (k.plans && v.fake) { letGo(h); return true; }

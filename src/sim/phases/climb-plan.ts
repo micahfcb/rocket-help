@@ -10,16 +10,18 @@ export const LAND_PIECE = 0, LAND_BIG = 1;
 
 export type Beat =
   /** One thing. */
-  | { at: number; put: ThingKind; x: number; z?: number; skin?: number }
+  | { at: number; put: ThingKind; x: number; z?: number; skin?: number; /** Ice: it flies ahead for a while, so that there is time to try flame. */ stay?: true }
   /** A line of sprinkles that swings from `x` to `to`. It also shows the way. */
   | { at: number; trail: number; x: number; to: number; z?: number }
+  /** A burning lump that flies ahead for a while. Water puts it out: the first fire of the level. */
+  | { at: number; ember: true; x: number; z?: number; /** Rainbow fire: a feather stays. */ rainbow?: true }
   /** A big piece of land that is in the way. */
   | { at: number; rock: true; x: number; z?: number };
 
-export type Planned = { y: number; kind: ThingKind; x: number; z: number; skin: number; r: number };
+export type Planned = { y: number; kind: ThingKind; x: number; z: number; skin: number; r: number; /** Not a thing, but a fire that floats. */ ember?: true; rainbow?: true; stay?: true };
 
 const SIZE: Record<ThingKind, number> = {
-  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2,
+  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2, feather: 0.9,
 };
 export const BIG_LAND_R = 2.1;
 export const sizeOf = (kind: ThingKind, skin = 0) => (kind === "land" && skin === LAND_BIG ? BIG_LAND_R : SIZE[kind]);
@@ -37,8 +39,9 @@ export function planClimb(beats: Beat[], rnd: Rnd): Planned[] {
         const p = b.trail > 1 ? i / (b.trail - 1) : 0;
         put(b.at + i * 0.2, "sprinkle", b.x + (b.to - b.x) * (0.5 - 0.5 * Math.cos(p * Math.PI)), (b.z ?? 0) + Math.sin(p * Math.PI) * 1.2, i % 6, 0.15);
       }
-    } else if ("rock" in b) put(b.at, "land", b.x, b.z ?? 0, LAND_BIG);
-    else put(b.at, b.put, b.x, b.z ?? 0, b.skin ?? 0);
+    } else if ("ember" in b) { put(b.at, "land", b.x, b.z ?? 0, 0, 0.3); out[out.length - 1].ember = true; if (b.rainbow) out[out.length - 1].rainbow = true; }
+    else if ("rock" in b) put(b.at, "land", b.x, b.z ?? 0, LAND_BIG);
+    else { put(b.at, b.put, b.x, b.z ?? 0, b.skin ?? 0); if (b.stay) out[out.length - 1].stay = true; }
   }
   return out.sort((a, b) => a.y - b.y);
 }

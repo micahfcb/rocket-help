@@ -6,6 +6,7 @@ import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from "thre
 import type { LevelState, Phase, PlaceDef, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
 import { caveZ, tunnelCentre } from "../sim/cave.ts";
+import { styleOf } from "./styles.ts";
 
 export type SpaceName = "climb" | "globe" | "inside" | "boss";
 export const spaceOf = (phase: Phase, before: SpaceName): SpaceName => {
@@ -23,9 +24,6 @@ const pose = (): Pose => ({ eye: new Vector3(), at: new Vector3(), up: new Vecto
 
 /** Metres behind, above, ahead of the rocket that the view looks at, sideways, and the lens. Fitted on the hero picture. */
 export const GLOBE_VIEW = { back: 7.4, high: 6.7, ahead: 3.4, drop: 2.5, side: 2.1, fov: 42 };
-
-/** The last picture: metres over the ground and behind the middle of the village, height of the point it looks at, lens. */
-export const WIN_VIEW = { high: 9.5, back: 13, at: 0.5, fov: 40 };
 
 /** The short film of the cave: seconds to go there, to rest and to come back. */
 const FILM = { go: 1, rest: 1.6, back: 0.9 };
@@ -50,7 +48,7 @@ export type Eye = {
 const BOSS = { wide: 12.5, high: 7.2, fov: 26, shift: 0.3 };
 
 /** The middle of the houses that stand together, seen from the side of the sun. The last picture is taken there. */
-function villageOf(place: PlaceDef): { up: Vector3; way: Vector3 } {
+export function villageOf(place: PlaceDef): { up: Vector3; way: Vector3 } {
   const dirs = place.houses.map((h) => new Vector3(...h.dir)), near = (a: Vector3) => dirs.filter((b) => a.angleTo(b) * GLOBE_R < 7.5), group = dirs.map(near).sort((a, b) => b.length - a.length)[0] ?? [new Vector3(...place.arrive.dir)];
   const up = group.reduce((sum, d) => sum.add(d), new Vector3()).normalize();
   return { up, way: new Vector3(0, 1, 0).projectOnPlane(up).normalize() };
@@ -92,7 +90,7 @@ export function createEye(): Eye {
       want.at.copy(p).addScaledVector(v, g.ahead).addScaledVector(u, -g.drop).addScaledVector(s, g.side * hand);
       want.up.copy(u); want.fov = g.fov;
       if (film.t < FILM.go + FILM.rest + FILM.back) {
-        film.t += dt; if (st.phase !== "planet") film.t = 99; else if (st.goal && st.goal.kind !== "cave" && film.t < FILM.go + FILM.rest) film.t = Math.max(FILM.go + FILM.rest, 0); // the player wants to go on
+        film.t += dt; if (st.phase !== "planet") film.t = 99; else if (st.goal && st.goal.kind !== "cave" && st.goal.kind !== "melt" && film.t < FILM.go + FILM.rest) film.t = Math.max(FILM.go + FILM.rest, 0); // the player wants to go on
         const k = MathUtils.smootherstep(film.t, 0, FILM.go) * (1 - MathUtils.smootherstep(film.t, FILM.go + FILM.rest, FILM.go + FILM.rest + FILM.back)), far = u.angleTo(film.stand);
         const stop = far * k; side1.crossVectors(u, film.stand).normalize(); turned.setFromAxisAngle(side1, stop); u0.copy(u).applyQuaternion(turned); q3.copy(film.up).addScaledVector(u0, -film.up.dot(u0)).normalize(); // up and ahead there
         const high = GLOBE_R + 7.6 + 5 * Math.sin(k * Math.PI) * Math.min(1, far), soft = MathUtils.smoothstep(k, 0, 0.45);
@@ -105,7 +103,7 @@ export function createEye(): Eye {
       } else if (st.phase === "gift" || st.phase === "won") {
         // The village that was saved: it stays in the picture between the title and the buttons, and the eye sways a little around it.
         if (home?.of !== place) home = { of: place, ...villageOf(place) };
-        const a = -0.12 + 0.2 * Math.sin(st.t * 0.16), c = Math.cos(a), d = Math.sin(a), w = WIN_VIEW; u.copy(home.up); v.copy(home.way); s.crossVectors(v, u);
+        const w = styleOf(place).win, a = w.turn - 0.12 + 0.2 * Math.sin(st.t * 0.16), c = Math.cos(a), d = Math.sin(a); u.copy(home.up); v.copy(home.way); s.crossVectors(v, u);
         want.eye.copy(u).multiplyScalar(GLOBE_R + w.high).addScaledVector(v, -w.back * c).addScaledVector(s, w.back * d); want.at.copy(u).multiplyScalar(GLOBE_R + w.at); want.up.copy(u); want.fov = w.fov;
       }
     } else if (space === "inside") {

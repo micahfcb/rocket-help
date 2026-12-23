@@ -4,8 +4,8 @@ import { ARENA_X, ARENA_Y, STEP } from "../../contract.ts";
 import { because } from "../goal.ts";
 import { clamp, dist, ease, norm } from "../math.ts";
 import { steerAcross, type Across } from "../steer.ts";
-import { SHOT_SPEED } from "../tuning.ts";
-import { addThing, carry, drop, go, holds, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
+import { HOLD_R, SHOT_SPEED } from "../tuning.ts";
+import { addThing, carry, drop, fillHold, full, go, holds, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
 import { LAND_BIG, sizeOf } from "./climb-plan.ts";
 
 const GAIN = 30; // metres per screen height
@@ -38,7 +38,7 @@ export const bossIntro: PhaseRules = {
 };
 
 export const boss: PhaseRules = {
-  enter(w) { w.s.boss!.t = 1e9; }, // the reveal is over: the boss file starts its first act
+  enter(w) { w.rules.boss.begin(w); },
   step(w, input) {
     const s = w.s, a = arena(w);
     move(w, input);
@@ -53,7 +53,7 @@ export const boss: PhaseRules = {
 };
 
 export const bossOut: PhaseRules = {
-  enter(w) { w.s.shots = []; w.s.rocket.safe = 0; w.s.boss!.t = 0; w.events.push({ e: "bossDone" }); },
+  enter(w) { w.s.shots = []; w.s.rocket.safe = 0; w.rules.boss.out(w, 0); w.events.push({ e: "bossDone" }); },
   step(w, input) {
     move(w, input);
     w.s.boss!.t += STEP;
@@ -85,7 +85,7 @@ const OPEN_PULL = 20;
 /** The pull to an eye or a stalk: narrow to the side, so that the player chooses, and wide in height, so that the rocket need not climb to it. */
 const SPOT_X = 1.7, SPOT_Y = 6;
 function target(w: World, tool: "spray" | "shot"): { to: V3; on: boolean } {
-  const special = w.rules.boss.aims?.(w, tool), side = w.s.boss!.act === w.rules.boss.openAct && tool === "shot" ? OPEN_PULL : SPOT_X;
+  const special = w.rules.boss.aims?.(w, tool), side = (tool === "spray" ? w.rules.boss.water : w.s.boss!.act === w.rules.boss.openAct) ? OPEN_PULL : SPOT_X;
   if (special) {
     const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side && Math.abs(a[1] - p[1]) < SPOT_Y).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
     if (near) return { to: near, on: true };
@@ -110,6 +110,7 @@ function aim(w: World, input: Input) {
   const strength = flame ? 1 : power;
   if (!on || strength < 0.3 || s.phase !== "boss") return;
   const said = w.rules.boss.spray(w, flame ? "fire" : "water", strength, to), a = arena(w);
+  if (said === "hurt") w.events.push({ e: "bossHit", tool: flame ? "fire" : "water", stage: s.boss!.stage, pos: to });
   if (said === "wash") w.events.push({ e: "wash" });
   if (said === "wrong" && a.talk === 0) { a.talk = 1.6; w.events.push({ e: "bossWrong", tool: flame ? "fire" : "water", pos: to }); }
 }
@@ -167,7 +168,9 @@ function drift(w: World, a: Arena) {
     m.age += STEP;
     t.pos = [t.pos[0] + m.vel[0] * STEP, m.y + Math.sin(m.age * 1.3) * 0.7, t.pos[2] + m.vel[2] * STEP];
     if (Math.abs(t.pos[0]) > ARENA_X + 5) { forget(w, a, t); continue; }
-    if (m.age < 0.6 || dist(t.pos, s.rocket.pos) > w.tune.pick + t.r * 0.7) continue;
+    // With full slots, only what beats the boss is caught at once.
+    if (t.kind !== "heart" && t.kind !== need && full(w, t.kind as Found)) { if (!fillHold(t, m.age > 0.6 && dist(t.pos, s.rocket.pos) < HOLD_R)) continue; }
+    else if (m.age < 0.6 || dist(t.pos, s.rocket.pos) > w.tune.pick + t.r * 0.7) continue;
     forget(w, a, t);
     if (t.kind === "heart") { s.hearts = Math.min(s.maxHearts, s.hearts + 1); w.events.push({ e: "heal", pos: t.pos }); continue; }
     w.events.push({ e: "pickup", kind: t.kind, pos: t.pos });

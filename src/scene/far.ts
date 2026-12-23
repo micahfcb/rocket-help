@@ -15,7 +15,7 @@ export type Far = {
   dispose(): void;
 };
 
-export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]): Far {
+export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false): Far {
   const group = new Group(), ball = new Group(); group.name = "far"; group.add(ball);
   const u = {
     ...look, uColour: { value: painted.colour.texture }, uRelief: { value: painted.relief.texture }, uMiddle: { value: new Vector3() }, uSize: { value: 1 }, uFlat: { value: 0 },
@@ -23,7 +23,7 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
     uFireDir: { value: Array.from({ length: 3 }, (_, i) => new Vector3(...(fires[i] ?? [0, 0, 0]))) },
   };
   const land = new ShaderMaterial({
-    uniforms: u, dithering: true,
+    uniforms: u, dithering: true, defines: icy ? { ICY: 1 } : {},
     vertexShader: "uniform float uFlat; varying vec3 vD, vW; void main() { vD = position; vec4 w = modelMatrix * vec4(mix(position, normalize(position) * 16., uFlat), 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
@@ -32,6 +32,10 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
       void main() {
         vec3 d = normalize(vD), out1 = normalize(vW - uMiddle), view = normalize(cameraPosition - vW);
         vec4 paint = textureCube(uColour, d), form = textureCube(uRelief, d);
+        #ifdef ICY
+          // Bare ice: deep water under white cracks, and the light of the hidden fire far below.
+          float bare = smoothstep(.35, .65, form.b), slow = texture2D(uNoise, d.xz * 1.3 + d.y).r; paint.rgb = mix(paint.rgb * .8, mix(vec3(.012, .15, .21), vec3(.05, .36, .44), slow) + paint.rgb * .8, bare);
+        #endif
         vec3 bump = reliefNormal(form, d) - d, n = normalize(out1 + bump * .8);
         float key = max(dot(n, uLight), 0.), edge = 1. - max(dot(out1, view), 0.);
         vec3 c = paint.rgb * (uSunColor * key * .34 * mix(.5, 1., paint.a) + uSky * (.35 + .4 * form.a) * uDim);

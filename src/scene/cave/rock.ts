@@ -16,7 +16,7 @@ type Spike = { x: number; z: number; y0: number; y1: number; r: number };
 
 /** Less than 0 in the hollow, more than 0 in the rock. The flying space of the rules always stays free. */
 export function hollow(place: PlaceDef) {
-  const Z = caveZ(place), R = place.inside.caveR, rnd = randomFrom(77), spikes: Spike[] = [];
+  const Z = caveZ(place), R = place.inside.caveR, rnd = randomFrom(77), spikes: Spike[] = [], icy = place.opening.kind === "ice";
   for (let i = 0; i < 26; i++) { // hanging from the roof, in three groups
     const a = Math.floor(rnd() * 3) * 2.1 + rnd() * 1.1 + 0.5, r = 4.5 + rnd() * (R - 5.5), top = Math.sqrt(Math.max(1, R * R - r * r));
     spikes.push({ x: Math.cos(a) * r, z: Z + Math.sin(a) * r, y0: top + 1.5, y1: top - 1.6 - rnd() * 3.4 * (r > 8 ? 1.3 : 0.7), r: 0.55 + rnd() * 0.8 });
@@ -28,7 +28,8 @@ export function hollow(place: PlaceDef) {
   for (const a of [-0.75, -2.2, 3.05]) spikes.push({ x: Math.cos(a) * (R - 0.4), z: Z + Math.sin(a) * (R - 0.4), y0: CAVE_FLOOR - 1, y1: 14, r: 0.95 }, { x: Math.cos(a) * (R - 0.4), z: Z + Math.sin(a) * (R - 0.4), y0: 12, y1: CAVE_FLOOR + 3, r: 1.1 });
   return (x: number, y: number, z: number): number => {
     const [cx, cy] = tunnelCentre(place, Math.min(0, z)), low = noise3(x * 0.16 + 40, y * 0.2 + 40, z * 0.16 + 90), mid = noise3(x * 0.45 + 40, y * 0.62 + 40, z * 0.45 + 140);
-    const layers = Math.max(0, Math.sin(y * 1.7 + low * 9)) ** 1.5 * 1.05;
+    // Stone lies in layers. Ice hangs in tall folds.
+    const layers = icy ? Math.abs(Math.sin(Math.atan2(x - cx, z < -place.inside.length + 4 ? z - Z : y - cy) * 5 + low * 5)) * 1.25 : Math.max(0, Math.sin(y * 1.7 + low * 9)) ** 1.5 * 1.05;
     const wide = low * 3 + mid * 1.5 + layers;
     let tunnel = Math.hypot(x - cx, (y - cy) * 1.06) - (TUNNEL_R + 0.25 + wide * 0.8);
     tunnel = softMax(tunnel, cy - TUNNEL_R + 0.75 + mid * 0.5 - y, 1.6); // a flatter floor

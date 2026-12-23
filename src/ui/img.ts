@@ -1,11 +1,17 @@
 /** Every picture of the interface by its file name. The build gives each a name with a hash, so no old copy stays on a device. */
 const files = import.meta.glob<string>("./img/*.webp", { eager: true, query: "?url&no-inline", import: "default" });
 
+/** The same pictures twice as large, for those that are seen large. */
+const larger = import.meta.glob<string>("./img/sharp/*.webp", { eager: true, query: "?url&no-inline", import: "default" });
+
+/** The small ones fit a screen of 800 real pixels in height, such as the 8 inch tablet. */
+const sharp = Math.min(innerWidth, innerHeight) * devicePixelRatio > 960;
+
 /** One clear pixel, for a picture that is not made yet. */
 const NOTHING = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 export const has = (name: string): boolean => `./img/${name}.webp` in files;
-export const img = (name: string): string => files[`./img/${name}.webp`] ?? NOTHING;
+export const img = (name: string): string => (sharp && larger[`./img/sharp/${name}.webp`]) || files[`./img/${name}.webp`] || NOTHING;
 
 const kept: HTMLImageElement[] = [];
 
@@ -20,4 +26,5 @@ export function preload(names: string[]): Promise<unknown> {
 }
 
 export const PLAY_PICTURES = ["water", "water-glass", "water-fire", "fire", "slot", "small-glass", "slot-fire", "pipe3", "launch", "launch-cap",
-  "knob", "heart-on", "heart-off", "gauge", "gauge-fire", "strip", "flame-strip", "flame", "flame-off", "glove", "pointer", "heart-big", "heart-boss", "gold", "caustic", "wheel", "star", "ornament", "land"];
+  "button-pause", "heart-on", "heart-off", "gauge", "gauge-fire", "strip", "flame-strip", "flame", "flame-off", "glove", "pointer", "heart-big", "heart-boss", "gold", "caustic", "wheel", "star", "ornament", "land", "tool-wheel", "tool-star", "tool-ornament", "tool-land", "port", "button-done", "gift", "kid", "do-climb", "do-cave", "do-give",
+  "try-spray", "try-spray-low", "try-bonk", "try-throw", "boss-egg"];

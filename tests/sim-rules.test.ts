@@ -109,6 +109,35 @@ test("weapons: a pickup gives 3 shots, and the slot is empty after them", () => 
   let i = 0; const ev = g.run(3, () => press({ slots: [i++ % 40 < 5, false, false] }));
   assert.equal(count(ev, "shoot"), 3); assert.equal(g.s.slots[0], null);
 });
+test("climb: the first fire comes before second 15, waits for the player, and 0.8 s of water put it out", () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const g = at("climb", {}, seed), lump = () => g.s.fires.find((f) => f.adrift); g.run(12, IDLE, () => !!lump() && lump()!.pos[1] - g.s.rocket.pos[1] < 10); assert.ok(lump(), "it is there"); assert.ok(g.s.time < 13);
+    g.run(1.5); assert.ok(Math.abs(lump()!.pos[1] - g.s.rocket.pos[1] - 9) < 2, "it stays ahead"); g.level.step(press({ tap: lump()!.pos })); assert.equal(g.s.goal!.kind, "fire"); g.run(1); assert.ok(g.s.jet.aimOn);
+    const ev = g.run(1.1, WATER); assert.ok(ev.some((e) => e.e === "fireOut" && !e.last)); assert.ok(g.s.things.filter((t) => t.kind === "sprinkle").length >= 6);
+  }
+});
+test("climb: with full slots nobody swaps by accident, and a tap swaps", () => {
+  const start = () => { const g = at("climb"); g.s.slots = [{ kind: "wheel", left: 3 }, { kind: "star", left: 3 }]; return g; }, orn = (g: ReturnType<typeof at>) => g.s.things.find((t) => t.kind === "ornament");
+  const still = start(); assert.ok(!has(still.run(30), "swap")); assert.deepEqual(still.s.slots.map((x) => x!.kind), ["wheel", "star"]);
+  const g = start(); g.run(20, IDLE, () => !!orn(g) && orn(g)!.pos[1] - g.s.rocket.pos[1] < 14); g.level.step(press({ tap: orn(g)!.pos })); assert.ok(has(g.run(3), "swap")); assert.deepEqual(g.s.slots.map((x) => x!.kind), ["wheel", "ornament"]);
+});
+/** The cave at the moment when the hidden fire has thrown its two small flames. */
+function thrown(spray: boolean, seconds = 2.2) {
+  const g = at("inside"); g.run(5); const f = g.s.fires[0]; f.size = 2.4; f.wet = 0;
+  const ev = g.run(seconds, () => { g.s.tank = 1; if (spray) f.wet = 1; return IDLE; }); assert.ok(has(ev, "fireFed")); assert.equal(g.s.fires.length, 3); return { ...g, big: f, small: g.s.fires.slice(1) };
+}
+test("the hidden fire takes a deep breath at half size and throws two small flames. Water in the breath makes them tiny", () => {
+  const dry = thrown(false), wet = thrown(true); assert.ok(wet.small[0].size < 0.8 && dry.small[0].size > 1.4); assert.ok(wet.big.size < dry.big.size);
+});
+test("pink: the thrown flames count as the big one, never grow, and go out with it", () => {
+  const g = thrown(false); assert.ok(g.small.every((f) => f.source === g.big.source && f.source !== undefined)); const was = g.small[0].size;
+  g.run(25, () => { g.s.hearts = 5; g.s.rocket.pos = [0, -1.7, -51]; return IDLE; }); assert.equal(g.small[0].size, was);
+  g.big.size = 0; const ev = g.run(0.05); assert.equal(count(ev, "fireOut"), 2); assert.ok(ev.some((e) => e.e === "fireOut" && e.last)); assert.equal(g.s.phase, "exit");
+});
+test("pink: a touch of water puts a thrown flame out at once", () => {
+  const g = thrown(false), f = g.small[0]; g.level.step(press({ tap: f.pos })); g.run(3, IDLE, () => !!g.s.jet.aimOn && dist(g.s.rocket.pos, f.pos) < 8); g.s.tank = 1; const from = g.s.time;
+  g.run(2, WATER, () => f.size === 0); assert.equal(f.size, 0); assert.ok(g.s.time - from < 0.5, `${g.s.time - from}`); assert.ok(g.big.size > 0);
+});
 test("weapons: holding the button shoots once", () => {
   const g = at("boss"); carry(g.w, "star"); assert.equal(count(g.run(2, press({ slots: [true, false, false] })), "shoot"), 1);
 });
@@ -157,7 +186,27 @@ test("quiet help: a short climb after one loss, longer openings and slower fires
 
 test("presents: ten kids, every gift counts, and the goal needs all", () => {
   const g = at("presents"); assert.equal(g.s.presents.total, 10);
-  g.run(PRESENT_TIME + 5); assert.equal(g.s.phase, "gift"); assert.equal(g.s.goals.allPresents, false);
+  g.run(PRESENT_TIME * 2, IDLE, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift"); assert.equal(g.s.goals.allPresents, false);
+});
+test("presents: who catches one and then touches nothing is flown to the nearest child, and the state says which", () => {
+  let flown = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = at("presents", {}, seed), t = g.s.things.filter((x) => x.kind === "present")[6 + (seed % 3)]; g.s.things = [t]; g.level.step(press({ tap: t.pos })); // a child that stands alone
+    g.run(12, IDLE, () => g.s.presents.held + g.s.presents.given > 0); if (g.s.presents.given) continue; // the child stood right there
+    flown++; assert.equal(g.s.presents.held, 1, `seed ${seed}: caught`); g.run(0.05);
+    const to = g.s.give; assert.ok(to, "a child is marked"); assert.equal(g.s.goal?.kind, "kid"); assert.equal(g.s.goal!.id, to.kid);
+    const ev = g.run(12, IDLE, () => g.s.presents.given > 0); assert.ok(has(ev, "give"), `seed ${seed}: given`); assert.ok(g.s.kidsGiven!.length); assert.ok(g.s.presents.held || g.s.give === null);
+  }
+  assert.ok(flown > 6, `${flown}`);
+});
+test("presents: who steers is left alone, and is flown on after letting go", () => {
+  const g = at("presents"), t = g.s.things.find((x) => x.kind === "present")!; g.level.step(press({ tap: t.pos })); g.run(12, IDLE, () => g.s.presents.held > 0);
+  g.run(1.5, press({ touch: true, hold: [0, -1] })); assert.equal(g.s.goal, null); assert.ok(g.s.give || g.s.presents.held === 0);
+  if (g.s.presents.held) { g.run(0.5); assert.equal(g.s.goal, null); g.run(1); assert.ok(g.s.goal); }
+});
+test("presents: no time limit while the player does something, and an end when nobody does", () => {
+  const g = at("presents"); g.s.things = []; for (let i = 0; i < 6; i++) { g.level.step(press({ tap: g.s.rocket.pos })); g.run(PRESENT_TIME * 0.6); assert.equal(g.s.phase, "presents"); assert.equal(g.s.party, 0); }
+  g.run(PRESENT_TIME * 0.5); assert.ok(g.s.party > 0);
 });
 test("gift: two different new powers, one is taken, then the level is won", () => {
   const g = at("gift"); const [a, b] = g.s.offer!; assert.notEqual(a, b);

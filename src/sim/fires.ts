@@ -4,6 +4,7 @@
  *   (none)  stands still and grows. A big one takes a whole tank.
  *   creep   moves toward something that must not burn. Water holds it back.
  *   leap    at half size it draws breath and leaps once. A spark shows the landing place. No spark, no leap.
+ *   sway    wanders to and fro with the breath of the planet. Water holds it.
  *   group   small flames that light each other again. A quick sweep with a full tank wins.
  *
  * The picture needs nothing new for them: they are entries in `state.fires` that move, grow, and end.
@@ -61,6 +62,7 @@ export function stepFires(w: World) {
     if (!b) continue; // a spark that just ended
     if (b.way?.kind === "group") f.breath = 0;
     if (b.way?.kind === "creep") creep(w, f, b.way.to, b.way.speed);
+    if (b.way?.kind === "sway") sway(w, f, b, b.way.to);
     if (b.way?.kind === "leap") leap(w, f, b, b.way.to);
   }
   for (const f of w.s.fires) { const b = w.burns.get(f.id)!; if (b.way?.kind === "group") relight(w, f, b, b.way.again); }
@@ -72,6 +74,15 @@ function creep(w: World, f: Fire, to: Dir, speed: number) {
   if (left < 0.01) return;
   const next = norm(rotate(dir, norm(cross(dir, to)), Math.min(left, by)));
   f.pos = surfacePoint(def, next); f.normal = groundNormal(def, next);
+}
+
+/** The breath pushes it to and fro. Water holds it. `b.t`: 0 at its own place, 1 at `to`. */
+function sway(w: World, f: Fire, b: Burn, to: Dir) {
+  if (f.size === 0 || f.wet > 0.1) return;
+  const def = w.rules.def, want = smooth(0.5 + 0.5 * (w.s.breath ?? 0));
+  b.t += Math.max(-STEP / 1.6, Math.min(STEP / 1.6, want - b.t));
+  const dir = norm(rotate(b.from, norm(cross(b.from, to)), angle(b.from, to) * b.t));
+  f.pos = surfacePoint(def, dir); f.normal = groundNormal(def, dir);
 }
 
 function leap(w: World, f: Fire, b: Burn, to: Dir) {

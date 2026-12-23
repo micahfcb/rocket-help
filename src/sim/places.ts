@@ -9,6 +9,7 @@ import type { HideRules } from "./hiding.ts";
 import type { Gentle } from "./tuning.ts";
 import { iceRules } from "./places/ice.ts";
 import { pinkRules } from "./places/pink.ts";
+import { redRules } from "./places/red.ts";
 
 export type PlaceRules = {
   def: PlaceDef;
@@ -28,11 +29,12 @@ export type PlaceRules = {
 };
 
 /** Order on the map. A place that is not finished keeps its stop there, but stays dark. */
-export const ORDER: PlaceId[] = ["pink", "ice", "belly", "gift", "houses", "p6", "p7", "p8", "p9", "p10", "p11"];
+export const ORDER: PlaceId[] = ["pink", "ice", "red", "gift", "houses", "p6", "p7", "p8", "p9", "p10", "p11"];
 
 const PLACES: Partial<Record<PlaceId, PlaceRules>> = {
   pink: pinkRules,
   ice: iceRules,
+  red: redRules,
 };
 
 /** Published. To publish a place, add it here when its picture and its sound are ready too. */

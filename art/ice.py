@@ -19,11 +19,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib
 import numpy as np
 from geo import *
 from geo import _from_bm, _to_bm, bmesh
+import studio
 from studio import Studio, say
 import mats
 from village import _beam, _fine, _flat, _lo_beam, arch, frames, frame_ring, no_floor, outward, rect, sheet, soft_box, stamp, stones_band
 
-OUT = sys.argv[1]; DO = [a for a in sys.argv[2:] if a in ("clay", "color", "bake", "mesh", "count")] or ["clay"]; ONLY = [a for a in sys.argv[2:] if a not in DO]
+OUT = sys.argv[1]; DO = [a for a in sys.argv[2:] if a in ("clay", "color", "bake", "mesh", "count")] or ["clay"]; ONLY = [a for a in sys.argv[2:] if a not in DO and not a.startswith("to=")]; studio.MODELS = next((a[3:] for a in sys.argv if a.startswith("to=")), studio.MODELS)
 rnd = np.random.RandomState(12)
 HI = lambda d, a, b: a if d else b
 unit = lambda v: np.asarray(v, float) / np.linalg.norm(v)
@@ -76,28 +77,105 @@ def mound(st, r, h, seed, at=(0, 0), stretch=1.0):
     st.both(form, "snow", cage=.08, dens=.5); alone(st, (0, 20, 0), len(st.his) - 1, len(st.los) - 1)
 
 
-def plate(outline, thick, seed, lean=.30):
-    """A piece of broken lake ice: flat above and below, with slanted broken sides."""
-    q = np.random.RandomState(seed); o = np.array(outline, float); n = len(o); g = box(6, thick, 6); planes = []; mid = o.mean(0)
-    for i in range(n):
-        a, b = o[i], o[(i + 1) % n]; e = b - a; no = np.array([e[1], -e[0]]) / np.linalg.norm(e); no = no if no @ (a - mid) > 0 else -no; s = q.uniform(-lean, lean)
-        planes.append(((a[0], 0, a[1]), unit((no[0], s, no[1]))))
-        if q.rand() < .55: planes.append(((*(a * .45 + b * .55 - no * q.uniform(.02, .05)),)[:1] + (thick * q.uniform(.15, .35),) + ((a * .45 + b * .55 - no * .03)[1],), unit((no[0], q.uniform(.7, 1.3), no[1]))))
-    return cut(g, planes)
+def floe(outline, thick, seed, top=.74, shift=(0, 0), back=0):
+    """A plate of old sea ice in its own space, y through the thickness: three layers that broke at different places, so that ledges show.
+    back: size of a fourth layer that is left on the underside, for plates that also show that side.
+    Gives the light form and a function that makes the detailed one. Both have the same shell-shaped bites."""
+    q = np.random.RandomState(seed); o = np.array(outline, float); n = len(o); mid = o.mean(0); R = np.abs(o - mid).max(); rings = []; cuts = np.array([-.5, q.uniform(-.24, -.10), q.uniform(.12, .26), .5]) * thick
+    sheets = [(q.uniform(.86, .94), -.4), (1.0, 0), (top, 1.0)]
+    if back: sheets = [(back, -2.2), (.97, -.3), *sheets[1:]]; cuts = np.array([-.62, -.30, -.05, .22, .5]) * thick
+    for l, (big, off) in enumerate(sheets):
+        for y in cuts[l:l + 2]: rings.append((y, mid + (o - mid) * big * (1 + q.uniform(-.05, .05, (n, 1))) + np.array(shift) * off + q.uniform(-.035, .035, (n, 2)) * R))
+    v = [(a[0], y, a[1]) for y, r in rings for a in r]; f = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(len(rings) - 1) for i in range(n)] + [tuple(range(n)), tuple(range(len(v) - n, len(v)))[::-1]]
+    g = Geo(v, f); vol = sum(np.dot(g.v[p[0]], np.cross(g.v[p[a]], g.v[p[a + 1]])) for p in g.f for a in range(1, len(p) - 1)); g = g if vol > 0 else g.flip(); bites = []
+    for _ in range(9 if back else 5):          # shell-shaped breaks: balls that bite into the rims
+        y, r = rings[q.choice([0, 0, 1, 3, 5, 7] if back else [1, 3, 3, 5, 5])]; i = q.randint(n); t = q.uniform(.15, .85); c = r[i] * (1 - t) + r[(i + 1) % n] * t; out = unit(c - mid); b = q.uniform(.55, 1.0) * thick; bites.append((np.array([c[0] + out[0] * b * .62, y + b * q.uniform(.1, .5) * (-1 if y < -.4 * thick and back else 1), c[1] + out[1] * b * .62]), b, np.array([c[0], y, c[1]])))
+    def bite(p, ripple):
+        p = p.copy()
+        for c, b, rim in bites:
+            w = p - c; d = np.linalg.norm(w, axis=1); m = d < b
+            if m.any(): e = w[m] / np.maximum(d[m], 1e-6)[:, None]; at = c + e * b; p[m] = c + e * (b + ripple * np.sin(np.linalg.norm(at - rim, axis=1) * 62) * (.4 + noise(at, 3, seed)))[:, None]
+        return p
+    def fine():
+        h = _fine(bevel(g, .016, 1, 18), .034); p = bite(h.v, .007); no = normals(Geo(p, h.f, [])); side = smoothstep(.85, .45, np.abs(no[:, 1])); flat = 1 - side
+        lay = p[:, 1] / thick * 7 + 1.1 * noise(p, 1.3, seed + 2); saw = (lay - np.floor(lay)) ** 2          # thin yearly layers in the broken sides
+        step = noise(p, 1.5, seed + 4) * 2.6 + .3; step = np.floor(step) + smoothstep(.40, .52, step - np.floor(step))       # sheets that flaked off the big faces
+        chip = np.maximum(0, noise(p, 6, seed + 5) - .30) * .10
+        return push(Geo(p, h.f, h.seams), -side * saw * .020 + flat * step * .032 + fbm(p, 2.2, 2, seed + 8) * .012 - chip)
+    return Geo(bite(g.v, 0), g.f, g.seams), fine, rings
+
+
+_crumb = cut(box(1, 1, 1), [((.3, .2, 0), unit((1, .5, .2))), ((-.2, .3, .1), unit((-.6, 1, .3))), ((0, 0, .3), unit((.2, -.4, 1)))])
+
+
+def crushed(rings, seed, q):
+    """Splinters of ice pressed out along the ledges and the rims."""
+    P = []
+    for y, r in (*rings[-4:], *(rings[:3] if len(rings) > 6 else ())):
+        n = len(r)
+        for i in range(n):
+            if q.rand() < .62: continue
+            m = q.randint(9, 20); t = q.normal(q.uniform(.2, .8), .09, m).clip(0, 1); c = r[i][None] * (1 - t[:, None]) + r[(i + 1) % n][None] * t[:, None]; P += [(a[0] + q.normal() * .020, y + q.normal() * .012, a[1] + q.normal() * .020) for a in c]
+    P = np.array(P); m = len(P); X = q.normal(size=(m, 3)); X /= np.linalg.norm(X, axis=1)[:, None]; Y = np.cross(X, q.normal(size=(m, 3))); Y /= np.linalg.norm(Y, axis=1)[:, None]; return stamp(_crumb, P, X, Y, np.cross(X, Y), q.uniform(.03, .10, (m, 1)) * q.uniform(.5, 1.2, (m, 3)))
+
+
+def packed(outline, h, d, seed, lee=(0, 1)):
+    """Wind-packed snow on a plate: thin on the side of the wind, thick on the other, where a round lip hangs over the edge."""
+    o = np.array(outline, float); c = o.mean(0); n = len(o); k = HI(d, 16, 1); ring = np.concatenate([np.linspace(o[i], o[(i + 1) % n], k, endpoint=False) for i in range(n)]) if d else o; lee = np.array(unit(lee)); R = np.abs((o - c) @ lee).max()
+    if d:
+        for _ in range(14): ring = (np.roll(ring, 1, 0) + ring * 2 + np.roll(ring, -1, 0)) / 4
+        a = np.arctan2(ring[:, 0], ring[:, 1]); ring = c + (ring - c) * (1.03 + .03 * np.sin(a * 5 + seed) + .02 * np.sin(a * 11 + seed * 2))[:, None]
+    m = len(ring); rows = [(.96, -.55), (1.07, .10), (.92, 1.0), (.45, 1.12)] if not d else [(.90, -.50), (.98, -.52), (1.04, -.40), (1.07, -.12), (1.07, .20), (1.04, .55), (.98, .86), (.90, 1.0), (.78, 1.07), (.6, 1.11), (.4, 1.12), (.2, 1.12)]; v = []
+    for s, y in rows:
+        w = ((ring - c) @ lee) / R * s; w01 = smoothstep(-1.0, .9, w); tall = h * (.34 + .90 * w01); q = c + (ring - c) * (1 + (s - 1) * (.35 + .9 * w01) if s > .96 else s)[:, None] if s > .96 else c + (ring - c) * s
+        v += list(np.stack([q[:, 0], np.where(y < 0, y * h * w01 * 1.2 - .01, y * tall), q[:, 1]], 1))
+    v.append((c[0], h * (.34 + .90 * float(smoothstep(-1.0, .9, 0.0))) * 1.12, c[1])); r = len(rows)
+    f = [(j * m + i, j * m + (i + 1) % m, (j + 1) * m + (i + 1) % m, (j + 1) * m + i) for j in range(r - 1) for i in range(m)] + [((r - 1) * m + i, (r - 1) * m + (i + 1) % m, r * m) for i in range(m)]
+    g = Geo(v, f, []); g = g if normals(g)[-1][1] > 0 else g.flip(); return push(g, (fbm(g.v, 1.7, 2, seed) * .055 + fbm(g.v, 5, 2, seed) * .010) * smoothstep(-.5, .6, g.v[:, 1] / h)) if d else g
 
 
 def slab(st, k):
-    P = [[([(-1.0, -.55), (-.25, -.80), (.80, -.62), (1.05, .10), (.45, .72), (-.70, .60)], .34, (0, .52, -.05), (38, -12, 6), 1), ([(-.55, -.40), (.35, -.50), (.62, .20), (.05, .52), (-.52, .30)], .28, (.62, .18, .62), (-14, 30, -16), 2), ([(-.40, -.30), (.30, -.34), (.42, .24), (-.20, .36)], .24, (-.72, .10, .58), (12, 10, 10), 3)],
-         [([(-.60, -.85), (.42, -.95), (.66, .20), (.10, .98), (-.56, .60)], .30, (-.10, .78, 0), (72, 14, 10), 4), ([(-.55, -.62), (.50, -.70), (.62, .30), (-.10, .70), (-.62, .20)], .26, (.42, .46, .22), (58, -34, -8), 5), ([(-.45, -.35), (.38, -.42), (.50, .28), (-.22, .42)], .26, (-.50, .10, .55), (8, 40, -10), 6)],
-         [([(-.95, -.50), (.20, -.72), (.92, -.20), (.70, .50), (-.40, .70)], .26, (0, .10, 0), (7, 0, -5), 7), ([(-.40, -.36), (.36, -.30), (.40, .26), (-.18, .42)], .24, (.28, .30, -.12), (-9, 24, 12), 8)]][k]
-    for i, (o, th, at, (rx, ry, rz), seed) in enumerate(P):
-        place = lambda g: g.rot("x", rx).rot("z", rz).rot("y", ry).move(*at); g = place(plate(o, th, seed)); low = -.16
-        if g.v[:, 1].min() < low: g = cut(g, [((0, low, 0), (0, -1, 0))])
-        ice_piece(st, g, 80 + seed, dens=.62)
-        snowy = (i == 0 and rx < 50) or k == 2
-        if snowy: st.both(lambda d: place(blanket(np.array(o) * [.93, .86] + [.02, -.08 if rx > 20 else 0], .08, d, seed).move(0, th / 2 - .015, 0)), "snow", cage=.045, dens=.55)
-        if snowy and "bake" in DO: st.apart((0, 6 + 3 * i, 0))
-    if k == 1: mound(st, .62, .24, 71, (-.08, .30), 1.35)
+    """Pressed-up sea ice for the skyline of the planet: thick plates in layers, leaning on each other over rubble."""
+    big = [(-1.05, -.62), (-.30, -.86), (.62, -.74), (1.08, -.10), (.72, .58), (-.12, .80), (-.92, .46)]; mid = [(-.66, -.44), (.10, -.62), (.70, -.30), (.58, .36), (-.06, .56), (-.70, .22)]; tall = [(-.66, -.70), (-.34, -1.16), (.10, -.84), (.46, -.98), (.80, -.22), (.52, .30), (.64, .98), (-.42, 1.0), (-.78, .16)]; low = [(-.46, -.34), (.12, -.48), (.52, -.10), (.28, .40), (-.40, .30)]
+    P = [[(big, .50, (0, .58, -.10), (32, -10, 7), 1, .80, (-.02, -.10)), (mid, .40, (.62, .20, .66), (-20, 30, -14), 2, .72, (.06, 0)), (low, .42, (-.80, .16, .56), (24, 14, 18), 3, .8, (0, 0))],
+         [(tall, .46, (-.14, .76, -.06), (72, 12, 9), 4, .72, (.05, .12)), (mid, .44, (.52, .42, .10), (56, -36, -24), 5, .74, (-.04, .06)), (low, .40, (-.62, .12, .52), (18, 40, -16), 6, .8, (0, 0))],
+         [(big, .34, (-.05, .10, 0), (6, 4, -5), 7, .78, (.06, -.04)), (mid, .32, (.26, .38, -.16), (-10, 26, 9), 8, .76, (0, .04))]][k]; q = np.random.RandomState(300 + k)
+    def far(g, mat, off, dens, hard=25):          # the light version for slow devices, painted from the same detailed form
+        st.model(f"slab{k}far", st.place[f"slab{k}"]); st.lo(no_floor(cut(g, [((0, -.12, 0), (0, -1, 0))]) if g.v[:, 1].min() < -.12 else g), mat, cage=.13, dens=dens, hard=hard); st.los[-1].aside = np.array(off, float) * ("bake" in DO); st.model(f"slab{k}", st.place[f"slab{k}"])
+    def few(rings, i):
+        pick = [rings[0], rings[-3], rings[-1]] if i < 2 else [rings[0], rings[-1]]; n = len(pick[0][1]); g = Geo([(a[0], y, a[1]) for y, r in pick for a in r], [(j * n + a, j * n + (a + 1) % n, (j + 1) * n + (a + 1) % n, (j + 1) * n + a) for j in range(len(pick) - 1) for a in range(n)] + [tuple(range(n)), tuple(range((len(pick) - 1) * n, len(pick) * n))[::-1]]); vol = sum(np.dot(g.v[p[0]], np.cross(g.v[p[a]], g.v[p[a + 1]])) for p in g.f for a in range(1, len(p) - 1)); return g if vol > 0 else g.flip()
+    for i, (o, th, at, (rx, ry, rz), seed, top, shift) in enumerate(P):
+        place = lambda g: g.rot("x", rx).rot("z", rz).rot("y", ry).move(*at); lo, fine, rings = floe(o, th, seed, top, shift, .66 if seed == 4 else 0); first = len(st.his), len(st.los); under = lambda g: cut(g, [((0, -.16, 0), (0, -1, 0))]) if g.v[:, 1].min() < -.16 else g
+        axis = place(Geo([(0, 0, 0), (0, 1, 0)], [])).v; name = f"sea{k}{i}"; sea_ice(name, axis[1] - axis[0], axis[0], th, seed); st.hi(place(fine()), name, hard=60); st.hi(place(crushed(rings, seed, q)), "crumbs", hard=30)
+        g = under(place(lo)); st.lo(no_floor(g), name, cage=.075, dens=[1.05, .80, .70][i], hard=25); alone(st, (0, 60 + 4 * i, 0), *first); far(place(few(rings, i)), name, (0, 60 + 4 * i, 0), .42)
+        if rx < 45 and i < 2:
+            crown = rings[-1][1]; snow = lambda d: place(packed(crown * [.90, .86] + [.03, .07], .13 if i == 0 else .09, d, seed, (.25, 1) if rx > 0 else (.3, -1)).move(0, th / 2 + .012, 0)); st.both(snow, "snow", cage=.07, dens=.6); alone(st, (0, 80 + 4 * i, 0), len(st.his) - 1, len(st.los) - 1)
+            if i == 0: m = len(crown); edge = [crown.mean(0) + (crown - crown.mean(0)) * k * [.90, .86] + [.03, .07] for k in (1.03, .80)]; lid = [(a[0], y, a[1]) for a_, y in zip(edge, (.01, .13)) for a in a_]; cap = Geo(lid, [(a, (a + 1) % m, m + (a + 1) % m, m + a) for a in range(m)] + [tuple(range(m, 2 * m))]); cap = cap if normals(cap)[m][1] > 0 else cap.flip(); far(place(cap.move(0, th / 2, 0)), "snow", (0, 80, 0), .30, 180)
+        if rx > 45:          # a cornice on the upper rim of a standing plate
+            ring = rings[-3][1]; up = place(Geo([(a[0], 0, a[1]) for a in ring], [])).v; best = int(np.argmax(up[:, 1])); n = len(up); a, b, c = up[(best - 1) % n], up[best], up[(best + 1) % n]; steep = lambda e: min(.92, .34 / max(.2, float(b[1] - e[1]))); ka, kc = steep(a), steep(c); line = np.array([b + (a - b) * ka, b + (a - b) * ka * .5, b, b + (c - b) * kc * .5, b + (c - b) * kc]) + [0, -.01, .02]
+            st.both(lambda d: sweep(spline(line, HI(d, 60, 5)), np.interp(np.linspace(0, 1, HI(d, 60, 5)), [0, .3, .55, .8, 1], [.03, .10, .115, .09, .03]) * (.9 if i else 1.15), HI(d, 30, 5), up=(0, 0, 1), caps=False).warp(lambda v: v), "snow", cage=.06, dens=.7); alone(st, (0, 90 + 4 * i, 0), len(st.his) - 1, len(st.los) - 1); far(sweep(line[[0, 2, 4]], np.array([.05, .11, .05]) * (.9 if i else 1.1), 4, up=(0, 0, 1), caps=False), "snow", (0, 90 + 4 * i, 0), .30, 180)
+    spots = [[(-.30, 1.02, .15), (.16, .98, .20), (-1.15, .10, .15), (1.12, -.10, .18), (.78, 1.16, .11)], [(.02, .74, .19), (.42, .86, .13), (-1.0, .16, .14), (1.05, .42, .17), (-.24, .98, .11)], [(.98, .52, .15), (-.62, .84, .16), (.30, .92, .11)]][k]; first = len(st.his), len(st.los)
+    for i, (x, z, r) in enumerate(spots):          # rubble
+        g = cut(box(2 * r, 1.5 * r, 1.7 * r), [(unit(n) * r * u, unit(n)) for n, u in ((q.normal(size=3), q.uniform(.62, .8)) for _ in range(4))]).rot("x", q.uniform(-30, 30)).rot("y", q.uniform(0, 360)).move(x, r * .35, z); st.hi(icy(g, 400 + 10 * k + i, .03, .8), "rubble", hard=60); st.lo(no_floor(g), "rubble", cage=.03, dens=.6, hard=25)
+    alone(st, (0, 100, 0), *first)
+    mound(st, [.62, .60, .45][k], [.13, .20, .09][k], 70 + k, [(0, .62), (-.05, .34), (.55, .50)][k], 1.35)
+
+
+def sea_ice(name, axis, centre, thick, seed):
+    """Thick ice: nearly black blue in the middle of a plate, turquoise toward every break, white where it is crushed.
+    The dark part of the paint tells the shader how thick the ice is (see `ICE` in src/scene/models.ts)."""
+    s = mats.Surface(name, glass=1.0); s.soft = .58; r = np.random.RandomState(900 + seed); along = lambda v, o=0.0: s.sub(s.add(s.add(s.mul(s.axis(0), float(v[0])), s.mul(s.axis(1), float(v[1]))), s.mul(s.axis(2), float(v[2]))), float(np.dot(v, centre)) + o)
+    y = along(axis); rough = s.noise(4.5, 5); wide, mid, near = s.edge(.26), s.edge(.10), s.edge(.030); cloud = s.noise(1.3, 3, warp=.8)
+    c = s.mix(s.ramp(cloud, .32, .70), "#05203a", "#0b4766"); c = s.mix(s.mul(wide, .75), c, "#1a7d98"); c = s.mix(s.mul(mid, .80), c, "#5cc6cf")
+    band = s.math("SINE", s.add(s.mul(y, 46 / max(thick, .3) * .5), s.mul(s.noise(1.6, 2), 7))); side = s.inv(s.ramp(s.math("ABSOLUTE", s.add(s.add(s.mul(s.normal(0), float(axis[0])), s.mul(s.normal(1), float(axis[1]))), s.mul(s.normal(2), float(axis[2])))), .55, .85))
+    c = s.mix(s.mul(s.mul(s.ramp(band, .45, .95), side), .62), c, "#a8e4e6"); c = s.mix(s.mul(s.mul(s.ramp(band, -.55, -.95), side), .45), c, "#0a3d5c")
+    x = unit(np.cross(axis, [.2, .3, 1])); z = np.cross(x, axis)
+    for i in range(3 if seed == 4 else 2):          # one or two long cracks that go through the plate, each with a milky veil on one side
+        a = r.uniform(0, TAU); v = x * math.cos(a) + z * math.sin(a) + np.array(axis) * r.uniform(-.5, .5); d = s.add(along(v, r.uniform(-.30, .30)), s.mul(s.sub(s.noise(1.8, 4), .5), .55)); line = s.ramp(s.math("ABSOLUTE", d), .036, .010); veil = s.mul(s.ramp(d, .30, .0), s.math("GREATER_THAN", d, 0.0)); keep = s.ramp(s.noise(1.5, 1), .40, .52) if i else 1.0
+        c = s.mix(s.mul(s.mul(veil, keep), .60), c, "#8fd8de"); c = s.mix(s.mul(s.mul(line, keep), .95), c, "#f2fdff")
+    where = s.ramp(s.noise(2.1, 2), .54, .66); drops = s.mul(s.big(s.ramp(s.cells(9), .30, .20), s.ramp(s.cells(19), .28, .16)), where); c = s.mix(s.mul(drops, .85), c, "#d4f4f8")
+    crush = s.mul(s.ramp(s.add(s.mul(near, .75), s.mul(rough, .75)), .72, .92), 1.0); c = s.mix(crush, c, "#f4fdff"); up = s.mul(s.ramp(s.normal(1), .50, .78), s.ramp(s.add(s.mul(s.noise(3.4, 4), 1.0), s.mul(s.inv(s.cavity(.16)), .5)), .44, .56)); c = s.mix(up, c, "#fbf8f2")
+    return s.finish(c, s.add(.27, s.big(s.mul(crush, .5), s.mul(up, .7))), s.add(rough, s.mul(band, .1)), .12, .02)
 
 
 def blanket(outline, h, d, seed):
@@ -602,7 +680,7 @@ def snow_surface(name="snow"):
 
 
 def surfaces():
-    ice_surface("ice"); ice_surface("icefrost", frost=.30, cracks=.35); w = mats.Surface("pool"); w.finish(w.mix(w.ramp(w.noise(2.4, 3), .3, .7), "#0f7f94", "#35c0c8"), .06); snow_surface(); snow_surface("seam"); warm_ice("icewall", .55); warm_ice("lampice", .9)
+    ice_surface("ice"); ice_surface("icefrost", frost=.30, cracks=.35); w = mats.Surface("pool"); w.finish(w.mix(w.ramp(w.noise(2.4, 3), .3, .7), "#0f7f94", "#35c0c8"), .06); snow_surface(); snow_surface("seam"); mats.plain("crumbs", "#eefaff", .5, vary=.25); ice_surface("rubble", frost=.10, cracks=.5); warm_ice("icewall", .55); warm_ice("lampice", .9)
     mats.plain("icicle", "#c4ecf4", .12, vary=.2, shade=False)
     e = mats.Surface("ember", glow=1.0); e.finish(e.mix(e.ramp(e.noise(9, 3), .3, .7), "#ff8a2c", "#ffd070"), .5); p = mats.Surface("pane", glow=1.0); n = p.noise(3, 2); p.finish(p.mix(p.ramp(n, .3, .7), "#ff9a34", "#ffcc66"), .16, p.noise(14, 2), .05)
     mats.wood("logs", "#b87848", "#744a34", (1.6, 9, 1.6), .7); mats.wood("logend", "#e2ba88", "#cfa270", (3, 3, 3), .8); mats.plain("moss", "#4a3a2c", .95, vary=.5); mats.wood("planks", "#9c684a", "#623e34", (9, 1.1, 9), .72); mats.wood("carve", "#efd9b0", "#d2b084", (4, 1.2, 4), .6)
@@ -642,4 +720,4 @@ if __name__ == "__main__":
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/ice-{what}{'-' + ONLY[0] if ONLY else ''}.png", V, clay=what == "clay", samples=24, size=420)
     if "bake" in DO: st.bake(tint=(.30, .30, .32))
-    if "bake" in DO or "mesh" in DO: st.write((60, 50), low=(52, 42))
+    if "bake" in DO or "mesh" in DO: st.write((55, 44), low=(39, 31))

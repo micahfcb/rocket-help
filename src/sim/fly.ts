@@ -25,7 +25,7 @@ const POINT_TURN = 0.4;
 const SOFT = 2.4;
 const GLIDE = 4; // metres per second, before the brake
 
-export type FlySpec = { speed: number; push: number; brake: number; viewRate: number; noseRate: number };
+export type FlySpec = { speed: number; push: number; brake: number; viewRate: number; noseRate: number; /** While it hovers, the view keeps the thing ahead on the right of the picture. Without it: on the side where it was. */ right?: boolean };
 export const GLOBE_FLY: FlySpec = { speed: 12, push: 5.5, brake: 7, viewRate: 1.35, noseRate: 9 };
 
 export type Flyer = {
@@ -81,7 +81,7 @@ export function fly(f: Flyer, input: Input, up: V3, spec: FlySpec, dt: number): 
     f.view = norm(rotate(f.view, up, -spec.viewRate * sx * dt));
   } else {
     // Hovering: the view settles behind the nose, but a little to the side. Else the rocket hides the fire that it sprays.
-    const a = turn(f.view, f.nose, up), side = a > 0.1 ? QUARTER : -QUARTER;
+    const a = turn(f.view, f.nose, up), side = a > 0.1 && !spec.right ? QUARTER : -QUARTER;
     f.view = norm(rotate(f.view, up, (a - side) * ease(1.9, dt)));
   }
   f.bank += (lean - f.bank) * ease(8, dt);

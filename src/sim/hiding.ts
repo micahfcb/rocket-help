@@ -3,6 +3,8 @@ import type { Dir, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
 import { onIce, surfacePoint } from "./ground.ts";
 import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
+import { hurryBreath, knowsBreath } from "./breath.ts";
+import { flat } from "./ground.ts";
 import type { Spot } from "./spray.ts";
 import type { World } from "./world.ts";
 
@@ -29,23 +31,38 @@ export const cave: HideRules = {
   step: (w) => (quiet(w) ? Math.min(1, (w.s.opening?.open ?? 0) + 1 / 60) : 0),
 };
 
+/** Metres from the gate at which somebody waits for the mouth. */
+export const GATE_R = 2.6;
+/** The mouth of the sleeping animal. It opens with each breath in, a little while something burns outside, and then wide. Who waits before it gets a quick breath. */
+export const mouth: HideRules = {
+  start: (w) => w.rules.def.opening.dir,
+  // Every breath out carries smoke out of the nose.
+  smoke: (w) => (quiet(w) ? 0.55 : 0.25) + 0.45 * Math.max(0, w.s.breath ?? 0),
+  step(w) {
+    const s = w.s, calm = quiet(w), waits = calm && flat(s.rocket.pos, w.rules.def.opening.gate!) < GATE_R;
+    if (waits) hurryBreath(w);
+    s.tip = calm ? (waits ? "gate" : null) : !knowsBreath(w) && s.jet.aimOn ? "breath" : null;
+    return clamp01((-(s.breath ?? 0) - 0.2) / 0.5) * (calm ? 1 : 0.35);
+  },
+};
+
 const THIN_R = 2.4;
 /** Seconds of flame: for the thin ice, and for a puddle of full size. Water closes the hole in FREEZE. */
-const MELT = 1.8, PUDDLE = 1.2, FREEZE = 1.2;
+const MELT = 1.8, PUDDLE = 1.2, FREEZE = 3;
 /** Open this far, the hidden fire breaks through by itself, when nothing burns outside. Less than that freezes again. */
 const NEARLY = 0.8, BREAK = 1.2, AGAIN = 12, PUDDLE_AGAIN = 5;
 const PUDDLES = 4, PUDDLE_R = 1.6;
 /** The glow rests at the thin place, wanders off and comes back. Seconds, and metres. */
 const REST = 4, ROUND = 11, AWAY = 6.5;
 
-type Ice = { from: Dir; clock: number; away: Dir; through: boolean };
+type Ice = { from: Dir; clock: number; away: Dir; through: boolean; calm: boolean };
 
 /** A frozen lake over the fire. Its light wanders under the ice, bubbles gather where the ice is thin, and there flame melts a way in. */
 export const ice: HideRules = {
-  trailAfter: 7,
+  trailAfter: 5,
   start(w) {
     const spots = w.rules.def.thin!, from = spots[Math.floor(w.rnd() * spots.length)];
-    w.own.ice = { from, clock: ROUND * 0.5, away: from, through: false } satisfies Ice;
+    w.own.ice = { from, clock: ROUND * 0.5, away: from, through: false, calm: false } satisfies Ice;
     w.s.puddles = [];
     return from;
   },
@@ -53,6 +70,10 @@ export const ice: HideRules = {
   smoke: (w) => w.s.opening!.open * 0.8,
   step(w, touch) {
     const s = w.s, o = w.own.ice as Ice, op = s.opening!, calm = quiet(w);
+    // The outside is safe: the light comes to the thin place just when the view turns there.
+    if (calm && !o.calm) o.clock = 0;
+    o.calm = calm;
+    s.tip = calm && op.open < 1 ? "melt" : null;
     wander(w, o);
     op.bubbles = (calm ? 0.7 : 0.35) + 0.3 * (dist(op.glow!, op.pos) < 1 ? 1 : 0);
 

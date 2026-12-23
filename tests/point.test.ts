@@ -1,21 +1,21 @@
 // Pointing, with the real camera and the real ray: a sloppy finger taps the picture 60 pixels beside a thing, and the rocket goes there.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Input, LevelState, V3 } from "../src/contract.ts";
+import type { Input, LevelState, PlaceId, V3 } from "../src/contract.ts";
 import { STEP } from "../src/contract.ts";
 import { createPointer } from "../src/game/pointer.ts";
 import { createEye, spaceOf, type SpaceName } from "../src/scene/camera.ts";
 import { createPick } from "../src/scene/pick.ts";
 import { surfacePoint } from "../src/sim/ground.ts";
-import { dist } from "../src/sim/math.ts";
+import { cross, dist, norm, rotate, tangent } from "../src/sim/math.ts";
 import { createRnd } from "../src/sim/rng.ts";
 import { Vector3 } from "three";
 import { at, has, press } from "./help/sim.ts";
 import { PRESENT_TIME } from "../src/sim/tuning.ts";
 
 const W = 1280, H = 800;
-function screen(from: Parameters<typeof at>[0], seed = 7) {
-  const g = at(from, {}, seed), s = g.s, def = g.w.rules.def, eye = createEye(), pick = createPick(), v = new Vector3(); let space: SpaceName = "climb";
+function screen(from: Parameters<typeof at>[0], seed = 7, place: PlaceId = "pink") {
+  const g = at(from, { place }, seed), s = g.s, def = g.w.rules.def, eye = createEye(), pick = createPick(), v = new Vector3(); let space: SpaceName = "climb";
   eye.camera.aspect = W / H;
   const look = () => { space = spaceOf(s.phase, space); eye.place(s, def, STEP, false); eye.camera.updateMatrixWorld(); };
   const scene = { pick: (x: number, y: number, reach?: number) => (reach ? pick.thing(x, y, reach, eye.camera, space, s, def) : null) ?? pick.at(x, y, eye.camera, space, s, def) };
@@ -97,8 +97,8 @@ test("flames are a soft wall: a finger held on a fire never burns the rocket", (
   let least = 99; for (let i = 0; i < 420; i++) { g.level.step(press({ touch: true, at: f.pos })); least = Math.min(least, nearest(g.s)); } assert.ok(least > 4, `${least}`); assert.ok(!has(g.all, "hurt")); assert.equal(g.s.hearts, 5);
 });
 
-test("the party: the rocket flies home by itself, and the village is in the picture", () => {
-  const g = screen("presents"); g.s.t = PRESENT_TIME - 0.1; g.wait(8, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift");
+for (const place of ["pink", "ice"] as const) test(`${place}, the party: the rocket flies home by itself, and the village is in the picture`, () => {
+  const g = screen("presents", 7, place); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.1; g.wait(8, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift");
   for (let i = 0; i < 5; i++) { g.wait(1.5); const def = g.w.rules.def, houses = def.houses.filter((h) => g.px(surfacePoint(def, h.dir), 0.8)).length, kids = def.kids.filter((k) => g.px(surfacePoint(def, k.dir), 0.5)).length; assert.ok(houses >= 4 && kids >= 5, `${houses} houses, ${kids} children`); }
 });
 
@@ -129,5 +129,43 @@ test("the egg's face is clear of the rocks in every sign and after every miss, f
       if (was === "miss" && s.boss!.act !== "miss") misses++;
     }
     assert.ok(signs > 30 && misses > 0, `${px},${py}: ${signs} signs, ${misses} misses`);
+  }
+});
+
+test("ice: tap the thin ice or the light, a little beside it. The rocket stops before it, flame opens it, and it flies in by itself", () => {
+  let most = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const g = screen("arrive", seed, "ice"), rnd = createRnd(seed); g.wait(4, () => g.s.phase === "planet");
+    // The rocket has just put out the last fire, 11 m away: halfway to the arrival point.
+    const o = (g.w.own.globe as { orbit: { dir: V3 } }).orbit, to = norm(g.s.opening!.pos), from = g.w.rules.def.arrive.dir; o.dir = norm(rotate(to, norm(cross(to, from)), 11 / 16)); for (const f of g.s.fires) f.size = 0; g.wait(2);
+    const p = seed % 2 ? g.s.opening!.pos : g.s.opening!.glow!, spot = g.px(p); assert.ok(spot, "the view has turned to the ice");
+    const a = rnd.range(0, 6.3); g.tap(spot[0] + Math.cos(a) * 40, spot[1] + Math.sin(a) * 40); assert.equal(g.s.goal?.kind, "melt", `seed ${seed}`);
+    g.wait(5, () => !!g.s.jet.aimOn && dist(g.s.rocket.pos, g.s.opening!.pos) < 8.2); assert.ok(g.s.opening!.open < 1); assert.equal(g.s.tip, "melt");
+    most = Math.max(most, g.wait(4, () => g.s.phase === "enter", { fire: true })); assert.ok(g.s.phase === "enter", `seed ${seed}: open ${g.s.opening!.open}`);
+  }
+  assert.ok(most > 1 && most < 3.6, `${most} s of flame`);
+});
+test("ice: a tap on the thin ice while something burns says why it stays shut", () => {
+  const g = screen("arrive", 7, "ice"); g.wait(4, () => g.s.phase === "planet"); g.level.step(press({ tap: g.s.opening!.pos })); assert.equal(g.s.goal!.kind, "melt"); assert.equal(g.s.why, "fires"); assert.equal(g.s.tip ?? null, null);
+});
+test("ice: tap a geyser, also high on its column. The rocket hovers there, and it jumps and fills the tank", () => {
+  const g = screen("arrive", 7, "ice"), def = g.w.rules.def, gey = def.geysers![0]; g.wait(4, () => g.s.phase === "planet"); g.wait(0.1);
+  const o = (g.w.own.globe as { orbit: { dir: V3 } }).orbit; o.dir = def.fires[1].dir; for (const f of g.s.fires) f.size = 0; g.s.tank = 0; g.wait(2);
+  const p = surfacePoint(def, gey.dir); o.dir = norm(rotate(norm(p), norm(cross(norm(p), def.fires[1].dir)), 9 / 16)); const way = (g.w.own.globe as { orbit: { f: { view: V3; nose: V3 } } }).orbit.f; way.view = way.nose = tangent(norm(p), o.dir); g.wait(1.5); g.s.tank = 0;
+  const spot = g.px(p, 2); assert.ok(spot, "the geyser is in the picture"); g.tap(...spot); assert.equal(g.s.goal?.kind, "geyser");
+  assert.ok(g.wait(9, () => g.s.geysers![0] > 0.5 && g.s.tank > 0.9) < 9); g.wait(1.5); assert.equal(g.s.goal, null);
+});
+test("ice: tap the frozen waterfall in the cave, also high up. Flame melts it, and the flood takes two sizes off the fire", () => {
+  for (const up of [0.5, 3, 5]) {
+    const g = screen("inside", 7, "ice"), foot = g.w.rules.def.inside.falls!.pos; assert.ok(g.wait(9, () => g.s.rocket.pos[2] < -g.w.rules.def.inside.length - 1) < 9); g.wait(0.5); assert.equal(g.s.tip, "flood");
+    const spot = g.px(foot, up); assert.ok(spot, "the waterfall is in the picture"); g.tap(spot[0] + 25, spot[1]); assert.equal(g.s.goal?.kind, "melt", `${up} m up`);
+    g.wait(4, () => dist(g.s.rocket.pos, foot) < 8); g.s.rocket.safe = 9; const was = g.s.fires[0].size;
+    assert.ok(g.wait(4, () => g.s.falls === 1, { fire: true }) < 4); assert.ok(g.s.fires[0].size < was - 1.5, `${was} to ${g.s.fires[0].size}`); assert.equal(g.s.tip, null);
+  }
+});
+for (const place of ["pink", "ice"] as const) test(`${place}: whoever flies to the wall of the cave and lets go sees the fire again within 3 s`, () => {
+  for (const [x, far] of [[0, 2], [11, 16], [-11, 12], [6, 24]] as const) {
+    const g = screen("inside", 7, place), z = -g.w.rules.def.inside.length - far; assert.ok(g.wait(9, () => g.s.rocket.pos[2] < -g.w.rules.def.inside.length - 1) < 9); if (place === "ice") g.s.falls = 1; for (let i = 0; i < 240; i++) { g.s.rocket.safe = 9; g.step(null, { at: [x, -5.5, z] }); }
+    g.wait(3); assert.ok(g.px(g.s.fires[0].pos, 1), `from ${x},${z}`);
   }
 });

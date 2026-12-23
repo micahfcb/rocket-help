@@ -5,7 +5,7 @@ import { randomFrom } from "./globe/layout.ts";
 import { has, many } from "./kit.ts";
 
 type Bit = { at: Vector3; size: number; turn: Vector3; speed: number };
-export type Drift = { group: Group; update(camera: Camera, time: number): void };
+export type Drift = { group: Group; update(camera: Camera, time: number): void; dispose?(): void };
 
 /** `loop` is the height after which the pieces of the climb come again. 0: they hang around a fixed place. */
 function drift(bits: Bit[], names: string[], loop: number, tint: string): Drift {
@@ -31,11 +31,11 @@ function drift(bits: Bit[], names: string[], loop: number, tint: string): Drift 
 const lands = () => (has("land0") ? ["land0", "land1", "land2"] : ["land0"]);
 
 /** The arena: a broken ring of land behind the boss, and a few large pieces that frame the view. */
-export function createArenaDrift(tier: Tier): Drift {
+export function createArenaDrift(tier: Tier, cold = false): Drift {
   const rnd = randomFrom(23), bits: Bit[] = [];
   const put = (x: number, y: number, z: number, size: number) => bits.push({ at: new Vector3(x, y, z), size, turn: new Vector3((rnd() - 0.5) * 0.5, rnd() * 6, (rnd() - 0.5) * 0.5), speed: 1 });
   put(-19, 5.5, -30, 4.2); put(22, 9, -40, 5.4); put(-27, -7, -26, 3.4); put(19, -7.5, -22, 2.7);
   const n = tier === "low" ? 9 : 16;
   for (let i = 0; i < n; i++) { const a = Math.PI * (0.12 + (0.76 * i) / (n - 1)), r = 56 + rnd() * 12; put(Math.cos(a) * r, -6 + Math.sin(a * 2 + 0.6) * 9 + rnd() * 4, -12 - Math.sin(a) * r, 0.7 + rnd() ** 2 * 2.4); }
-  return drift(bits, lands(), 0, "#ffffff");
+  return cold ? drift(bits.map((b) => ({ ...b, size: b.size * 0.8 })), ["icechunk"], 0, "#c8e4f4") : drift(bits, lands(), 0, "#ffffff");
 }

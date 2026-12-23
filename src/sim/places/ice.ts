@@ -8,12 +8,14 @@ export const iceRules: PlaceRules = {
   def: ice,
   boss: letters,
   needs: "star",
-  growEvery: 22,
+  growEvery: 24,
   hiding: underIce,
+  // Also for a small child, and a little harder than pink.
+  gentle: { hearts: 5, tank: 5, sign: 0.5, open: 1, heat: 1.5, sparks: true, lookBack: true },
   offers: ["reach", "heart", "split", "tank", "magnet", "slot"],
   climb: [
     { at: -0.7, trail: 5, x: 0, to: 0 },
-    { at: 1, trail: 10, x: 0, to: -3.5 }, { at: 2.6, put: "icechunk", x: 3.2 },
+    { at: 1, trail: 10, x: 0, to: -3.5 }, { at: 2.6, put: "icechunk", x: 3.2, stay: true },
     { at: 4.2, put: "star", x: -3.5 },
     // The first clue: a plant with stalks, right after the first star. The star cuts one, and sprinkles fall out.
     { at: 6.6, put: "plant", x: -1.5 }, { at: 5.6, trail: 5, x: -3, to: -4.5 },

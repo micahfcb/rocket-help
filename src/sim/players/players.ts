@@ -9,6 +9,7 @@ import { HOUSE_RISK } from "../tuning.ts";
 import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./finger.ts";
 import { meltFalls, meltIce, trickLetters } from "./ice.ts";
 import { dreaming, noticed, type Mind } from "./mind.ts";
+import { trickUnicorn } from "./red.ts";
 import { SKILLS, type Skill, type Skilled } from "./skills.ts";
 
 export type Player = (s: LevelState) => Input;
@@ -120,6 +121,9 @@ function person(k: Skill, rnd: Rnd): Player {
 function climb(m: Mind, s: LevelState, i: Input) {
   if (dreaming(m)) return;
   const { k, h } = m, r = s.rocket, needs = placeRules(s.setup.place).needs;
+  // The burning lump: get in line, and hold water.
+  const ember = s.fires.find((f) => f.size > 0 && f.pos[1] - r.pos[1] > 0 && f.pos[1] - r.pos[1] < 16);
+  if (ember && noticed(m, s, `ember${ember.id}`)) { i.water = true; dragTo(h, s, i, ember.pos[0], ember.pos[2], 25); return; }
   // Something in the way comes first.
   for (const t of s.things) {
     if (t.kind !== "monster" && !(t.kind === "land" && t.skin === LAND_BIG)) continue;
@@ -182,7 +186,7 @@ function fight(m: Mind, s: LevelState, i: Input) {
   if (there || (at.d < 8.5 + k.wrong * 2 && Math.abs(at.off) < 0.5 + k.wrong)) i.water = true;
 }
 
-const wayOf = (s: LevelState, f: Fire) => (f.source === undefined ? undefined : placeRules(s.setup.place).def.fires[f.source].way?.kind);
+const wayOf = (s: LevelState, f: Fire) => (f.source === undefined || s.phase !== "planet" ? undefined : placeRules(s.setup.place).def.fires[f.source].way?.kind);
 /** The mark of a landing place: a small light beside a fire that draws breath. */
 const sparkOf = (s: LevelState, f: Fire) => wayOf(s, f) === "leap" && f.breath === undefined && s.fires.some((x) => x.source === f.source && x.breath !== undefined && x !== f);
 /** A house stands near, or in its way. */
@@ -260,9 +264,10 @@ function boss(m: Mind, s: LevelState, i: Input) {
     m.act = b.act; m.seen.delete("act");
     if (rules.boss.signActs.includes(b.act)) { m.dodge = { sign: b.act, on: rnd() < k.dodge, x: 0, y: 0 }; m.signs++; }
     if (b.act === rules.boss.openAct) m.uses = rnd() < k.uses;
-    if (b.act === "idle") { m.lure = rnd() < Math.min(1, k.lures + m.signs * (k.learns ?? 0.12)); m.pick = rnd() < 0.5 + k.uses * 0.5; }
+    if (b.act === "idle") { m.lure = rnd() < Math.min(1, k.lures + (s.tip === "hide" ? 0.35 : 0) + m.signs * (k.learns ?? 0.12)); m.pick = rnd() < 0.5 + k.uses * 0.5; }
   }
   if (rules.boss.id === "letters" && trickLetters(m, s, i)) return;
+  if (rules.boss.id === "unicorn" && trickUnicorn(m, s, i)) return;
   const sees = noticed(m, s, "act"), slot = s.slots.findIndex((x) => x?.kind === need);
 
   if (k.waste > 0 && b.act !== rules.boss.openAct && rnd() < k.waste * STEP) i.slots[rnd() < 0.5 ? 0 : 1] = true;

@@ -12,6 +12,7 @@ import {
 } from "three";
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
+import { iceGround, iceUniforms } from "./ice-paint.ts";
 import { pathsOf, type Props, type Scatter } from "./layout.ts";
 import { sunOver } from "./shape.ts";
 
@@ -25,6 +26,7 @@ export type Paint = {
   deep: string; mid: string; light: string; warm: string; path: string; shore: string; rock: string;
 };
 export const PAINT: Partial<Record<PlaceDef["id"], Paint>> & { pink: Paint } = {
+  ice: { deep: "#8fb4c4", mid: "#cfdde2", light: "#ffffff", warm: "#e8e4dc", path: "#b8c0c4", shore: "#e6eef0", rock: "#5e9fb4" },
   pink: { deep: "#6d4470", mid: "#c4749a", light: "#f5a2c0", warm: "#dd9aae", path: "#e2c3a4", shore: "#efdcbc", rock: "#86708c" },
 };
 
@@ -179,7 +181,7 @@ const CONTACT = `varying vec2 vQ; varying vec4 vShape;
   void main() { float d = vShape.x > 1.5 && vShape.x < 2.5 ? length(max(abs(vQ) - .42, 0.)) / .58 : length(vQ);
     float k = 1. - smoothstep(0., 1., d); gl_FragColor = vec4(0., 0., 0., 1. - (vShape.x > 1.5 && vShape.x < 2.5 ? max(k * k, smoothstep(.62, .95, k)) : k * k) * vShape.y); }`;
 
-type Caster = { dir: Dir; kind: number; wide: number; high: number; dark: number; turn: number };
+export type Caster = { dir: Dir; kind: number; wide: number; high: number; dark: number; turn: number };
 
 function castersOf(place: PlaceDef, small: Scatter, props: Props | null, pointed: (i: number) => boolean): Caster[] {
   return [
@@ -194,7 +196,7 @@ function castersOf(place: PlaceDef, small: Scatter, props: Props | null, pointed
 
 export type Painted = { colour: WebGLCubeRenderTarget; relief: WebGLCubeRenderTarget; dispose(): void };
 
-export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: BufferGeometry[], small: Scatter, props: Props | null, pointed: (i: number) => boolean, axis: Dir, rise: number, size: number): Painted {
+export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: BufferGeometry[], small: Scatter, props: Props | null, pointed: (i: number) => boolean, axis: Dir, rise: number, size: number, more: Caster[] = []): Painted {
   const options = { depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 2 } as const;
   const colour = new WebGLCubeRenderTarget(size, { ...options, colorSpace: SRGBColorSpace });
   const relief = new WebGLCubeRenderTarget(size, { ...options, colorSpace: NoColorSpace });
@@ -210,12 +212,13 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
     uDeep: { value: new Color(paint.deep) }, uMid: { value: new Color(paint.mid) }, uLight: { value: new Color(paint.light) }, uWarm: { value: new Color(paint.warm) },
     uPath: { value: new Color(paint.path) }, uShore: { value: new Color(paint.shore) }, uRock: { value: new Color(paint.rock) },
   };
-  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
+  const frozen = place.lakes.some((l) => l.frozen); if (frozen) Object.assign(uniforms, iceUniforms(place));
+  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
   const land = { colour: ground({}), relief: ground({ RELIEF: 1 }) };
   const scene = new Scene(), meshes = faces.map((f) => { const m = new Mesh(f, land.colour); m.frustumCulled = false; scene.add(m); return m; });
 
   // Shadows and contact shade: one flat shape per thing, laid on the ground.
-  const casters = castersOf(place, small, props, pointed);
+  const casters = [...castersOf(place, small, props, pointed), ...more];
   const flat = new PlaneGeometry(1, 1);
   const decal = (fragment: string) => new ShaderMaterial({
     vertexShader: DECAL_VERTEX, fragmentShader: fragment, side: DoubleSide, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,

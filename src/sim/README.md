@@ -44,11 +44,14 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - A tap 56 px beside a thing still counts. The smoke of a fire and of the cave counts too.
 - `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
 
-`PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first planet has it.
+- `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
+- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood` or `eyes`. A rule sets it only until the trick has worked.
+
+`PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first two planets have it.
 
 ## Add a place
 
-1. **Description:** `src/places/<id>.ts`, a `PlaceDef`: ground, lakes, houses, kids, fires, the way in, the cave.
+1. **Description:** `src/places/<id>.ts`, with one line in `src/places/index.ts`. A `PlaceDef`: ground, lakes, houses, kids, fires, the way in, the cave.
 2. **Boss:** `bosses/<boss>.ts`, see below.
 3. **Hiding way:** a `HideRules` in `hiding.ts`. It returns 0 to 1, and at 1 the rocket can fly in. `touch` says where water or fire lands, for ice that melts or a layer that opens.
 4. **Rules:** `places/<id>.ts`, a `PlaceRules`:
@@ -87,7 +90,9 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 { at: 7.4, rock: true, x: 1.5 }        // a big piece of land in the way
 ```
 
-A fork is two or three rocks in the middle, with something different on each side. Leave a gap of at least 5 m on one side of every rock. Something must be in the picture at every moment: the tests measure it with the camera of the scene.
+A fork is two or three rocks in the middle, with something different on each side. Leave a gap of at least 5 m on one side of every rock. `{ at: 9.4, ember: true, x: -2.6 }` is a burning lump: an entry in `state.fires` with `adrift`. It flies ahead for 6 s, and 0.8 s of water put it out. `stay: true` on an `icechunk` lets it fly ahead for 7 s: the lesson for flame.
+
+With full slots, a found thing floats beside the rocket and is swapped in after 0.6 s (`Thing.hold`). The needed thing is never swapped out. Place at most five found things. Something must be in the picture at every moment: the tests measure it with the camera of the scene.
 
 ## Add a boss
 
@@ -97,6 +102,7 @@ The frame moves the rocket in the plane z = 0, flies the shots, and lets the nee
 
 - `start` gives its state. List the acts and the numbers in `v` in the comment at the top of the file: picture and sound read them there.
 - `intro` shows the trick once. Nothing hurts.
+- `begin` starts the first act when the reveal is over.
 - `step` is one step of the fight. Start each act with `act(b, name, seconds)`. At the end call `beaten(w)`.
 - `hit` judges a shot, `spray` judges water and flame. Answer `"wrong"` for a funny reaction: a wrong weapon must never do nothing.
 - `placed` gets a shot piece of land, when the boss has a use for it.
@@ -109,7 +115,7 @@ What a fight must keep:
 - A shot outside the opening never counts. So pressing all buttons loses.
 - The rocket must never need a weapon that is not there: the drift brings it.
 - Three stages. Each one adds one idea.
-- Whoever only runs away meets a harder pattern after a while, so a fight always ends.
+- A fight always ends. The egg gets a harder pattern when somebody only runs away. The letters get tired after 60 s, and sooner after a loss: then one wet eye is enough.
 
 A scripted player for a new trick goes into `boss()` in `players/players.ts`.
 
@@ -125,5 +131,7 @@ A scripted player for a new trick goes into `boss()` in `players/players.ts`.
 | weak | 92% or more |
 | average | over 95% |
 | planner | earns clearly more than shooter, who takes the first fire in sight |
+
+The table also gives the seconds for each real choice. A real choice has two good options that end differently. `createJudge` in `players/run.ts` lists what counts.
 
 `node tests/lab/steer-lab.ts` compares ways to steer.

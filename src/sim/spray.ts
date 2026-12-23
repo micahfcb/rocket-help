@@ -1,6 +1,7 @@
 /** Water (or fire) against fire, the same on the globe and in the cave. Only the root counts. */
 import type { Fire, Input, V3 } from "../contract.ts";
 import { STEP } from "../contract.ts";
+import { feltBreath, waterPower } from "./breath.ts";
 import { clamp, clamp01, ease, mix, toward } from "./math.ts";
 import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, LOOK_R, LOOK_SIDE, PULL_ALONG, PULL_SIDE, REACH, SPRAY_PER_SIZE, rootRadius } from "./tuning.ts";
 import { pump, type World } from "./world.ts";
@@ -24,18 +25,19 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   const near = REACH - PULL_ALONG, far = REACH * w.tune.reach + PULL_ALONG;
 
   // The light pull: the nearest root that the nose almost points at.
+  const asked = s.goal?.kind === "fire" ? s.goal.id : -1; // the one that the player tapped comes first
   let best: Fire | null = null, seen: Seen = { d: 0, b: 0 }, cost = Infinity;
   for (const f of s.fires) {
     if (f.size === 0 || w.burns.get(f.id)?.air) continue;
     const at = ground.see(f.pos);
     if (at.d > far + 1.5 || Math.abs(at.b) > PULL_SIDE + 0.35) continue;
-    const c = at.d + Math.abs(at.b) * 6;
+    const c = at.d + Math.abs(at.b) * 6 - (f.id === asked ? 8 : 0);
     if (c < cost) { cost = c; best = f; seen = at; }
   }
   let onSpot = false;
   if (spot && !input.water) {
     const at = ground.see(spot.pos);
-    if (at.d < far + 1.5 && Math.abs(at.b) < PULL_SIDE + 0.35 && at.d + Math.abs(at.b) * 6 < cost) { best = null; seen = at; onSpot = true; }
+    if (at.d < far + 1.5 && Math.abs(at.b) < PULL_SIDE + 0.35 && at.d + Math.abs(at.b) * 6 - (s.goal?.kind === "melt" ? 8 : 0) < cost) { best = null; seen = at; onSpot = true; }
   }
   const pull = best || onSpot, b = pull ? clamp(seen.b, -PULL_SIDE, PULL_SIDE) : 0;
   const d = pull ? clamp(seen.d, near, far) : REACH;
@@ -57,7 +59,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   }
   if (best && strength > 0 && wet > 0) {
     if (water) w.calm.set(best.id, CALM_AFTER);
-    if (water) shrink(w, best, (wet * strength * STEP) / SPRAY_PER_SIZE);
+    if (water) { shrink(w, best, (wet * strength * STEP * waterPower(w)) / SPRAY_PER_SIZE); feltBreath(w); }
     else feed(w, best, (wet * STEP) / SPRAY_PER_SIZE);
   }
 
@@ -66,10 +68,12 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   for (const f of s.fires) {
     if (f.size === 0) continue;
     const at = ground.see(f.pos);
+    if (f.id === asked && at.d < LOOK_R) { look = at; break; }
     if (at.d < (look?.d ?? LOOK_R) && Math.abs(at.b) < LOOK_SIDE) look = at;
   }
 
-  if (spot && flame) { const at = ground.see(spot.pos); if (at.d < Math.min(look?.d ?? SPOT_LOOK, SPOT_LOOK) && Math.abs(at.b) < LOOK_SIDE) look = at; }
+  // With nothing left that burns, the nose finds the thin ice by itself.
+  if (spot && (flame || s.goal?.kind === "melt" || s.tip === "melt")) { const at = ground.see(spot.pos); if (at.d < (s.goal?.kind === "melt" ? LOOK_R : Math.min(look?.d ?? SPOT_LOOK, SPOT_LOOK)) && Math.abs(at.b) < LOOK_SIDE) look = at; }
 
   const land = ground.at(d, b), r = s.rocket;
   const from: V3 = [r.pos[0] + r.nose[0] * 1.1, r.pos[1] + r.nose[1] * 1.1, r.pos[2] + r.nose[2] * 1.1];

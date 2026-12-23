@@ -1,29 +1,38 @@
 /** What the children do, worked out from the state: they hide from a near fire, point at a far one, wave at the rocket, hug a present and cheer. */
 import { Color, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
 import type { LevelState, PlaceDef, V3 } from "../../contract.ts";
-import { createKids, HUG_Y, HUG_Z, type KidAct, type Kids } from "../cast/kids.ts";
+import { createKids, HUG_Y, HUG_Z, SCARVES, type KidAct, type Kids } from "../cast/kids.ts";
 import { has, many } from "../kit.ts";
 import { look } from "../shade.ts";
 import { drawnPoint } from "./shape.ts";
+import type { Square } from "./square.ts";
 
 const NEAR_FIRE = 5.5, SEES_FIRE = 15, SEES_ROCKET = 15, TURN = 5;
 /** Slightly larger than life, or they are lost between the houses. */
 const SIZE = 1.35;
+/** Where they stand in the last picture, in metres of the square: around the sledges, and none in front of a door. */
+const GATHER: [number, number][] = [[-3.9, 2.0], [-2.0, 4.4], [-3.9, 4.0], [2.3, 4.7], [-1.4, 5.4], [0.1, 5.9], [-1.7, 1.2], [0.5, 0.9], [-2.9, 5.1], [1.9, 0.2]];
 const WRAPS = ["#ffffff", "#ffe08a", "#9fd8ff", "#ffb0c8", "#b6f0b0"];
 
-export function createChildren(place: PlaceDef): { group: Group; update(state: LevelState, dt: number, eye: Vector3): void; dispose(): void } {
-  const group = new Group(); group.name = "children"; if (!has("kid0") || !place.kids.length) return { group, update() {}, dispose() {} };
+export function createChildren(place: PlaceDef, square: Square | null = null): { group: Group; update(state: LevelState, dt: number, eye: Vector3): void; dispose(): void } {
+  const group = new Group(), cold = place.lakes.some((l) => l.frozen); group.name = "children"; if (!has("kid0") || !place.kids.length) return { group, update() {}, dispose() {} };
   const up = place.kids.map((k) => new Vector3(...k.dir)), at = place.kids.map((k) => drawnPoint(place, k.dir)), front = up.map((u, i) => new Vector3(Math.sin(i * 2.4), 0.3, Math.cos(i * 2.4)).addScaledVector(u, 0).projectOnPlane(u).normalize());
   const m = new Matrix4(), q = new Quaternion(), side = new Vector3(), to = new Vector3(), p = new Vector3(), one = new Vector3(), gone = new Matrix4().makeScale(0, 0, 0), c = new Color();
   const matrix = (i: number) => m.compose(at[i], q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i])), one.setScalar(SIZE));
   const turn = (i: number) => q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i]));
-  const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3 }))); group.add(kids.root);
+  const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3, ...(cold ? { scarf: SCARVES[i % 3] } : {}) }))); group.add(kids.root);
   const boxes: InstancedMesh[] = many("present0", place.kids.length); for (const b of boxes) { b.frustumCulled = false; group.add(b); place.kids.forEach((_, i) => { b.setMatrixAt(i, gone); b.setColorAt(i, c.set(WRAPS[i % WRAPS.length])); }); }
-  const got = new Float32Array(place.kids.length);
+  const got = new Float32Array(place.kids.length), home = up.map((u) => u.clone()), goal = square && up.map((_, i) => new Vector3(...square.at(...GATHER[i % GATHER.length]))); let near = 0;
+  /** They run together for the last picture, 0 to 1, in small hops. */
+  const gather = (k: number) => up.forEach((u, i) => {
+    const t = Math.min(1, Math.max(0, k * 1.35 - (i % 5) * 0.07)), s = t * t * (3 - 2 * t); u.copy(home[i]).lerp(goal![i], s).normalize();
+    at[i].copy(drawnPoint(place, u.toArray(), t > 0 && t < 1 ? Math.abs(Math.sin(t * 15)) * 0.25 : 0)); front[i].projectOnPlane(u).normalize(); kids.place(i, matrix(i));
+  });
   const far = (i: number, pos: V3) => Math.hypot(at[i].x - pos[0], at[i].y - pos[1], at[i].z - pos[2]);
   return {
     group,
     update(state, dt, eye) {
+      const last = state.phase === "gift" || state.phase === "won"; if (goal && (last ? near < 1 : near > 0)) { near = last ? Math.min(1, near + dt / 1.6) : 0; gather(near); }
       const ease = 1 - Math.exp(-TURN * dt), party = look.uParty.value; let boxed = false;
       for (let i = 0; i < up.length; i++) {
         let act: KidAct = "idle", nearest = 1e9; to.set(...state.rocket.pos);

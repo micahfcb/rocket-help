@@ -4,18 +4,18 @@
  */
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import type { Found, PlaceId } from "../src/contract.ts";
+import type { Found, PlaceId, Power } from "../src/contract.ts";
 import { earned, playRound, setupOf, type Round } from "../src/sim/players/run.ts";
 import { LAZY, PLAYERS, type PlayerName } from "../src/sim/players/players.ts";
 
-type Job = { id: string; name: PlayerName; rounds: number; place: PlaceId; losses?: number; help?: number; boss?: boolean; slots?: Found[] };
+type Job = { id: string; name: PlayerName; rounds: number; place: PlaceId; losses?: number; help?: number; powers?: Power[]; boss?: boolean; slots?: Found[] };
 const me = fileURLToPath(import.meta.url);
 
 if (process.send) {
   process.on("message", (job: Job) => {
     const all: Round[] = [];
     for (let i = 1; i <= job.rounds; i++) {
-      all.push(playRound(job.name, setupOf(i, { place: job.place, losses: job.losses ?? 0, help: job.help ?? 0 }), job.boss ? { from: "bossIntro", slots: job.slots ?? ["wheel"] } : {}));
+      all.push(playRound(job.name, setupOf(i, { place: job.place, losses: job.losses ?? 0, help: job.help ?? 0, powers: job.powers ?? [] }), job.boss ? { from: "bossIntro", slots: job.slots ?? ["wheel"] } : {}));
     }
     process.send!({ job, line: summary(all) });
   });
@@ -32,7 +32,8 @@ function summary(all: Round[]) {
     heat: share((r) => r.lostTo === "heat"), lostBoss: share((r) => r.lostTo === "boss"), stuck: share((r) => r.lostTo === "time"),
     time: mean((r) => r.time, won), hearts: mean((r) => r.hearts, won), houses: share((r) => r.won && r.goals.noHouseLost), kept: boss.length ? (100 * boss.filter((r) => r.goals.noHouseLost).length) / boss.length : 0, gifts: share((r) => r.won && r.goals.allPresents),
     earned: mean(earned), bossAt: mean((r) => r.bossAt, boss), bossTime: mean((r) => (r.phases.boss ?? 0), won),
-    empty: Math.max(...all.map((r) => r.empty)), emptyIn: tally(all.filter((r) => r.empty > 12).map((r) => r.emptyIn)), emptyMean: mean((r) => r.empty), choices: mean((r) => (r.decisions * 60) / r.time),
+    picks: mean((r) => r.picks), swaps: mean((r) => r.swaps), firstFire: mean((r) => r.firstFire, all.filter((r) => r.firstFire)), firstHouse: Math.min(999, ...all.map((r) => r.firstHouse || 999)),
+    empty: Math.max(...all.map((r) => r.empty)), emptyIn: tally(all.filter((r) => r.empty > 12).map((r) => r.emptyIn)), emptyMean: mean((r) => r.empty), choices: Object.fromEntries(["climb", "planet", "inside", "boss"].map((p) => [p, all.reduce((a, r) => a + ((r.phases as Record<string, number>)[p] ?? 0), 0) / Math.max(1, all.reduce((a, r) => a + (r.decisions[p] ?? 0), 0))])),
     hits: all.flatMap((r) => Object.entries(r.hurtBy)).reduce((a, [k, v]) => ({ ...a, [k]: (a[k] ?? 0) + (v as number) }), {} as Record<string, number>),
     phases: Object.fromEntries(["launch", "climb", "arrive", "planet", "inside", "boss", "presents"].map((p) => [p, mean((r) => (r.phases as Record<string, number>)[p] ?? 0, all.filter((r) => (r.phases as Record<string, number>)[p]))])),
   };
@@ -47,6 +48,8 @@ async function main() {
     { id: "beginner, 1 loss", name: "beginner", rounds, place, losses: 1 }, { id: "beginner, 2 losses", name: "beginner", rounds, place, losses: 2 },
     ...[0, 1, 2].map((losses) => ({ id: `BOSS beginner, ${losses} losses`, name: "beginner" as const, rounds: 100, place, losses, boss: true })),
     ...LAZY.map((name) => ({ id: `BOSS ${name}, 2 losses`, name, rounds: 100, place, losses: 2, help: -1, boss: true })),
+    // One power each: no power may be the only good choice.
+    ...(["reach", "heart", "split", "tank", "magnet", "slot"] as Power[]).map((p) => ({ id: `beginner with ${p}`, name: "beginner" as const, rounds: Math.ceil(rounds / 2), place, powers: [p] })),
     ...([["ornament", "star"], ["ornament", "land"], ["star", "land"], ["wheel", "star"], ["wheel", "land"], ["wheel", "ornament"]] as Found[][]).map((slots) => ({ id: `BOSS average, ${slots.join("+")}`, name: "average" as const, rounds: 100, place, boss: true, slots })),
   ];
   const lines = new Map<string, Line>(), queue = [...jobs];
@@ -71,5 +74,8 @@ async function main() {
   }
   const p = lines.get("beginner")!;
   console.log("\nPace of a beginner, seconds:", Object.entries(p.phases).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", "));
-  console.log(`Longest empty stretch: ${p.empty.toFixed(1)} s (mean ${p.emptyMean.toFixed(1)}; over 12 s: ${p.emptyIn || "none"}). Choices per minute: ${p.choices.toFixed(1)}`);
+  console.log(`Longest empty stretch: ${p.empty.toFixed(1)} s (mean ${p.emptyMean.toFixed(1)}; over 12 s: ${p.emptyIn || "none"}). Seconds for each real choice: ${Object.entries(p.choices).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}`);
+  const pick = (name: string) => lines.get(name)!, sum = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ");
+  for (const n of ["average", "planner"]) console.log(`Seconds for each real choice, ${n}: ${sum(pick(n).choices)}. Pickups of tools on the climb: ${pick(n).picks.toFixed(1)}, swaps ${pick(n).swaps.toFixed(1)}`);
+  console.log(`Pickups of tools on the climb, beginner: ${p.picks.toFixed(1)}, swaps ${p.swaps.toFixed(1)}. First smaller fire at ${p.firstFire.toFixed(0)} s, first house lost at ${p.firstHouse.toFixed(0)} s on the planet at the earliest`);
 }

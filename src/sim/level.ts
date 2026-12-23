@@ -1,6 +1,7 @@
 /** A whole level: pure, seeded, in fixed steps. The phases live in src/sim/phases. See README.md. */
 import type { Ev, Input, Level, LevelSetup, Phase } from "../contract.ts";
 import { STEP } from "../contract.ts";
+import { stepBreath } from "./breath.ts";
 import { keepGoal } from "./goal.ts";
 import { giveHint } from "./hints.ts";
 import { tellPart } from "./tell.ts";
@@ -32,6 +33,7 @@ export function levelOf(w: World, from: Phase = "launch"): Level {
       s.t += STEP; s.time += STEP;
       s.rocket.safe = Math.max(0, s.rocket.safe - STEP);
       keepGoal(w, input);
+      stepBreath(w);
       PHASES[s.phase].step(w, input);
       if (w.next) { const p = w.next; w.next = null; start(w, p); }
       giveHint(w, input);
@@ -51,7 +53,7 @@ export function levelOf(w: World, from: Phase = "launch"): Level {
 
 function start(w: World, phase: Phase) {
   const s = w.s;
-  s.phase = phase; s.t = 0; s.goal = null; s.show = null;
+  s.phase = phase; s.t = 0; s.goal = null; s.show = null; s.tip = null; s.give = null;
   s.jet.on = false; s.jet.aimOn = false; s.shots = [];
   w.events.push({ e: "phase", phase });
   PHASES[phase].enter?.(w);

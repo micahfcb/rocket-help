@@ -1,11 +1,12 @@
 /**
  * Hand-made moments for exact pictures, without the rules. Only stage.html loads this file.
- *   stage.html?stage=hero|launch|climb|globe|inside|boss|party&tier=low|mid|high&t=3
+ *   stage.html?stage=hero|launch|climb|globe|inside|boss|party&tier=low|mid|high&t=3&place=pink|ice
  * window.__stage.frame(dt) steps the clock and draws. window.__stage.state is the moment, free to change.
  */
 import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, type Object3D, type Texture } from "three";
 import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
 import { GLOBE_R, HOVER } from "../contract.ts";
+import { ice } from "../places/ice.ts";
 import { pink } from "../places/pink.ts";
 import { groundNormal, surfacePoint, surfaceRadius } from "../sim/ground.ts";
 import { add, cross, norm, rotate, scale, tangent } from "../sim/math.ts";
@@ -16,7 +17,7 @@ import { createPlayer, type Player, type PlayerName } from "../sim/players/playe
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = pink;
+const place: PlaceDef = query.get("place") === "ice" ? ice : pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
 /** Where the smoke of the hero picture stands, in radians to the right of the view. */
@@ -24,7 +25,7 @@ const SMOKE = Number(query.get("smoke") ?? 0.75);
 
 function blank(phase: Phase): LevelState {
   return {
-    setup: { place: "pink", rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase, t: 3, time: 30,
+    setup: { place: place.id, rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase, t: 3, time: 30,
     rocket: { pos: [0, 0, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.6, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
     fires: [], opening: null, heat: 0.2, things: [], shots: [], jet: { on: false, pressure: 1, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water" },
     boss: null, presents: { held: 0, given: 0, total: 10 }, party: 0, partyFrom: [0, 0, 1], offer: null, goals: { saved: false, noHouseLost: true, allPresents: false }, housesLost: [], lostTo: null, hint: null,
@@ -52,13 +53,18 @@ function build(stage: string): LevelState {
     const s = blank(stage === "party" ? "presents" : "planet");
     over(s, place.fires[VILLAGE].dir, 6.2, Number(query.get("turn") ?? 4.7), HOVER);
     if (stage === "hero") s.rocket.view = rotate(s.rocket.view!, s.rocket.up, Number(query.get("look") ?? 0.75));
-    s.opening = { pos: surfacePoint(place, place.opening.dir), normal: groundNormal(place, place.opening.dir), smoke: 1, open: 0 };
+    s.opening = { pos: surfacePoint(place, place.opening.dir), normal: groundNormal(place, place.opening.dir), smoke: place === ice ? 0 : 1, open: 0, ...(place === ice ? { glow: surfacePoint(place, place.thin![3]), bubbles: 0.8 } : {}) };
+    if (place === ice) { s.opening.pos = surfacePoint(place, place.thin![3]); s.opening.normal = place.thin![3]; s.geysers = [1, 0.1]; s.puddles = []; }
     if (stage === "party") { s.party = Number(query.get("party") ?? 0.6); s.partyFrom = place.houses[1].dir; }
     else { s.fires = [fireAt(0, 3), fireAt(1, 3.6, 0.8), fireAt(2, 3)]; }
     if (stage === "hero") {
       s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[VILLAGE].pos, hit: s.fires[VILLAGE].normal, kind: "water", aim: s.fires[VILLAGE].pos, aimOn: true };
     }
-    if (stage === "hero") {
+    if (stage === "hero" && place === ice) {
+      // Arrival: the village in front, the lake behind it, the ridges at the edge.
+      over(s, place.houses[0].dir, Number(query.get("back") ?? 7), Number(query.get("turn") ?? 4.5), HOVER); s.rocket.view = rotate(s.rocket.view!, s.rocket.up, Number(query.get("look") ?? 0)); s.jet.on = false;
+      s.fires = [fireAt(0, 2.2), fireAt(1, 3.2), fireAt(2, 3)];
+    } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
       s.opening = { pos: surfacePoint(place, dir), normal: dir, smoke: 1, open: 0 };
@@ -82,6 +88,7 @@ function build(stage: string): LevelState {
   }
   const s = blank("boss"); s.rocket.pos = [-3, -1, 0]; s.rocket.nose = norm([0.1, 0.1, -1]); s.rocket.up = [0, 1, 0];
   s.boss = { id: "egg", pos: [1, 0.5, -13], nose: [0, 0, 1], act: "sign", t: 0.8, len: 1.9, stage: 0, v: {} };
+  if (place === ice) s.boss = { id: "letters", pos: [0, 0.4, -9], nose: [0, 0, 1], act: "sign", t: 1, len: 1.9, stage: 0, v: { side: 1, locked: 1, lx: -2.9, ly: 3.4, rx: 1.1, ry: 3.4 } };
   s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
   return s;
 }

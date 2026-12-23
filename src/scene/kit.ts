@@ -7,7 +7,7 @@ import type { Fire, FxApi, Opening, Shot, Tier, V3 } from "../contract.ts";
 import { standIn } from "./standins.ts";
 import type { Finish } from "./shade.ts";
 
-type Models = { loadModels(names: string[], tier: Tier): Promise<void>; geometryOf(name: string): BufferGeometry; model(name: string): Object3D; instanced(name: string, count: number): InstancedMesh | InstancedMesh[]; foldLegs?(copy: Object3D, fold: number): void; setTank?(copy: Object3D, level: number): void; spinWheels?(car: Object3D, angle: number): void; changedMaterial?(name: string, change: NonNullable<Finish["extra"]>): Material };
+type Models = { loadModels(names: string[], tier: Tier): Promise<void>; geometryOf(name: string): BufferGeometry; model(name: string): Object3D; instanced(name: string, count: number): InstancedMesh | InstancedMesh[]; foldLegs?(copy: Object3D, fold: number): void; setTank?(copy: Object3D, level: number): void; spinWheels?(car: Object3D, angle: number): void; disposeModels?(names: string[]): void; changedMaterial?(name: string, change: NonNullable<Finish["extra"]>): Material };
 export type Fx = Omit<FxApi, "fires" | "smoke"> & { smoke(opening: Opening | null, call?: number): void; ailing(pos: V3, amount: number): void; fires(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number): void; clear(): void; setCalm(on: boolean): void; shots(list: readonly Shot[]): void; launchCloud(pos: V3, up: V3, power: number): void; streaks(way: V3, amount: number): void; levels: { jet: number; flame: number; hiss: number; tips: number; splash: number; drips: number }; prewarm(renderer: WebGLRenderer): void; setTier(t: Tier): void; dispose(): void };
 type FxModule = { createFx(on: { scene: Scene; camera: Camera; tier: Tier }): Fx };
 
@@ -24,6 +24,8 @@ export async function loadKit(names: string[], tier: Tier): Promise<string[]> {
   }));
   return missing;
 }
+/** Frees models that the next place does not need. */
+export function dropKit(names: string[]): void { const there = names.filter((n) => ready.has(n)); if (there.length) models?.disposeModels?.(there); for (const n of there) ready.delete(n); }
 export const has = (name: string) => ready.has(name);
 
 /** One posable copy. */

@@ -4,7 +4,7 @@ import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { REACH, burnRadius } from "../tuning.ts";
 import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fly.ts";
 import { byHand, fireAt, stopBefore } from "../goal.ts";
-import { groundHeight, groundNormal, surfacePoint, surfaceRadius } from "../ground.ts";
+import { flyHeight, groundNormal, surfacePoint, surfaceRadius } from "../ground.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import type { Ground } from "../spray.ts";
 import { addThing, drop, type World } from "../world.ts";
@@ -19,8 +19,8 @@ export function createOrbit(w: World, dir = w.rules.def.arrive.dir, heading = w.
 
 /** Height follows the ground by itself, and looks a little ahead so that a hill never comes as a wall. */
 function wanted(w: World, o: Orbit) {
-  const g = w.rules.def, ahead = (m: number) => groundHeight(g, norm(add(o.dir, o.f.vel, m / GLOBE_R)));
-  return Math.max(groundHeight(g, o.dir), ahead(0.25), ahead(0.45), -0.3) + HOVER;
+  const g = w.rules.def, ahead = (m: number) => flyHeight(g, norm(add(o.dir, o.f.vel, m / GLOBE_R)));
+  return Math.max(flyHeight(g, o.dir), ahead(0.25), ahead(0.45), -0.3) + HOVER;
 }
 
 export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number) {
@@ -36,9 +36,13 @@ export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number)
   o.height += (GLOBE_R + wanted(w, o) - o.height) * ease(6, STEP);
   showOrbit(w, o);
 }
+/** A finger this near to the mouth means the mouth. */
+const MOUTH_R = 4;
 /** Where the player wants to go: under the finger, or to the tapped goal. */
 export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null {
-  const g = w.s.goal;
+  const g = w.s.goal, gate = w.rules.def.opening.gate, way = w.s.opening;
+  // The way in through a mouth, held or tapped: the rocket waits before it, and does not fly over the head.
+  if (gate && way && w.s.phase === "planet" && (input.at ? dist(input.at, way.pos) < MOUTH_R : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };
   if (input.at) { const f = fireAt(w.s, input.at); return f ? { pos: f.pos, stop: REACH - 0.3 } : { pos: input.at, stop: 0 }; }
   return g && !byHand(input) ? { pos: g.pos, stop: stopBefore(w, g) } : null;
 }
@@ -80,7 +84,7 @@ export function lead(w: World, o: Orbit, goal: V3): void {
   const far = angle(o.dir, goal), axis = norm(cross(o.dir, tangent(goal, o.dir)));
   for (let a = 4 / GLOBE_R, i = 0; a < far; a += 2.6 / GLOBE_R, i++) {
     const dir = norm(rotate(o.dir, axis, a));
-    addThing(w, "sprinkle", scale(dir, surfaceRadius(w.rules.def, dir) + HOVER), 0.3, i % 6);
+    addThing(w, "sprinkle", scale(dir, Math.max(surfaceRadius(w.rules.def, dir), GLOBE_R + flyHeight(w.rules.def, dir)) + HOVER), 0.3, i % 6);
   }
 }
 /** Picks up the sprinkles that the rocket touches. True when it got one. */

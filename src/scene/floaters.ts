@@ -10,24 +10,24 @@ import { finish } from "./shade.ts";
 
 const SWEETS = ["#ff4d6a", "#ffc928", "#38c8ff", "#5fe07a", "#ff86d0", "#ffffff"].map((c) => new Color(c));
 /** Model for a kind and its look. */
-const LOOKS: Record<string, number> = { land: 3, ornament: 3, present: 3, shell: 3 };
-const nameOf = (kind: string, skin: number) => (LOOKS[kind] ? kind + (skin % LOOKS[kind]) : kind);
+const LOOKS: Record<string, number> = { land: 3, ornament: 3, present: 3, shell: 3, block: 4 };
+const nameOf = (kind: string, skin: number) => (LOOKS[kind] ? kind + (skin % LOOKS[kind]) : kind === "plant" ? "spaceplant" : kind);
 /** How many of each can be in sight. They are made while loading. */
 const READY: Record<string, number> = { land0: 4, land1: 6, land2: 4, ornament0: 2, ornament1: 2, ornament2: 2, present0: 5, present1: 5, present2: 5, shell0: 2, shell1: 2, shell2: 2, wheel: 4, star: 4, racecar: 2, monster: 2, icechunk: 3, heart: 1 };
-const SPIN: Record<string, number> = { wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3, heart: 0 };
+/** Instead of eggshells, on the way to the ice planet. */
+const READY_ICE: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, icechunk: 5, block0: 1, block1: 1, block2: 1, block3: 1, plant: 2 };
+const SPIN: Record<string, number> = { wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3, heart: 0, block: 0.22, plant: 0 };
 /** The big piece of land is in the way, the small ones can be carried. */
-const roleOf = (kind: string, skin: number): Role | null => (kind === "icechunk" || kind === "monster" || (kind === "land" && skin % 3 === 1) ? "dodge" : kind === "shell" ? "clue" : "catch");
+const roleOf = (kind: string, skin: number): Role | null => (kind === "block" || kind === "plant" ? null : kind === "icechunk" || kind === "monster" || (kind === "land" && skin % 3 === 1) ? "dodge" : kind === "shell" ? "clue" : "catch");
 /** Drawn larger than the rules count them, so that small prizes can be read. Things to dodge keep their true size. */
 const DRAWN: Record<string, number> = { wheel: 1.4, star: 1.45, ornament: 1.35, land: 1.25, present: 1.15, shell: 1.5, heart: 1.3 };
-const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0"), AMBER = new Color("#ffab4a"), ROSE = new Color("#ff5a78"), ALARM = new Color("#ff2a12");
+const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0"), AMBER = new Color("#ffab4a"), ROSE = new Color("#ff5a78"), ALARM = new Color("#ff2a12"), PETAL = new Color("#e07aff");
 /** Strength of the halos where the game is: strongest in the deep sky. */
 export type Place = "climb" | "globe" | "inside" | "boss";
 const GLOW: Record<Place, number> = { climb: 0.95, globe: 0.3, inside: 0.7, boss: 0.7 };
 const SWEET_MOST = 90;
-/** `warn` 0 to 1: it will hurt soon. `hold` 0 to 1: the rocket waits beside it to change what it carries. */
-type Told = Thing & { warn?: number; hold?: number };
 
-export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
+export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(cold?: boolean): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
 
 export function createFloaters(): Floaters {
   const group = new Group(); group.name = "floaters";
@@ -52,16 +52,17 @@ export function createFloaters(): Floaters {
     o.rotation.set(Math.sin(t.id * 7.1) * 0.6 + time * spin * 0.6 * (t.id % 2 ? 1 : -1), t.id * 2.4 + time * spin, Math.cos(t.id * 3.3) * 0.5 + time * spin * 0.3);
     return o;
   };
+  const empty = () => { monsters.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0; };
   return {
-    group,
-    fill() {
-      monsters.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0;
+    group, empty,
+    fill(cold = false) {
+      empty();
       for (let i = 0; i < 3; i++) { const o = thing("land2"); dress("land2", o, "dodge"); o.scale.setScalar(0.85); o.visible = false; cinders.push(o); group.add(o); }
-      for (const [name, count] of Object.entries(READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
+      for (const [name, count] of Object.entries(cold ? READY_ICE : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
     },
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
-      for (const t of state.things as Told[]) {
+      for (const t of state.things) {
         const [x, y, z] = t.pos;
         if (t.kind === "sprinkle") {
           if (n >= SWEET_MOST) continue;
@@ -76,7 +77,17 @@ export function createFloaters(): Floaters {
           else o.rotation.set(-1.25, 0, Math.sin(time * 0.9 + t.id) * 0.25, "YXZ"); if (place !== "globe") o.rotation.y = Math.PI + Math.sin(time * 0.7 + t.id) * 0.2; o.scale.setScalar(t.r * 1.15); spinWheels(o, time * 14);
         }
         if (t.warn) { const k = t.warn * 0.2; o.position.x += Math.sin(time * 61 + t.id) * k; o.position.y += Math.sin(time * 73) * k; o.position.z += Math.sin(time * 67) * k; o.rotation.z += Math.sin(time * 57) * k * 0.4; halos.add(x, y, z, t.r * 2.1, ALARM, t.warn * (0.9 + 0.5 * Math.sin(time * 22)), t.id * 0.37, false); }
+        // "Come behind me": a green light breathes around the rock. The alarm above is stronger.
+        if (t.glow && !t.warn) { const beat = 0.5 + 0.5 * Math.sin(time * 3.4); o.scale.multiplyScalar(1 + 0.03 * t.glow * beat); halos.add(x, y, z, t.r * (2.15 + 0.2 * beat), GO, t.glow * (0.75 + 0.45 * beat), t.id * 0.37, false); }
         if (t.kind === "heart") { o.rotation.set(0, Math.sin(time * 1.3) * 0.55, Math.sin(time * 0.9) * 0.12); o.scale.multiplyScalar(1 + 0.09 * Math.max(0, Math.sin(time * 6.5))); }
+        if (t.kind === "plant") {
+          // A star cut it: the upper half springs off and floats away, turning.
+          const u = o.userData as { id?: number; at?: number }; if (u.id !== t.id) { u.id = t.id; u.at = 0; } if (t.alert > 0.5 && !u.at) u.at = time;
+          const top = o.getObjectByName("top"), rest = top?.userData.rest as { position: Vector3; quaternion: Quaternion } | undefined, gone = u.at ? time - u.at : 0, k = 1 - Math.exp(-gone * 2.2);
+          o.rotation.set(place === "climb" ? -0.5 : 0, t.id * 0.7 + Math.sin(time * 0.5 + t.id) * 0.4, Math.sin(time * 0.8 + t.id) * 0.16);
+          if (top && rest) { top.position.copy(rest.position); top.position.x += k * 0.75 + gone * 0.05; top.position.y += k * 0.55; top.quaternion.copy(rest.quaternion).multiply(q.setFromEuler(e.set(k * 0.5, gone * 0.5 * k, -k * 0.9 + (u.at ? 0 : Math.sin(time * 1.7 + t.id) * 0.07)))); }
+          halos.add(x, y, z, t.r * 1.9, PETAL, glow * (u.at ? 0.35 : 0.8), t.id * 0.37, false);
+        }
         if (t.kind === "shell") {
           // The outside with the tracks is turned to the player, and sways a little.
           s.set(camera.position.x - x, camera.position.y - y, camera.position.z - z).normalize();
