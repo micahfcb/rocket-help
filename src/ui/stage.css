@@ -35,11 +35,6 @@ img { display: block; -webkit-user-drag: none; pointer-events: none; }
 }
 .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-/* A sign cut into metal: a dark upper edge inside, a light lower edge outside. */
-.sign { display: block; fill: none; stroke: var(--ink); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible;
-  filter: drop-shadow(0 .04em 0 rgba(255, 255, 255, .28)) drop-shadow(0 -.045em 0 rgba(0, 0, 0, .75)); font-size: 1em; }
-.sign .solid { fill: var(--ink); stroke-width: 1.5; }
-
 .press { position: relative; display: grid; place-items: center; transition: transform .14s var(--settle); }
 .press::before { content: ""; position: absolute; inset: calc(var(--u) * -1.6); border-radius: inherit; }
 .press.down { transform: scale(.955); transition-duration: .06s; }

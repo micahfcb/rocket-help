@@ -109,7 +109,7 @@ export function lakeShape(place: PlaceDef, lake: { dir: Dir; angle: number }): B
 export function createLakes(place: PlaceDef, sky: Texture, skyTurn: { value: unknown }): Group {
   const group = new Group();
   const material = new ShaderMaterial({
-    uniforms: { ...look, ...groundUniforms, uSkyMap: { value: sky }, uTurn: skyTurn, uShallow: { value: new Color("#4fd0d8") }, uDepth: { value: new Color("#0d3f78") } },
+    uniforms: { ...look, ...groundUniforms, uSkyMap: { value: sky }, uTurn: skyTurn, uShallow: { value: new Color(place.sleeper ? "#8ff0e0" : "#4fd0d8") }, uDepth: { value: new Color(place.sleeper ? "#12a8a0" : "#0d3f78") } },
     transparent: true, depthWrite: false, dithering: true,
     vertexShader: `${SHADE} attribute float aDepth; varying vec3 vW, vSun, vSunC; varying float vDepth, vParty;
       void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vDepth = aDepth; vSun = sunAt(vW); vParty = partyAt(vW); vSunC = sunColorAt(vW, vParty); gl_Position = projectionMatrix * viewMatrix * w; }`,

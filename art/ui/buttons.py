@@ -1,5 +1,5 @@
 """The buttons of the screens: every one is a whole modeled thing, sign and all, lit as one piece.
-    python art/ui/buttons.py <work folder> [play next check again | pause settings back left right redo done | wheel star ornament land | rocket map]
+    python art/ui/buttons.py <work folder> [play next check again | pause settings back left right redo done | wheel star ornament land | sign-next sign-music ... | rocket map]
 The big ones are launch buttons: a red dome that glows from the inside, with a fat cream sign on it. The small ones are caps of
 colored enamel with a raised sign, or a little glass dome with the real thing in it."""
 import math, os, sys
@@ -243,12 +243,48 @@ def showcase(folder, name, picture, size, dy, tint, bright):
     render(folder, "button-" + name)
 
 
+def oval(x, y, a, b, turn=0.0):
+    c, s = math.cos(turn), math.sin(turn)
+    return [(x + a * math.cos(t) * c - b * math.sin(t) * s, y + a * math.cos(t) * s + b * math.sin(t) * c) for t in (-2 * math.pi * i / 48 for i in range(48))]
+
+
+def wave(y):
+    return line([(x / 20, y + .15 * math.sin(x / 20 * 2 * math.pi / 1.05)) for x in range(-16, 17)], .21)
+
+
+def bow(r, a, w=.17):
+    return line([(-.20 + r * math.cos(math.radians(t)), r * math.sin(math.radians(t))) for t in range(-a, a + 1, 4)], w)
+
+
+def loose(folder, name, outlines, holes=(), dot=None):
+    """A raised sign without a button around it, screwed on a plate: cream enamel on a dark steel back. It is not for tapping."""
+    stage(170)
+    back, front = steel((.30, .33, .40), .3), porcelain(power=.12)
+    for i, p in enumerate(outlines):
+        area2 = sum((b[0] - a[0]) * (b[1] + a[1]) for a, b in zip(p, p[1:] + p[:1])); p = p if area2 < 0 else p[::-1]
+        o = plate("back", p, .10, back, .03, z=-.04 + i * .002); o.data.offset = .045
+        plate("sign", p, .14, front, .05, holes, z=.10 + i * .002)
+    if dot: lathe("dot", [(0, .27), (.10, .25), (.17, .16), (.175, .0)], candy((.42, .004, .004), (1, .15, .008), 1.0, (dot[0], dot[1], .2), .5), r=.04, loc=(*dot, 0))
+    camera(2.2)
+    day(front=False)
+    render(folder, "sign-" + name)
+
+
+LOOSE = {
+    "next": lambda: dict(outlines=[ARROW]),
+    "music": lambda: dict(outlines=[line([(-.30, -.50), (-.30, .52)], .16), line([(.50, -.34), (.50, .70)], .16), line([(-.30, .50), (.50, .68)], .26), oval(-.48, -.54, .28, .21, .35), oval(.32, -.38, .28, .21, .35)]),
+    "sound": lambda: dict(outlines=[soften([(-.82, .25), (-.52, .25), (-.12, .60), (-.12, -.60), (-.52, -.25), (-.82, -.25)], .07), bow(.42, 42), bow(.80, 46)]),
+    "calm": lambda: dict(outlines=[wave(.27), wave(-.27)]),
+    "side": lambda: dict(outlines=[round_rect(1.70, 1.14, .20)], holes=[round_rect(1.32, .76, .09)[::-1]], dot=(.40, -.14)),
+}
+
 SHOW = {"rocket": ("rocket5", 1.34, .03, (.10, .22, .70), 1.4), "map": ("pink-saved", 1.66, 0, (.24, .12, .52), 1.05)}
 
 if __name__ == "__main__":
     folder, names = args()
-    for name in names or [*BIG, *SMALL, *TOOL, *SHOW]:
+    for name in names or [*BIG, *SMALL, *TOOL, *("sign-" + n for n in LOOSE), *SHOW]:
         if name in BIG: big(folder, name, BIG[name]())
         elif name in SMALL: small_one(folder, name, *SMALL[name])
+        elif name.startswith("sign-"): loose(folder, name[5:], **LOOSE[name[5:]]())
         elif name in TOOL: tool(folder, name, TOOL[name][0](), *TOOL[name][1:])
         else: showcase(folder, name, *SHOW[name])

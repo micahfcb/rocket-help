@@ -13,7 +13,7 @@ import type { Sectors } from "./sectors.ts";
 import { drawnPoint, noise3 } from "./shape.ts";
 
 /** Colours of flower heads and bushes per place. */
-export const GROWTH = { pink: { flowers: ["#fff3dc", "#ffcf4a", "#ff8a5c", "#b9a4ff"], bush: ["#1f6e6a", "#2f8a72", "#a23a78"] } };
+export const GROWTH = { pink: { flowers: ["#fff3dc", "#ffcf4a", "#ff8a5c", "#b9a4ff"], bush: ["#1f6e6a", "#2f8a72", "#a23a78"], stone: "#8f7488" }, /** Dry gold grass, sage and red stone. */ red: { flowers: ["#ff5a8a", "#ffd070", "#fff0dc"], bush: ["#4f7f70", "#7f8a50", "#5f8272"], stone: "#a85a44" } };
 
 type Corner = { p: [number, number, number]; h: number; kind: number };
 const soup = (corners: Corner[]) => {
@@ -175,11 +175,11 @@ function fillCopies(m: InstancedMesh, spots: Spot[], place: PlaceDef, colour: (s
 }
 
 export function createPlants(place: PlaceDef, small: Scatter, sectors: Sectors): { group: Group; loose: Mesh[]; dispose(): void } {
-  const group = new Group(), look = GROWTH.pink;
+  const group = new Group(), look = place.sleeper ? GROWTH.red : GROWTH.pink;
   const grass = growth(tuftShape(7), small.tufts, place, ["#ffffff"]);
   const flowers = growth(flowerShape(), small.flowers.map((f) => ({ ...f, scale: f.scale * 1.25 })), place, look.flowers);
   const leafy = finish(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { thin: 0.5, snow: 1, sway: 0.03 });
-  const stony = finish(new MeshLambertMaterial({ vertexColors: true, color: "#8f7488" }), { snow: 0.9 });
+  const stony = finish(new MeshLambertMaterial({ vertexColors: true, color: look.stone }), { snow: 0.9 });
   const half = <T,>(list: T[], odd: boolean) => list.filter((_, i) => !!(i % 2) === odd);
   const tone = (s: Spot, c: Color) => { c.setHSL(0.86 + s.tint * 0.1, 0.12, 0.42 + s.tint * 0.16); }, plain = (s: Spot, c: Color) => { c.setScalar(0.85 + s.tint * 0.3); };
   /** The painted models when they are there, else simple shapes. */

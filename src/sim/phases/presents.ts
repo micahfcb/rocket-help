@@ -2,7 +2,7 @@
 import type { Power, V3 } from "../../contract.ts";
 import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { byHand } from "../goal.ts";
-import { surfacePoint, surfaceRadius } from "../ground.ts";
+import { airRadius, surfacePoint, surfaceRadius } from "../ground.ts";
 import { angle, clamp01, cross, dist, ease, norm, rotate, scale, smooth, tangent, toward, turn } from "../math.ts";
 import { CARRY_AFTER, GIVE_R, PARTY_TIME, PRESENT_TIME } from "../tuning.ts";
 import { addThing, drop, go, pump, type PhaseRules, type World } from "../world.ts";
@@ -25,7 +25,7 @@ export const presents: PhaseRules = {
     def.kids.forEach((kid, i) => {
       const away = rotate(tangent(def.arrive.heading, kid.dir), kid.dir, w.rnd.range(-Math.PI, Math.PI));
       const dir = norm(rotate(kid.dir, norm([kid.dir[1] * away[2] - kid.dir[2] * away[1], kid.dir[2] * away[0] - kid.dir[0] * away[2], kid.dir[0] * away[1] - kid.dir[1] * away[0]]), w.rnd.range(0.22, 0.42)));
-      const t = addThing(w, "present", scale(dir, surfaceRadius(def, dir) + HOVER * 0.9), 0.8, i % 6);
+      const t = addThing(w, "present", scale(dir, airRadius(def, dir) + HOVER * 0.9), 0.8, i % 6);
       p.homes.set(t.id, { dir, age: i });
     });
     s.presents = { held: 0, given: 0, total: def.kids.length };
@@ -43,7 +43,7 @@ export const presents: PhaseRules = {
       if (t.kind !== "present") continue;
       const h = p.homes.get(t.id)!;
       h.age += STEP;
-      t.pos = scale(h.dir, surfaceRadius(def, h.dir) + HOVER * 0.9 + Math.sin(h.age * 1.4) * 0.35);
+      t.pos = scale(h.dir, airRadius(def, h.dir) + HOVER * 0.9 + Math.sin(h.age * 1.4) * 0.35);
       if (dist(t.pos, s.rocket.pos) > w.tune.pick * 1.7 + t.r) continue;
       drop(w, t); p.homes.delete(t.id); p.quiet = p.lazy = 0;
       if (s.goal?.kind === "present" && s.goal.id === t.id) { s.goal = null; p.free = CARRY_AFTER; }

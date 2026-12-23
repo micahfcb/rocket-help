@@ -8,11 +8,14 @@
  * Stage 1: one wheel. Stage 2: two, the second one to the new place of the rocket. Stage 3: it circles while it blows, and once the
  * wheel is a fake: only sparkles.
  *
+ * It is vain: while water runs and no wheel flies, it hides behind its wings and waits (`v.hide`). So holding the button never works, and
+ * whoever lets go sees the show go on.
+ *
  * Nothing else is a mistake that costs a heart. A half wet wheel hurts nobody. Who flies aside loses nothing, and wins nothing.
  * Found things help: ornament (it admires itself, a longer opening), land (blocks a wheel), star (spoils a sign). Flame dries the wings.
  *
  * The wheels are `state.shots` with kind "rainbow". Acts: "intro" "idle" "sign" "blow" "perch" (the opening) "hurt" "out".
- * `v`: side, locked, tx, ty (where the wheel goes), wet, hx, hy, bands, dim (how far the top band is out), fake, react, wrong.
+ * `v`: side, locked, tx, ty (where the wheel goes), wet, hx, hy, bands, dim (how far the top band is out), fake, hide, react, wrong.
  */
 import type { BossState, Shot, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
@@ -30,15 +33,17 @@ const LOCK = 1.1;
 /** Seconds in the act "blow" at which the first wheel leaves the mouth, the time between two wheels, and the time before the second one at which its place is chosen. */
 const FIRST = 0.15, EACH = 1.1, AGAIN = 0.45;
 /** Seconds that a wheel needs to the rocket. */
-export const FLIGHT = 1.9;
+export const FLIGHT = 2.5;
 /** Seconds of water until a wheel is out, and until a band of the horn is out. */
-export const MEET = 0.55, BAND = 1.2;
+export const MEET = 0.5, BAND = 1.2;
 /** With less than this left, a wheel hurts nobody. */
-const HARMLESS = 0.45;
-const HIT_R = 1.9;
+const HARMLESS = 0.6;
+const HIT_R = 1.7;
 /** The last part of the perch: it shakes itself dry. */
 export const SHAKE = 0.95;
 const ADMIRE = 2;
+/** After the last drop, this long until it dares to go on. */
+const COME_OUT = 0.6;
 /** After this long, one meeting is enough in every stage. */
 const TIRED = 60;
 const STAGES = [
@@ -47,10 +52,13 @@ const STAGES = [
   { idle: 0.8, sign: 2.2, waves: 2, open: 3 },
 ];
 
-type Wave = { from: V3; to: V3; t: number };
+type Wave = { from: V3; t: number; len: number };
 type Own = { age: number; sent: number; faked: boolean; met: boolean; done: boolean; hit: boolean; admired: boolean; shield: number; waves: Map<number, Wave> };
 const own = (w: World) => w.own.unicorn as Own;
 const wheels = (w: World) => w.s.shots.filter((b) => b.kind === "rainbow");
+/** After a loss it blows one wheel at a time. After two, the wheels are slower. */
+const wavesOf = (w: World) => (w.s.boss!.v.fake || w.s.setup.losses > 0 ? 1 : STAGES[Math.min(2, w.s.boss!.stage)].waves);
+const flightOf = (w: World) => (w.s.setup.losses > 1 ? FLIGHT + 0.6 : FLIGHT);
 const easy = (w: World) => w.s.setup.losses > 0 || own(w).age > TIRED;
 
 export const unicorn: BossRules = {
@@ -66,7 +74,7 @@ export const unicorn: BossRules = {
     w.own.unicorn = { age: 0, sent: 0, faked: false, met: false, done: false, hit: false, admired: false, shield: 0, waves: new Map() } satisfies Own;
     return {
       id: "unicorn", pos: HOME, nose: [0, 0, 1], act: "intro", t: 0, len: 1.8, stage: 0,
-      v: { side: 0, locked: 0, tx: 0, ty: 0, wet: 0, hx: 0, hy: HORN_Y, bands: 3, dim: 0, fake: 0, react: 0, wrong: 0 },
+      v: { side: 0, locked: 0, tx: 0, ty: 0, wet: 0, hx: 0, hy: HORN_Y, bands: 3, dim: 0, fake: 0, hide: 0, react: 0, wrong: 0 },
     };
   },
 
@@ -85,7 +93,7 @@ export const unicorn: BossRules = {
     act(b, "idle", 1.6); // time to look around
   },
 
-  step(w) {
+  step(w, input) {
     const s = w.s, b = s.boss!, v = b.v, o = own(w), st = STAGES[Math.min(2, b.stage)];
     o.age += STEP;
     v.wrong = Math.max(0, v.wrong - STEP / 1.8);
@@ -99,14 +107,16 @@ export const unicorn: BossRules = {
     switch (b.act) {
       case "idle":
         v.locked = v.side = 0;
+        if (input.water && !wheels(w).length) { v.hide = Math.min(1, v.hide + STEP / 0.3); b.len = Math.max(b.len, b.t + COME_OUT); }
+        else v.hide = Math.max(0, v.hide - STEP / 0.4);
         if (b.t >= b.len) sign(w, b, o, st.sign);
         break;
       case "sign":
         if (b.t < b.len - LOCK) choose(w, b); else v.locked = 1;
-        if (b.t >= b.len) { o.sent = 0; act(b, "blow", v.fake || st.waves === 1 ? 1.7 : EACH * st.waves); }
+        if (b.t >= b.len) { o.sent = 0; act(b, "blow", wavesOf(w) === 1 ? 1.7 : EACH * wavesOf(w)); }
         break;
       case "blow": {
-        const waves = v.fake ? 1 : st.waves, at = FIRST + o.sent * EACH;
+        const waves = wavesOf(w), at = FIRST + o.sent * EACH;
         if (o.sent > 0 && o.sent < waves) { if (b.t < at - AGAIN) choose(w, b); }
         if (o.sent < waves && b.t >= at) { o.sent++; blow(w, b); }
         if (b.t >= b.len) { act(b, "idle", v.fake ? 0.4 : st.idle); v.fake = 0; }
@@ -164,7 +174,7 @@ export const unicorn: BossRules = {
       w.events.push({ e: "meet", pos: wheel.pos });
       return "none";
     }
-    if (b.act !== "perch") return "none";
+    if (b.act !== "perch") return b.act === "idle" ? "wrong" : "none";
     v.dim = Math.min(1, v.dim + (power * STEP) / BAND);
     if (v.dim < 1) return "none";
     b.stage++; v.dim = 0; v.bands = 3 - b.stage; o.hit = true; o.faked = false; o.done = b.stage >= 3;
@@ -198,22 +208,22 @@ function choose(w: World, b: BossState) {
 function sign(w: World, b: BossState, o: Own, len: number) {
   const fake = b.stage === 2 && !o.faked;
   if (fake) o.faked = true;
-  b.v.fake = fake ? 1 : 0; b.v.locked = 0;
+  b.v.fake = fake ? 1 : 0; b.v.locked = b.v.hide = 0;
   act(b, "sign", len + w.tune.signMore);
   w.events.push({ e: "bossSign", what: fake ? "fake" : "wave" });
 }
 
 function land(w: World, b: BossState, o: Own, open: number) {
-  b.v.locked = b.v.side = b.v.fake = 0; o.admired = false;
+  b.v.locked = b.v.side = b.v.fake = b.v.hide = 0; o.admired = false;
   act(b, "perch", open + SHAKE + w.tune.openMore);
   w.events.push({ e: "bossOpen" });
 }
 
 function blow(w: World, b: BossState) {
-  const v = b.v, id = w.nextId++, from: V3 = [b.pos[0] + MOUTH[0], b.pos[1] + MOUTH[1], b.pos[2] + MOUTH[2]], to: V3 = [v.tx, v.ty, 0];
-  const vel: V3 = [(to[0] - from[0]) / FLIGHT, (to[1] - from[1]) / FLIGHT, -from[2] / FLIGHT];
+  const v = b.v, id = w.nextId++, len = flightOf(w), from: V3 = [b.pos[0] + MOUTH[0], b.pos[1] + MOUTH[1], b.pos[2] + MOUTH[2]], to: V3 = [v.tx, v.ty, 0];
+  const vel: V3 = [(to[0] - from[0]) / len, (to[1] - from[1]) / len, -from[2] / len];
   w.s.shots.push({ id, kind: "rainbow", pos: from, vel, mine: false, r: 0.6, left: 1, fake: v.fake === 1 } satisfies Shot);
-  own(w).waves.set(id, { from, to, t: 0 });
+  own(w).waves.set(id, { from, t: 0, len });
   w.events.push({ e: "bossAttack", what: v.fake ? "fake" : "wave" });
 }
 
@@ -225,8 +235,8 @@ function fly(w: World, b: BossState) {
     f.t += STEP;
     x.pos = [f.from[0] + x.vel[0] * f.t, f.from[1] + x.vel[1] * f.t, f.from[2] + x.vel[2] * f.t];
     x.r = 0.6 + 0.9 * clamp01(f.t / 0.7);
-    if (f.t > FLIGHT + 0.6) { gone.add(x.id); continue; }
-    if (x.fake || was >= FLIGHT || s.phase !== "boss") continue;
+    if (f.t > f.len + 0.6) { gone.add(x.id); continue; }
+    if (x.fake || was >= f.len || s.phase !== "boss") continue;
     const rock = s.things.find((t) => t.id === o.shield);
     if (rock && x.pos[2] > rock.pos[2] - 0.6 && Math.abs(rock.pos[0] - x.pos[0]) < rock.r + 0.9 && Math.abs(rock.pos[1] - x.pos[1]) < rock.r + 1.2) {
       drop(w, rock); o.shield = 0; gone.add(x.id);
@@ -234,7 +244,7 @@ function fly(w: World, b: BossState) {
       w.events.push({ e: "bump", pos: rock.pos });
       continue;
     }
-    if (f.t < FLIGHT || x.left! < HARMLESS || Math.hypot(p[0] - x.pos[0], p[1] - x.pos[1]) > HIT_R) continue;
+    if (f.t < f.len || x.left! < HARMLESS || Math.hypot(p[0] - x.pos[0], p[1] - x.pos[1]) > HIT_R) continue;
     gone.add(x.id);
     hurt(w, "rainbow", "boss");
   }

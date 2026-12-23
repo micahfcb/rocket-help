@@ -1,6 +1,6 @@
 /** Where paths run and where small plants and stones stand. Worked out from the place, the same on every device. */
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
-import { groundHeight, overLake } from "../../sim/ground.ts";
+import { backHeight, groundHeight, overLake } from "../../sim/ground.ts";
 import { add, angle, cross, norm, scale } from "../../sim/math.ts";
 
 export const randomFrom = (seed: number) => () => {
@@ -72,7 +72,7 @@ export function scatter(place: PlaceDef, amount: number): Scatter {
       if (free(d, room)) list.push(spot(d, size * (0.7 + rnd() * 0.6)));
     }
   };
-  const n = (x: number) => Math.round(x * amount);
+  const n = (x: number) => Math.round(x * amount), dry = !!place.sleeper; // in the desert grow no reeds and few flowers, and its stones are in red-land.ts
 
   for (const t of place.trees) {
     around(out.tufts, t.dir, n(16), 0.3, 1.9 * t.scale + 0.5, 1, 0);
@@ -95,7 +95,7 @@ export function scatter(place: PlaceDef, amount: number): Scatter {
       if (free(d, 0.05, 0.6)) out.rocks.push(spot(d, 0.2 + rnd() * 0.2));
     }
   }
-  for (const l of place.lakes) {
+  if (!dry) for (const l of place.lakes) {
     const r = l.angle * GLOBE_R;
     for (let i = 0; i < n(r * 34); i++) {
       // Reeds in three groups, not in a ring.
@@ -123,6 +123,7 @@ export function scatter(place: PlaceDef, amount: number): Scatter {
     const d = step(b.dir, b.angle * GLOBE_R * (0.3 + rnd() * 0.65), rnd() * 6.283);
     if (free(d, 0.2) && slope(d) > 0.5) out.rocks.push(spot(d, 0.35 + rnd() ** 3 * 1.3));
   }
+  if (dry) { out.rocks = []; const bare = (s: Spot) => backHeight(place, s.dir) <= 0; out.tufts = out.tufts.filter((s, i) => i % 3 === 0 && bare(s)); out.flowers = out.flowers.filter((s, i) => i % 7 === 0 && bare(s)); out.bushes = []; }
   return out;
 }
 

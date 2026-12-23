@@ -94,7 +94,7 @@ TAIL, LONG, TURNS = 9, 2.7, 12
 
 
 def spring(d):
-    n = HI(d, TURNS * 60, TURNS * 9); t = np.linspace(0, 1, n); a = t * TURNS * TAU; r = .205 - .05 * t; path = np.stack([r * np.sin(a), .06 + t * (LONG - .12), r * np.cos(a)], 1); return sweep(path, .050, HI(d, 20, 4), up=(0, 1, 0))
+    n = HI(d, TURNS * 60, TURNS * 10); t = np.linspace(0, 1, n); a = t * TURNS * TAU; r = .205 - .05 * t; path = np.stack([r * np.sin(a), .06 + t * (LONG - .12), r * np.cos(a)], 1); return sweep(path, .056, HI(d, 20, 5), up=(0, 1, 0))
 
 
 def tail_skin(q): k = float(np.clip(q[1] / LONG, 0, 1)) * (TAIL - 1); i = min(int(k), TAIL - 2); t = k - i; t = t * t * (3 - 2 * t); return [(f"s{i}", 1 - t), (f"s{i + 1}", t)]
@@ -129,20 +129,23 @@ def brush_handle(d):
 
 
 def bristles(d):
-    n = HI(d, 9 * 14, 12); out = lathe([(0, 0), (.97, 0), (1.0, .42), (.92, .50), (0, .50)] if not d else [(0, 0), (.97, 0), (1.0, .20), (1.0, .42), (.92, .50), (0, .50)], n, start=180, warp=lambda v: (lambda q, r: np.stack([r * np.sin(q) * (np.abs(np.sin(q)) ** 4 + np.abs(np.cos(q)) ** 4) ** -.25 * .62, v[:, 1], r * np.cos(q) * (np.abs(np.sin(q)) ** 4 + np.abs(np.cos(q)) ** 4) ** -.25 * .27], 1))(np.arctan2(v[:, 0], v[:, 2]), np.hypot(v[:, 0], v[:, 2]))).rot("x", -90).move(0, 0, -.10); return paint(out, 0) if d else out
+    n = HI(d, 9 * 14, 12); out = lathe([(0, 0), (.97, 0), (1.0, .42), (.92, .50), (0, .50)] if not d else [(0, 0), (.97, 0), (1.0, .20), (1.0, .42), (.92, .50), (0, .50)], n, start=180, warp=lambda v: (lambda q, r: np.stack([r * np.sin(q) * (np.abs(np.sin(q)) ** 4 + np.abs(np.cos(q)) ** 4) ** -.25 * .62, v[:, 1], r * np.cos(q) * (np.abs(np.sin(q)) ** 4 + np.abs(np.cos(q)) ** 4) ** -.25 * .27], 1))(np.arctan2(v[:, 0], v[:, 2]), np.hypot(v[:, 0], v[:, 2]))).rot("x", -90).move(0, 0, -.10)
+    if d: return paint(out, 0)
+    for k in (0, 2): out.seams = list(out.seams) + [(1 + k * n + i, 1 + k * n + (i + 1) % n) for i in range(n)]
+    return out
 
 
 # ------------------------------------------------------------------ surfaces
 
 def surfaces():
     s = flags(Surface("ivory"), kind=.25, phase=lambda q: (int(round((q[0] - 20) / 2)) + .5) / (2 * ROW)); root, tip = tint(s, 0), tint(s, 1); n = s.noise(2.6, 4); c = s.mix(s.ramp(n, .3, .7), "#f4ead0", "#fffaf0"); c = s.mix(s.mul(s.ramp(root, .25, 1.0), .75), c, "#d99a52"); c = s.mix(s.mul(s.ramp(s.noise(7, 6, s.stretch(5, .7, 5)), .60, .72), .30), c, "#c9a870"); c = s.mix(s.mul(tip, .5), c, "#f6e3bb"); s.finish(c, s.add(.12, s.mul(n, .10)), n, .10, .004)
-    s = flags(Surface("gum"), kind=0); ln, under, lip = (tint(s, i) for i in range(3)); e = s.edge(.05); n = s.noise(7, 6, rough=.7); big = s.noise(1.6, 4); c = s.mix(s.ramp(big, .3, .7), "#c01c2a", "#e0343a"); c = s.mix(s.mul(s.ramp(s.noise(5, 3, s.stretch(3, .4, 3)), .55, .8), .35), c, "#7a0f22"); chip = s.ramp(s.add(s.mul(e, .55), s.add(s.mul(lip, .16), s.mul(s.sub(n, .5), 1.2))), .60, .64); c = s.mix(s.mul(ln, s.ramp(n, .36, .44)), c, "#ffc94a"); c = s.mix(chip, c, "#c98f3c"); c = s.mix(under, c, "#4a0d20"); s.finish(c, s.add(.22, s.mul(chip, .20)), s.sub(s.mul(n, .1), s.mul(chip, .5)), .25, .008)
-    p = mats.steel("brass", "#e8ae42", .28, (4, 5, 4), "#6a3f16", scale=3); flags(p, metal=.8); p = mats.steel("works", "#e8ae42", .34, (4, 5, 4), "#6a3f16", scale=5); flags(p, metal=.6, kind=.8); p = mats.steel("wire", "#f2f6ff", .34, (2, 9, 2), "#9aa6ba", scale=4); flags(p, metal=.35)
+    s = flags(Surface("gum"), kind=0); ln, under, lip = (tint(s, i) for i in range(3)); e = s.edge(.05); n = s.noise(7, 6, rough=.7); big = s.noise(1.6, 4); c = s.mix(s.ramp(big, .3, .7), "#c01c2a", "#e0343a"); c = s.mix(s.mul(s.ramp(s.noise(5, 3, s.stretch(3, .4, 3)), .55, .8), .35), c, "#7a0f22"); chip = s.ramp(s.add(s.mul(e, .55), s.add(s.mul(lip, .16), s.mul(s.sub(n, .5), 1.2))), .60, .64); c = s.mix(s.mul(ln, s.ramp(n, .36, .44)), c, "#ffc94a"); c = s.mix(chip, c, "#c98f3c"); c = s.mix(under, c, "#1b2458"); s.finish(c, s.add(.22, s.mul(chip, .20)), s.sub(s.mul(n, .1), s.mul(chip, .5)), .25, .008)
+    p = mats.steel("brass", "#e8ae42", .28, (4, 5, 4), "#6a3f16", scale=3); flags(p, metal=.8); p = mats.steel("works", "#e8ae42", .34, (4, 5, 4), "#6a3f16", scale=5); flags(p, metal=.6, kind=.8); p = mats.plain("wire", "#e6eefb", .30); flags(p, metal=.25)
     p = mats.enamel("red", "#d32a22", rough=.32, wear=.5, scale=3); flags(p); p = mats.plain("cream", "#fff0d0", .28); flags(p)
     s = flags(Surface("cloth"), kind=.8); deep = tint(s, 0); n = s.noise(3, 4); c = s.mix(s.ramp(n, .3, .7), "#1a2760", "#2c4192"); star = s.ramp(s.cells(4.2), .17, .13); c = s.mix(star, c, "#ffd257"); c = s.mix(s.mul(deep, .7), c, "#0b1030"); s.finish(c, .85, s.noise(30, 2), .2, .006)
     s = flags(Surface("stone"), kind=.5); n = s.noise(4, 5); c = s.mix(s.ramp(n, .3, .7), "#8a6248", "#c99a6c"); g = s.mix(s.ramp(s.noise(9, 4), .3, .7), "#4f8a30", "#8fc04a"); c = s.mix(tint(s, 0), c, g); s.finish(c, .9, n, .4, .02)
     s = flags(Surface("handle"), kind=.5); x = s.axis(0); c = s.mix(s.ramp(s.noise(3, 3), .3, .7), "#17a7b8", "#2cc6cf"); c = s.mix(s.mul(s.ramp(x, 1.9, 1.95), s.ramp(x, 3.75, 3.70)), c, "#fff3d6"); s.finish(c, .28, s.noise(8, 3), .08, .003)
-    s = flags(Surface("bristle"), kind=.5); y = s.axis(0); st = s.math("SINE", s.mul(y, 42)); c = s.mix(s.ramp(s.math("ABSOLUTE", y), .22, .26), "#58c8ff", "#ffffff"); c = s.mix(s.mul(s.ramp(st, .2, -.6), .30), c, "#8aa7c0"); s.finish(c, .7, st, .4, .02)
+    s = flags(Surface("bristle"), kind=.5); y = s.axis(0); st = s.math("SINE", s.mul(y, 42)); c = s.mix(s.ramp(s.math("ABSOLUTE", y), .22, .26), "#58c8ff", "#ffffff"); c = s.mix(s.mul(s.ramp(st, .2, -.6), .30), c, "#8aa7c0"); s.finish(c, .8, st, .12, .006)
 
 
 # ------------------------------------------------------------------ all together
@@ -171,11 +174,11 @@ def build():
     part("bellows", 11, (bellows(True), "cloth", bellows(False), .14, .5, bellows_skin)); part("key", 16, (key(True), "brass", key(False), .03, .9, None))
     part("browL", 19, (brow(True), "brass", brow(False), .03, .8, None), (knob(True), "cream", knob(False), .02, .5, None)); mirror("browL", {"browL": "browR"})
     part("gearA", 22, (gear(True), "works", gear(False), .04, .5, None)); COPIES["gearA"] = [({"gearA": "gearB"}, lambda v, n: (v * GEARS[1][3], n, False))]
-    part("tail", 25, (spring(True), "wire", spring(False), .02, .6, tail_skin), (tail_ball(True), "red", tail_ball(False), .02, .6, f"s{TAIL - 1}"), (tail_cup(True), "brass", tail_cup(False), .02, .5, "s0"))
-    part("stone", 28, (stone(True), "stone", stone(False), .12, .6, None)); part("brush", 32, (brush_handle(True), "handle", brush_handle(False), .05, .5, None), (bristles(True), "bristle", bristles(False), .05, .6, None)); return st
+    part("tail", 25, (spring(True), "wire", spring(False), .05, .6, tail_skin), (tail_ball(True), "red", tail_ball(False), .02, .6, f"s{TAIL - 1}"), (tail_cup(True), "brass", tail_cup(False), .02, .5, "s0"))
+    part("stone", 28, (stone(True), "stone", stone(False), .12, .6, None)); part("brush", 32, (brush_handle(True), "handle", brush_handle(False), .06, .5, None)); part("bristles", 39, (bristles(True), "bristle", bristles(False), .05, .6, "brush")); return st
 
 
-LESS = {"gum": .62, "ivory": .72, "wire": .60, "brass": .55, "works": .6, "red": .6, "cream": .6, "stone": .55, "handle": .7, "cloth": .8}
+LESS = {"gum": .54, "ivory": .62, "wire": .50, "brass": .50, "works": .6, "red": .6, "cream": .6, "stone": .55, "handle": .7, "cloth": .8}
 
 if __name__ == "__main__":
     st = build(); say("joints", len(BONES), "light triangles before copies", sum(p.geo.tris() for p in st.los)); f = f"{OUT}/teeth"; V = [(0, 2), (34, 8), (-40, 4), (0, 0, (0, 0, 0), 4.4), (20, 6, (.4, 2.0, 0), 3.4), (0, 0, (.5, -2.4, 0), 2.6)]

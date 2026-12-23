@@ -1,7 +1,7 @@
 /** The ground mesh of a planet: a cube blown up to a ball, so that all its triangles have about one size. */
 import { BufferAttribute, BufferGeometry, Vector3 } from "three";
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
-import { groundHeight, LAKE_LEVEL } from "../../sim/ground.ts";
+import { backHeight, groundHeight, LAKE_LEVEL } from "../../sim/ground.ts";
 import { driftHeight } from "./drifts.ts";
 import { add, clamp01, cross, norm, scale } from "../../sim/math.ts";
 
@@ -47,12 +47,12 @@ export function globeFaces(place: PlaceDef, cuts: number, axis: Dir, rise: numbe
       // Walk toward the sun and look for a hill in the way.
       const sun = sunOver(axis, rise, d); let light = 1;
       for (let m = 0.6; m < 9; m *= 1.45) {
-        const q = add(p, sun, m), l = Math.hypot(...q), under = scale(q, 1 / l), over = l - GLOBE_R - groundHeight(place, under) - driftHeight(place, under);
+        const q = add(p, sun, m), l = Math.hypot(...q), under = scale(q, 1 / l), over = l - GLOBE_R - (backHeight(place, under) || groundHeight(place, under) + driftHeight(place, under)); // the animal of the red planet, or the land
         light = Math.min(light, clamp01(0.5 + (over / m) * 6));
       }
       // Compare with the ground around: hollows get less sky.
       let around = 0;
-      for (let k = 0; k < 6; k++) around += groundHeight(place, norm(add(add(d, t, 0.12 * Math.cos(k * 1.047)), s, 0.12 * Math.sin(k * 1.047)))) / 6;
+      for (let k = 0; k < 6; k++) { const by = norm(add(add(d, t, 0.12 * Math.cos(k * 1.047)), s, 0.12 * Math.sin(k * 1.047))); around += (groundHeight(place, by) + 0.35 * backHeight(place, by)) / 6; }
       info[i * 4] = light; info[i * 4 + 1] = clamp01(1 - (around - groundHeight(place, d)) * 0.7);
       info[i * 4 + 2] = r - GLOBE_R - LAKE_LEVEL; info[i * 4 + 3] = r - GLOBE_R;
       uv[i * 2] = x / cuts; uv[i * 2 + 1] = y / cuts;

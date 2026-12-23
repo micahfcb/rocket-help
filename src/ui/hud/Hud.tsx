@@ -95,7 +95,7 @@ export function Hud(props: HudProps) {
         </div>
       </div>
       <div className="way-sign"><div className="in" role="button" aria-label="Fly there" onPointerDown={engine.follow}>{pic("pointer", "tip")}<span className="flame"><img src={img("flame-strip")} alt="" /></span><i className="drop" />{pic("gift", "gift")}{pic("kid", "kid")}<span className="smoke"><i /><i /><i /><i /><i /></span></div></div>
-      <div className="cargo" aria-hidden="true">{pic("gift")}{pic("gift")}{pic("gift")}</div>
+      <div className="cargo" aria-hidden="true">{[0, 1, 2].map((i) => <img key={i} src={img("gift")} alt="" />)}</div>
       <div className="flyers" />
       <div className="brief" aria-hidden="true">
         {[0, 1].map((i) => <span key={i} className="do">{pic("port", "rim")}<span className="cinema"><img alt="" className="film" /><img alt="" className="after" /></span><b /></span>)}
@@ -119,7 +119,7 @@ function createHud(live: { current: HudProps }) {
   const seen = { phase: "" as Phase | "", hearts: -1, max: -1, slots: ["", "", ""], left: [-1, -1, -1], count: -1, gauge: -1, dial: "" as Dial | "", ring: -1, pips: "", tank: 1, goal: "", light: -1, low: false, side: "", right: -1, why: "", dry: false, melt: false };
   let fires = 0, armed = false, filling = 0, light = 0, clock = 0, hintFor: Pointing | null = null, hintAge = 0, signAge = 0, startPos: number[] | null = null;
   let state: LevelState | null = null;
-  let emptied = false, cargo = 0, brief: ReturnType<typeof createBrief>, bossRow: ReturnType<typeof createBossRow>, rules: PlaceRules | null = null, unit = 7;
+  let emptied = false, cargo = 0, looks: string[] = [], brief: ReturnType<typeof createBrief>, bossRow: ReturnType<typeof createBossRow>, rules: PlaceRules | null = null, unit = 7;
   const way = createWay(), sign = { el: null! as HTMLElement, tip: null! as HTMLElement, edge: null as Edge | null, x: 0, y: 0, turn: 0, free: null as Free | null, wide: 0, target: null as V3 | null };
 
   /** Pixels of one --u. Read again before each use that matters, because the stage may get its size after the first measuring. */
@@ -347,10 +347,23 @@ function createHud(live: { current: HudProps }) {
     if (fresh) { void sign.el.offsetWidth; is(sign.el, "on", true); }
   }
 
-  /** The present on board floats beside the rocket, until a child has it. */
+  /** Where each free present floats, and how it looks. The model with number `skin % 3`, as in the scene. */
+  const free = new Map<number, { pos: V3; look: string }>();
+  const lookOf = (skin: number) => (skin % 3 ? `gift${skin % 3}` : "gift");
+
+  /** Each present on board floats beside the rocket with its own look, until a child has it. The first one that came goes first. */
   function showCargo(s: LevelState) {
-    const held = s.phase === "presents" && s.party <= 0 ? Math.min(3, s.presents.held) : 0, el = $(".cargo");
-    if (held !== cargo) { el.dataset.held = String(held); if (held > cargo) once(el, "got"); cargo = held; }
+    if (s.phase === "presents") for (const t of s.things) if (t.kind === "present") free.set(t.id, { pos: t.pos, look: lookOf(t.skin) });
+    const held = s.phase === "presents" && s.party <= 0 ? s.presents.held : 0, el = $(".cargo");
+    if (!held && looks.length) looks = [];
+    while (looks.length < held) looks.push("gift");
+    looks.length = held;
+    if (held !== cargo) {
+      el.dataset.held = String(Math.min(3, held));
+      [...el.children].forEach((e, i) => { if (looks[i]) (e as HTMLImageElement).src = img(looks[i]!); });
+      if (held > cargo) once(el, "got");
+      cargo = held;
+    }
     const at = held ? live.current.project?.(s.rocket.pos) : null;
     is(el, "gone", !at);
     if (!at) return;
@@ -367,9 +380,9 @@ function createHud(live: { current: HudProps }) {
   const carry = { x: 0, y: 0 };
 
   /** The present goes over to the child. */
-  function handOver(to: [number, number]) {
+  function handOver(to: [number, number], look: string) {
     const el = new Image(), at = (x: number, y: number, k: number, turn = 0) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${k}) rotate(${turn}deg)`, x = to[0] * root.offsetWidth, y = to[1] * root.offsetHeight;
-    el.src = img("gift"); el.style.width = `${11 * unit}px`; $(".flyers").append(el);
+    el.src = img(look); el.style.width = `${11 * unit}px`; $(".flyers").append(el);
     el.animate([{ transform: at(carry.x, carry.y, 1), easing: "ease-out" }, { transform: at((carry.x + x) / 2, Math.min(carry.y, y) - 9 * unit, 1.4, 14), offset: .5, easing: "ease-in" }, { transform: at(x, y, .6) }], { duration: 480 }).onfinish = () => el.remove();
   }
 
@@ -496,10 +509,15 @@ function createHud(live: { current: HudProps }) {
           fly($(".flyers"), img(ev.kind), at ? [at[0] * root.offsetWidth, at[1] * root.offsetHeight] : null, controls[`slot${slot}` as Hold], root);
           if (live.current.settings.effects) speak(NAMES[ev.kind as Found], 1500);
         }
+        if (ev.kind === "present") {
+          let best = -1, least = Infinity;
+          for (const [id, f] of free) { const d = Math.hypot(f.pos[0] - ev.pos[0], f.pos[1] - ev.pos[1], f.pos[2] - ev.pos[2]); if (d < least) { least = d; best = id; } }
+          looks.push(free.get(best)?.look ?? "gift"); free.delete(best);
+        }
         if (ev.kind === "present" && live.current.settings.effects) speak("Bring it to a kid!", 1500);
         break;
       }
-      case "give": { const at = live.current.project?.(ev.pos); if (at && cargo) handOver(at); break; }
+      case "give": { const at = live.current.project?.(ev.pos); const look = looks.shift() ?? "gift"; if (at && cargo) handOver(at, look); break; }
       case "swap": {
         const slot = seen.slots.indexOf(ev.lost);
         if (slot >= 0) fly($(".flyers"), img(ev.lost), "away", controls[`slot${slot}` as Hold], root);

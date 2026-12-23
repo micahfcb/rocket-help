@@ -13,6 +13,7 @@ import {
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
 import { iceGround, iceUniforms } from "./ice-paint.ts";
+import { redGround } from "./red-paint.ts";
 import { pathsOf, type Props, type Scatter } from "./layout.ts";
 import { sunOver } from "./shape.ts";
 
@@ -213,7 +214,7 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
     uPath: { value: new Color(paint.path) }, uShore: { value: new Color(paint.shore) }, uRock: { value: new Color(paint.rock) },
   };
   const frozen = place.lakes.some((l) => l.frozen); if (frozen) Object.assign(uniforms, iceUniforms(place));
-  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
+  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
   const land = { colour: ground({}), relief: ground({ RELIEF: 1 }) };
   const scene = new Scene(), meshes = faces.map((f) => { const m = new Mesh(f, land.colour); m.frustumCulled = false; scene.add(m); return m; });
 

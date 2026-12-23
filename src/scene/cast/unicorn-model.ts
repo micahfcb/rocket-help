@@ -76,7 +76,9 @@ const GLOW = /* glsl */ `
 { // The light climbs in the horn. Each band shines in its own color, and the edge of the light is white.
   float beat = .86 + .14 * sin(uTime * 7. - vFlag.z * 12.), at = uBands.w * 1.12, lit = smoothstep(at + .02, at - .06, vFlag.z) * step(.01, uBands.w), edge = exp(-pow((vFlag.z - at + .04) * 16., 2.)) * step(.01, uBands.w) * step(uBands.w, .99);
   totalEmissiveRadiance += isHorn * alive * (tex.rgb * tex.rgb * (.35 + 2.3 * lit * beat + 2.5 * uState.x) + vec3(1.5, 1.35, 1.1) * edge);
-  totalEmissiveRadiance += isPlume * vec3(.06, .22, .50) * pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 3.) * .35 * (1. - uState.y); }`;
+  totalEmissiveRadiance += isPlume * vec3(.06, .22, .50) * pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 3.) * .35 * (1. - uState.y);
+  // Wet feathers hang dark. A thin edge of light keeps them apart from the night.
+  float thin = pow(1. - max(dot(normal, normalize(vViewPosition)), 0.), 5.) + .35 * smoothstep(.93, 1., vFlag.z); totalEmissiveRadiance += isPlume * uState.y * (1. - uState.z) * vec3(.16, .34, .62) * min(thin, 1.) * .34; }`;
 
 function makeMaterial(f: Files): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ map: f.color, normalMap: f.relief, side: DoubleSide }); m.name = "unicorn"; // both sides, because the lids are thin

@@ -29,5 +29,5 @@ export function tellPart(w: World, input: Input) {
   o.open = open;
   o.clue = Math.max(0, o.clue - STEP);
   s.clue = o.clue > 0;
-  s.wants = open ? (boss.water ? "water" : null) : s.tip === "melt" || s.tip === "flood" ? "fire" : s.tip === "eyes" || s.tip === "meet" || (s.tip === "breath" && deep(w)) ? "water" : null;
+  s.wants = open ? (boss.water ? "water" : null) : s.tip === "melt" || s.tip === "flood" ? "fire" : s.tip === "eyes" || s.shots.some((b) => b.kind === "rainbow" && !b.fake && b.pos[2] < 0) || (s.tip === "breath" && deep(w)) ? "water" : null;
 }

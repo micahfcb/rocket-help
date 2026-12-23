@@ -73,6 +73,7 @@ export const planet: PhaseRules = {
     const op = s.opening!, open = w.rules.hiding.step(w, touch);
     op.open = open;
     turnToWay(w, g, input);
+    if (gate) drawIn(w, o, gate, input);
     op.smoke += ((w.rules.hiding.smoke?.(w) ?? (s.fires.every((f) => f.size === 0) ? 1 : 0.35)) - op.smoke) * ease(1.5, STEP);
     if (open >= 1 && (gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
     toys(w, g, input);
@@ -98,6 +99,13 @@ function turnToWay(w: World, g: Globe, input: Input) {
   if (byHand(input) || s.goal) return;
   const a = turn(o.f.view, tangent(norm(s.show), o.dir), o.dir) * ease(4.5, STEP);
   o.f.view = norm(rotate(o.f.view, o.dir, a)); o.f.nose = norm(rotate(o.f.nose, o.dir, turn(o.f.nose, tangent(norm(s.show), o.dir), o.dir) * ease(6, STEP)));
+}
+
+/** Nothing burns, and the rocket rests near the mouth, or on the nose: it glides to the place where it can slip in. */
+function drawIn(w: World, o: Orbit, gate: V3, input: Input) {
+  const s = w.s, at = s.opening!.pos;
+  if (s.goal || s.show || byHand(input) || s.fires.some((f) => f.size > 0) || Math.min(along(o.dir, norm(at)), along(o.dir, norm(gate))) > ENTER_R) return;
+  s.goal = { kind: "cave", pos: at, t: 0 };
 }
 
 /** Sprinkles from the rocket to the way in, once, for a player who still looks for it. */

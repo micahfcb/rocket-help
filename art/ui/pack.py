@@ -25,6 +25,8 @@ FILES = {
     "port": (420, 66, "part", 900, 62), "switch-on": (150, 80, "part", 300, 76), "switch-off": (150, 80, "part", 300, 76),
     **{f"rocket{i}": (300, 74, "plain", 420, 74) for i in range(1, 6)},
     **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house")},
+    "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
+    **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
     **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "ess", "teeth")},
     "glove": (130, 78, "part", 256, 76), "pointer": (156, 74, "part", 310, 72),
     "nebula": (760, 74, "plain"), "stars": (512, 60, "plain"), "sun": (520, 66, "plain"),

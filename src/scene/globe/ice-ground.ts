@@ -55,9 +55,19 @@ export function iceGroundMaterial(painted: Painted, place: PlaceDef, tier: Tier,
         float flick = .82 + .12 * sin(uTime * 5.1) * sin(uTime * 3.3) + .06 * sin(uTime * 11.);
         vec3 under = vW - along * 1.5 - uUnder.xyz, col = vec3(0.); float under2 = dot(under, under);
         vec3 fires = spotLight(vW, n);
+        // The hole in the thin ice, as far as the choice below needs it. rr: 1 at its edge. e: the place where the eye meets the fire below.
+        vec3 v = vW - uHole.xyz; float d = sheet > 0. ? length(v) : 99., open = uHole.w, rr = 9., R = 1., hit = 0., thick = .5 + 1.5 * open; vec2 p = vec2(0.), e2 = p; mat3 frame = mat3(1.);
+        if (d < 3.6) {
+          frame = ballFrame(normalize(uHole.xyz)); p = (v * frame).xy; float a = atan(p.y, p.x); R = ${HOLE.toFixed(2)} * sqrt(open) * (1. + .07 * sin(a * 5. + 1.) + .05 * sin(a * 9. + uTime * .4));
+          if (open > .004) rr = d / max(R, .05);
+          if (rr < 1.03) { vec2 s = p / R, w = -(view * frame).xy / max(above, .12) / R; float A = dot(w, w) + 1e-4, B = dot(s, w), C = dot(s, s) - 1.02; hit = (-B + sqrt(max(B * B - A * C, 0.))) / A; e2 = s + w * min(hit, thick); }
+        }
+        // Every point reads the noise once: for the fire in the hole, for the grain of the snow, or for the clouds in the ice. Where snow and ice meet both fade to their middle value.
+        vec2 at = lake ? vec2(dot(vW, uE), dot(vW, uF)) * 1.5 : vUv * 37., slide = vec2(dot(along, uE), dot(along, uF)) * 1.5; bool below1 = rr < 1.03, snowy = ice < .5;
+        vec4 noise = textureLod(uNoise, below1 ? e2 * .16 + vec2(uTime * .015, -uTime * .05) : snowy ? vUv * 11. : (at - slide * .75) * .11, below1 ? 1. : snowy ? max(log2(pixel * 113.), 0.) : clamp(log2(dist * .22), 0., 5.));
         // ---- snow
         if (ice < .99) {
-          vec4 grain = textureLod(uNoise, vUv * 11., max(log2(pixel * 113.), 0.)); float close = smoothstep(16., 5., dist);
+          vec4 grain = mix(vec4(.5), noise, below1 ? 0. : smoothstep(.5, .15, ice)); float close = smoothstep(16., 5., dist);
           vec3 e = normalize(cross(vec3(.31, .85, .42), u)), m = normalize(n + (e * (grain.g - .5) + cross(u, e) * (grain.r - .5)) * (.10 + .30 * close));
           vec2 burnt = scorchAt(u, grain.r) * (1. - vParty); vec3 c = paint.rgb * (.94 + .12 * grain.g);
           // Where it burned the snow is gone: wet black ground with a rim of grey slush.
@@ -76,13 +86,12 @@ export function iceGroundMaterial(painted: Painted, place: PlaceDef, tier: Tier,
         }
         // ---- ice
         if (ice > .01) {
-          vec2 at = lake ? vec2(dot(vW, uE), dot(vW, uF)) * 1.5 : vUv * 37., slide = vec2(dot(along, uE), dot(along, uF)) * 1.5; float lod = clamp(log2(dist * .22), 0., 5.);
-          float deep = textureLod(uNoise, (at - slide * .75) * .11, lod).r, cloud = smoothstep(.40, .74, deep), side = 1. - above, skin = dot(paint.rgb, vec3(.3, .5, .2));
+          vec2 layer = mix(vec2(.5), noise.rg, below1 ? 0. : smoothstep(.5, .85, ice)); float deep = layer.x, cloud = smoothstep(.40, .74, deep), side = 1. - above, skin = dot(paint.rgb, vec3(.3, .5, .2));
           // The same crack a hand deeper: its wall can be seen through the ice.
           #ifdef PLAIN
             float below = 0., veil = cloud;
           #else
-            vec4 low = textureCube(uColour, normalize(vW - along * .30)); float below = dot(low.rgb, vec3(.3, .5, .2)) * smoothstep(.4, .1, skin), veil = smoothstep(.42, .85, textureLod(uNoise, (at - slide * .28) * vec2(.16, .10) + deep * .2, lod).g) * cloud;
+            vec4 low = textureCube(uColour, normalize(vW - along * .30)); float below = dot(low.rgb, vec3(.3, .5, .2)) * smoothstep(.4, .1, skin), veil = smoothstep(.42, .85, layer.y) * cloud;
           #endif
           // Far from the shore the water under it is deep and dark.
           float mid = lake ? smoothstep(.98, .35, acos(min(dot(u, uSheet.xyz), 1.)) / uSheet.w) : .0;
@@ -99,23 +108,19 @@ export function iceGroundMaterial(painted: Painted, place: PlaceDef, tier: Tier,
         }
         // ---- what melts
         if (sheet > 0.) {
-          vec3 v = vW - uHole.xyz; float d = length(v);
           if (d < 3.6) {
-            mat3 frame = ballFrame(normalize(uHole.xyz)); vec2 p = (v * frame).xy; float a = atan(p.y, p.x), open = uHole.w, wob = 1. + .07 * sin(a * 5. + 1.) + .05 * sin(a * 9. + uTime * .4);
             // Bubbles gather under the thin ice, grow and burst.
             vec2 q = p - (along * frame).xy * .25, cell = floor(q * 2.1), h = hash3(vec3(cell, 3.)).xy; float t = fract(uTime * (.22 + .2 * h.x) + h.y), size = (.10 + .32 * h.x) * smoothstep(0., .7, t) * smoothstep(1., .94, t), off = length(fract(q * 2.1) - .5 - (h - .5) * .35 * (1. + sin(uTime * 2. + h.x * 9.) * .3));
             float air = (smoothstep(size, size - .10, off) * .35 + smoothstep(.09, .0, abs(off - size)) * step(.02, size)) * smoothstep(2.9, 1.2, d) * uBubbles * step(.18, h.y);
             col += (vec3(.30, .62, .70) * (.2 + vSunC.g * .10) + vec3(1.1, .36, .05) * uUnder.w * exp(-under2 * .10)) * air;
-            float R = ${HOLE.toFixed(2)} * sqrt(open) * wob;
             if (open > .004) {
-              float rr = d / max(R, .05), rim = smoothstep(1.0, 1.05, rr) * smoothstep(1.5, 1.05, rr);
+              float rim = smoothstep(1.0, 1.05, rr) * smoothstep(1.5, 1.05, rr);
               col = mix(col, col * .45 + vec3(.30, .62, .70) * (.25 + vSunC.g * .12) + vec3(1.5, .45, .07) * .35, rim * min(1., open * 4.) * .75);
               if (rr < 1.03) {
                 // Down through the ice: a wall of bright layers, and under it the glow of the fire.
-                vec2 s = p / R, w = -(view * frame).xy / max(above, .12) / R; float A = dot(w, w) + 1e-4, B = dot(s, w), C = dot(s, s) - 1.02, hit = (-B + sqrt(max(B * B - A * C, 0.))) / A, thick = .5 + 1.5 * open;
-                vec2 e = s + w * min(hit, thick); vec4 rough = textureLod(uNoise, e * .16 + vec2(uTime * .015, -uTime * .05), 1.); float lay = smoothstep(.2, .8, rough.b * .5 + .25 + .25 * sin(hit * 8. + rough.r * 5.));
+                vec4 rough = noise; float lay = smoothstep(.2, .8, rough.b * .5 + .25 + .25 * sin(hit * 8. + rough.r * 5.));
                 vec3 wall = mix(vec3(.03, .22, .30), vec3(.16, .55, .62), lay) * (.55 + vSunC.g * .12 * exp(-hit * 2.)) + vec3(1.7, .42, .06) * smoothstep(.35, 1.1, hit / thick) * .7;
-                float lick = smoothstep(.25, .8, rough.r * .75 + rough.g * .55 - .22 * dot(e, e)); vec3 fire = mix(vec3(.30, .050, .02), mix(vec3(1.7, .36, .04), vec3(3.2, 1.5, .32), lick), smoothstep(.0, .6, lick)) * flick;
+                float lick = smoothstep(.25, .8, rough.r * .75 + rough.g * .55 - .22 * dot(e2, e2)); vec3 fire = mix(vec3(.30, .050, .02), mix(vec3(1.7, .36, .04), vec3(3.2, 1.5, .32), lick), smoothstep(.0, .6, lick)) * flick;
                 vec3 down = mix(mix(vec3(.012, .10, .14), fire, .35 + .65 * open), wall, smoothstep(thick + .05, thick - .05, hit)); col = mix(col, down, smoothstep(1.03, .97, rr));
               }
             }

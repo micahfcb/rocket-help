@@ -55,6 +55,8 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     case "boss": {
       const b = s.boss!, rules = w.rules.boss;
       if (rules.water && (s.tip === "meet" || b.act === rules.openAct)) return input.water ? null : "water";
+      // It hides from the water, also from quick taps: let go of the button.
+      if (rules.water && b.act === "idle" && b.t > 2.5) return "refill";
       if (rules.water) return null; // it needs no found thing
       if (rules.signActs.includes(b.act)) return k.done.dodge ? null : "dodge";
       if (b.act === rules.openAct && holds(w, w.rules.needs)) return k.done.slot ? null : "slot";

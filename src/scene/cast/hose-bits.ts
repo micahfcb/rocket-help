@@ -36,12 +36,12 @@ export function createRays(): Rays {
     uniforms: { ...look, uA: { value: a }, uB: { value: b }, uDot: { value: dot }, uStars: { value: stars }, uGunk: { value: gunk }, uBow: { value: bow }, uOn: { value: on }, uMore: { value: more }, uHot: hoseLook.uHot } as never, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     vertexShader: `attribute float aPart; uniform vec3 uA, uB, uDot, uStars, uGunk, uBow; uniform vec4 uOn, uMore; uniform float uTime; varying vec2 vUv; varying float vPart, vLong;
       void main() { vUv = uv; vPart = aPart; vLong = 1.; vec4 v; float live; vec2 q = position.xy - .5;
-        if (aPart < .5) { live = max(uOn.x, uOn.y); vec4 a = viewMatrix * vec4(uA, 1.), b = viewMatrix * vec4(uB, 1.); vec2 pa = a.xy / -a.z, pb = b.xy / -b.z, d = pb - pa; d = length(d) < 1e-4 ? vec2(0., -1.) : normalize(d); vec4 p = mix(a, b, position.x); float w = mix(.22, 1.9, uOn.y); p.xy += vec2(-d.y, d.x) * q.y * w; vLong = length(b.xyz - a.xyz); v = p; }
-        else if (aPart < 1.5) { live = uOn.z; v = viewMatrix * vec4(uDot, 1.); v.xy += q * 2.6; v.z += .5; }
-        else if (aPart < 2.5) { live = max(uOn.w, uOn.y); v = viewMatrix * vec4(uA, 1.); v.xy += q * (1.3 + 1.2 * uOn.w + .9 * uOn.y); v.z += .3; }
-        else if (aPart < 5.5) { live = uMore.y; float k = (aPart - 3.) * 2.094 + uTime * 3.4; v = viewMatrix * vec4(uStars + vec3(cos(k) * .85, .10 * sin(k * 2.), sin(k) * .85), 1.); v.xy += q * .62 * live; }
-        else if (aPart < 6.5) { live = uMore.z; v = viewMatrix * vec4(uGunk, 1.); v.xy += q * 1.7 * live; }
-        else { live = uMore.w; float k = 3.1416 * (1. - position.x), r = 3.6 - .8 * position.y; v = viewMatrix * vec4(uBow + vec3(cos(k) * r, sin(k) * r * .8, 0.), 1.); }
+        if (aPart < .5) { live = max(uOn.x, uOn.y); vec4 a = viewMatrix * vec4(uA, 1.), b = viewMatrix * vec4(uB, 1.); vec2 pa = a.xy / -a.z, pb = b.xy / -b.z, d = pb - pa; d = length(d) < 1e-4 ? vec2(0., -1.) : normalize(d); vec4 p = mix(a, b, position.x); float w = mix(.26, 2.3, uOn.y); p.xy += vec2(-d.y, d.x) * q.y * w; vLong = length(b.xyz - a.xyz); v = p; }
+        else if (aPart < 1.5) { live = uOn.z; v = viewMatrix * vec4(uDot, 1.); v.xy += q * 3.; v.z += .5; }
+        else if (aPart < 2.5) { live = max(uOn.w, uOn.y); v = viewMatrix * vec4(uA, 1.); v.xy += q * (1.8 + 1.6 * uOn.w + 1.2 * uOn.y); v.z += .3; }
+        else if (aPart < 5.5) { live = uMore.y; float k = (aPart - 3.) * 2.094 + uTime * 3.4; v = viewMatrix * vec4(uStars + vec3(cos(k) * 1.28, .15 * sin(k * 2.), sin(k) * 1.28), 1.); v.xy += q * .95 * live; }
+        else if (aPart < 6.5) { live = uMore.z; v = viewMatrix * vec4(uGunk, 1.); v.xy += q * 2.1 * live; }
+        else { live = uMore.w; float k = 3.1416 * (1. - position.x), r = 5.2 - 1.1 * position.y; v = viewMatrix * vec4(uBow + vec3(cos(k) * r, sin(k) * r * .8, 0.), 1.); }
         gl_Position = live < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * v; }`,
     fragmentShader: `#define SHADE_FRAGMENT
       ${SHADE}

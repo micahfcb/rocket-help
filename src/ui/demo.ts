@@ -69,17 +69,18 @@ export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: Ro
   const films: Record<Power, (t: number, clock: number) => void> = {
     reach(t, c) {
       ground(.42);
-      const far = between(t, 1.1, 1.5), on = t < .95 ? between(t, .25, .5) : between(t, 1.1, 1.45), hit = between(t, 1.45, 2.5);
-      flame(.60, .50, .42 * (1 - hit), c);
-      if (t > 1.45 && t < 3) steam(.60, .42, 1 - between(t, 2.4, 3), c);
-      jet(-.42, -.02, far ? .60 : .02, far ? .42 : .46, .32 * (far ? 1 : .5), on * (1 - between(t, 2.7, 2.9)), c);
+      // The spray stands nearly all the time: first it falls short, then it grows until it reaches the fire.
+      const far = between(t, .75, 1.35), on = between(t, 0, .15) * (1 - between(t, 3.32, 3.48)), hit = between(t, 1.4, 2.5);
+      flame(.60, .50, .42 * between(t, 0, .2) * (1 - hit), c);
+      if (t > 1.35) steam(.60, .42, between(t, 1.35, 1.6) * (1 - between(t, 2.7, 3.3)), c);
+      jet(-.42, -.02, .02 + .58 * far, .46 - .04 * far, .16 + .16 * far, on, c, 1.15);
       pic(rocket, -.62, .12, .62, .92);
     },
     split(t, c) {
       ground(.42);
-      const on = between(t, .3, .7) * (1 - between(t, 2.6, 2.8)), out = between(t, .8, 2.3);
+      const on = between(t, 0, .2) * (1 - between(t, 3.32, 3.48)), out = between(t, .7, 2.3), back = between(t, 0, .2);
       [[-.02, .50, .30], [.34, .46, .32], [.68, .52, .28]].forEach(([x, y, s], i) => {
-        flame(x!, y!, s! * (1 - out), c + i); if (t > .8 && t < 2.9) steam(x!, y! - .05, 1 - between(t, 2.3, 2.9), c + i);
+        flame(x!, y!, s! * back * (1 - out), c + i); if (t > .8 && t < 2.9) steam(x!, y! - .05, 1 - between(t, 2.3, 2.9), c + i);
         jet(-.42, -.02, x!, y! - .06, .16 + i * .10, on, c + i * .3, .72);
       });
       pic(rocket, -.62, .12, .62, .92);

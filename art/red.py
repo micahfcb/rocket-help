@@ -43,7 +43,7 @@ def open_top(g, y): return Geo(g.v, [q for q in g.f if g.v[list(q), 1].min() > -
 
 # ------------------------------------------------------------------ clay
 
-def drum(st, c, prof, mat="clay", n=14, dens=.85, cage=.07):
+def drum(st, c, prof, mat="clay", n=14, dens=.85, cage=.11):
     """A thrown wall: a turned form with marks of hands, never quite round."""
     c = np.array(c, float)
     def form(d):
@@ -102,7 +102,7 @@ def tent(st, c, r, y0, y1, n, mat, seed, flap=.15):
         g = Geo(v, f, [(1 + (len(rows) - 2) * m + i, 1 + (len(rows) - 2) * m + (i + 1) % m) for i in range(m)] if not d else []); g = g if normals(g)[0][1] > 0 else g.flip()
         if d: g = push(g, noise(g.v * [1, .3, 1], 5, seed) * .010 + .010 * np.sin(np.arctan2(g.v[:, 0] - c[0], g.v[:, 2] - c[2]) * n * 4) * smoothstep(r * .4, r, np.hypot(g.v[:, 0] - c[0], g.v[:, 2] - c[2])))
         inside = Geo(g.v - [0, .02, 0], [f[::-1] for f in g.f], g.seams); return g, inside
-    h, hin = form(True); l, lin_ = form(False); m2 = 2 * n; lin_ = Geo(np.concatenate([lin_.v[:1], lin_.v[1 + 2 * m2:1 + 3 * m2]]), [(0, 1 + i, 1 + (i + 1) % m2) for i in range(m2)], []); lin_ = lin_ if normals(lin_)[0][1] < 0 else lin_.flip(); first = len(st.his), len(st.los); st.hi(h, mat); st.lo(l, mat, cage=.09, dens=.9); alone(st, (0, 12 + seed, 0), *first)
+    h, hin = form(True); l, lin_ = form(False); m2 = 2 * n; lin_ = Geo(np.concatenate([lin_.v[:1] - [0, .65 * (y1 - y0), 0], lin_.v[1 + 2 * m2:1 + 3 * m2]]), [(0, 1 + i, 1 + (i + 1) % m2) for i in range(m2)], []); lin_ = lin_ if normals(lin_)[0][1] < 0 else lin_.flip(); first = len(st.his), len(st.los); st.hi(h, mat); st.lo(l, mat, cage=.09, dens=.9); alone(st, (0, 12 + seed, 0), *first)
     first = len(st.his), len(st.los); st.hi(hin, mat); st.lo(lin_, mat, cage=.35, dens=.30); alone(st, (0, 22 + seed, 0), *first)
     return lambda i: skin(np.array([TAU * i / n]), np.ones(1))[0]
 
@@ -149,7 +149,7 @@ def clay_hive(st):
 
 def pot(st, at, h, seed, dens=.9):
     k = h / .72; P = [(.12, -.03), (.17, .0), (.27, .22), (.28, .36), (.20, .55), (.125, .62), (.17, .72), (.13, .72), (.09, .60), (.0, .55)]
-    st.both(lambda d: (lambda g: push(g, fbm(g.v, 4, 3, seed) * .010 + .004 * np.sin(g.v[:, 1] * 90)) if d else g)(lathe([P[0], P[2], P[3], P[5], P[6], (.0, .66)] if not d else spline(P, 60), HI(d, 60, 8))).scale(k).move(*at), "pot" if seed % 2 else "potteal", cage=.03 * max(k, .5), dens=dens)
+    st.both(lambda d: (lambda g: push(g, fbm(g.v, 4, 3, seed) * .010 + .004 * np.sin(g.v[:, 1] * 90)) if d else g)(lathe([P[0], P[2], P[3], P[5], P[6], (.0, .66)] if not d else spline(P, 60), HI(d, 60, 8))).scale(k * (1 if d else 1.04), k, k * (1 if d else 1.04)).move(*at), "pot" if seed % 2 else "potteal", cage=.085 * k, dens=dens)
 
 
 def ruin(st, k):
@@ -178,12 +178,12 @@ def cactus(st, k):
             t = c + [0, R * .90, 0]
             def flower(d):
                 out = []
-                for j in range(6): a = j / 6 * TAU; o = np.array([math.sin(a), 0, math.cos(a)]); sd = np.array([math.cos(a), 0, -math.sin(a)]); w = .055; g = Geo([t + sd * -w * .4, t + sd * w * .4, t + o * .10 + sd * w + [0, .07, 0], t + o * .15 + [0, .10, 0], t + o * .10 - sd * w + [0, .07, 0]], [(0, 1, 2, 3, 4)], []); out += [g, Geo(g.v - [0, .004, 0], [g.f[0][::-1]], [])]
+                for j in range(6): a = j / 6 * TAU; o = np.array([math.sin(a), 0, math.cos(a)]); sd = np.array([math.cos(a), 0, -math.sin(a)]); w = .055; g = Geo([t + sd * -w * .4, t + sd * w * .4, t + o * .10 + sd * w + [0, .07, 0], t + o * .15 + [0, .10, 0], t + o * .10 - sd * w + [0, .07, 0]], [(0, 1, 2, 3, 4)], []); g = g if normals(g)[3][1] > 0 else g.flip(); out += [g, Geo(g.v - [0, .030, 0], [g.f[0][::-1]], [])]
                 return join(*out)
-            st.both(flower, "flower", cage=.02, dens=.8); alone(st, (0, 26, 0), len(st.his) - 1, len(st.los) - 1)
+            st.both(flower, "flower", cage=.012, dens=.8); alone(st, (0, 26, 0), len(st.his) - 1, len(st.los) - 1)
     st.model(name + "far", st.place[name])
     for path, r, R, c, i in far:
-        st.lo(sweep([path[0], path[-1]] if i == 0 else [path[0], path[1], path[-1]], [r, r * .85] if i == 0 else [r] * 3, 5 if i == 0 else 4, up=(0, 0, 1), caps=False), "cactus", cage=.08, dens=.4); st.lo(ball(R * 1.05, 7 if i == 0 else 6, 4, .92).move(*c), "cactushead", cage=.08, dens=.45); alone(st, (0, 10 + 4 * i, 0), len(st.his), len(st.los) - 1)
+        st.lo(sweep([path[0], path[-1]] if i == 0 else [path[0], path[1], path[-1]], [r, r * .85] if i == 0 else [r] * 3, 5 if i == 0 else 4, up=(0, 0, 1), caps=False), "cactus", cage=.15, dens=.4); st.lo(ball(R * 1.10, 7 if i == 0 else 6, 4, .92).move(*c), "cactushead", cage=.18, dens=.45); alone(st, (0, 10 + 4 * i, 0), len(st.his), len(st.los) - 1)
 
 
 def layers(p, n, seed, size=.34, deep=.10):
@@ -193,18 +193,21 @@ def layers(p, n, seed, size=.34, deep=.10):
     return steep * (shelf * deep * (.3 + hard) - deep * .6 - gully * deep * 2.6) + fbm(p, 1.6, 4, seed + 7) * .035 - np.maximum(0, noise(p, 3.4, seed + 9) - .40) * .20
 
 
+def open_foot(g): return Geo(g.v, [q for q in g.f if g.v[list(q), 1].max() > -.12], [])          # without what lies in the sand
+
+
 def mesa(st, k):
     """A table of rock in steps, with scree at the foot."""
     S = [(9, [(1.95, -.3), (1.70, .35), (1.32, .95), (1.20, 1.0), (1.10, 2.35), (1.24, 2.45), (1.16, 3.05), (.62, 3.15)], 1), (8, [(1.35, -.3), (1.10, .40), (.72, 1.1), (.60, 2.6), (.78, 2.75), (.86, 3.35), (.70, 4.25), (.30, 4.35)], 2), (10, [(2.60, -.3), (2.25, .30), (1.75, .75), (1.62, .80), (1.55, 1.45), (1.66, 1.50), (1.58, 1.90), (.85, 1.98)], 3)][k]; n, prof, seed = S; q = np.random.RandomState(90 + k); a = (np.arange(n) + q.uniform(-.28, .28, n)) / n * TAU; w = q.uniform(.82, 1.16, n); v = []
     for r, y in prof: j = q.uniform(.95, 1.05, n); v += [(math.sin(t) * r * s * u * 1.12, y + (.05 * q.normal() if 0 < y < prof[-1][1] else 0), math.cos(t) * r * s * u * .92) for t, s, u in zip(a, w, j)]
     m = len(prof); f = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(m - 1) for i in range(n)] + [tuple(range((m - 1) * n, m * n))]; g = Geo(v, f, [(j * n, (j + 1) * n) for j in range(m - 1)]); g = g if normals(g)[(m // 2) * n] @ (np.array(v[(m // 2) * n]) * [1, 0, 1]) > 0 else g.flip()
-    solid = Geo(g.v, g.f + [tuple(range(n))], g.seams); fine = _fine(bevel(solid, .05, 2, 20), .075); st.hi(push(fine, layers(fine.v, normals(fine), seed)), "redrock", hard=60); st.lo(g, "redrock", cage=.26, dens=.42, hard=40)
+    solid = Geo(g.v, g.f + [tuple(range(n))], g.seams); fine = _fine(bevel(solid, .05, 2, 20), .075); h = push(fine, layers(fine.v, normals(fine), seed)); st.hi(h, "redrock", hard=60); st.lo(open_foot(reduce(h, 340)), "redrock", cage=.16, dens=.42, hard=50)
 
 
 def rock_arch(st):
     path = [(-1.75, -.35, 0), (-1.62, .9, .05), (-1.25, 2.1, .02), (-.35, 2.85, 0), (.65, 2.72, -.03), (1.38, 1.9, 0), (1.70, .8, .06), (1.85, -.35, .08)]; R = [.92, .66, .56, .46, .44, .50, .62, .95]
     f = lambda d: sweep(spline(path, HI(d, 170, 11)), np.interp(np.linspace(0, 1, HI(d, 170, 11)), np.linspace(0, 1, 8), R), HI(d, 90, 8), up=(0, 0, 1), caps=False)
-    st.hi((lambda g: push(g, layers(g.v, normals(g), 4, .30, .085)))(f(True)), "redrock", hard=60); st.lo(f(False), "redrock", cage=.22, dens=.5, hard=60)
+    h = f(True); h = push(h, layers(h.v, normals(h), 4, .30, .085)); st.hi(h, "redrock", hard=60); st.lo(open_foot(reduce(h, 360)), "redrock", cage=.14, dens=.5, hard=60)
     for x, z, r in ((-1.0, .75, .34), (1.2, .85, .42), (1.75, -.85, .30)): g = cut(box(2 * r, 1.4 * r, 1.7 * r), [(unit(n) * r * .75, unit(n)) for n in np.random.RandomState(int(r * 100)).normal(size=(5, 3))]).rot("y", r * 400).move(x, r * .3, z); h = _fine(bevel(g, .03, 2, 20), .05); st.hi(push(h, fbm(h.v, 2, 4, 3) * .04), "redrock", hard=60); st.lo(no_floor(g), "redrock", cage=.06, dens=.5, hard=30)
 
 
@@ -248,8 +251,8 @@ def rib(st):
     def form(d):
         n = HI(d, 260, 15); g = sweep(spline(path, n), np.interp(np.linspace(0, 1, n), [0, .2, .5, .8, 1], [.46, .36, .30, .36, .46]), HI(d, 60, 6), up=(0, 0, 1), caps=False, shape=lambda a: 1 / (abs(math.cos(a)) ** 3 + abs(math.sin(a)) ** 3) ** (1 / 3))
         return push(g, fbm(g.v, .9, 4, 3) * .06 - np.exp(-(noise(g.v * [.6, .6, 2.2], 1.4, 8) / .04) ** 2) * .05) if d else g
-    st.both(form, "ribbone", cage=.12, dens=.35)
-    for s in (-1, 1): st.both(lambda d: (lambda g: push(g, fbm(g.v, 2, 3, 4) * .03) if d else g)(ball(.62, HI(d, 60, 9), HI(d, 30, 5), .8).move(s * 4.75, -.30, 0)), "ribbone", cage=.06, dens=.4)
+    st.both(form, "ribbone", cage=.20, dens=.35)
+    for s in (-1, 1): st.both(lambda d: (lambda g: push(g, fbm(g.v, 2, 3, 4) * .03) if d else g)(ball(.62, HI(d, 60, 9), HI(d, 30, 5), .8).move(s * 4.75, -.30, 0)), "ribbone", cage=.22, dens=.4)
 
 
 def street_lamp(st):
@@ -262,7 +265,7 @@ def street_lamp(st):
 def clock(st):
     """An old station clock with two sides. Bones: hour and minute, they turn around z. Origin at the foot, 1.75 m tall."""
     c = np.array([0, 1.12, 0]); st.both(lambda d: lathe(fillet([(.0, -.13), (.56, -.13), (.62, -.10), (.62, .10), (.56, .13), (.0, .13)], .02, HI(d, 4, 0)), HI(d, 120, 18)).rot("x", 90).move(*c), "brass", cage=.03, dens=.8)
-    for s in (1, -1): st.hi(lathe([(.50, .131), (0, .131)], 80).rot("x", 90 if s > 0 else -90).move(*c), "dial"); st.hi(join(*[bevel(box(.045 if i % 3 else .065, .10 if i % 3 else .15, .012), .003, 1).move(0, .40, .140).rot("z", 30 * i) for i in range(12)]).rot("y", 0 if s > 0 else 180).move(*c), "lash")
+    for s in (1, -1): st.lo(lathe([(.545, .134), (0, .134)], 18).rot("x", 90 if s > 0 else -90).move(*c), "dial", cage=.03, dens=1.2, hard=30); st.hi(lathe([(.50, .131), (0, .131)], 80).rot("x", 90 if s > 0 else -90).move(*c), "dial"); st.hi(join(*[bevel(box(.045 if i % 3 else .065, .10 if i % 3 else .15, .012), .003, 1).move(0, .40, .140).rot("z", 30 * i) for i in range(12)]).rot("y", 0 if s > 0 else 180).move(*c), "lash")
     st.both(lambda d: lathe(fillet([(.34, -.15), (.34, .04), (.24, .10), (.10, .30), (.09, .52)], .02, HI(d, 4, 0)), HI(d, 60, 9)), "iron", cage=.025, dens=.8); st.both(lambda d: lathe(fillet([(.16, 1.72), (.10, 1.80), (.05, 1.92), (.0, 1.94)], .01, HI(d, 3, 0)), HI(d, 40, 8)), "brass", cage=.02, dens=.8)
     st.bone("hour", c); st.bone("minute", c)
     for n, L, w, z in (("hour", .26, .055, .155), ("minute", .40, .038, .170)): st.both(lambda d: join(*[prism([(-w * .6, -.08), (w * .6, -.08), (w, L * .7), (0, L), (-w, L * .7)], .014).move(0, 0, s * z) for s in (1, -1)]).move(*c), "lash", bone=n, cage=.01, dens=.9); alone(st, (0, 6 if n == "hour" else 9, 0), len(st.his) - 1, len(st.los) - 1)
@@ -286,22 +289,22 @@ def striped(name, a, b, centre, n, dusty="#e8c090"):
 def surfaces():
     for nm, a, b in (("clay", "#d9a878", "#f0cfa2"), ("rimclay", "#e8c296", "#fbe4c0")):
         s = mats.Surface(nm); n = s.noise(1.6, 5); c = s.mix(s.ramp(n, .3, .7), a, b); low = s.ramp(s.add(s.axis(1), s.mul(s.noise(3, 4), .35)), .55, .12); c = s.mix(s.mul(low, .65), c, "#a85c3e"); c = s.mix(s.mul(s.edge(.035), .5), c, "#fff0d4"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .75), c, "#7a3e34"); s.finish(c, .86, s.add(s.noise(6, 5), s.noise(30, 3)), .35, .014)
-    for nm, a, b in (("glaze", "#12707a", "#3cc0b8"), ("hangglaze", "#12707a", "#3cc0b8")): s = mats.Surface(nm, sway=1 if nm[0] == "h" else 0); i = s.n.new("ShaderNodeNewGeometry").outputs["Random Per Island"]; s.finish(s.mix(s.mul(s.edge(.012), .6), s.mix(s.add(s.mul(i, .7), s.mul(s.noise(9, 3), .3)), a, b), "#e0fff4"), .16)
-    s = mats.Surface("curtain"); c = s.mix(s.noise(3, 3), "#157482", "#2ba6a6"); band = s.ramp(s.math("SINE", s.mul(s.axis(1), 26)), .80, .95); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .75), s.mix(s.mul(band, .8), c, "#f4deb0"), "#0a343f"), .85, s.noise(60, 2), .2, .004)
+    for nm, a, b in (("glaze", "#0e8272", "#3cd0ae"), ("hangglaze", "#0e8272", "#3cd0ae")): s = mats.Surface(nm, sway=1 if nm[0] == "h" else 0); i = s.n.new("ShaderNodeNewGeometry").outputs["Random Per Island"]; s.finish(s.mix(s.mul(s.edge(.012), .6), s.mix(s.add(s.mul(i, .7), s.mul(s.noise(9, 3), .3)), a, b), "#e0fff4"), .16)
+    s = mats.Surface("curtain"); c = s.mix(s.noise(3, 3), "#0f8474", "#2bb89a"); band = s.ramp(s.math("SINE", s.mul(s.axis(1), 26)), .80, .95); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .75), s.mix(s.mul(band, .8), c, "#f4deb0"), "#0a343f"), .85, s.noise(60, 2), .2, .004)
     p = mats.Surface("pane", glow=1.0); p.finish(p.mix(p.ramp(p.noise(3, 2), .3, .7), "#ff9a34", "#ffcc66"), .16); mats.wood("stick", "#a87a50", "#5e3c2c", (4, 1, 4), .75)
-    striped("clothteal", "#1f8a90", "#f6e2ba", (0, 0), 12); striped("clothplum", "#8e3a5a", "#f6e2ba", None, 26); striped("clothsun", "#e09a34", "#f8e6c0", None, 24)
-    for nm, a, b in (("pot", "#b05a38", "#d88a58"), ("potteal", "#b86a44", "#e0a070")): s = mats.Surface(nm); y = s.axis(1); c = s.mix(s.noise(3, 4), a, b); c = s.mix(s.ramp(s.cavity(.10), .9, .2), c, "#5a2a26"); drip = s.ramp(s.add(s.noise(3.2, 3), s.mul(s.normal(1), .35)), .48, .56); c = s.mix(drip, c, "#1f8f94") if nm == "potteal" else s.mix(s.mul(drip, .75), c, "#f2d6a4"); s.finish(s.mix(s.mul(s.edge(.02), .5), c, "#fff0d8"), .45, s.noise(9, 4), .3, .008)
+    striped("clothteal", "#17917e", "#f6e2ba", (0, 0), 12); striped("clothplum", "#8e3a5a", "#f6e2ba", None, 26); striped("clothsun", "#e09a34", "#f8e6c0", None, 24)
+    for nm, a, b in (("pot", "#b05a38", "#d88a58"), ("potteal", "#b86a44", "#e0a070")): s = mats.Surface(nm); y = s.axis(1); c = s.mix(s.noise(3, 4), a, b); c = s.mix(s.ramp(s.cavity(.10), .9, .2), c, "#5a2a26"); drip = s.ramp(s.add(s.noise(3.2, 3), s.mul(s.normal(1), .35)), .48, .56); c = s.mix(drip, c, "#17917e") if nm == "potteal" else s.mix(s.mul(drip, .75), c, "#f2d6a4"); s.finish(s.mix(s.mul(s.edge(.02), .5), c, "#fff0d8"), .45, s.noise(9, 4), .3, .008)
     mats.wood("char", "#3a3236", "#121014", (7, 7, 7), .9); mats.plain("lash", "#2a1a26", .5); mats.plain("spine", "#fff0c8", .6)
     for nm, a, b in (("cactus", "#5c6a3a", "#8c9a50"), ("cactushead", "#6a7a40", "#a8b05c")): s = mats.Surface(nm); s.soft = .2; r = s.sub(1.0, s.cavity(.09)); c = s.mix(s.noise(2, 4), a, b); c = s.mix(s.mul(r, .85), c, "#2c3a30"); c = s.mix(s.mul(s.edge(.03), .45), c, "#e0dc98"); s.finish(s.mix(s.mul(s.ramp(s.axis(1), .35, -.05), .6), c, "#a8683e"), .7, s.noise(12, 3), .3, .008)
-    mats.plain("flower", "#ff6a8a", .5, vary=.3)
+    mats.plain("flower", "#ff6a8a", .5, vary=.2).soft = .8
     s = mats.Surface("redrock"); s.soft = .1; h = s.add(s.axis(1), s.mul(s.noise(.35, 3), .5)); n = s.n.new("ShaderNodeCombineXYZ"); s.l.new(h, n.inputs[1]); a = s.noise(2.1, 2, n.outputs[0]); b = s.noise(6.0, 2, n.outputs[0]); c = s.mix(s.ramp(a, .36, .50), "#5e2c40", "#9c4830"); c = s.mix(s.ramp(a, .52, .64), c, "#c97a4a"); c = s.mix(s.mul(s.ramp(b, .58, .66), .75), c, "#f0d0a0"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.30)), .75), c, "#401a2e"); c = s.mix(s.mul(s.edge(.05), .55), c, "#ffdcb0")
     up = s.mul(s.ramp(s.normal(1), .62, .90), s.ramp(s.noise(1.1, 5), .34, .58)); foot = s.ramp(s.add(s.axis(1), s.mul(s.sub(s.noise(1, 3), .5), .7)), .45, .0); c = s.mix(s.mul(s.big(up, foot), .85), c, s.mix(s.noise(2, 3), "#c98c56", "#ecc48c")); s.finish(c, .88, s.add(s.noise(4, 6), s.noise(14, 3)), .5, .03)
     l = mats.Surface("sinter"); n = l.noise(3.5, 5); c = l.mix(l.ramp(n, .3, .7), "#e8c8a0", "#fff2dc"); inner = l.mul(l.ramp(l.normal(1), .3, .0), l.ramp(l.cavity(.18), .85, .35)); c = l.mix(l.mul(l.sub(1.0, l.cavity(.10)), .7), c, "#b0684a"); c = l.mix(l.mul(l.ramp(l.noise(2, 3, l.stretch(5, .5, 5)), .52, .62), .5), c, "#d98a5a"); l.finish(l.mix(l.mul(l.edge(.03), .7), c, "#ffffff"), .55, n, .4, .012)
-    s = mats.Surface("spa", glow=.10); shore = s.sub(1.0, s.ramp(s.cavity(.13), .55, .95)); s.finish(s.mix(s.mul(shore, .8), s.mix(s.noise(1.6, 3), "#0b7f8c", "#27b8b2"), "#8ce8d4"), .06, s.noise(5, 2), .10, .01)
+    s = mats.Surface("spa", glow=.10); shore = s.sub(1.0, s.ramp(s.cavity(.13), .55, .95)); s.finish(s.mix(s.mul(shore, .8), s.mix(s.noise(1.6, 3), "#088a7a", "#2ccaa6"), "#8ce8d4"), .06, s.noise(5, 2), .10, .01)
     s = mats.Surface("hang", sway=1); s.finish(s.mix(s.noise(5, 3), "#b06a40", "#e0a870"), .7); mats.plain("down", "#fbf6ee", .85, vary=.12); mats.plain("quill", "#f0dcc0", .5, vary=.1)
     s = mats.Surface("ribbone"); g = s.noise(1.6, 5, s.stretch(1, 1, 3)); c = s.mix(s.ramp(g, .3, .7), "#b87848", "#f0cc94"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.40)), .8), c, "#5a2a26"); s.finish(s.mix(s.mul(s.edge(.10), .5), c, "#fff0cc"), .6, g, .4, .04)
     mats.steel("iron", "#4a4c58", .5, (8, 8, 8), "#25252e", metal=.6); mats.brass("brass") if hasattr(mats, "brass") else mats.steel("brass", "#c8923c", .32, (8, 8, 8), "#5a3a18", metal=.85); mats.plain("lampglow", "#ffc060", .3, glow=1.0, vary=.1, shade=False); mats.plain("dial", "#fbeecb", .35, glow=.12, vary=.12)
-    s = mats.Surface("crust", glow=.95); k = s.ramp(s.cavity(.16), .80, .35); c = s.mix(s.noise(3, 5), "#0c1024", "#1c2444"); c = s.mix(k, c, "#4cb4ff"); s.finish(s.mix(s.ramp(k, .75, 1.0), c, "#e0f8ff"), .6, s.noise(7, 5), .5, .02)
+    s = mats.Surface("crust", glow=.95); s.soft = 1; k = s.ramp(s.cavity(.16), .80, .35); c = s.mix(s.noise(3, 5), "#0c1024", "#1c2444"); c = s.mix(k, c, "#5cc0ff"); s.finish(s.mix(s.ramp(k, .75, 1.0), c, "#e0f8ff"), .6, s.noise(7, 5), .5, .02)
 
 
 CLOTH = ("clothteal", "clothplum", "clothsun")
@@ -323,4 +326,4 @@ if __name__ == "__main__":
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/red-{what}{'-' + ONLY[0] if ONLY else ''}.png", V, clay=what == "clay", samples=20, size=400)
     if "bake" in DO: st.bake(tint=(.28, .38, .34))
-    if "bake" in DO or "mesh" in DO: st.write((58, 46), low=(44, 34))
+    if "bake" in DO or "mesh" in DO: st.write((70, 60), low=(54, 42))

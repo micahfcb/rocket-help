@@ -18,7 +18,8 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `bosses/` | `boss.ts` says what a boss provides. One file for each boss |
 | `places/` | One file for each place: climb, boss, hiding way, offers |
 | `places.ts` | The register. A place that is not in it cannot be reached |
-| `fires.ts` | How each outside fire behaves: creep, leap, group |
+| `fires.ts` | How each outside fire behaves: creep, leap, group, sway |
+| `breath.ts` | The breath of the animal on the red planet: `state.breath`, and how strong water is |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
 | `goal.ts`, `targets.ts` | Pointing: what a tap means, and how the rocket flies there by itself |
@@ -45,7 +46,8 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
 
 - `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
-- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood` or `eyes`. A rule sets it only until the trick has worked.
+- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet` or `horn`. A rule sets it only until the trick has worked.
+- `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow.
 
 `PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first two planets have it.
 
@@ -53,7 +55,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 1. **Description:** `src/places/<id>.ts`, with one line in `src/places/index.ts`. A `PlaceDef`: ground, lakes, houses, kids, fires, the way in, the cave.
 2. **Boss:** `bosses/<boss>.ts`, see below.
-3. **Hiding way:** a `HideRules` in `hiding.ts`. It returns 0 to 1, and at 1 the rocket can fly in. `touch` says where water or fire lands, for ice that melts or a layer that opens.
+3. **Hiding way:** a `HideRules` in `hiding.ts`. With `opening.gate`, the rocket waits there and flies in from there. It returns 0 to 1, and at 1 the rocket can fly in. `touch` says where water or fire lands, for ice that melts or a layer that opens.
 4. **Rules:** `places/<id>.ts`, a `PlaceRules`:
    - `needs`: the found thing that beats the boss.
    - `climb` for 40 s and `again` for 25 s after a loss. Both need `needs` twice on the easy path, `again` within the first 5 s.
@@ -72,6 +74,7 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 | `creep` with `to`, `speed` | Moves to a place, for example a house. Water holds it back | Go there first |
 | `leap` with `to` | At half size it draws breath for 2.8 s and leaps once. A spark burns at the landing place first | Follow it, wait there, or put out the spark: then it stays |
 | `group` with `count`, `spread`, `again` | Small flames in a ring, never over size 2. A neighbour lights one again after `again` seconds, and never with 0 | Come with a full tank and sweep |
+| `sway` with `to` | The breath of the sleeping animal pushes it to and fro. Water holds it | Watch the breath |
 
 - Every number of the ways that is not in the place is in `tuning.ts`. The code is `fires.ts`.
 - **Limits of the picture:** 12 entries in `state.fires`, and the spark is one of them. 4 entries in `PlaceDef.fires` leave a burnt patch.
@@ -90,7 +93,7 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 { at: 7.4, rock: true, x: 1.5 }        // a big piece of land in the way
 ```
 
-A fork is two or three rocks in the middle, with something different on each side. Leave a gap of at least 5 m on one side of every rock. `{ at: 9.4, ember: true, x: -2.6 }` is a burning lump: an entry in `state.fires` with `adrift`. It flies ahead for 6 s, and 0.8 s of water put it out. `stay: true` on an `icechunk` lets it fly ahead for 7 s: the lesson for flame.
+A fork is two or three rocks in the middle, with something different on each side. Leave a gap of at least 5 m on one side of every rock. `{ at: 9.4, ember: true, x: -2.6 }` is a burning lump: an entry in `state.fires` with `adrift`. It flies ahead for 6 s, and 0.8 s of water put it out. `stay: true` on an `icechunk` lets it fly ahead for 7 s: the lesson for flame. `rainbow: true` on an ember leaves a feather: the clue for the unicorn.
 
 With full slots, a found thing floats beside the rocket and is swapped in after 0.6 s (`Thing.hold`). The needed thing is never swapped out. Place at most five found things. Something must be in the picture at every moment: the tests measure it with the camera of the scene.
 
@@ -107,6 +110,7 @@ The frame moves the rocket in the plane z = 0, flies the shots, and lets the nee
 - `hit` judges a shot, `spray` judges water and flame. Answer `"wrong"` for a funny reaction: a wrong weapon must never do nothing.
 - `placed` gets a shot piece of land, when the boss has a use for it.
 - `out` is the funny exit.
+- `water: true` when water counts in the opening, and not a found thing. Then `spray` answers `"hurt"`, and the water finds what `aims` names from anywhere.
 - `openAct` and `signActs` name the acts for the hints and the scripted players.
 
 What a fight must keep:
@@ -115,7 +119,8 @@ What a fight must keep:
 - A shot outside the opening never counts. So pressing all buttons loses.
 - The rocket must never need a weapon that is not there: the drift brings it.
 - Three stages. Each one adds one idea.
-- A fight always ends. The egg gets a harder pattern when somebody only runs away. The letters get tired after 60 s, and sooner after a loss: then one wet eye is enough.
+- A fight always ends. The egg gets a harder pattern when somebody only runs away. The letters get tired after 60 s, and sooner after a loss: then one wet eye is enough. The unicorn does the same with its wheels of fire.
+- Holding the water button must never win. The letters open an umbrella, and the unicorn hides until somebody lets go.
 
 A scripted player for a new trick goes into `boss()` in `players/players.ts`.
 

@@ -94,7 +94,7 @@ SHOTS = {
     "land": ("floats", "land0", 24, 30, 0, 0, 256, 256),
     "house": ("village", "house0", 16, 30, 0, 0, 256, 256),
     "boss-egg": ("egg", "egg", 4, -18, 0, 0, 400, 400),
-    "gift": ("floats", "present0", 28, 34, 0, 0, 256, 256),
+    **{n: ("floats", f"present{i}", 28, 34, 0, 0, 256, 256) for i, n in enumerate(("gift", "gift1", "gift2"))},
 }
 
 

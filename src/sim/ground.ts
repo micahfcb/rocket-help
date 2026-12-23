@@ -61,6 +61,9 @@ const LOW = 1.5;
 /** What the rocket flies over: the ground, or the back. */
 export const flyHeight = (place: PlaceDef, dir: Dir) => { const h = groundHeight(place, dir); return place.sleeper ? Math.max(h, backHeight(place, dir) - LOW) : h; };
 
+/** Radius of the ground, the water or the back: things in the air float over it. */
+export const airRadius = (place: PlaceDef, dir: Dir) => Math.max(surfaceRadius(place, dir), GLOBE_R + flyHeight(place, dir));
+
 /** Normal of the ground, from three nearby heights. */
 export function groundNormal(place: PlaceDef, dir: Dir): V3 {
   const e = 0.02;

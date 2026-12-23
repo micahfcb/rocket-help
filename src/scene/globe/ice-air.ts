@@ -21,11 +21,11 @@ export function createIceAir(ball = new Vector4(0, 0, 0, GLOBE_R), high = 0.24, 
         float party = partyAt(side * ${GLOBE_R}.), e = acos(clamp(dot(rd, -up), -1., 1.)) - asin(min(${GLOBE_R}. / far, 1.));
         vec3 sun = uGlobe > .5 ? sunAt(side * ${GLOBE_R}.) : vec3(-.62, .1, -.78), flat1 = normalize(rd - up * dot(rd, up)); float warm = .5 + .5 * dot(flat1, normalize(sun - up * dot(sun, up)));
         if (uGlobe < .5) warm = smoothstep(.93, 1.02, warm) * .9 + .1;
-        // Dawn lies on the horizon, ivory and rose toward the sun, turquoise on the other side.
-        vec3 band = mix(vec3(.10, .42, .55), vec3(1.08, .72, .44), smoothstep(.35, 1., warm)), haze = mix(vec3(.05, .25, .42), vec3(.15, .25, .36), smoothstep(.5, 1., warm));
+        // Dawn is a thin line on the ground, ivory toward the sun, turquoise on the other side. Over it the air is a clear blue-green: ivory there turns grey beside the aurora.
+        vec3 band = mix(vec3(.10, .42, .55), vec3(1.08, .72, .44), smoothstep(.35, 1., warm)), haze = mix(vec3(.05, .25, .42), vec3(.02, .20, .30), smoothstep(.5, 1., warm)), wide = vec3(.03, .30, .38);
         // After the party has come it is blue dusk with a last line of rose.
         band = mix(band, mix(vec3(.07, .16, .52), vec3(.78, .28, .30), smoothstep(.45, 1., warm)), party); haze = mix(haze, vec3(.035, .075, .26), party);
-        vec3 c = band * (exp(-h * 1.5) * .75 + exp(-h * .42) * .30) + haze * exp(-h * .16) * .50;
+        wide = mix(wide, band, max(party, .12)); vec3 c = band * exp(-h * 1.5) * .75 + wide * exp(-h * .42) * .30 + haze * exp(-h * .16) * .50;
         c += auroraAt(rd, up, e, uHigh) * smoothstep(.0, .05, e) * (uGlobe > .5 ? smoothstep(3., 1.2, far / ${GLOBE_R}.) * (.46 + .5 * party) : .62);
         for (int i = 0; i < ${SPOTS}; i++) { vec3 s = normalize(uSpot[i].xyz); float a = distance(side, s); c += uSpotColor[i] * uSpot[i].w * .05 * exp(-a * a * 9.) * exp(-h * .8) * (1. - party); }
         gl_FragColor = vec4(shadeGrade(c * ${power.toFixed(2)}), 1.);

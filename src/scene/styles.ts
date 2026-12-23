@@ -1,11 +1,13 @@
 /** What is different from planet to planet: models, light, sky, sun. One table, so that no other file asks for the name of a place. */
 import type { Dir, PlaceDef, V3 } from "../contract.ts";
-import { ICE_MOODS, MOODS, type Mood, type MoodName } from "./moods.ts";
+import { ICE_MOODS, MOODS, RED_MOODS, type Mood, type MoodName } from "./moods.ts";
 import type { SkyPalette } from "./space.ts";
 
 export type Style = {
   /** Snow and ice instead of meadow and water. */
   cold: boolean;
+  /** Desert and layered stone. */
+  dry?: boolean;
   models: string[];
   /** Kinds of trees. The third is a pointed one. `far` is added for the rough shape. */
   trees: string[]; house(skin: number): string;
@@ -23,9 +25,10 @@ export type Style = {
 };
 const FLOATS = ["land0", "land1", "land2", "wheel", "star", "ornament0", "ornament1", "ornament2", "present0", "present1", "present2", "racecar", "icechunk", "shell0", "shell1", "shell2", "monster", "kid0", "kid1"];
 const VILLAGE = ["house0", "house1", "house2", "house0burned", "house1burned", "house2burned", "lamp", "fence", "bridge", "well", "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "rim0", "rim1", "rim2", "flower0", "flower1"];
-const ICE = ["cabin0", "cabin1", "cabin2", "cabin0burned", "cabin1burned", "cabin2burned", "icehouse0", "icelamp", "sledge", "fir0", "fir1", "fir0far", "fir1far", "crystal0", "crystal1", "crystal2", "slab0", "slab1", "slab2", "drift0", "geyser", "waterfall", "icepillar0", "icepillar1", "block0", "block1", "block2", "block3", "spaceplant"];
+const ICE = ["cabin0", "cabin1", "cabin2", "cabin0burned", "cabin1burned", "cabin2burned", "icehouse0", "icelamp", "sledge", "fir0", "fir1", "fir0far", "fir1far", "crystal0", "crystal1", "crystal2", "slab0", "slab1", "slab2", "slab0far", "slab1far", "slab2far", "drift0", "geyser", "waterfall", "icepillar0", "icepillar1", "block0", "block1", "block2", "block3", "spaceplant"];
+const RED = ["clay0", "clay1", "clay2", "clay0burned", "clay1burned", "clay2burned", "cactus0", "cactus1", "cactus0far", "cactus1far", "arch0", "mesa0", "mesa1", "mesa2", "spring", "jar", "chime", "feather", "rib", "streetlamp", "clock", "comet"], SLEEPER = ["sleeper"];
 /** Packs that only one planet needs. */
-export const LOCAL = [VILLAGE, ICE];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -45,5 +48,14 @@ const COLD: Style = {
   win: { high: 5.6, back: 15, at: 0.9, fov: 38, turn: 0.95 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
-const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD };
+/** Golden dusk. The sun stands low in the west, over the tail of the sleeping animal: its flank and the houses glow, and long shadows run over the sand. */
+const DRY: Style = {
+  cold: false, dry: true, models: [...RED, ...SLEEPER, ...FLOATS], trees: ["cactus0", "cactus1"], house: (skin) => `clay${skin}`, moods: RED_MOODS, sun: { axis: [0.44, -0.86, 0.26], rise: 0.4 },
+  sky: { deep: "#12061c", cool: "#4a2a8a", ice: "#ffc890", violet: "#7a2a6a", rose: "#e0603a" },
+  ground: { climb: "#5a2a4a", globe: "#a8543a", inside: "#2a120a", boss: "#4a1a24" }, light: { climb: "#ffb070", globe: "#ffc080", inside: "#ffa048", boss: "#ff9a6a" },
+  horizon: { middle: [5, -47, -72], scale: 2.7, rim: 3, color: "#ff9a4a", light: [0.12, 0.5, -0.86], dim: 0.4 },
+  win: { high: 7, back: 15, at: 1.2, fov: 40, turn: 0 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0.3, 1.2, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

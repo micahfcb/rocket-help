@@ -1,5 +1,5 @@
 /** Loose things around the egg boss: crumbs of shell, dust and steam. Fixed pools in world space, no garbage. */
-import { CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, OctahedronGeometry, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial } from "three";
+import { type Color, CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, OctahedronGeometry, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial } from "three";
 import { finish, look, SHADE } from "../shade.ts";
 
 const CRUMBS = 30, PUFFS = 18, STEP = 9; // numbers per piece
@@ -11,7 +11,7 @@ export type Bits = {
   update(dt: number): void; clear(): void; dispose(): void;
 };
 
-export function createBits(chip = "#efdcbd"): Bits {
+export function createBits(chip: string | Color = "#efdcbd"): Bits {
   const group = new Group(); group.name = "egg bits";
   const shard = new OctahedronGeometry(1, 0).scale(1, 0.28, 0.8), crumbs = new InstancedMesh(shard, finish(new MeshLambertMaterial({ color: chip }), { rim: 0.5 }), CRUMBS);
   const sheet = new PlaneGeometry(1, 1), fade = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3); fade.setUsage(DynamicDrawUsage); sheet.setAttribute("aFade", fade);

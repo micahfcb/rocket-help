@@ -77,6 +77,26 @@ export const ICE_MOODS: Record<MoodName, Mood> = {
   },
 };
 
+/** The red planet: golden dusk. Gold and rust in the light, plum in the shade. */
+export const RED_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, nebula: "#ffd8c0", rim: "#b0a4ff" },
+  climb2: { ...MOODS.climb2, sky: "#d88ab0", bounce: "#8a3a6a", nebula: "#ffc8a8", haze: "#6a2c5a", hazeSun: "#6a2c5a" },
+  climb3: { ...MOODS.climb3, sky: "#ff9a5a", haze: "#8a3a34", hazeSun: "#c0603a", nebula: "#ffb890" },
+  globe: {
+    sun: "#ffbd7c", sunPower: 5.4, sunFrom: [-0.85, 0.3, 0.45], sky: "#8a88bc", skyPower: 0.7, bounce: "#a8584a", bouncePower: 0.45,
+    rim: "#ffb27a", rimPower: 1.2, haze: "#7a3048", hazePower: 0.55, hazeSun: "#ff9448", hazeSunPower: 0.8, fog: [0.02, 12, 0.55],
+    shade: "#f4eaff", light: "#fff2e0", grade: [0.98, 1.12, 0.38, 1.0], nebula: "#d8b0e0", nebulaPower: 0.05, dust: 1, dustColor: "#ffc27a", glow: 0.15,
+  },
+  inside: { ...MOODS.inside, sky: "#c0703a", bounce: "#7a3018", rim: "#ffb060", haze: "#5a240c", hazeSun: "#5a240c", dustColor: "#ffb060" },
+  boss: { ...MOODS.boss, sun: "#ffb070", sky: "#8a5ab0", rim: "#ffb070", haze: "#3a1430", hazeSun: "#b04a34" },
+  // The lamps are lit: violet evening with a last red line.
+  party: {
+    sun: "#ff8a60", sunPower: 2, sunFrom: [-0.85, 0.3, 0.45], sky: "#6a5ad0", skyPower: 0.85, bounce: "#7a2c4a", bouncePower: 0.45,
+    rim: "#ffb890", rimPower: 1.2, haze: "#3a2468", hazePower: 0.5, hazeSun: "#b8503a", hazeSunPower: 0.6, fog: [0.016, 14, 0.5],
+    shade: "#efe8ff", light: "#fff4e4", grade: [1.12, 1.1, 0.34, 1.04], nebula: "#c8a0e0", nebulaPower: 0.7, dust: 1.2, dustColor: "#ffd090", glow: 0.2,
+  },
+};
+
 type Live = { uTint: { value: Color }; uDust: { value: number }; uDustColor: { value: Color } };
 const to = new Color(), from = new Color(), v = new Vector3();
 const mix = (out: Color, a: string, ka: number, b: string, kb: number, t: number) => out.copy(from.set(a).multiplyScalar(ka)).lerp(to.set(b).multiplyScalar(kb), t);

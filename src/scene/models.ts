@@ -61,6 +61,7 @@ export const PACKS: Record<string, PackDef> = {
       "spring", "jar", "chime", "feather", "rib", "streetlamp", "clock", "comet"],
     look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.5, 2.6], village: true,
   },
+  green: { names: ["giftribbon", "giftpaper", "giftbox", "giftmoss", "teapot0", "clover0", "fern0", "fernroll0", "lantern0"], look: { rim: 0.3, snow: 0, thin: 0.3 }, glow: [1.5, 2.6], village: true },
   /** The animal that lies around the red planet. Use `createSleeper` in cast/sleeper.ts: the pack is sculpted lying straight. */
   sleeper: { names: ["sleeper"], look: { rim: 0.35, snow: 0 }, glow: [1.8, 2.6] },
   cast: { names: ["kid0", "kid1", "monster"], look: { rim: 0.5 }, glow: [2, 2] },

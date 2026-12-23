@@ -1,7 +1,6 @@
 import type { Settings as Values, SettingsProps } from "../api.ts";
 import { img } from "../img.ts";
 import { Knob, Press, Screen } from "../parts.tsx";
-import { Sign, type SignName } from "../signs.tsx";
 
 const buildId = () => document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content ?? "dev";
 
@@ -16,7 +15,7 @@ export function Settings({ settings, onChange, onBack }: SettingsProps) {
         <Toggle sign="sound" word="Sounds" on={settings.effects} onFlip={(effects) => flip({ effects })} />
         <Toggle sign="calm" word="Less motion" on={settings.calm} onFlip={(calm) => flip({ calm })} />
         <div className="toggle">
-          <Sign name="hand" className={left ? "mirrored" : ""} />
+          <img src={img("sign-side")} alt="" className={`sign ${left ? "mirrored" : ""}`} />
           <Press label={left ? "Buttons are on the left" : "Buttons are on the right"} className={`side-switch ${left ? "to-left" : ""}`} onPress={() => flip({ side: left ? "right" : "left" })}>
             <img src={img("switch-off")} alt="" />
           </Press>
@@ -29,9 +28,9 @@ export function Settings({ settings, onChange, onBack }: SettingsProps) {
   );
 }
 
-const Toggle = ({ sign, word, on, onFlip }: { sign: SignName; word: string; on: boolean; onFlip(on: boolean): void }) => (
+const Toggle = ({ sign, word, on, onFlip }: { sign: "music" | "sound" | "calm"; word: string; on: boolean; onFlip(on: boolean): void }) => (
   <div className={`toggle ${on ? "is-on" : ""}`}>
-    <Sign name={sign} />
+    <img src={img(`sign-${sign}`)} alt="" className="sign" />
     <Press label={word} on={on} onPress={() => onFlip(!on)}><img src={img(on ? "switch-on" : "switch-off")} alt="" /></Press>
     <span>{word}</span>
   </div>

@@ -2,8 +2,7 @@ import type { LossProps } from "../api.ts";
 import { useMemo, useRef } from "react";
 import { createTank } from "../hud/tank.ts";
 import { img } from "../img.ts";
-import { Knob, LampButton, Screen } from "../parts.tsx";
-import { Sign } from "../signs.tsx";
+import { ActionPicture, Knob, LampButton, Screen } from "../parts.tsx";
 import { fitCanvas, useFrames } from "../useFrames.ts";
 import { bossPicture, hasBoss, planet, isAction, rocketPicture, TRY, type Action, type Try } from "../pictures.ts";
 
@@ -22,7 +21,7 @@ export function Loss({ to, boss, place, rocket, dry, onAgain, onMap }: LossProps
         <img src={img("water-glass")} alt="" className="glass" />
       </div>
       {tries.length > 0 && <div className={`try n${tries.length}`} aria-label="Try this">
-        {tries.map((t, i) => <span key={t} className="step">{i > 0 && <Sign name="next" />}{isAction(t) ? <ActionPicture of={t} /> : <TryPicture of={t} />}</span>)}
+        {tries.map((t, i) => <span key={t} className="step">{i > 0 && <img src={img("sign-next")} alt="" className="sign" />}{isAction(t) ? <ActionPicture of={t} /> : <TryPicture of={t} />}</span>)}
       </div>}
       <h2 className="words">{byBoss ? "Bonk! Try this:" : "Too hot! Try this:"}</h2>
       <LampButton sign="again" size={38} label="Again" sound="choose" className="main" onPress={onAgain} />
@@ -30,14 +29,6 @@ export function Loss({ to, boss, place, rocket, dry, onAgain, onMap }: LossProps
     </Screen>
   );
 }
-
-/** The rocket does it. Spraying is a film of two pictures: the fire burns, and then it is out. */
-const ActionPicture = ({ of }: { of: Action }) => (
-  <span className={`socket action ${of}`}>
-    <img src={img("port")} alt="" className="rim" />
-    <span className="cinema"><img src={img(`try-${of}`)} alt="" />{of === "spray" && <img src={img("try-spray-low")} alt="" className="after" />}</span>
-  </span>
-);
 
 const TryPicture = ({ of }: { of: Exclude<Try, Action> }) => (
   <span className={`socket ${of}`}><img src={img(of === "water" ? "water" : "slot")} alt="" className="rim" />

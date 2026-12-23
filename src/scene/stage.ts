@@ -1,6 +1,6 @@
 /**
  * Hand-made moments for exact pictures, without the rules. Only stage.html loads this file.
- *   stage.html?stage=hero|launch|climb|globe|inside|boss|party&tier=low|mid|high&t=3&place=pink|ice
+ *   stage.html?stage=hero|launch|climb|globe|inside|boss|party&tier=low|mid|high&t=3&place=pink|ice|red
  * window.__stage.frame(dt) steps the clock and draws. window.__stage.state is the moment, free to change.
  */
 import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, type Object3D, type Texture } from "three";
@@ -8,6 +8,7 @@ import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, 
 import { GLOBE_R, HOVER } from "../contract.ts";
 import { ice } from "../places/ice.ts";
 import { pink } from "../places/pink.ts";
+import { red } from "../places/red.ts";
 import { groundNormal, surfacePoint, surfaceRadius } from "../sim/ground.ts";
 import { add, cross, norm, rotate, scale, tangent } from "../sim/math.ts";
 import { GLOBE_VIEW } from "./camera.ts";
@@ -17,7 +18,7 @@ import { createPlayer, type Player, type PlayerName } from "../sim/players/playe
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = query.get("place") === "ice" ? ice : pink;
+const place: PlaceDef = ({ ice, red } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
 /** Where the smoke of the hero picture stands, in radians to the right of the view. */
@@ -64,6 +65,10 @@ function build(stage: string): LevelState {
       // Arrival: the village in front, the lake behind it, the ridges at the edge.
       over(s, place.houses[0].dir, Number(query.get("back") ?? 7), Number(query.get("turn") ?? 4.5), HOVER); s.rocket.view = rotate(s.rocket.view!, s.rocket.up, Number(query.get("look") ?? 0)); s.jet.on = false;
       s.fires = [fireAt(0, 2.2), fireAt(1, 3.2), fireAt(2, 3)];
+    } else if (stage === "hero" && place.sleeper) {
+      // The first view: before the gap in the south, the village inside the curled animal, its head on the right.
+      const lon = (Number(query.get("lon") ?? -6) * Math.PI) / 180, lat = (Number(query.get("lat") ?? -27) * Math.PI) / 180, dir: V3 = [Math.sin(lon) * Math.cos(lat), Math.sin(lat), Math.cos(lon) * Math.cos(lat)], north = tangent([0, 1, 0], dir);
+      s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(north, dir, Number(query.get("look") ?? -0.6)); s.jet.on = false; s.breath = Number(query.get("breath") ?? 0.6); s.fires = [fireAt(0, 3), fireAt(1, 2.4)]; s.opening = { pos: [0, 0, 0], normal: [0, 0, 1], smoke: 0, open: 0 };
     } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));

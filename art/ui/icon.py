@@ -51,7 +51,7 @@ def title():
         a[a[..., 3] < 10] = 0       # the points of nearly clear water mist cost much and show little
         return Image.fromarray(a, "RGBA")
 
-    webp(poster.convert("RGB"), "cover", 56)
+    webp(poster.convert("RGB"), "cover", 48)
     webp(large.resize((round(WIDE * SHARP), round(HIGH * SHARP)), Image.LANCZOS).convert("RGB"), "cover", 46, True)
     layer = rocket(1)
     webp(layer, "cover-rocket", 58, alpha_quality=60)

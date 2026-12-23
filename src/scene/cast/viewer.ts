@@ -113,14 +113,14 @@ async function sheet(o: Sheet): Promise<string> {
     const a = ((c.turn ?? 0) * Math.PI) / 180, b = ((c.tilt ?? 0) * Math.PI) / 180, span = c.span ?? 2.4, lens = c.lens ?? 30;
     const at = new Vector3(...(c.at ?? [0, 0, 0])), d = span / 2 / Math.tan((lens * Math.PI) / 360);
     camera.fov = lens; camera.aspect = w / h; camera.updateProjectionMatrix();
-    camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(d).add(at); camera.lookAt(at);
+    camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(d).add(at); camera.up.set(0, 1, 0); camera.lookAt(at);
     if (c.play) {
       const u = dirOf(c.play.lon, c.play.lat), w = (c.play.way * Math.PI) / 180, north = new Vector3(0, 1, 0).addScaledVector(u, -u.y).normalize(), east = new Vector3().crossVectors(north, u);
       const v = north.multiplyScalar(Math.cos(w)).addScaledVector(east, Math.sin(w)), side = new Vector3().crossVectors(v, u), p = u.clone().multiplyScalar(GLOBE_R + (c.play.hover ?? 4.5)), V = GLOBE_VIEW;
       const r = add("rocket5"); models.foldLegs(r, 1); r.position.copy(p); r.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(side, v, u.clone())); r.scale.setScalar(1);
       camera.fov = V.fov; camera.up.copy(u); camera.updateProjectionMatrix(); camera.position.copy(p).addScaledVector(v, -V.back).addScaledVector(u, V.high).addScaledVector(side, V.side * 0.5);
       camera.lookAt(p.clone().addScaledVector(v, V.ahead).addScaledVector(u, -V.drop).addScaledVector(side, V.side));
-    } else camera.up.set(0, 1, 0);
+    }
     picture.draw(scene, camera); picture.draw(scene, camera);
     g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     notes.push(`${c.name}: ${picture.renderer.info.render.calls} calls, ${picture.renderer.info.render.triangles} triangles`);

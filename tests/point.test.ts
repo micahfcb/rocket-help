@@ -97,7 +97,7 @@ test("flames are a soft wall: a finger held on a fire never burns the rocket", (
   let least = 99; for (let i = 0; i < 420; i++) { g.level.step(press({ touch: true, at: f.pos })); least = Math.min(least, nearest(g.s)); } assert.ok(least > 4, `${least}`); assert.ok(!has(g.all, "hurt")); assert.equal(g.s.hearts, 5);
 });
 
-for (const place of ["pink", "ice"] as const) test(`${place}, the party: the rocket flies home by itself, and the village is in the picture`, () => {
+for (const place of ["pink", "ice", "red"] as const) test(`${place}, the party: the rocket flies home by itself, and the village is in the picture`, () => {
   const g = screen("presents", 7, place); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.1; g.wait(8, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift");
   for (let i = 0; i < 5; i++) { g.wait(1.5); const def = g.w.rules.def, houses = def.houses.filter((h) => g.px(surfacePoint(def, h.dir), 0.8)).length, kids = def.kids.filter((k) => g.px(surfacePoint(def, k.dir), 0.5)).length; assert.ok(houses >= 4 && kids >= 5, `${houses} houses, ${kids} children`); }
 });
@@ -163,9 +163,25 @@ test("ice: tap the frozen waterfall in the cave, also high up. Flame melts it, a
     assert.ok(g.wait(4, () => g.s.falls === 1, { fire: true }) < 4); assert.ok(g.s.fires[0].size < was - 1.5, `${was} to ${g.s.fires[0].size}`); assert.equal(g.s.tip, null);
   }
 });
-for (const place of ["pink", "ice"] as const) test(`${place}: whoever flies to the wall of the cave and lets go sees the fire again within 3 s`, () => {
+for (const place of ["pink", "ice", "red"] as const) test(`${place}: whoever flies to the wall of the cave and lets go sees the fire again within 3 s`, () => {
   for (const [x, far] of [[0, 2], [11, 16], [-11, 12], [6, 24]] as const) {
     const g = screen("inside", 7, place), z = -g.w.rules.def.inside.length - far; assert.ok(g.wait(9, () => g.s.rocket.pos[2] < -g.w.rules.def.inside.length - 1) < 9); if (place === "ice") g.s.falls = 1; for (let i = 0; i < 240; i++) { g.s.rocket.safe = 9; g.step(null, { at: [x, -5.5, z] }); }
     g.wait(3); assert.ok(g.px(g.s.fires[0].pos, 1), `from ${x},${z}`);
   }
+});
+test("red: tap the mouth of the sleeping animal, a little beside it. The rocket waits at the gate and slips in with the breath", () => {
+  let most = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const g = screen("arrive", seed, "red"), rnd = createRnd(seed), def = g.w.rules.def; g.wait(4, () => g.s.phase === "planet");
+    const o = (g.w.own.globe as { orbit: { dir: V3 } }).orbit, gate = def.opening.gate!; o.dir = norm(rotate(gate, norm(cross(gate, def.arrive.dir)), 10 / 16)); for (const f of g.s.fires) f.size = 0; g.wait(2 + rnd.range(0, 6));
+    if (g.s.phase !== "planet") continue;
+    const spot = g.px(g.s.opening!.pos); assert.ok(spot, `seed ${seed}: the view has turned to the mouth`); const a = rnd.range(0, 6.3); g.tap(spot[0] + Math.cos(a) * 40, spot[1] + Math.sin(a) * 40); assert.equal(g.s.goal?.kind, "cave", `seed ${seed}`);
+    most = Math.max(most, g.wait(9, () => g.s.phase === "enter")); assert.equal(g.s.phase, "enter"); assert.equal(g.s.hearts, g.s.maxHearts);
+  }
+  assert.ok(most < 7, `${most} s`);
+});
+test("red: the wheels of fire and the horn are in the picture, and the horn is not at the edge", () => {
+  const g = screen("bossIntro", 7, "red"); g.wait(9, () => g.s.phase === "boss"); let seen = 0;
+  g.wait(30, () => { g.s.rocket.safe = 9; for (const x of g.s.shots) if (x.kind === "rainbow" && x.pos[2] < -1) { assert.ok(g.px(x.pos), `${x.pos}`); seen++; } return false; }); assert.ok(seen > 100);
+  g.s.boss!.v.wet = 1; g.wait(1); const b = g.s.boss!, horn = g.px([b.pos[0] + b.v.hx, b.pos[1] + b.v.hy + 0.5, b.pos[2]]); assert.equal(b.act, "perch"); assert.ok(horn && horn[1] > 0.12 * H, `${horn}`);
 });

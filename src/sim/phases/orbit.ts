@@ -4,7 +4,7 @@ import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { REACH, burnRadius } from "../tuning.ts";
 import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fly.ts";
 import { byHand, fireAt, stopBefore } from "../goal.ts";
-import { flyHeight, groundNormal, surfacePoint, surfaceRadius } from "../ground.ts";
+import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import type { Ground } from "../spray.ts";
 import { addThing, drop, type World } from "../world.ts";
@@ -84,7 +84,7 @@ export function lead(w: World, o: Orbit, goal: V3): void {
   const far = angle(o.dir, goal), axis = norm(cross(o.dir, tangent(goal, o.dir)));
   for (let a = 4 / GLOBE_R, i = 0; a < far; a += 2.6 / GLOBE_R, i++) {
     const dir = norm(rotate(o.dir, axis, a));
-    addThing(w, "sprinkle", scale(dir, Math.max(surfaceRadius(w.rules.def, dir), GLOBE_R + flyHeight(w.rules.def, dir)) + HOVER), 0.3, i % 6);
+    addThing(w, "sprinkle", scale(dir, airRadius(w.rules.def, dir) + HOVER), 0.3, i % 6);
   }
 }
 /** Picks up the sprinkles that the rocket touches. True when it got one. */

@@ -6,7 +6,7 @@ import { createHose, loadHose } from "./hose.ts";
 
 const at = { x: 0, y: 0 };
 await bossViewer({
-  id: "hose", load: loadHose, create: createHose, uniforms: hoseLook, stand: [0, -1.7, -9], middle: [0.3, 2.7, 0], magic: "hose rays", fields: { locked: 0, back: 0, gunk: 0, react: 0, wrong: 0, ax: 0, ay: 0, tx: 0, ty: 0 },
+  id: "hose", load: loadHose, create: createHose, uniforms: hoseLook, stand: [0, -1.7, -9], middle: [0.4, 4.2, 0], magic: "hose rays", fields: { locked: 0, back: 0, gunk: 0, react: 0, wrong: 0, ax: 0, ay: 0, tx: 0, ty: 0 },
   len: { intro: 2.2, idle: 2.1, aim: 2.4, laser: 0.9, gunk: 1.6, sting: 1.7, dizzy: 3.6, hurt: 1.9, out: 8 }, before: { laser: "aim", dizzy: "laser", hurt: "dizzy", out: "hurt" },
   rules(s, rocket) {
     const v = s.v, near = s.act === "aim" ? smooth(s.t / Math.max(0.1, s.len - 1.3)) : 1, search = 1 - near; v.locked = s.act === "aim" && s.len - s.t < 1.2 ? 1 : 0;
