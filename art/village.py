@@ -578,4 +578,4 @@ if __name__ == "__main__":
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/village-{what}{'-' + ONLY[0] if ONLY else ''}.png", V, clay=what == "clay", samples=24, size=520)
     if "bake" in DO: st.bake(tint=(.30, .32, .52))
-    if "bake" in DO or "mesh" in DO: st.write((68, 68))
+    if "bake" in DO or "mesh" in DO: st.write((66, 58))

@@ -104,7 +104,7 @@ def monster(st):
         st.both(lambda d: ball(r, HI(d, 80, 14), HI(d, 40, 7)).rot("x", 90).move(*c), "glowball", bone="eye" + n, cage=.02, dens=1.2)
         def lid(d):      # a half shell in front of the eye, closed in the rest pose
             m = HI(d, 60, 10); q = HI(d, 30, 6); vv, f = [], []
-            for rr in (r + HI(d, .035, .042), r + HI(d, .028, .008)):
+            for rr in (r + HI(d, .035, .042), r + HI(d, .006, .008)):
                 for j in range(q + 1):
                     b = -.95 + (2.75 + .95) * j / q
                     for i in range(m + 1): a = -math.pi / 2 + math.pi * i / m; vv.append(c + np.array([math.sin(a), math.cos(a) * math.sin(b), math.cos(a) * math.cos(b)]) * rr)
@@ -113,8 +113,9 @@ def monster(st):
                 for j in range(q):
                     for i in range(m): b = o * C + j * (m + 1) + i; w = (b, b + 1, b + m + 2, b + m + 1); f.append(w if o == 0 else w[::-1])
             for i in range(m): f.append((i + 1, i, C + i, C + i + 1))
-            g = Geo(vv, f, [(i, i + 1) for i in range(m)]); return push(g, fbm(g.v, 6, 3, 5) * .012 - .008 * np.exp(-(((np.arange(len(g.v)) // (m + 1)) % (q + 1) - q * .35) / (q * .04)) ** 2)) if d else g
-        st.both(lid, "lid", bone="lid" + n, cage=.027, dens=.9)
+            g = Geo(vv, f, [(i, i + 1) for i in range(m)]); return push(g, (np.arange(len(g.v)) < C) * (fbm(g.v, 6, 3, 5) * .012 - .008 * np.exp(-(((np.arange(len(g.v)) // (m + 1)) % (q + 1) - q * .35) / (q * .04)) ** 2))) if d else g      # only the outer skin is rough, or the two skins cross
+        st.both(lid, "lid", bone="lid" + n, cage=.020, dens=.9)
+        if "bake" in DO: st.apart((s * 3, 4, 0))       # the brow and the hide cross the closed lid
         st.both(lambda d: sweep(spline([c + [-s * .24, .10, .10], c + [-s * .10, .26, .10], c + [s * .12, .24, .06], c + [s * .27, .06, -.02]], HI(d, 40, 5)), np.interp(np.linspace(0, 1, HI(d, 40, 5)), [0, .4, 1], [.05, .085, .045]), HI(d, 30, 6), up=(0, 0, 1)), "hide", cage=.03, dens=.7)
         st.both(lambda d: (lambda g: push(g, np.sin(np.linalg.norm(g.v - c, axis=1) * 80) * .006) if d else g)(sweep(spline([c + [s * .06, .22, -.45], c + [s * .24, .62, -.42], c + [s * .30, .86, -.26]], HI(d, 40, 4)), np.linspace(.16, .02, 40), HI(d, 40, 7), up=(0, 0, 1))) if d else sweep(spline([c + [s * .06, .22, -.45], c + [s * .24, .62, -.42], c + [s * .30, .86, -.26]], 4), np.linspace(.16, .02, 4), 7, up=(0, 0, 1)), "bone", cage=.03, dens=.8)
         for x, h in ((.20, .15), (.50, .19)): st.both(lambda d: (bevel(box(.13, h, .09), .035, HI(d, 5, 1))).rot("x", -6).move(s * x, float(lip(x)) + h * .28, front(s * x, float(lip(x))) - .015), "bone", cage=.035, dens=.8)

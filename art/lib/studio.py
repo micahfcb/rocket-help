@@ -120,7 +120,7 @@ class Surface:
 
 class Part:
     def __init__(s, geo, mat, model, bone, cage, dens, copies, hard):
-        s.geo, s.mat, s.model, s.bone, s.cage, s.dens, s.copies, s.hard = geo, mat, model, bone, cage, dens, copies, hard; s.also = []
+        s.geo, s.mat, s.model, s.bone, s.cage, s.dens, s.copies, s.hard = geo, mat, model, bone, cage, dens, copies, hard; s.also = []; s.aside = np.zeros(3)
 
 
 class Studio:
@@ -157,6 +157,10 @@ class Studio:
     def both(s, make, mat, **kw):
         """make(detailed: bool) gives the form in two weights."""
         s.hi(make(True), mat); s.lo(make(False), mat, **kw)
+
+    def apart(s, off):
+        """Moves the newest pair from both() away while baking, so that forms that cross it leave no dark marks on it."""
+        g, mat, hard, model = s.his[-1]; key = f"{model}/{len(s.his)}"; s.los[-1].aside = np.array(off, float); s.place[key] = s.place[model] + s.los[-1].aside; s.his[-1] = (g, mat, hard, key)
 
     def share(s, source, target, only, w):
         """Model `target` also gets the parts of `source` with these surfaces, on the same texture area. w goes into the free flag."""
@@ -256,7 +260,7 @@ class Studio:
     def _light(s):
         objs = []
         for k, p in enumerate(s.los):
-            o = to_object(Geo(p.geo.v + s.place[p.model], p.geo.f, p.geo.seams), f"lo{k}"); me = o.data; me.shade_smooth()
+            o = to_object(Geo(p.geo.v + s.place[p.model] + p.aside, p.geo.f, p.geo.seams), f"lo{k}"); me = o.data; me.shade_smooth()
             for nm, val in (("part", k),):
                 a = me.attributes.new(nm, "INT", "FACE"); a.data.foreach_set("value", [val] * len(me.polygons))
             me.uv_layers.new(name="uv")
@@ -375,7 +379,7 @@ class Studio:
             for c, (rot, off, bone) in enumerate(p.copies or [(np.eye(3), np.zeros(3), p.bone)]):
                 for model, w in [(p.model, None)] + p.also:
                     fl = Surface.all[p.mat].flags; fl = fl if w is None else (*fl[:3], w)
-                    rows.setdefault(model, []).append((t.loops[:], np.array(rot), np.array(off, float), bone, s.place[p.model], fl))
+                    rows.setdefault(model, []).append((t.loops[:], np.array(rot), np.array(off, float), bone, s.place[p.model] + p.aside, fl))
         head, blob, sizes = {"meshes": []}, b"", {}
         for name, tris in rows.items():
             names = [b[0] for b in s.bones.get(name, [])]; seen, vs, idx = {}, [], []
