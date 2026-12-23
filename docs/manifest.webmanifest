@@ -1,0 +1,19 @@
+{
+  "name": "Rocket Help",
+  "short_name": "Rocket Help",
+  "description": "Fly a small rocket through floating space, put out the fires on little planets, and find out how to beat each boss.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#070b1e",
+  "theme_color": "#070b1e",
+  "categories": ["games", "kids"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

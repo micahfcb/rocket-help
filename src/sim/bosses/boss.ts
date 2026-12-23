@@ -1,0 +1,36 @@
+/** What a boss file must provide. The frame around it (src/sim/phases/boss.ts) owns the rocket, the shots, the water and the drifting things. */
+import type { BossId, BossState, Input, Tool, V3 } from "../../contract.ts";
+import type { World } from "../world.ts";
+
+export type BossRules = {
+  id: BossId;
+  /** The state at the start of the reveal. */
+  start(w: World): BossState;
+  /** The reveal: it shows its trick once, and nothing hurts. `t` in seconds. */
+  introTime: number;
+  intro(w: World, t: number): void;
+  /** One step of the fight. Hearts go through `hurt(w, by, "boss")`. Call `beaten(w)` at the end. */
+  step(w: World, input: Input): void;
+  /**
+   * A shot touches the body. "hurt" is a counted hit, "wrong" is a funny reaction, "none" lets it pass.
+   * The boss changes its own state. The frame sends the events.
+   */
+  hit(w: World, tool: Tool, pos: V3): "hurt" | "wrong" | "none";
+  /** Water or flame touches the body in this step. `power` 0 to 1. */
+  spray(w: World, tool: "water" | "fire", power: number): "wrong" | "none" | "wash";
+  /** A shot piece of land floats in front of the rocket now. Leave out when the boss has no use for it: then it drifts off. */
+  placed?(w: World, pos: V3): void;
+  /** Half width and half height of the body that can be hit. */
+  size: [number, number];
+  /** The funny exit. */
+  outTime: number;
+  out(w: World, t: number): void;
+  /** The act in which the needed thing counts. Hints and scripted players use it. */
+  openAct: string;
+  signActs: string[];
+};
+
+/** Starts an act of the boss. */
+export function act(b: BossState, name: string, len: number) {
+  b.act = name; b.t = 0; b.len = len;
+}

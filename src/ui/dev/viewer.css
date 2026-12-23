@@ -1,0 +1,8 @@
+/* A colourful test picture that is hard on the interface: deep blue, violet, pink, fire, and a bright morning version. */
+.backdrop { position: absolute; inset: 0; overflow: hidden; background:
+  radial-gradient(60% 80% at 12% 8%, #2f5fc4 0, transparent 60%), radial-gradient(50% 60% at 88% 20%, #6a2c9a 0, transparent 65%),
+  radial-gradient(70% 70% at 80% 100%, #1c4aa8 0, transparent 60%), linear-gradient(160deg, #0b1440, #1a0f3c); }
+.backdrop img { position: absolute; height: 118%; left: 50%; top: 52%; transform: translate(-50%, -50%); }
+.backdrop.bright { background: linear-gradient(#8fc4ea, #f6dcc0 70%, #fff3df); }
+.backdrop.dark { background: #05070f; }
+.backdrop.dark img { opacity: .12; }

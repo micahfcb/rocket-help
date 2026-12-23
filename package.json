@@ -1,0 +1,40 @@
+{
+  "name": "rocket-help",
+  "description": "Fly a little rocket to a burning planet, spray out the fires, outsmart the boss, and bring presents to the kids.",
+  "private": true,
+  "type": "module",
+  "ghpApp": {
+    "tier": 2,
+    "owner": "micahfcb",
+    "game": true,
+    "title": "Rocket Help",
+    "cover": "art/listing/cover.jpg",
+    "shots": [
+      "art/listing/shot-1.jpg",
+      "art/listing/shot-2.jpg",
+      "art/listing/shot-3.jpg",
+      "art/listing/shot-4.jpg",
+      "art/listing/shot-5.jpg"
+    ]
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.*"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

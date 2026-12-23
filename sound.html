@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rocket Help: sound desk</title>
+<style>
+  :root { color-scheme: dark; --bg: #10142a; --panel: #1a2040; --line: #323b68; --text: #eef0fa; --dim: #a9b1d6; --hot: #ff9a4c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 60px; }
+  header { position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 20px; background: #0b0e20; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0; } h2 { font-size: 18px; margin: 28px 0 8px; } p { margin: 0 0 10px; color: var(--dim); max-width: 70ch; }
+  #now { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { min-height: 44px; padding: 8px 14px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  button:hover { border-color: var(--dim); } button:active { transform: translateY(1px); } button:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--hot); border-color: var(--hot); color: #1c1206; }
+  label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; margin-right: 18px; } input[type="range"] { width: 190px; accent-color: var(--hot); }
+  canvas { width: 100%; height: 190px; display: block; background: #05070f; border-radius: 8px; }
+</style>
+</head>
+<body>
+<header><h1>Sound desk</h1><button id="stop">Stop everything</button><button id="music" aria-pressed="true">Music</button><button id="effects" aria-pressed="true">Effects</button><span id="now">Tap any button to start</span></header>
+<main id="main"></main>
+<script type="module" src="./src/audio/lab/page.ts"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+/* The interface is made of the rocket: enameled metal, engraved glass, brushed steel. The parts are renders (art/ui).
+   Lengths use --u: one millimetre on the 8 inch tablet that the game is made for (src/ui/size.ts sets it). */
+@import "./ui/stage.css";
+@import "./ui/hud/hud.css";
+@import "./ui/screens.css";
+
+@font-face {
+  font-family: "Lexend";
+  src: url("./ui/font/lexend.woff2") format("woff2");
+  font-weight: 500 800;
+  font-display: block;
+}

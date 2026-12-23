@@ -1,0 +1,44 @@
+/** The climb as a list of beats. `at` is the time in seconds at normal speed, and a little below 0 is over the launch pad. x runs from -7 to 7 (mirrored by the seed), z from -4 to 4. */
+import type { ThingKind } from "../../contract.ts";
+import { CLIMB_X, CLIMB_Z } from "../../contract.ts";
+import { clamp } from "../math.ts";
+import type { Rnd } from "../rng.ts";
+import { CLIMB_SPEED } from "../tuning.ts";
+
+/** Skins of `land`: a small piece to carry, and a big one that is in the way. */
+export const LAND_PIECE = 0, LAND_BIG = 1;
+
+export type Beat =
+  /** One thing. */
+  | { at: number; put: ThingKind; x: number; z?: number; skin?: number }
+  /** A line of sprinkles that swings from `x` to `to`. It also shows the way. */
+  | { at: number; trail: number; x: number; to: number; z?: number }
+  /** A big piece of land that is in the way. */
+  | { at: number; rock: true; x: number; z?: number };
+
+export type Planned = { y: number; kind: ThingKind; x: number; z: number; skin: number; r: number };
+
+const SIZE: Record<ThingKind, number> = {
+  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, shell: 1.2,
+};
+export const BIG_LAND_R = 2.1;
+export const sizeOf = (kind: ThingKind, skin = 0) => (kind === "land" && skin === LAND_BIG ? BIG_LAND_R : SIZE[kind]);
+
+/** Turns the beats into things. The seed mirrors the whole climb and moves everything a little. */
+export function planClimb(beats: Beat[], rnd: Rnd): Planned[] {
+  const flip = rnd() < 0.5 ? -1 : 1, out: Planned[] = [];
+  const put = (at: number, kind: ThingKind, x: number, z: number, skin = 0, loose = 0.7) => out.push({
+    y: at * CLIMB_SPEED, kind, skin, r: sizeOf(kind, skin),
+    x: clamp(flip * x + rnd.range(-loose, loose), -CLIMB_X, CLIMB_X), z: clamp(z + rnd.range(-loose, loose), -CLIMB_Z, CLIMB_Z),
+  });
+  for (const b of beats) {
+    if ("trail" in b) {
+      for (let i = 0; i < b.trail; i++) {
+        const p = b.trail > 1 ? i / (b.trail - 1) : 0;
+        put(b.at + i * 0.2, "sprinkle", b.x + (b.to - b.x) * (0.5 - 0.5 * Math.cos(p * Math.PI)), (b.z ?? 0) + Math.sin(p * Math.PI) * 1.2, i % 6, 0.15);
+      }
+    } else if ("rock" in b) put(b.at, "land", b.x, b.z ?? 0, LAND_BIG);
+    else put(b.at, b.put, b.x, b.z ?? 0, b.skin ?? 0);
+  }
+  return out.sort((a, b) => a.y - b.y);
+}

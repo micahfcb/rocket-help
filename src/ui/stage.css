@@ -1,0 +1,65 @@
+:root {
+  color-scheme: dark;
+  --space: #070b1e;
+  --ink: #f3ead9;        /* cream enamel: letters and signs */
+  --ink-dim: #a9b4cf;
+  --lamp: #ffbf4a;       /* the lit window: only for the one main action */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --settle: cubic-bezier(.3, 1.5, .5, 1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--space); overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body {
+  color: var(--ink);
+  font-family: "Lexend", system-ui, sans-serif;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+h1, h2, p { margin: 0; font: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; touch-action: none; }
+img { display: block; -webkit-user-drag: none; pointer-events: none; }
+[hidden] { display: none !important; }
+#root { position: fixed; inset: 0; }
+
+.stage {
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  position: absolute; left: 0; top: 0; overflow: hidden; touch-action: none; background: var(--space);
+}
+/* On an upright screen the landscape game is turned by a quarter, and so are the edges that a notch covers. */
+.stage.turned {
+  --safe-l: env(safe-area-inset-top, 0px); --safe-t: env(safe-area-inset-right, 0px);
+  --safe-r: env(safe-area-inset-bottom, 0px); --safe-b: env(safe-area-inset-left, 0px);
+  left: 100%; transform-origin: 0 0; transform: rotate(90deg);
+}
+.stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* A sign cut into metal: a dark upper edge inside, a light lower edge outside. */
+.sign { display: block; fill: none; stroke: var(--ink); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible;
+  filter: drop-shadow(0 .04em 0 rgba(255, 255, 255, .28)) drop-shadow(0 -.045em 0 rgba(0, 0, 0, .75)); font-size: 1em; }
+.sign .solid { fill: var(--ink); stroke-width: 1.5; }
+
+.press { position: relative; display: grid; place-items: center; transition: transform .14s var(--settle); }
+.press::before { content: ""; position: absolute; inset: calc(var(--u) * -1.6); border-radius: inherit; }
+.press.down { transform: scale(.955); transition-duration: .06s; }
+.press:focus-visible { outline: none; }
+.press:focus-visible::after { content: ""; position: absolute; inset: calc(var(--u) * -.8); border-radius: inherit; border: calc(var(--u) * .5) solid #bfe6ff; }
+.press[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+.knob, .lamp-button { width: calc(var(--u) * var(--size)); aspect-ratio: 1; border-radius: 50%; font-size: calc(var(--u) * var(--size)); }
+.knob > img, .lamp-button > img { grid-area: 1 / 1; width: 110%; max-width: none; height: 110%; }
+.knob > .sign { grid-area: 1 / 1; width: 44%; font-size: calc(var(--u) * var(--size) * .44); }
+.knob.down > .sign { opacity: .8; }
+
+.lamp-button > .cut { width: 47%; height: 47%; }
+.lamp-button { isolation: isolate; }
+.lamp-button > .halo { z-index: -1; grid-area: 1 / 1; width: 190%; height: 190%; margin: -45%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 170, 60, .50), rgba(255, 130, 30, .16) 58%, transparent); animation: breathe 2.8s ease-in-out infinite; }
+.lamp-button.down > .halo { opacity: 1; animation: none; }
+@keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.03); } }
+
+@media (hover: hover) and (pointer: fine) {
+  .press:hover:not(.down):not([aria-disabled="true"]) { transform: scale(1.025); }
+}
+.calm *, .calm *::before, .calm *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

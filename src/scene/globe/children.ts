@@ -1,0 +1,53 @@
+/** What the children do, worked out from the state: they hide from a near fire, point at a far one, wave at the rocket, hug a present and cheer. */
+import { Color, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
+import type { LevelState, PlaceDef, V3 } from "../../contract.ts";
+import { createKids, HUG_Y, HUG_Z, type KidAct, type Kids } from "../cast/kids.ts";
+import { has, many } from "../kit.ts";
+import { look } from "../shade.ts";
+import { drawnPoint } from "./shape.ts";
+
+const NEAR_FIRE = 5.5, SEES_FIRE = 15, SEES_ROCKET = 15, TURN = 5;
+/** Slightly larger than life, or they are lost between the houses. */
+const SIZE = 1.35;
+const WRAPS = ["#ffffff", "#ffe08a", "#9fd8ff", "#ffb0c8", "#b6f0b0"];
+
+export function createChildren(place: PlaceDef): { group: Group; update(state: LevelState, dt: number): void; dispose(): void } {
+  const group = new Group(); group.name = "children"; if (!has("kid0") || !place.kids.length) return { group, update() {}, dispose() {} };
+  const up = place.kids.map((k) => new Vector3(...k.dir)), at = place.kids.map((k) => drawnPoint(place, k.dir)), front = up.map((u, i) => new Vector3(Math.sin(i * 2.4), 0.3, Math.cos(i * 2.4)).addScaledVector(u, 0).projectOnPlane(u).normalize());
+  const m = new Matrix4(), q = new Quaternion(), side = new Vector3(), to = new Vector3(), p = new Vector3(), one = new Vector3(), gone = new Matrix4().makeScale(0, 0, 0), c = new Color();
+  const matrix = (i: number) => m.compose(at[i], q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i])), one.setScalar(SIZE));
+  const turn = (i: number) => q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i]));
+  const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3 }))); group.add(kids.root);
+  const boxes: InstancedMesh[] = many("present0", place.kids.length); for (const b of boxes) { b.frustumCulled = false; group.add(b); place.kids.forEach((_, i) => { b.setMatrixAt(i, gone); b.setColorAt(i, c.set(WRAPS[i % WRAPS.length])); }); }
+  const got = new Float32Array(place.kids.length);
+  const far = (i: number, pos: V3) => Math.hypot(at[i].x - pos[0], at[i].y - pos[1], at[i].z - pos[2]);
+  return {
+    group,
+    update(state, dt) {
+      const ease = 1 - Math.exp(-TURN * dt), party = look.uParty.value; let boxed = false;
+      for (let i = 0; i < up.length; i++) {
+        let act: KidAct = "idle", nearest = 1e9; to.set(...state.rocket.pos);
+        for (const f of state.fires) if (f.size > 0.1) { const d = far(i, f.pos); if (d < nearest) { nearest = d; p.set(...f.pos); } }
+        const given = state.kidsGiven?.includes(i) ?? false, danger = nearest < NEAR_FIRE;
+        const reached = party.w > 0 && Math.acos(Math.min(1, up[i].dot(p.set(party.x, party.y, party.z)))) / Math.PI < party.w * 1.1;
+        if (reached) act = given && Math.floor(look.uTime.value * 0.25 + i * 0.37) % 2 === 0 ? "hug" : "cheer";
+        else if (given) act = "hug";
+        else if (danger) act = "hide";
+        else if (nearest < SEES_FIRE && (i % 3 === 0 || far(i, state.rocket.pos) > SEES_ROCKET)) { act = "point"; let best = 1e9; for (const f of state.fires) if (f.size > 0.1 && far(i, f.pos) < best) { best = far(i, f.pos); to.set(...f.pos); } }
+        else if (far(i, state.rocket.pos) < SEES_ROCKET || state.phase === "presents") act = "wave";
+        kids.act(i, act, (i * 0.37) % 0.5);
+        to.sub(at[i]).projectOnPlane(up[i]);
+        if (to.lengthSq() > 0.01) { front[i].lerp(to.normalize(), ease).projectOnPlane(up[i]); if (front[i].lengthSq() < 0.001) front[i].copy(to); front[i].normalize(); kids.place(i, matrix(i)); }
+        // The present comes into the arms.
+        const want = act === "hug" ? 1 : 0; if (Math.abs(got[i] - want) > 0.001) got[i] += (want - got[i]) * (1 - Math.exp(-9 * dt));
+        if (got[i] > 0.01) {
+          p.copy(at[i]).addScaledVector(up[i], (HUG_Y + 0.05) * SIZE + (1 - got[i]) * 0.8).addScaledVector(front[i], HUG_Z * SIZE); turn(i);
+          m.compose(p, q, one.setScalar(0.27 * SIZE * got[i]));
+        }
+        for (const b of boxes) b.setMatrixAt(i, got[i] > 0.01 ? m : gone); boxed ||= got[i] > 0.01;
+      }
+      kids.update(dt); for (const b of boxes) { b.visible = boxed; b.instanceMatrix.needsUpdate = true; }
+    },
+    dispose() { kids.dispose(); for (const b of boxes) b.dispose(); },
+  };
+}

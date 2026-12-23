@@ -1,0 +1,307 @@
+/** Scripted players. They see what the screen shows (the state), late and a little wrong, and answer only with an Input. */
+import type { Fire, Found, Input, LevelState, Thing, V3 } from "../../contract.ts";
+import { STEP } from "../../contract.ts";
+import { dist, norm, rotate, scale } from "../math.ts";
+import { LAND_BIG } from "../phases/climb-plan.ts";
+import { isFinished, placeRules } from "../places.ts";
+import { createRnd, type Rnd } from "../rng.ts";
+import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./finger.ts";
+import { SKILLS, type Skill, type Skilled } from "./skills.ts";
+
+export type Player = (s: LevelState) => Input;
+export const LAZY = ["none", "masher", "tapper", "collector"] as const;
+export type PlayerName = (typeof LAZY)[number] | Skilled;
+export const PLAYERS: PlayerName[] = [...LAZY, "beginner", "weak", "average", "strong", "shooter", "planner"];
+
+export function createPlayer(name: PlayerName, seed: number): Player {
+  const rnd = createRnd(seed * 7919 + 13);
+  switch (name) {
+    case "none": return none();
+    case "masher": return masher(rnd);
+    case "tapper": return tapper(rnd);
+    case "collector": return collector(rnd);
+    default: return person(SKILLS[name], rnd);
+  }
+}
+/** A finger that is not on the glass starts from nothing at the next touch. */
+const lifted = (h: Hand, i: Input): Input => { if (!i.touch) letGo(h); return i; };
+
+// ------------------------------------------------------------ lazy players
+
+/** Starts the rocket, and then touches nothing. */
+const none = (): Player => (s) => ({ ...blank(), launch: s.phase === "launch" && s.launchRing < 0.4 });
+
+/** Holds every button and drifts. */
+function masher(rnd: Rnd): Player {
+  const a = rnd.range(0, 6), b = rnd.range(0.6, 1.4);
+  return (s) => {
+    const i = blank(), t = s.time;
+    i.launch = s.phase === "launch" ? s.launchRing < 0.7 : Math.floor(t * 4) % 2 === 0;
+    i.water = true; i.fire = true; i.touch = true;
+    i.dx = Math.cos(t * b + a) * 0.5 * STEP; i.dy = Math.sin(t * b * 0.7 + a) * 0.5 * STEP;
+    const on = Math.floor(t * 3) % 2 === 0;
+    i.slots = [on, on, on];
+    return i;
+  };
+}
+/** Taps everything steadily and stays where it is. */
+function tapper(rnd: Rnd): Player {
+  const beat = rnd.range(2, 4);
+  return (s) => {
+    const i = blank(), on = Math.floor(s.time * beat) % 2 === 0;
+    i.launch = s.phase === "launch" ? s.launchRing < 0.7 : on;
+    i.water = on; i.slots = [on, !on, on];
+    return i;
+  };
+}
+/** Flies to everything that it can collect and to every fire, taps, and never dodges. */
+function collector(rnd: Rnd): Player {
+  const h = createHand(2, 0.12, rnd);
+  return (s) => {
+    const i = blank(), on = Math.floor(s.time * 3) % 2 === 0;
+    i.launch = s.phase === "launch" ? s.launchRing < 0.7 : false;
+    i.water = on; i.slots = [on, !on, on];
+    if (s.phase === "climb") {
+      const t = wanted(s, () => 1);
+      if (t) dragTo(h, s, i, t.pos[0], t.pos[2], 25); else letGo(h);
+    } else if (s.phase === "planet" || s.phase === "inside") {
+      const f = s.fires.filter((x) => x.size > 0).sort((a, b) => dist(a.pos, s.rocket.pos) - dist(b.pos, s.rocket.pos))[0];
+      const to = f?.pos ?? s.opening?.pos;
+      if (to) flyTo(h, s, i, to, f ? 5.5 : 0.5);
+    } else if (s.phase === "boss") {
+      const t = s.things.find((x) => x.skin !== LAND_BIG);
+      if (t) dragTo(h, s, i, t.pos[0], t.pos[1], 30); else letGo(h);
+    } else if (s.phase === "presents") givePresents(h, s, i, false);
+    return lifted(h, i);
+  };
+}
+
+const SMALL = new Set(["wheel", "star", "ornament", "land", "sprinkle"]);
+/** The best thing ahead that the rocket can still reach. */
+function wanted(s: LevelState, worth: (t: Thing) => number): Thing | null {
+  let best: Thing | null = null, most = 0;
+  for (const t of s.things) {
+    const dy = t.pos[1] - s.rocket.pos[1];
+    if (!SMALL.has(t.kind) || t.skin === LAND_BIG && t.kind === "land" || dy < 1 || dy > 34) continue;
+    const side = Math.hypot(t.pos[0] - s.rocket.pos[0], t.pos[2] - s.rocket.pos[2]);
+    if (side / 12 > dy / 14) continue;
+    const v = (worth(t) * (t.kind === "sprinkle" ? 1 : 5)) / (4 + dy + side);
+    if (v > most) { most = v; best = t; }
+  }
+  return best;
+}
+
+// ------------------------------------------------------------ people
+
+type Mind = {
+  k: Skill; h: Hand; rnd: Rnd;
+  /** Things noticed at a time: the answer comes `late` seconds after it. */
+  seen: Map<string, number>;
+  dream: number; fire: number; refill: boolean; empty: number; wander: number; heading: number;
+  dodge: { sign: string; on: boolean; x: number; y: number } | null; signs: number; uses: boolean; act: string; lure: boolean; pick: boolean;
+};
+
+function person(k: Skill, rnd: Rnd): Player {
+  const m: Mind = {
+    k, rnd, h: createHand(k.hand, k.wrong, rnd), seen: new Map(), dream: 0, fire: -1, refill: false, empty: 0, wander: 0, heading: 0,
+    dodge: null, signs: 0, uses: true, act: "", lure: false, pick: true,
+  };
+  const release = 0.92 + rnd.range(-1, 1) * k.wrong * 0.9;
+  return (s) => {
+    const i = blank();
+    switch (s.phase) {
+      case "launch": i.launch = s.time > 0.6 + k.late && s.launchRing < Math.min(0.99, release) && (s.launchRing > 0 || s.t < 9); break;
+      case "climb": climb(m, s, i); break;
+      case "planet": case "inside": fight(m, s, i); break;
+      case "boss": boss(m, s, i); break;
+      case "presents": if (!dreaming(m)) givePresents(m.h, s, i, k.plans, k.sees); break;
+      // Films: only somebody who has seen them presses the button.
+      default: i.launch = s.setup.losses > 0 && s.t > 0.8 + k.late && Math.floor(s.t * 4) % 2 === 0;
+    }
+    return lifted(m.h, i);
+  };
+}
+
+/** True when the person has seen `what` long enough to answer. */
+function noticed(m: Mind, s: LevelState, what: string, extra = 0) {
+  let t = m.seen.get(what);
+  if (t === undefined) m.seen.set(what, t = s.time);
+  return s.time - t >= m.k.late + extra;
+}
+function dreaming(m: Mind) {
+  m.dream -= STEP;
+  if (m.dream < -1.2 / Math.max(0.01, m.k.dreams) * 0.5) m.dream = m.k.dreams > 0 ? m.rnd.range(0.3, 0.9) : 0;
+  if (m.dream > 0) { letGo(m.h); return true; }
+  return false;
+}
+
+function climb(m: Mind, s: LevelState, i: Input) {
+  if (dreaming(m)) return;
+  const { k, h } = m, r = s.rocket, needs = isFinished(s.setup.place) ? placeRules(s.setup.place).needs : null;
+  // Something in the way comes first.
+  for (const t of s.things) {
+    if (t.kind !== "monster" && !(t.kind === "land" && t.skin === LAND_BIG)) continue;
+    const dy = t.pos[1] - r.pos[1], dx = r.pos[0] - t.pos[0], dz = r.pos[2] - t.pos[2];
+    if (dy < -1 || dy > 24 || Math.hypot(dx, dz) > t.r + 1.4) continue;
+    if (!noticed(m, s, `rock${t.id}`)) continue;
+    if (t.kind === "monster" && k.plans && dy < 13) { i.water = true; return; }
+    const side = dx === 0 ? 1 : Math.sign(dx), x = t.pos[0] + side * (t.r + 1.8);
+    dragTo(h, s, i, Math.abs(x) > 7 ? t.pos[0] - side * (t.r + 1.8) : x, r.pos[2], 25);
+    return;
+  }
+  const t = wanted(s, (x) => {
+    if (!noticed(m, s, `see${x.id}`)) return 0;
+    if (x.kind === "sprinkle") return 1;
+    if (!k.plans) return 1.2;
+    // The planner keeps the thing that the clue asks for, and adds land to lure with.
+    if (x.kind === needs) return 4;
+    const has = s.slots.filter((q) => q).map((q) => q!.kind);
+    return has.includes(x.kind as Found) || has.length < s.slots.length ? (x.kind === "land" ? 2 : 0.6) : 0;
+  });
+  if (t) dragTo(h, s, i, t.pos[0], t.pos[2], 25); else letGo(h);
+}
+
+function fight(m: Mind, s: LevelState, i: Input) {
+  const { k, h } = m, r = s.rocket;
+  if (s.phase === "inside" && r.pos[2] > -placeRules(s.setup.place).def.inside.length - 2.5) return; // the tunnel leads by itself
+  if (dreaming(m)) return;
+  const burning = s.fires.filter((f) => f.size > 0);
+  if (!burning.length) {
+    if (!s.opening) return;
+    // No fire outside. The smoke shows the way in, once it is over the horizon.
+    const at = bearing(s, s.opening.pos);
+    if (at.d / 16 < k.sees && noticed(m, s, "smoke", k.plans ? 0 : 0.8)) flyTo(h, s, i, s.opening.pos, 0.3);
+    else search(m, s, i);
+    return;
+  }
+  // Refill: let go until it is full enough. The planner goes over a lake if one is near.
+  if (s.tank === 0) m.empty += STEP; else m.empty = 0;
+  if (m.empty > k.stubborn) m.refill = true;
+  if (m.refill) {
+    // The planner fills only what the next fire needs.
+    const next = k.plans ? choose(m, s, burning) : undefined;
+    if (s.tank >= (next ? Math.min(0.98, work(s, next) / 5 + 0.08) : 0.75)) m.refill = false;
+    else { water(m, s, i, burning); return; }
+  }
+  let f = burning.find((x) => x.id === m.fire);
+  if (!f) {
+    f = choose(m, s, burning);
+    if (!f) { search(m, s, i); return; }
+    if (!noticed(m, s, `fire${f.id}`)) return;
+    m.fire = f.id;
+  }
+  // The planner puts out the spark, and so the leap does not happen.
+  if (k.plans) f = burning.find((x) => sparkOf(s, x) && noticed(m, s, `spark${x.id}`) && bearing(s, x.pos).d < 14) ?? f;
+  // The planner arrives with a full tank.
+  if (k.plans && s.tank < Math.min(1, work(s, f) / 5) - 0.1 && bearing(s, f.pos).d > (wayOf(s, f) === "group" ? 8 : 12) && s.phase === "planet") { m.refill = true; return; }
+  const there = flyTo(h, s, i, f.pos, s.setup.powers.includes("reach") ? 7 : 5.8), at = bearing(s, f.pos);
+  if (there || (at.d < 7.6 + k.wrong * 4 && Math.abs(at.off) < 0.5 + k.wrong)) i.water = true;
+}
+
+const wayOf = (s: LevelState, f: Fire) => (f.source === undefined ? undefined : placeRules(s.setup.place).def.fires[f.source].way?.kind);
+/** The mark of a landing place: a small light beside a fire that draws breath. */
+const sparkOf = (s: LevelState, f: Fire) => wayOf(s, f) === "leap" && f.breath === undefined && s.fires.some((x) => x.source === f.source && x.breath !== undefined && x !== f);
+/** What has to be put out in one go here. */
+const work = (s: LevelState, f: Fire) => (wayOf(s, f) === "group" ? s.fires.filter((x) => x.source === f.source).reduce((a, x) => a + x.size, 0) : f.size);
+
+function choose(m: Mind, s: LevelState, burning: LevelState["fires"]) {
+  let best: LevelState["fires"][number] | undefined, cost = Infinity;
+  for (const f of burning) {
+    const at = bearing(s, f.pos);
+    if (s.phase === "planet" && at.d / 16 > m.k.sees) continue;
+    if (sparkOf(s, f)) continue; // a small light on the ground: only the planner knows what it means
+    let c = at.d + Math.abs(at.b) * 3 + (m.k.plans ? 0 : m.rnd() * 6);
+    if (m.k.plans && s.phase === "planet") {
+      if (wayOf(s, f) === "creep" && s.housesLost.length === 0) c -= 30;
+    }
+    if (c < cost) { cost = c; best = f; }
+  }
+  return best;
+}
+
+/** Waits for the tank, or uses what refills it at once. */
+function water(m: Mind, s: LevelState, i: Input, burning: LevelState["fires"]) {
+  const def = placeRules(s.setup.place).def;
+  if (m.k.plans) {
+    if (s.phase === "inside") { flyTo(m.h, s, i, def.inside.pools[0], 0.5); return; }
+    const lake = def.lakes.map((l) => ({ p: scale(l.dir, 16), d: bearing(s, scale(l.dir, 16)).d })).sort((a, b) => a.d - b.d)[0];
+    if (lake && lake.d < 17 && !burning.some((f) => bearing(s, f.pos).d < 9)) { flyTo(m.h, s, i, lake.p, 0.5); return; }
+    // No water near: it flies on while the tank fills.
+    const next = choose(m, s, burning);
+    if (next) flyTo(m.h, s, i, next.pos, 6);
+    return;
+  }
+  letGo(m.h);
+}
+
+/** Sprinkles that lead somewhere are followed. */
+const trailOf = (s: LevelState) => s.things.filter((t) => t.kind === "sprinkle").sort((a, b) => dist(a.pos, s.rocket.pos) - dist(b.pos, s.rocket.pos))[0];
+
+/** Nothing in view: fly on, and look around. */
+function search(m: Mind, s: LevelState, i: Input) {
+  const trail = trailOf(s);
+  if (trail) { flyTo(m.h, s, i, trail.pos, 0.2); return; }
+  m.wander -= STEP;
+  if (m.wander <= 0) { m.wander = m.rnd.range(1.5, 3); m.heading = m.rnd.range(-0.7, 0.7); }
+  const up = norm(s.rocket.pos), way = rotate(s.rocket.view!, up, m.heading);
+  flyTo(m.h, s, i, scale(norm([up[0] + way[0], up[1] + way[1], up[2] + way[2]]), 16), 0);
+}
+
+function givePresents(h: Hand, s: LevelState, i: Input, plans: boolean, sees = 1.2) {
+  const def = placeRules(s.setup.place).def, given = s.kidsGiven ?? [];
+  const goals: { p: V3; c: number }[] = [];
+  for (const t of s.things) if (t.kind === "present") { const at = bearing(s, t.pos); if (at.d / 16 < sees) goals.push({ p: t.pos, c: at.d + Math.abs(at.b) * 2 }); }
+  if (s.presents.held > 0) def.kids.forEach((kid, n) => {
+    if (given.includes(n)) return;
+    const p = scale(kid.dir, 16), at = bearing(s, p);
+    if (at.d / 16 < sees) goals.push({ p, c: at.d + Math.abs(at.b) * 2 - (plans ? 2 : 0) });
+  });
+  goals.sort((a, b) => a.c - b.c);
+  if (goals[0]) flyTo(h, s, i, goals[0].p, 0.4);
+  else if (trailOf(s)) flyTo(h, s, i, trailOf(s).pos, 0.2);
+  else flyTo(h, s, i, scale(norm(add2(norm(s.rocket.pos), s.rocket.view!)), 16), 0);
+}
+const add2 = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+
+function boss(m: Mind, s: LevelState, i: Input) {
+  const { k, h, rnd } = m, b = s.boss!, r = s.rocket, rules = placeRules(s.setup.place), need = rules.needs;
+  if (b.act !== m.act) {
+    m.act = b.act; m.seen.delete("act");
+    if (rules.boss.signActs.includes(b.act)) { m.dodge = { sign: b.act, on: rnd() < k.dodge, x: 0, y: 0 }; m.signs++; }
+    if (b.act === rules.boss.openAct) m.uses = rnd() < k.uses;
+    if (b.act === "idle") { m.lure = rnd() < Math.min(1, k.lures + m.signs * 0.12); m.pick = rnd() < 0.5 + k.uses * 0.5; }
+  }
+  const sees = noticed(m, s, "act"), slot = s.slots.findIndex((x) => x?.kind === need);
+
+  if (k.waste > 0 && b.act !== rules.boss.openAct && rnd() < k.waste * STEP) i.slots[rnd() < 0.5 ? 0 : 1] = true;
+
+  if (rules.boss.signActs.includes(b.act) || b.act === "attack") {
+    if (!m.dodge?.on || !sees || (rules.boss.id === "egg" && !b.v.locked && b.act !== "attack")) return;
+    // Away from the chosen place, to the side with more room.
+    if (!m.dodge.x) m.dodge.x = b.v.tx > 0 ? b.v.tx - 5 : b.v.tx + 5;
+    dragTo(h, s, i, m.dodge.x, r.pos[1], 30);
+    return;
+  }
+  if (b.act === rules.boss.openAct) {
+    if (!sees || !m.uses) return;
+    dragTo(h, s, i, b.pos[0], b.pos[1] - 0.5, 30);
+    if (b.v.hard > 0) { i.water = true; return; }
+    const off = Math.hypot(b.pos[0] - r.pos[0], (b.pos[1] - r.pos[1]) * 0.7);
+    if (off < 2.4 + k.wrong * 2 && Math.floor(s.time * 5) % 2 === 0) {
+      if (slot >= 0) i.slots[slot] = true;
+      else if (!k.plans && k.waste > 0) i.slots[rnd() < 0.5 ? 0 : 1] = true; // tries what it has
+    }
+    return;
+  }
+  // Quiet moments: catch what drifts by, and stand where the charge should go.
+  const thing = s.things.find((t) => !(t.kind === "land" && t.skin === LAND_BIG) && (t.kind === need ? slot < 0 || !k.plans : !k.plans));
+  if (thing && m.pick && Math.abs(thing.pos[0]) < 9.5 && noticed(m, s, `drift${thing.id}`)) { dragTo(h, s, i, thing.pos[0], thing.pos[1], 30); return; }
+  if (rules.boss.id === "egg" && m.lure) {
+    const rock = s.things.filter((t) => t.kind === "land" && t.skin === LAND_BIG).sort((a, c) => Math.abs(a.pos[0] - r.pos[0]) - Math.abs(c.pos[0] - r.pos[0]))[0];
+    if (rock) dragTo(h, s, i, rock.pos[0], rock.pos[1] + 1, 30);
+    const piece = s.slots.findIndex((x) => x?.kind === "land");
+    if (k.plans && piece >= 0 && !rock && b.act === "idle") i.slots[piece] = true;
+    return;
+  }
+  letGo(h);
+}

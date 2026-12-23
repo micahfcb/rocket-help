@@ -1,0 +1,74 @@
+/**
+ * Sound and music of the game. See README.md for the parts, and for adding a place or a boss.
+ * Nothing sounds before unlock().
+ */
+import type { AudioApi, BossId, PlaceId } from "../contract.ts";
+import { load, type Bank, type Loaded } from "./bank.ts";
+import { game } from "./banks/game.ts";
+import { music } from "./banks/music.ts";
+import { egg } from "./bosses/egg.ts";
+import { Director } from "./director.ts";
+import type { BossSound, PlaceSound } from "./kinds.ts";
+import { pink } from "./places/pink.ts";
+
+/** A finished place or boss is one line here. */
+const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink };
+const BOSSES: Partial<Record<BossId, BossSound>> = { egg };
+
+export function createAudio(): AudioApi & { readonly director: Director | null } {
+  let ctx: AudioContext | null = null, director: Director | null = null, timer = 0;
+  let musicOn = true, effectsOn = true, wanted: [PlaceId, BossId] | null = null;
+  const banks = new Map<string, Promise<Loaded | null>>();
+
+  /** A missing file makes the game silent, and never stops it. */
+  const get = (bank: Bank) => {
+    let b = banks.get(bank.file);
+    if (!b) {
+      b = load(bank).catch((e) => { console.warn("Sound file is missing", bank.file, e); banks.delete(bank.file); return null; });
+      banks.set(bank.file, b);
+    }
+    return b.then((l) => { if (l && director && !director.voices.has(bank.file)) director.voices.add(l); });
+  };
+  const ready = () => Promise.all([get(game), get(music)]);
+
+  const special = (): Bank[] => {
+    if (!wanted) return [];
+    return [PLACES[wanted[0]]?.bank, BOSSES[wanted[1]]?.bank].filter((b) => b !== undefined);
+  };
+  /** Only the sounds of this place and this boss stay in memory. */
+  const prepare = async (place: PlaceId, boss: BossId) => {
+    wanted = [place, boss];
+    const keep = new Set(["game", "music", ...special().map((b) => b.file)]);
+    for (const file of banks.keys()) if (!keep.has(file)) { banks.delete(file); director?.voices.drop(file); }
+    if (director) { director.place = PLACES[place] ?? null; director.boss = BOSSES[boss] ?? null; }
+    await Promise.all([ready(), ...special().map(get)]);
+  };
+
+  const wake = () => { if (ctx && ctx.state !== "running" && !document.hidden) void ctx.resume().catch(() => {}); };
+
+  return {
+    get director() { return director; },
+    unlock() {
+      if (ctx) { wake(); return; }
+      // The silent switch of an iPhone mutes web sound, unless the page says that it plays media.
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = "playback";
+      ctx = new AudioContext({ latencyHint: "interactive" });
+      director = new Director(ctx);
+      director.mixer.setMusic(musicOn); director.mixer.setEffects(effectsOn);
+      void (wanted ? prepare(...wanted) : ready());
+      wake();
+      timer = window.setInterval(() => { if (ctx?.state === "running") director?.tick(); }, 25);
+      // After a call or another app the output may sleep. It wakes with the page, or with the next touch.
+      document.addEventListener("visibilitychange", () => { if (document.hidden) void ctx?.suspend(); else wake(); });
+      window.addEventListener("pointerdown", wake, { passive: true });
+      if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(timer); void ctx?.close(); });
+    },
+    prepare,
+    update(state, dt, levels) { if (ctx?.state === "running") director?.update(state, dt, levels); },
+    event(ev, state) { if (ctx?.state === "running") director?.event(ev, state); },
+    ui(sound) { if (ctx) { wake(); director?.ui(sound); } },
+    setMusic(on) { musicOn = on; director?.mixer.setMusic(on); },
+    setEffects(on) { effectsOn = on; director?.mixer.setEffects(on); },
+  };
+}

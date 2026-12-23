@@ -1,0 +1,330 @@
+/**
+ * The one interface between the rules (src/sim), the picture (src/scene), the sound (src/audio)
+ * and the screens (src/ui, src/game). Only types and tiny constants live here.
+ *
+ * Units: metres and seconds. The rocket is ROCKET_H tall. The rules run in fixed steps of STEP,
+ * and the picture may run at any rate. The picture never changes the rules.
+ *
+ * Every phase has its own space, right-handed, y up:
+ *  - launch, climb: the path goes along +y, so the rocket really flies up. x is right. z is toward the camera.
+ *    The camera sits below and behind the rocket and looks up along the path.
+ *  - planet, presents, gift: the globe's centre is the origin.
+ *  - inside: a tunnel along -z from the origin, which opens into a cave.
+ *  - boss: the rocket moves in the plane z = 0. The boss is in front of it, at negative z. The planet hangs behind and below.
+ */
+export const STEP = 1 / 60;
+export const ROCKET_H = 2;
+/** Radius of a planet's ground, before hills and lakes. */
+export const GLOBE_R = 16;
+/** Normal flying height over the ground. */
+export const HOVER = 4.5;
+export const HEARTS = 4;
+/** Reach of the rocket from the middle of the path (climb) and of the view (boss). */
+export const CLIMB_X = 7;
+export const CLIMB_Z = 4;
+export const ARENA_X = 9;
+export const ARENA_Y = 5;
+
+export type V3 = [number, number, number];
+
+export type PlaceId = "pink" | "ice" | "belly" | "gift" | "houses"
+  | "p6" | "p7" | "p8" | "p9" | "p10" | "p11"; // designed after the first place is finished
+export type BossId = "egg" | "letters" | "unicorn" | "ess" | "teeth"
+  | "b6" | "b7" | "b8" | "b9" | "b10" | "b11";
+export type RocketId = 1 | 2 | 3 | 4 | 5;
+
+/** What the rocket can shoot. Water and fire are always there. The others are found and carried in two slots. */
+export type Found = "wheel" | "star" | "ornament" | "land";
+export type Tool = "water" | "fire" | Found;
+
+/** What the children of saved planets gave. Kept after a loss. */
+export type Power = "tank" | "reach" | "heart" | "slot" | "split" | "magnet";
+
+export type LevelSetup = {
+  place: PlaceId;
+  rocket: RocketId;
+  powers: Power[];
+  seed: number;
+  /** Losses in a row in this place. The rules help quietly, and the way back gets shorter. */
+  losses: number;
+  /** -1 gentler, 0 normal, 1 harder. Chosen quietly from recent results. */
+  help: number;
+};
+
+/** One control frame. Movement is relative: how far the finger moved, in screen heights. Buttons are "held now". */
+export type Input = {
+  dx: number;
+  dy: number;
+  water: boolean;
+  fire: boolean;
+  /** The two weapon slots, three with the power "slot". */
+  slots: [boolean, boolean, boolean];
+  /** The launch button, held while the ring fills. Also skips the short films. */
+  launch: boolean;
+  /** A finger rests on the steering area, also when it does not move. Letting go makes the rocket hover. */
+  touch?: boolean;
+  /** Keyboard: the direction that is held, -1 to 1, right and up. Instead of dx and dy. */
+  hold?: [number, number];
+};
+
+export type Phase =
+  | "launch" | "climb"
+  | "arrive" // the planet comes close, no danger
+  | "planet" // fires outside, and the search for the hidden one
+  | "enter" | "inside" | "exit"
+  | "bossIntro" // the boss shows its trick, no harm
+  | "boss"
+  | "bossOut" // it leaves in a funny way
+  | "presents" // collect them and hand them over
+  | "gift" // the children offer two powers
+  | "won" | "lost";
+
+export type RocketState = {
+  pos: V3;
+  /** Unit vectors: where the nose points, and where its window side points. */
+  nose: V3;
+  up: V3;
+  /** Speed in metres per second, for the engine flame and the sound. */
+  speed: number;
+  /** -1 to 1: leaning into a turn. */
+  bank: number;
+  /** Seconds of safety left after a hit. The picture blinks. */
+  safe: number;
+  /** Gunk on the window side, 0 to 1. Water washes it off. */
+  gunk: number;
+  /**
+   * On the globe and in the cave: the direction "up on the screen", along the ground. The controls are relative to it,
+   * so the camera must sit behind the rocket along it, without a delay of its own. The nose may point elsewhere.
+   */
+  view?: V3;
+};
+
+export type Fire = {
+  id: number;
+  pos: V3;
+  /** Points away from the ground. */
+  normal: V3;
+  /** 0 is out. 1 to 5 while burning, and it changes smoothly. */
+  size: number;
+  /** 0 to 1: how well water hits the root right now. Drives steam. */
+  wet: number;
+  /** 0 to 1: water hits only the tips. A little steam, no effect. */
+  miss: number;
+  /** Hidden fires only: 0 to 1 while it draws in air. At 1 it blows out a ring of flame that reaches BLOW_R (src/sim/tuning.ts). */
+  breath?: number;
+  /** Outside fires: which entry of `PlaceDef.fires` it came from. The flames of a group share it, and so does the spark that shows where a fire will land. */
+  source?: number;
+};
+
+/** The way in to a hidden fire. Smoke leaves it as long as the hidden fire burns. */
+export type Opening = { pos: V3; normal: V3; smoke: number; open: number };
+
+export type ThingKind = Found
+  | "sprinkle" | "present" | "racecar" | "monster" | "icechunk"
+  | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
+
+/** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
+export type Thing = {
+  id: number;
+  kind: ThingKind;
+  skin: number;
+  pos: V3;
+  /** Rough radius that touches. */
+  r: number;
+  /** 0 to 1: monsters open their eyes, cars start, before they do something. */
+  alert: number;
+};
+
+export type Shot = { id: number; kind: Tool | "gunk" | "laser" | "rainbow"; pos: V3; vel: V3; mine: boolean };
+
+export type Jet = {
+  on: boolean;
+  /** 0 to 1. Falls when the tank runs dry: then it only drips. */
+  pressure: number;
+  from: V3;
+  /** Where the water lands. The picture draws the arc between them. */
+  to: V3;
+  /** Normal of the surface that is hit, or null in empty space. */
+  hit: V3 | null;
+  /** The mark for the landing point, also while nothing sprays. `aimOn` is true when it lies on something that counts. */
+  aim?: V3;
+  aimOn?: boolean;
+  /** "fire" for the flame thrower on the same line. */
+  kind: "water" | "fire";
+};
+
+export type BossState = {
+  id: BossId;
+  pos: V3;
+  nose: V3;
+  /** Name of the pose or action. Each boss file lists its own. Shared ones: "idle" "sign" "attack" "open" "hurt" "wrong" "out". */
+  act: string;
+  /** Seconds since the act began, and how long it lasts. */
+  t: number;
+  len: number;
+  /** 0, 1, 2: how much of it is beaten. Visible on its body. */
+  stage: number;
+  /** Free numbers of this boss, listed in its file. For example the egg's "hard" 0 to 1. */
+  v: Record<string, number>;
+};
+
+export type Slot = { kind: Found; left: number } | null;
+
+export type LevelState = {
+  setup: LevelSetup;
+  phase: Phase;
+  /** Seconds in this phase, and in the level. */
+  t: number;
+  time: number;
+  rocket: RocketState;
+  hearts: number;
+  maxHearts: number;
+  /** 0 to 1. */
+  tank: number;
+  slots: Slot[];
+  /** The launch ring, 0 to 1, with the best release at `launchBest`. */
+  launchRing: number;
+  launchBest: number;
+  /** 0 to 1 along the climb. */
+  climb: number;
+  /** Sprinkles collected in this level, and seconds of boost left. Every tenth sprinkle gives a boost. */
+  sprinkles?: number;
+  boost?: number;
+  fires: Fire[];
+  opening: Opening | null;
+  /** 0 to 1: how close the planet is to being too hot. */
+  heat: number;
+  things: Thing[];
+  shots: Shot[];
+  jet: Jet;
+  boss: BossState | null;
+  presents: { held: number; given: number; total: number };
+  /** 0 to 1: how much of the planet celebrates already. The picture sweeps the change over the globe from `partyFrom`. */
+  party: number;
+  partyFrom: V3;
+  offer: [Power, Power] | null;
+  goals: { saved: boolean; noHouseLost: boolean; allPresents: boolean };
+  /** Houses that burned, by index in PlaceDef.houses. */
+  housesLost: number[];
+  /** 0 to 1 per house: how scorched it is by a fire beside it. At 1 it is lost. Water on the fire stops it. */
+  houseHeat?: number[];
+  /** Children that hold a present, by index in PlaceDef.kids. */
+  kidsGiven?: number[];
+  lostTo: "boss" | "heat" | null;
+  /** One hint at a time. Pictures and a voice show it, beside the control. */
+  hint: Hint | null;
+};
+
+export type Hint = "steer" | "launch" | "water" | "root" | "refill" | "smoke" | "goIn" | "pickup" | "slot" | "dodge" | "give";
+
+/** Things that happen once. The picture, the sound and the screens react. */
+export type Ev =
+  | { e: "phase"; phase: Phase }
+  | { e: "launch"; good: number }
+  | { e: "pickup"; kind: ThingKind; pos: V3 }
+  | { e: "swap"; lost: Found }
+  | { e: "shoot"; tool: Tool; pos: V3 }
+  | { e: "empty" } | { e: "refill"; full: boolean }
+  | { e: "fireSmaller"; id: number; pos: V3 }
+  | { e: "fireOut"; id: number; pos: V3; last: boolean }
+  | { e: "fireFed"; id: number; pos: V3 }
+  | { e: "houseLost"; house: number }
+  | { e: "bossSign"; what: string } | { e: "bossAttack"; what: string } | { e: "bossOpen" }
+  | { e: "bossHit"; tool: Tool; stage: number; pos: V3 }
+  | { e: "bossWrong"; tool: Tool; pos: V3 }
+  | { e: "bossDone" }
+  | { e: "bump"; pos: V3 }
+  | { e: "hurt"; by: string; pos: V3 }
+  | { e: "wash" }
+  | { e: "give"; pos: V3; left: number }
+  | { e: "party" }
+  | { e: "power"; power: Power }
+  | { e: "won" } | { e: "lost"; by: string };
+
+/** One level as the rules run it. Pure and seeded: no drawing, no browser code. */
+export type Level = {
+  state: LevelState;
+  /** Runs one STEP and returns what happened. */
+  step(input: Input): Ev[];
+  /** The player chose a power in the phase "gift". */
+  choose(power: Power): void;
+};
+
+// ---------------------------------------------------------------- places
+
+export type Dir = V3; // a unit vector from the globe's centre
+/** A hill (height > 0) or a hollow (height < 0). `angle` is its radius on the globe in radians. */
+export type Bump = { dir: Dir; angle: number; height: number; flat?: number };
+
+/** How an outside fire behaves. Without one it stands still and grows. See src/sim/README.md. */
+export type FireWay =
+  /** It creeps over the ground to a place, in metres per second, and stands still while water hits it. */
+  | { kind: "creep"; to: Dir; speed: number }
+  /** At half size it leaps once. A spark burns at the landing place first: who puts it out stops the leap. */
+  | { kind: "leap"; to: Dir }
+  /** Small flames in a ring, `spread` metres from the middle. One that is out is lit again by a neighbour after `again` seconds. */
+  | { kind: "group"; count: number; spread: number; again: number };
+
+/** One fact, one owner: rules, picture, map and tests all read the same description. */
+export type PlaceDef = {
+  id: PlaceId;
+  boss: BossId;
+  /** The main hue and the one contrast colour. */
+  hue: string;
+  accent: string;
+  bumps: Bump[];
+  lakes: { dir: Dir; angle: number }[];
+  houses: { dir: Dir; turn: number; skin: number }[];
+  kids: { dir: Dir }[];
+  trees: { dir: Dir; scale: number }[];
+  fires: { dir: Dir; size: number; way?: FireWay }[];
+  opening: { dir: Dir; kind: string };
+  /** The hidden fire, in the space of "inside". */
+  inside: { length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[] };
+  /** Where the rocket arrives, and its first heading. */
+  arrive: { dir: Dir; heading: Dir };
+};
+
+// ---------------------------------------------------------------- picture, sound
+
+export type Tier = "low" | "mid" | "high";
+
+export type SceneApi = {
+  /** Loads, builds, compiles and uploads everything for a place, in small steps. */
+  prepare(setup: LevelSetup, progress?: (p: number) => void): Promise<void>;
+  /** Draws. `alpha` blends between the last two rule steps. `dt` is real time. */
+  render(prev: LevelState, now: LevelState, alpha: number, dt: number): void;
+  event(ev: Ev, state: LevelState): void;
+  /** Where a point of the current space is on the screen, 0 to 1, or null when hidden. For hints. */
+  project(p: V3): [number, number] | null;
+  resize(width: number, height: number, ratio: number): void;
+  setTier(tier: Tier): void;
+  setCalm(reducedMotion: boolean): void;
+  stats(): { calls: number; triangles: number; textures: number; programs: number };
+  /** For the sound: how strong the effects are in this frame, 0 to 1. `drips` counts up with each drop of an empty tank. Null before `prepare`. */
+  levels?(): { jet: number; flame: number; hiss: number; tips: number; splash: number; drips: number } | null;
+  dispose(): void;
+};
+
+export type AudioApi = {
+  /** Call on the first tap. */
+  unlock(): void;
+  prepare(place: PlaceId, boss: BossId): Promise<void>;
+  /** `levels` is SceneApi.levels(): how strong the drawn effects are. */
+  update(state: LevelState | null, dt: number, levels?: ReturnType<NonNullable<SceneApi["levels"]>>): void;
+  event(ev: Ev, state: LevelState): void;
+  ui(sound: "tap" | "back" | "choose" | "blocked" | "open"): void;
+  setMusic(on: boolean): void;
+  setEffects(on: boolean): void;
+};
+
+/** Effects, used by the scene. All pooled. No new objects while playing. */
+export type FxApi = {
+  /** Every frame: the fires that burn now. */
+  fires(list: readonly Fire[]): void;
+  jet(jet: Jet): void;
+  smoke(opening: Opening | null): void;
+  engine(pos: V3, back: V3, power: number): void;
+  burst(kind: "steam" | "splash" | "sparks" | "shell" | "confetti" | "snow" | "poof" | "stars" | "shock", pos: V3, normal: V3, power: number): void;
+  update(dt: number): void;
+};

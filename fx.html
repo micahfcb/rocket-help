@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Effects</title>
+<style>
+html, body { margin: 0; height: 100%; background: #05060f; overflow: hidden } canvas { display: block; width: 100vw; height: 100vh }
+form { position: fixed; left: 12px; top: 12px; display: flex; gap: 10px; align-items: center; font: 14px system-ui; color: #dfe6f5; background: #0b1020cc; padding: 8px 12px; border-radius: 8px }
+</style>
+</head>
+<body>
+<canvas></canvas>
+<form>
+<select name="show"><option>busy<option>sizes<option>root<option>tips<option>out<option>dry<option>turn<option>thrower<option>smoke<option>engine<option>launch<option>bursts<option>shots</select>
+<select name="tier"><option>low<option>mid<option>high</select>
+<label>size <input name="size" type="range" min="1" max="5" step="0.5"></label>
+<label>pressure <input name="pressure" type="range" min="0" max="1" step="0.05"></label>
+<button type="button" id="play">run / stop</button><button type="button" id="step">one step</button>
+</form>
+<script>window.__errors = []; for (const k of ["error", "warn"]) { const old = console[k]; console[k] = (...a) => { window.__errors.push(a.join(" ").slice(0, 900)); old(...a) } } addEventListener("error", (e) => window.__errors.push(String(e.message))); addEventListener("unhandledrejection", (e) => window.__errors.push(String(e.reason?.stack ?? e.reason)))</script>
+<script type="module" src="./src/scene/fx/viewer.ts"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+/**
+ * Shows any screen and state on top of a colourful picture: ui.html?screen=hud&phase=planet&hint=water&side=left&calm&dark&freeze
+ * `window.ui` steps the clock for pictures: ui.step(seconds), ui.set({ tank: .1 }), ui.event({ e: "hurt", … }).
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import type { BossId, Ev, Hint, LevelState, Phase, PlaceId, Power } from "../../contract.ts";
+import { noButtons, type HudHandle, type MapStop, type Settings as Values } from "../api.ts";
+import { Gift, Hud, Loading, Loss, Pause, Result, Rockets, Settings, SolarMap, Stage, Title } from "../index.ts";
+import { img } from "../img.ts";
+import { sample } from "./state.ts";
+import "../../styles.css";
+import "./viewer.css";
+
+const q = new URLSearchParams(location.search);
+const screen = q.get("screen") ?? "hud";
+const start: Values = { music: true, effects: true, side: q.get("side") === "left" ? "left" : "right", calm: q.has("calm") };
+
+const Backdrop = () => <div className={`backdrop ${q.get("bg") ?? ""}`}><img src={img(q.get("bg") === "bright" ? "pink-saved" : "pink-burning")} alt="" /></div>;
+
+function Play({ settings }: { settings: Values }) {
+  const hud = useRef<HudHandle>(null);
+  const buttons = useMemo(noButtons, []);
+  useEffect(() => {
+    let state: LevelState = sample((q.get("phase") as Phase) ?? "planet", { hint: (q.get("hint") as Hint) ?? null, ...JSON.parse(q.get("state") ?? "{}") });
+    const step = (dt: number) => {
+      const on = buttons.water && state.tank > 0;
+      if (!q.has("freeze") && !frozen) {
+        state = { ...state, tank: Math.max(0, Math.min(1, state.tank + (on ? -dt / 4 : buttons.water ? 0 : dt / 3))), jet: { ...state.jet, on: on || buttons.fire, kind: buttons.fire ? "fire" : "water", pressure: 1 },
+          launchRing: buttons.launch ? (state.launchRing + dt / 1.6) % 1 : state.launchRing };
+      }
+      hud.current?.frame(state, dt);
+    };
+    let frozen = false, last = performance.now(), id = 0;
+    const loop = (t: number) => { step(Math.min(.05, (t - last) / 1000)); last = t; id = requestAnimationFrame(loop); };
+    id = requestAnimationFrame(loop);
+    Object.assign(window, { ui: {
+      step(s: number) { for (let i = 0; i < s * 60; i++) step(1 / 60); },
+      set(over: Partial<LevelState>) { state = { ...state, ...over }; },
+      freeze(yes: boolean) { frozen = yes; },
+      event(ev: Ev) { hud.current?.event(ev, state); },
+      buttons,
+    } });
+    return () => cancelAnimationFrame(id);
+  }, [buttons]);
+  return <Hud ref={hud} buttons={buttons} onPause={() => console.info("pause")} settings={settings} learned={{}} rocket={5} project={() => [.42, .46]} />;
+}
+
+function App() {
+  const [settings, setSettings] = useState(start), [progress, setProgress] = useState(Number(q.get("progress") ?? .1));
+  useEffect(() => { if (screen !== "loading" || q.has("freeze")) return; const id = setInterval(() => setProgress((p) => Math.min(1, p + .07)), 300); return () => clearInterval(id); }, []);
+  const say = (what: string) => (...x: unknown[]) => console.info(what, ...x);
+  const goals = { saved: true, noHouseLost: q.get("goals") !== "1", allPresents: q.get("goals") === "3" || !q.has("goals") };
+  const saved = Number(q.get("saved") ?? 1), all: PlaceId[] = ["pink", "ice", "belly", "gift", "houses", "p6", "p7", "p8", "p9", "p10", "p11"];
+  const stops: MapStop[] = all.map((id, i) => ({ id, state: i < saved ? "saved" : i === saved && i < Number(q.get("ready") ?? 1) ? "burning" : "dark", goals: i < saved ? goals : { saved: false, noHouseLost: false, allPresents: false } }));
+  const at = all[Number(q.get("at") ?? saved)]!;
+  const offer = (q.get("offer") ?? "tank,reach").split(",") as [Power, Power];
+  const screens: Record<string, () => React.ReactNode> = {
+    hud: () => <Play settings={settings} />,
+    title: () => <Title onPlay={say("play")} onSettings={say("settings")} onRockets={say("rockets")} live={q.has("live")} />,
+    rockets: () => <Rockets rocket={5} onPick={say("rocket")} onBack={say("back")} />,
+    map: () => <SolarMap stops={stops} at={at} rocket={5} onGo={say("go")} onRockets={say("rockets")} onSettings={say("settings")} />,
+    gift: () => <Gift offer={offer} rocket={5} onChoose={say("power")} />,
+    result: () => <Result place="pink" rocket={5} goals={goals} onNext={say("next")} onAgain={say("again")} />,
+    loss: () => <Loss to={q.get("to") === "heat" ? "heat" : "boss"} boss={(q.get("boss") as BossId) ?? "egg"} place="pink" rocket={5} dry={q.has("dry")} onAgain={say("again")} onMap={say("map")} />,
+    pause: () => <Pause onContinue={say("continue")} onAgain={say("again")} onMap={say("map")} onSettings={say("settings")} />,
+    settings: () => <Settings settings={settings} onChange={setSettings} onBack={say("back")} />,
+    loading: () => <Loading progress={progress} rocket={5} />,
+  };
+  return <Stage settings={settings}><Backdrop />{screens[screen]?.()}</Stage>;
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

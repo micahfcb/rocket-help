@@ -1,0 +1,1 @@
+var e=1/60,t=4.5;export{e as n,t};

@@ -1,0 +1,141 @@
+/** What all phases of a level share: the state, the clock, the dice, the events, and the few rules that hold everywhere. */
+import type { Ev, Found, Input, LevelSetup, LevelState, Phase, Thing, ThingKind, V3 } from "../contract.ts";
+import { STEP } from "../contract.ts";
+import type { Burn } from "./fires.ts";
+import type { PlaceRules } from "./places.ts";
+import type { Rnd } from "./rng.ts";
+import { createRnd } from "./rng.ts";
+import { REFILL_TIME, REFILL_WAIT, SAFE_TIME, SHOTS, SHOT_GAP, tune, type Tune } from "./tuning.ts";
+import { clamp01, toward } from "./math.ts";
+
+export type PhaseRules = {
+  enter?(w: World): void;
+  step(w: World, input: Input): void;
+};
+
+/**
+ * Vectors in the state are replaced, never changed in place. So a shallow copy of the state is a true copy
+ * (src/game/snapshot.ts depends on it).
+ */
+export type World = {
+  s: LevelState;
+  rules: PlaceRules;
+  tune: Tune;
+  rnd: Rnd;
+  events: Ev[];
+  /** Phase data that the picture does not need. Each phase file owns its own part. */
+  own: Record<string, unknown>;
+  slotAge: number[];
+  dryFor: number;
+  waitRefill: number;
+  shotWait: number;
+  held: [boolean, boolean, boolean];
+  nextId: number;
+  next: Phase | null;
+  /** What the outside fires are up to, by their id. See fires.ts. */
+  burns: Map<number, Burn>;
+};
+
+export function createWorld(setup: LevelSetup, rules: PlaceRules): World {
+  const t = tune(setup);
+  const s: LevelState = {
+    setup, phase: "launch", t: 0, time: 0,
+    rocket: { pos: [0, 0, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 0, bank: 0, safe: 0, gunk: 0 },
+    hearts: t.maxHearts, maxHearts: t.maxHearts, tank: 1, slots: Array.from({ length: t.slots }, () => null),
+    launchRing: 0, launchBest: 0, climb: 0, sprinkles: 0, boost: 0,
+    fires: [], opening: null, heat: 0, things: [], shots: [],
+    jet: { on: false, pressure: 0, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water", aim: [0, 0, 0], aimOn: false },
+    boss: null, presents: { held: 0, given: 0, total: rules.def.kids.length }, party: 0, partyFrom: [0, 1, 0], offer: null,
+    goals: { saved: false, noHouseLost: true, allPresents: false },
+    housesLost: [], houseHeat: rules.def.houses.map(() => 0), kidsGiven: [], lostTo: null, hint: null,
+  };
+  return {
+    s, rules, tune: t, rnd: createRnd(setup.seed), events: [], own: {}, slotAge: [0, 0, 0],
+    dryFor: 0, waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(),
+  };
+}
+
+export const go = (w: World, phase: Phase) => { w.next = phase; };
+
+export function addThing(w: World, kind: ThingKind, pos: V3, r: number, skin = 0): Thing {
+  const t: Thing = { id: w.nextId++, kind, skin, pos, r, alert: 0 };
+  w.s.things.push(t);
+  return t;
+}
+export const drop = (w: World, thing: Thing) => { w.s.things = w.s.things.filter((t) => t !== thing); };
+
+/** Takes a heart, unless the rocket is still safe from the last hit. Returns true when it hurt. */
+export function hurt(w: World, by: string, to: "boss" | "heat"): boolean {
+  const s = w.s;
+  if (s.rocket.safe > 0 || w.next === "lost") return false;
+  s.hearts--;
+  s.rocket.safe = SAFE_TIME;
+  w.events.push({ e: "hurt", by, pos: s.rocket.pos });
+  if (s.hearts <= 0) lose(w, by, to);
+  return true;
+}
+export function lose(w: World, by: string, to: "boss" | "heat") {
+  w.s.lostTo = to;
+  w.events.push({ e: "lost", by });
+  go(w, "lost");
+}
+
+/** A found thing goes into a slot. A third kind takes the place of the oldest one, which is returned. */
+export function carry(w: World, kind: Found): Found | null {
+  const s = w.s, i = s.slots.findIndex((x) => x?.kind === kind);
+  const stamp = (n: number) => { w.slotAge[n] = s.time; };
+  if (i >= 0) { s.slots[i] = { kind, left: SHOTS }; stamp(i); return null; }
+  const free = s.slots.findIndex((x) => x === null);
+  if (free >= 0) { s.slots[free] = { kind, left: SHOTS }; stamp(free); return null; }
+  let old = 0;
+  for (let n = 1; n < s.slots.length; n++) if (w.slotAge[n] < w.slotAge[old]) old = n;
+  const lost = s.slots[old]!.kind;
+  s.slots[old] = { kind, left: SHOTS }; stamp(old);
+  w.events.push({ e: "swap", lost });
+  return lost;
+}
+export const holds = (w: World, kind: Found) => w.s.slots.some((x) => x?.kind === kind);
+
+/**
+ * The tank and the pump. Returns the strength of the water, 0 to 1.
+ * Held on empty it only drips, and it does not refill. `source` is a lake, a pool or ice under the rocket.
+ */
+export function pump(w: World, input: Input, source: boolean): number {
+  const s = w.s, was = s.tank;
+  if (input.water) {
+    w.waitRefill = REFILL_WAIT;
+    s.tank = Math.max(0, s.tank - STEP / w.tune.tankTime);
+    if (was > 0 && s.tank === 0) w.events.push({ e: "empty" });
+    w.dryFor = s.tank === 0 ? w.dryFor + STEP : 0;
+    // The last tenth runs out softly, so that the ear and the eye notice it.
+    s.jet.pressure = toward(s.jet.pressure, s.tank === 0 ? 0.12 : Math.min(1, 0.35 + s.tank * 6.5), STEP * 8);
+    return s.tank === 0 ? 0 : s.jet.pressure;
+  }
+  w.dryFor = 0;
+  s.jet.pressure = toward(s.jet.pressure, 0, STEP * 8);
+  w.waitRefill -= STEP;
+  if (s.tank < 1 && (source || w.waitRefill <= 0)) {
+    if (source || was === 0 || w.waitRefill > -STEP) w.events.push({ e: "refill", full: source });
+    s.tank = source ? 1 : clamp01(s.tank + STEP / REFILL_TIME);
+  }
+  return 0;
+}
+
+/** Which slot button went down in this step, or -1. A press during the short gap between shots is remembered while held. */
+export function trigger(w: World, input: Input): number {
+  w.shotWait = Math.max(0, w.shotWait - STEP);
+  for (let i = 0; i < w.s.slots.length; i++) {
+    const down = input.slots[i];
+    if (!down) { w.held[i] = false; continue; }
+    if (w.held[i] || w.shotWait > 0 || !w.s.slots[i]) continue;
+    w.held[i] = true;
+    w.shotWait = SHOT_GAP;
+    return i;
+  }
+  return -1;
+}
+/** Takes one shot out of a slot. */
+export function spend(w: World, i: number) {
+  const slot = w.s.slots[i]!;
+  w.s.slots[i] = slot.left > 1 ? { kind: slot.kind, left: slot.left - 1 } : null;
+}

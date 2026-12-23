@@ -1,0 +1,87 @@
+/** Everything that floats or flies: found things, sprinkles, presents, shots. All come from pools. */
+import { Color, Group, InstancedMesh, Matrix4, MeshStandardMaterial, CapsuleGeometry, Object3D, Quaternion, Vector3, Euler, type Camera } from "three";
+import type { LevelState, Shot, Thing } from "../contract.ts";
+import { createMonster, type Monster } from "./cast/monster.ts";
+import { has, spin as spinWheels, thing } from "./kit.ts";
+import { createHalos, dress, ROLES, undress, type Role } from "./prize.ts";
+import { finish } from "./shade.ts";
+
+const SWEETS = ["#ff4d6a", "#ffc928", "#38c8ff", "#5fe07a", "#ff86d0", "#ffffff"].map((c) => new Color(c));
+/** Model for a kind and its look. */
+const LOOKS: Record<string, number> = { land: 3, ornament: 3, present: 3, shell: 3 };
+const nameOf = (kind: string, skin: number) => (LOOKS[kind] ? kind + (skin % LOOKS[kind]) : kind);
+/** How many of each can be in sight. They are made while loading. */
+const READY: Record<string, number> = { land0: 4, land1: 6, land2: 4, ornament0: 2, ornament1: 2, ornament2: 2, present0: 5, present1: 5, present2: 5, shell0: 2, shell1: 2, shell2: 2, wheel: 4, star: 4, racecar: 2, monster: 2, icechunk: 3 };
+const SPIN: Record<string, number> = { wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3 };
+/** The big piece of land is in the way, the small ones can be carried. */
+const roleOf = (kind: string, skin: number): Role | null => (kind === "icechunk" || kind === "monster" || (kind === "land" && skin % 3 === 1) ? "dodge" : kind === "shell" ? null : "catch");
+/** Drawn larger than the rules count them, so that small prizes can be read. Things to dodge keep their true size. */
+const DRAWN: Record<string, number> = { wheel: 1.4, star: 1.45, ornament: 1.35, land: 1.25, present: 1.15 };
+const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0");
+/** Strength of the halos where the game is: strongest in the deep sky. */
+export type Place = "climb" | "globe" | "inside" | "boss";
+const GLOW: Record<Place, number> = { climb: 0.95, globe: 0.3, inside: 0.7, boss: 0.7 };
+const SWEET_MOST = 90;
+
+export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
+
+export function createFloaters(): Floaters {
+  const group = new Group(); group.name = "floaters";
+  const pools = new Map<string, Object3D[]>(), used = new Map<string, number>(), halos = createHalos(); group.add(halos.mesh);
+  const sweets = new InstancedMesh(new CapsuleGeometry(0.085, 0.27, 4, 10), finish(new MeshStandardMaterial({ roughness: 0.25 }), { extra: ROLES.catch }), SWEET_MOST);
+  sweets.frustumCulled = false; for (let i = 0; i < SWEET_MOST; i++) sweets.setColorAt(i, SWEETS[i % 6]); group.add(sweets);
+  const m = new Matrix4(), q = new Quaternion(), e = new Euler(), p = new Vector3(), s = new Vector3(), lit = SWEETS.map((c) => c.clone().lerp(new Color("#fff2d0"), 0.35));
+  /** Up, away from the planet, and a little toward the eye, so that the top is seen and not the belly. */
+  const lean = (x: number, y: number, z: number, eye: Camera) => { const c = eye.position, l = Math.hypot(x, y, z) || 1, d = Math.hypot(c.x - x, c.y - y, c.z - z) || 1; return p.set(x / l + (0.9 * (c.x - x)) / d, y / l + (0.9 * (c.y - y)) / d, z / l + (0.9 * (c.z - z)) / d).normalize(); };
+  const monsters = new Map<Object3D, Monster>();
+  const take = (kind: string, skin: number) => {
+    const name = nameOf(kind, skin), n = used.get(name) ?? 0; used.set(name, n + 1);
+    let pool = pools.get(name); if (!pool) { pool = []; pools.set(name, pool); }
+    if (!pool[n]) {
+      if (kind === "monster" && has(name)) { const x = createMonster(); pool[n] = x.root; monsters.set(x.root, x); } else pool[n] = thing(name);
+      const role = roleOf(kind, skin); if (role && kind !== "monster") dress(name, pool[n], role); group.add(pool[n]); }
+    pool[n].visible = true; return pool[n];
+  };
+  const put = (t: Thing | Shot, skin: number, spin: number, time: number) => {
+    const o = take(t.kind, skin); o.position.set(t.pos[0], t.pos[1], t.pos[2]);
+    o.rotation.set(Math.sin(t.id * 7.1) * 0.6 + time * spin * 0.6 * (t.id % 2 ? 1 : -1), t.id * 2.4 + time * spin, Math.cos(t.id * 3.3) * 0.5 + time * spin * 0.3);
+    return o;
+  };
+  return {
+    group,
+    fill() {
+      monsters.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress();
+      for (const [name, count] of Object.entries(READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
+    },
+    update(state, time, place, camera) {
+      used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
+      for (const t of state.things) {
+        const [x, y, z] = t.pos;
+        if (t.kind === "sprinkle") {
+          if (n >= SWEET_MOST) continue;
+          const big = place === "climb" ? 2.1 : 1.5;
+          sweets.setMatrixAt(n, m.compose(p.set(x, y, z), q.setFromEuler(e.set(t.id + time * 0.9, t.id * 2.1 + time * 0.6, t.id)), s.setScalar(big))); sweets.setColorAt(n, SWEETS[t.skin % 6]); n++;
+          halos.add(x, y, z, 0.8 * big / 2, lit[t.skin % 6], glow * 0.8, t.id * 0.37, false); continue;
+        }
+        const role = roleOf(t.kind, t.skin), o = put(t, t.skin, SPIN[t.kind] ?? 0.3, time), k = (role === "catch" ? DRAWN[t.kind] ?? 1 : 1) * t.r; o.scale.setScalar(k);
+        if (t.kind === "racecar") {
+          // It drives up the path, tail to the player, and leans into its turns.
+          if (place === "globe") o.quaternion.setFromUnitVectors(s.set(0, 1, 0), lean(x, y, z, camera)).multiply(q.setFromEuler(e.set(0.1, t.id * 2.4 + time * 0.3, 0.15)));
+          else o.rotation.set(-1.25, 0, Math.sin(time * 0.9 + t.id) * 0.25, "YXZ"); if (place !== "globe") o.rotation.y = Math.PI + Math.sin(time * 0.7 + t.id) * 0.2; o.scale.setScalar(t.r * 1.15); spinWheels(o, time * 14);
+        }
+        if (t.kind === "monster") {
+          // Its face is turned to the rocket below. It floats, and never tumbles.
+          const dx = state.rocket.pos[0] - x, dy = state.rocket.pos[1] - y; o.rotation.set(place === "climb" ? 1.0 : 0, Math.max(-0.7, Math.min(0.7, dx * 0.1)), Math.sin(time * 0.6 + t.id) * 0.1);
+          monsters.get(o)?.pose(t.alert, time + t.id * 3.1, [Math.max(-1, Math.min(1, dx / 6)), Math.max(-1, Math.min(1, dy / 12))]);
+        }
+        // Over a planet only what is near glows. The rest is a part of the view.
+        const eye = camera.position, near = place === "globe" ? Math.min(1, Math.max(0, (20 - Math.hypot(x - eye.x, y - eye.y, z - eye.z)) / 6)) : 1;
+        if (role === "catch" && near > 0) halos.add(x, y, z, k * (t.kind === "racecar" ? 2 : 2.1), t.kind === "racecar" ? GO : GOLD, near * glow * (t.kind === "racecar" ? 0.6 : 1), t.id * 0.37, true);
+      }
+      for (const b of state.shots) { if (b.kind === "water" || b.kind === "fire" || b.kind === "gunk" || b.kind === "laser" || b.kind === "rainbow") continue; put(b, 0, 9, time).scale.setScalar(0.62); }
+      halos.end();
+      sweets.count = n; sweets.instanceMatrix.needsUpdate = true; if (sweets.instanceColor) sweets.instanceColor.needsUpdate = true;
+      for (const [name, pool] of pools) for (let i = used.get(name) ?? 0; i < pool.length; i++) pool[i].visible = false;
+    },
+  };
+}

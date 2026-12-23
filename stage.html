@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage</title>
+<style>html, body { margin: 0; height: 100%; background: #05060f; overflow: hidden } canvas { display: block; width: 100vw; height: 100vh }</style>
+</head>
+<body>
+<canvas></canvas>
+<script>window.__errors = []; for (const k of ["error", "warn"]) { const old = console[k]; console[k] = (...a) => { window.__errors.push(a.join(" ").slice(0, 900)); old(...a) } } addEventListener("error", (e) => window.__errors.push(String(e.message))); addEventListener("unhandledrejection", (e) => window.__errors.push(String(e.reason?.stack ?? e.reason)))</script>
+<script type="module" src="./src/scene/stage.ts"></script>
+</body>
+</html>

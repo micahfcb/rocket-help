@@ -1,0 +1,69 @@
+/** One light story per moment. ART.md in numbers. Colours are linear after three.js reads them. */
+import { Color, Vector3 } from "three";
+import { look } from "./shade.ts";
+
+export type Mood = {
+  sun: string; sunPower: number; sky: string; skyPower: number; bounce: string; bouncePower: number; sunFrom: [number, number, number];
+  rim: string; rimPower: number; haze: string; hazePower: number; hazeSun: string; hazeSunPower: number; fog: [number, number, number];
+  shade: string; light: string; grade: [number, number, number, number]; nebula: string; nebulaPower: number; dust: number; dustColor: string; glow: number;
+};
+export type MoodName = "climb" | "climb2" | "climb3" | "globe" | "inside" | "boss" | "party";
+
+export const MOODS: Record<MoodName, Mood> = {
+  // The eye is below the rocket and looks up, so the key light comes from behind the eye, from the left. The three parts of
+  // the climb: cool blue near home, violet among the ornaments, ember light from above near the burning planet.
+  climb: {
+    sun: "#fff0d8", sunPower: 5.2, sunFrom: [-0.68, -0.2, 0.7], sky: "#6fb0ff", skyPower: 1.1, bounce: "#4a5ce0", bouncePower: 0.6,
+    rim: "#8fc4ff", rimPower: 2.4, haze: "#2a4ab8", hazePower: 0.42, hazeSun: "#2a4ab8", hazeSunPower: 0.42, fog: [0.011, 24, 0.72],
+    shade: "#eef2ff", light: "#fff8ee", grade: [1.08, 1.06, 0.34, 1.04], nebula: "#9cc4ff", nebulaPower: 0.95, dust: 1, dustColor: "#9db8ff", glow: 0.13,
+  },
+  climb2: {
+    sun: "#ffe6c4", sunPower: 5.2, sunFrom: [-0.66, -0.16, 0.73], sky: "#c08aff", skyPower: 1.1, bounce: "#6a50d8", bouncePower: 0.62,
+    rim: "#c0a8ff", rimPower: 2.4, haze: "#5a3cb4", hazePower: 0.42, hazeSun: "#5a3cb4", hazeSunPower: 0.42, fog: [0.011, 24, 0.72],
+    shade: "#f2eeff", light: "#fff6e8", grade: [1.08, 1.06, 0.34, 1.04], nebula: "#f0d8ff", nebulaPower: 1, dust: 1, dustColor: "#d8b8ff", glow: 0.13,
+  },
+  climb3: {
+    sun: "#ffd0a0", sunPower: 4.6, sunFrom: [-0.62, -0.05, 0.78], sky: "#ff8a4a", skyPower: 2.2, bounce: "#5a4cc8", bouncePower: 0.62,
+    rim: "#ffb27a", rimPower: 2.6, haze: "#8a3a5a", hazePower: 0.42, hazeSun: "#a84a3a", hazeSunPower: 0.45, fog: [0.011, 24, 0.72],
+    shade: "#f6eeff", light: "#fff2e2", grade: [1.08, 1.07, 0.36, 1.04], nebula: "#ffb0b8", nebulaPower: 0.95, dust: 1.2, dustColor: "#ffb070", glow: 0.14,
+  },
+  globe: {
+    sun: "#ffd3a0", sunPower: 5.6, sunFrom: [-0.6, 0.42, 0.68], sky: "#6d86d8", skyPower: 0.85, bounce: "#a85c94", bouncePower: 0.4,
+    rim: "#86b4ff", rimPower: 1.4, haze: "#2a3a86", hazePower: 0.5, hazeSun: "#c0705a", hazeSunPower: 0.6, fog: [0.02, 11, 0.6],
+    shade: "#e9f0ff", light: "#fff4e4", grade: [0.98, 1.08, 0.36, 1.04], nebula: "#ffffff", nebulaPower: 0.8, dust: 0.5, dustColor: "#ffd9a8", glow: 0.13,
+  },
+  inside: {
+    sun: "#6fd8ff", sunPower: 0, sunFrom: [0, 1, 0.2], sky: "#3a8fb0", skyPower: 0.8, bounce: "#4a3478", bouncePower: 0.8,
+    rim: "#5fe0d8", rimPower: 0.7, haze: "#15505e", hazePower: 0.8, hazeSun: "#15505e", hazeSunPower: 0.8, fog: [0.03, 8, 0.8],
+    shade: "#e6fbff", light: "#fff2e2", grade: [1.08, 1.02, 0.4, 1.3], nebula: "#000000", nebulaPower: 0, dust: 0.7, dustColor: "#ffb070", glow: 0.18,
+  },
+  boss: {
+    sun: "#ff6a4a", sunPower: 3.2, sunFrom: [0.35, 0.35, -0.87], sky: "#7a6cc0", skyPower: 0.62, bounce: "#ff7a5a", bouncePower: 0.42,
+    rim: "#ff8a62", rimPower: 1.8, haze: "#2a1444", hazePower: 0.6, hazeSun: "#a03a34", hazeSunPower: 0.8, fog: [0.012, 22, 0.75],
+    shade: "#f0ecff", light: "#fff2ea", grade: [1.1, 1.1, 0.45, 1], nebula: "#c878b8", nebulaPower: 0.75, dust: 0.9, dustColor: "#ff9a70", glow: 0.16,
+  },
+  party: {
+    sun: "#ffe9c4", sunPower: 4.6, sunFrom: [-0.6, 0.5, 0.62], sky: "#a8c8f0", skyPower: 0.95, bounce: "#f0a8c0", bouncePower: 0.5,
+    rim: "#bcd8ff", rimPower: 1.2, haze: "#8fb3d9", hazePower: 0.42, hazeSun: "#ffe0b8", hazeSunPower: 0.7, fog: [0.018, 12, 0.6],
+    shade: "#f0f6ff", light: "#fffaf0", grade: [1.1, 1.05, 0.28, 1.06], nebula: "#a8c4ff", nebulaPower: 1.5, dust: 0.9, dustColor: "#ffffff", glow: 0.12,
+  },
+};
+
+type Live = { uTint: { value: Color }; uDust: { value: number }; uDustColor: { value: Color } };
+const to = new Color(), from = new Color(), v = new Vector3();
+const mix = (out: Color, a: string, ka: number, b: string, kb: number, t: number) => out.copy(from.set(a).multiplyScalar(ka)).lerp(to.set(b).multiplyScalar(kb), t);
+const num = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Writes the mood between a and b into the shared values. The globe's own light for the party goes in the second set. */
+export function applyMood(a: Mood, b: Mood, t: number, space: Live, after: Mood | null): number {
+  mix(look.uSunColor.value, a.sun, a.sunPower, b.sun, b.sunPower, after ? 0 : t); mix(look.uSky.value, a.sky, a.skyPower, b.sky, b.skyPower, after ? 0 : t); mix(look.uBounce.value, a.bounce, a.bouncePower, b.bounce, b.bouncePower, after ? 0 : t);
+  const p = after ?? b;
+  look.uSunColor2.value.set(p.sun).multiplyScalar(p.sunPower); look.uSky2.value.set(p.sky).multiplyScalar(p.skyPower); look.uBounce2.value.set(p.bounce).multiplyScalar(p.bouncePower);
+  look.uSun.value.set(...a.sunFrom).lerp(v.set(...b.sunFrom), t).normalize();
+  mix(look.uRimColor.value, a.rim, a.rimPower, b.rim, b.rimPower, t); mix(look.uHazeColor.value, a.haze, a.hazePower, b.haze, b.hazePower, t); mix(look.uHazeSun.value, a.hazeSun, a.hazeSunPower, b.hazeSun, b.hazeSunPower, t);
+  look.uHaze.value.set(num(a.fog[0], b.fog[0], t), num(a.fog[1], b.fog[1], t), num(a.fog[2], b.fog[2], t));
+  mix(look.uShadeTint.value, a.shade, 1, b.shade, 1, t); mix(look.uLightTint.value, a.light, 1, b.light, 1, t);
+  look.uGrade.value.set(num(a.grade[0], b.grade[0], t), num(a.grade[1], b.grade[1], t), num(a.grade[2], b.grade[2], t), num(a.grade[3], b.grade[3], t));
+  mix(space.uTint.value, a.nebula, a.nebulaPower, b.nebula, b.nebulaPower, t); mix(space.uDustColor.value, a.dustColor, 1, b.dustColor, 1, t); space.uDust.value = num(a.dust, b.dust, t);
+  return num(a.glow, b.glow, t);
+}

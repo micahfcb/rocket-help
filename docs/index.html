@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(() => {
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) || new URLSearchParams(location.search).has("sound")) return;
+  window.__quiet = true;
+  const connect = AudioNode.prototype.connect, ends = new WeakMap();
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (!(to instanceof AudioDestinationNode) || this.context instanceof OfflineAudioContext) return connect.call(this, to, ...rest);
+    let end = ends.get(this.context);
+    if (!end) { end = this.context.createGain(); end.gain.value = 0; connect.call(end, to); ends.set(this.context, end); }
+    connect.call(this, end, ...rest);
+    return to;
+  };
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); };
+  if ("speechSynthesis" in window) SpeechSynthesis.prototype.speak = (say) => {
+    setTimeout(() => say.dispatchEvent(new Event("start")), 0);
+    setTimeout(() => say.dispatchEvent(new Event("end")), 300);
+  };
+})()</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070b1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rocket Help">
+<meta name="description" content="Fly a small rocket through floating space, put out the fires on little planets, and find out how to beat each boss.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rocket Help">
+<meta property="og:description" content="Fly up, find the fire, put it out. A rocket game for tablets and phones.">
+<meta property="og:url" content="https://micahfcb.github.io/rocket-help/">
+<meta property="og:image" content="https://micahfcb.github.io/rocket-help/icons/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<title>Rocket Help</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<!-- Vite writes the build id here (vite.config.ts). The publish script waits for it on the live page. -->
+<meta name="build" content="839c4435">
+<!-- Before the first script: the dark of space, never a white flash. -->
+<style>html,body{background:#070b1e;height:100%;margin:0}</style>
+  <script type="module" crossorigin src="./assets/index-COl7F9UA.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/contract-BPBujP-B.js">
+  <link rel="modulepreload" crossorigin href="./assets/preload-helper-CAzMfLpr.js">
+  <link rel="modulepreload" crossorigin href="./assets/shade-CG6kKuOp.js">
+  <link rel="modulepreload" crossorigin href="./assets/models-DpXqMmVx.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-B-jEYCqB.css">
+</head>
+<body>
+<div id="root"></div>
+</body>
+</html>

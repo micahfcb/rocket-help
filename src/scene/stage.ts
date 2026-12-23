@@ -1,0 +1,163 @@
+/**
+ * Hand-made moments for exact pictures, without the rules. Only stage.html loads this file.
+ *   stage.html?stage=hero|launch|climb|globe|inside|boss|party&tier=low|mid|high&t=3
+ * window.__stage.frame(dt) steps the clock and draws. window.__stage.state is the moment, free to change.
+ */
+import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, type Object3D, type Texture } from "three";
+import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
+import { GLOBE_R, HOVER } from "../contract.ts";
+import { pink } from "../places/pink.ts";
+import { surfacePoint, surfaceRadius } from "../sim/ground.ts";
+import { add, cross, norm, rotate, scale, tangent } from "../sim/math.ts";
+import { GLOBE_VIEW } from "./camera.ts";
+import { step } from "./globe/layout.ts";
+import { createLevel } from "../sim/level.ts";
+import { createPlayer, type Player, type PlayerName } from "../sim/players/players.ts";
+import { createScene } from "./index.ts";
+
+const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
+const place: PlaceDef = pink;
+/** The fire beside the houses. */
+const VILLAGE = 1;
+/** Where the smoke of the hero picture stands, in radians to the right of the view. */
+const SMOKE = Number(query.get("smoke") ?? 0.75);
+
+function blank(phase: Phase): LevelState {
+  return {
+    setup: { place: "pink", rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase, t: 3, time: 30,
+    rocket: { pos: [0, 0, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.6, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
+    fires: [], opening: null, heat: 0.2, things: [], shots: [], jet: { on: false, pressure: 1, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water" },
+    boss: null, presents: { held: 0, given: 0, total: 10 }, party: 0, partyFrom: [0, 0, 1], offer: null, goals: { saved: false, noHouseLost: true, allPresents: false }, housesLost: [], lostTo: null, hint: null,
+  };
+}
+/** Kind, place on the screen, metres from the camera, size, look. */
+const HUNG: [ThingKind, number, number, number, number, number][] = [
+  ["land", 0.86, 0.2, 44, 2.3, 2], ["land", 0.63, 0.1, 66, 2.6, 0], ["land", 0.05, 0.17, 52, 3, 2], ["ornament", 0.93, 0.42, 19, 0.75, 2], ["present", 0.36, 0.2, 21, 0.7, 1], ["racecar", 0.2, 0.17, 26, 1.25, 0],
+];
+let id = 1;
+const float = (kind: ThingKind, pos: V3, r: number, skin = 0): Thing => ({ id: id++, kind, skin, pos, r, alert: 0 });
+const fireAt = (i: number, size: number, wet = 0): Fire => ({ id: i, pos: surfacePoint(place, place.fires[i].dir), normal: place.fires[i].dir, size, wet, miss: 0 });
+
+/** The rocket over the globe: `back` metres before a target, looking at it from the side `turn`. */
+function over(s: LevelState, target: V3, back: number, turn: number, high = HOVER) {
+  const dir = step(target, back, turn), nose = tangent(add(target, dir, -1), dir);
+  s.rocket.pos = scale(dir, surfaceRadius(place, dir) + high); s.rocket.nose = nose; s.rocket.view = nose; s.rocket.up = dir;
+}
+const beside = (s: LevelState, right: number, up: number, ahead: number): V3 => {
+  const r = s.rocket, side = cross(r.view!, r.up); return add(add(add(r.pos, side, right), r.up, up), r.view!, ahead);
+};
+
+function build(stage: string): LevelState {
+  if (stage === "hero" || stage === "globe" || stage === "party") {
+    const s = blank(stage === "party" ? "presents" : "planet");
+    over(s, place.fires[VILLAGE].dir, 6.2, Number(query.get("turn") ?? 4.7), HOVER);
+    if (stage === "hero") s.rocket.view = rotate(s.rocket.view!, s.rocket.up, Number(query.get("look") ?? 0.75));
+    s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 1, open: 0 };
+    if (stage === "party") { s.party = Number(query.get("party") ?? 0.6); s.partyFrom = place.houses[1].dir; }
+    else { s.fires = [fireAt(0, 3), fireAt(1, 3.6, 0.8), fireAt(2, 3)]; }
+    if (stage === "hero") {
+      s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[VILLAGE].pos, hit: s.fires[VILLAGE].normal, kind: "water", aim: s.fires[VILLAGE].pos, aimOn: true };
+    }
+    if (stage === "hero") {
+      // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
+      const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
+      s.opening = { pos: surfacePoint(place, dir), normal: dir, smoke: 1, open: 0 };
+    }
+    s.things = Array.from({ length: 14 }, (_, i) => float("sprinkle", beside(s, Math.sin(i * 2.4) * 11, 3 + (i % 5) * 1.4, 4 + (i * 1.7) % 14), 0.3, i % 6));
+    return s;
+  }
+  if (stage === "launch") { const s = blank("launch"); s.launchRing = 0.7; s.rocket.speed = 2; return s; }
+  if (stage === "climb") {
+    const s = blank("climb"); s.climb = Number(query.get("climb") ?? 0.5); s.rocket.pos = [-0.8, s.climb * 560, 0.4]; const y = s.rocket.pos[1];
+    s.rocket.nose = norm([0.12, 1, 0]); s.rocket.bank = 0.3; s.rocket.speed = 14;
+    s.things = [float("wheel", [2.2, y + 9, 0], 0.9), float("land", [-6.5, y + 26, -2], 2.1, 1), float("racecar", [4.6, y + 17, 0], 1.3), float("ornament", [-4.6, y + 11, 1], 0.9), float("shell", [6, y + 34, 1], 1.2), float("star", [-2, y + 36, 0], 0.8),
+      ...Array.from({ length: 12 }, (_, i) => float("sprinkle", [Math.sin(i * 0.4) * 3, y + 4 + i * 2.6, 0.6], 0.3, i % 6))];
+    return s;
+  }
+  if (stage === "inside") {
+    const s = blank("inside"), cave = query.get("at") !== "tunnel"; s.rocket.pos = cave ? [1.6, -1.7, -49] : [0, 0, -18]; s.rocket.nose = norm(cave ? [-0.15, 0, -1] : [0, 0, -1]); s.rocket.view = s.rocket.nose; s.rocket.up = [0, 1, 0];
+    s.fires = place.inside.fires.map((f, i) => ({ id: 10 + i, pos: f.pos, normal: [0, 1, 0], size: f.size, wet: 0.6, miss: 0 }));
+    if (cave) s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[0].pos, hit: [0, 1, 0], kind: "water" };
+    return s;
+  }
+  const s = blank("boss"); s.rocket.pos = [-3, -1, 0]; s.rocket.nose = norm([0.1, 0.1, -1]); s.rocket.up = [0, 1, 0];
+  s.boss = { id: "egg", pos: [1, 0.5, -13], nose: [0, 0, 1], act: "sign", t: 0.8, len: 1.9, stage: 0, v: {} };
+  s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
+  return s;
+}
+
+const canvas = document.querySelector("canvas")!, scene = createScene(canvas, { tier });
+const fit = () => scene.resize(innerWidth, innerHeight, Number(query.get("ratio") ?? devicePixelRatio)); addEventListener("resize", fit); fit();
+let state = build(stage), game: { level: Level; player: Player; log: string[]; at: number } | null = null;
+const peak = { calls: 0, triangles: 0 };
+const hold = Number(query.get("t") ?? 6);
+await scene.prepare(state.setup);
+const tool = {
+  ready: false, get state() { return state; }, scene,
+  /** Goes to another moment without loading again. */
+  moment(name: string) { state = build(name); this.run(1.3); this.hang(name); this.run(hold); },
+  /** Hangs the floating things of the hero picture at places of the frame. */
+  hang(name: string) {
+    if (name !== "hero" && name !== "party" && name !== "globe") return;
+    for (const [kind, x, y, far, r, skin] of HUNG) state.things.push(float(kind, this.point(x, y, far), r, skin));
+  },
+  view: GLOBE_VIEW, globe: GLOBE_R,
+  frame(dt = 1 / 60) { state.time += dt; state.t += dt; scene.render(state, state, 1, dt); return scene.stats(); },
+  run(seconds: number) { for (let i = 0; i < seconds * 30; i++) this.frame(1 / 30); return scene.stats(); },
+  /** Flies the rocket to another place: metres before the fire `i`, from the side `turn`. */
+  fly(i: number, back: number, turn: number, look = 0, high = HOVER) {
+    over(state, place.fires[i].dir, back, turn, high); state.rocket.view = rotate(state.rocket.view!, state.rocket.up, look); state.jet.from = add(state.rocket.pos, state.rocket.nose, 1); state.jet.to = state.jet.aim = surfacePoint(place, place.fires[i].dir); state.jet.hit = place.fires[i].dir;
+  },
+  /** Flies the rocket near a child. */
+  kid(i: number, back = 3, turn = 0) { over(state, place.kids[i].dir, back, turn); },
+  /** A place in the world: 0 to 1 over the screen, `far` metres from the camera. */
+  point(x: number, y: number, far: number): V3 {
+    const c = scene.frame.camera, p = new Vector3(x * 2 - 1, 1 - y * 2, 0.5).unproject(c).sub(c.position).normalize().multiplyScalar(far).add(c.position); return [p.x, p.y, p.z];
+  },
+  sky: scene.skyTurn,
+  /** Plays the real rules with a scripted player, `seconds` long or until a phase begins. Returns what happened. */
+  play(seconds: number, until: string | ((s: LevelState) => boolean) = "", name: PlayerName = "strong") {
+    game ??= { level: createLevel(state.setup), player: createPlayer(name, 1), log: [], at: 0 };
+    const g = game; let old = structuredClone(g.level.state);
+    for (let i = 0; i < seconds * 60; i++) {
+      if (i % 2 === 0) old = structuredClone(g.level.state);
+      const s = g.level.state; if (s.offer) g.level.choose(s.offer[0]);
+      for (const ev of g.level.step(g.player(s))) { scene.event(ev, g.level.state); if (ev.e === "phase") g.log.push(`${g.at.toFixed(1)} ${ev.phase}`); }
+      g.at += 1 / 60; state = g.level.state;
+      if (i % 2) { scene.render(old, state, 0.5, 1 / 30); const x = scene.stats(); peak.calls = Math.max(peak.calls, x.calls); peak.triangles = Math.max(peak.triangles, x.triangles); }
+      if (state.phase === until || (typeof until === "function" && until(state)) || state.phase === "won" || state.phase === "lost") break;
+    }
+    const x = scene.stats(), out = `${g.log.join(", ")} | now ${state.phase} at ${g.at.toFixed(1)} | peak ${peak.calls} calls ${peak.triangles} triangles | ${x.programs} programs ${x.textures} textures`;
+    peak.calls = peak.triangles = 0; return out;
+  },
+  /** Megabytes of pictures that the scene reads, and milliseconds for one frame with the chip waited for. */
+  weigh() {
+    const seen = new Set<Texture>(); let bytes = 0;
+    const take = (t: unknown) => {
+      const x = t as Texture; if (!x?.isTexture || seen.has(x)) return; seen.add(x);
+      const cube = (x as unknown as { isCubeTexture?: boolean }).isCubeTexture, i = (Array.isArray(x.image) ? x.image[0] : x.image) as { width: number; height: number } | undefined;
+      bytes += (i?.width ?? 0) * (i?.height ?? 0) * (cube ? 6 : 1) * (x.type === HalfFloatType ? 8 : 4) * (x.generateMipmaps || x.minFilter > 1007 ? 1.333 : 1);
+    };
+    scene.frame.scene.traverse((o) => { const m = (o as Mesh).material as Material & Record<string, unknown>; if (!m) return; for (const v of Object.values(m)) take(v); for (const u of Object.values((m.uniforms ?? {}) as Record<string, { value: unknown }>)) take(u.value); });
+    for (const t of scene.pictures()) take(t);
+    const gl = canvas.getContext("webgl2")!, one = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); wait();
+    const from = performance.now(); for (let i = 0; i < 90; i++) { this.frame(1 / 60); wait(); }
+    return { mb: Math.round(bytes / 1048576), pictures: seen.size, ms: Math.round(((performance.now() - from) / 90) * 100) / 100, size: `${canvas.width}x${canvas.height}` };
+  },
+  /** Triangles of every visible mesh, largest first. Meshes outside the view count too. */
+  cost() {
+    const out = new Map<string, number>();
+    const walk = (o: Object3D, path: string) => {
+      if (!o.visible) return; const m = o as Mesh & { count?: number }, name = o.name || path;
+      if (m.isMesh) { const g = m.geometry as BufferGeometry & { instanceCount?: number }, n = ((Math.min(g.drawRange.count, (g.index ?? g.getAttribute("position")).count)) / 3) * ((m as { isInstancedMesh?: boolean }).isInstancedMesh ? m.count! : Number.isFinite(g.instanceCount ?? 1) ? (g.instanceCount ?? 1) : 1), key = `${name}/${(m.material as Material).name || (m.material as Material).type}`; out.set(key, (out.get(key) ?? 0) + n); }
+      for (const c of o.children) walk(c, name);
+    };
+    walk(scene.frame.scene, "scene"); return [...out].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${Math.round(n)}`).join("\n");
+  },
+  /** The picture as it is on the canvas, small enough to read in one go. */
+  shot(kind = "image/jpeg", quality = 0.92) { this.frame(0); return canvas.toDataURL(kind, quality); },
+};
+(window as unknown as { __stage: typeof tool }).__stage = tool;
+tool.run(0.1); tool.hang(stage); tool.run(hold); tool.ready = true;
+if (query.has("live")) { let old = performance.now(); const loop = (now: number) => { tool.frame(Math.min(0.05, (now - old) / 1000)); old = now; requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+export {};

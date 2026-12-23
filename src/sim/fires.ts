@@ -1,0 +1,113 @@
+/**
+ * How the outside fires behave. Each asks for another plan, and the place says which fire has which way (`FireWay` in contract.ts):
+ *
+ *   (none)  stands still and grows. A big one takes a whole tank.
+ *   creep   moves toward something that must not burn. Water holds it back.
+ *   leap    at half size it draws breath and leaps once. A spark shows the landing place. No spark, no leap.
+ *   group   small flames that light each other again. A quick sweep with a full tank wins.
+ *
+ * The picture needs nothing new for them: they are entries in `state.fires` that move, grow, and end.
+ */
+import type { Dir, Fire, FireWay, V3 } from "../contract.ts";
+import { GLOBE_R, STEP } from "../contract.ts";
+import { groundNormal, surfacePoint, surfaceRadius } from "./ground.ts";
+import { add, angle, cross, norm, rotate, scale, smooth, tangent } from "./math.ts";
+import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, RELIGHT, SPARK } from "./tuning.ts";
+import type { World } from "./world.ts";
+
+export type Burn = {
+  way?: FireWay;
+  /** It never grows over this size. */
+  most: number;
+  /** In a leap: water and houses are out of its reach. */
+  air: boolean;
+  /** Only the mark of a landing place. It does not count as a fire of its own. */
+  spark: boolean;
+  act: "" | "sign" | "air" | "done";
+  /** Seconds in the act, or since a neighbour began to light this flame again. */
+  t: number;
+  /** Size at the start of the level, and at the start of the sign. */
+  first: number;
+  held: number;
+  from: Dir;
+  mark: number;
+};
+
+/** The point at `metres` from `dir`, in the direction `turn` (radians). */
+function beside(dir: Dir, metres: number, turn: number): Dir {
+  const side = tangent([0.31, 0.95, 0.05], dir), way = rotate(side, dir, turn);
+  return norm(rotate(dir, norm(cross(dir, way)), metres / GLOBE_R));
+}
+
+function put(w: World, dir: Dir, size: number, source: number, more: Partial<Burn>): Fire {
+  const def = w.rules.def, f: Fire = { id: w.nextId++, pos: surfacePoint(def, dir), normal: groundNormal(def, dir), size, wet: 0, miss: 0, source };
+  w.burns.set(f.id, { most: FIRE_MAX, air: false, spark: false, act: "", t: 0, first: size, held: 0, from: dir, mark: 0, ...more });
+  return f;
+}
+
+export function lightFires(w: World) {
+  const less = w.s.setup.losses ? AGAIN_SMALLER : 0;
+  w.burns.clear();
+  w.s.fires = w.rules.def.fires.flatMap((f, i) => {
+    const size = Math.max(1, f.size - less), way = f.way;
+    if (way?.kind !== "group") return [put(w, f.dir, size, i, { way })];
+    return Array.from({ length: way.count }, (_, n) => put(w, beside(f.dir, way.spread, (n * 2 * Math.PI) / way.count), size, i, { way, most: Math.max(GROUP_MOST, size) }));
+  });
+}
+
+export function stepFires(w: World) {
+  for (const f of w.s.fires) {
+    const b = w.burns.get(f.id);
+    if (!b) continue; // a spark that just ended
+    if (b.way?.kind === "group") f.breath = 0;
+    if (b.way?.kind === "creep") creep(w, f, b.way.to, b.way.speed);
+    if (b.way?.kind === "leap") leap(w, f, b, b.way.to);
+  }
+  for (const f of w.s.fires) { const b = w.burns.get(f.id)!; if (b.way?.kind === "group") relight(w, f, b, b.way.again); }
+}
+
+function creep(w: World, f: Fire, to: Dir, speed: number) {
+  if (f.size === 0 || f.wet > 0.1) return;
+  const def = w.rules.def, dir = norm(f.pos), left = angle(dir, to), by = (speed * STEP) / GLOBE_R / w.tune.growSlow;
+  if (left < 0.01) return;
+  const next = norm(rotate(dir, norm(cross(dir, to)), Math.min(left, by)));
+  f.pos = surfacePoint(def, next); f.normal = groundNormal(def, next);
+}
+
+function leap(w: World, f: Fire, b: Burn, to: Dir) {
+  const s = w.s, def = w.rules.def;
+  if (b.act === "" && f.size > 0 && f.size <= b.first * LEAP_AT) {
+    b.act = "sign"; b.t = 0; b.held = f.size;
+    const mark = put(w, to, SPARK, f.source!, { spark: true, most: SPARK });
+    b.mark = mark.id; s.fires = [...s.fires, mark];
+  }
+  if (b.act !== "sign" && b.act !== "air") return;
+  b.t += STEP;
+  const mark = s.fires.find((x) => x.id === b.mark)!, away = () => { s.fires = s.fires.filter((x) => x !== mark); w.burns.delete(mark.id); };
+  if (b.act === "sign") {
+    // It draws in air and swells. Water keeps it busy, and cannot end it now.
+    const k = smooth(b.t / LEAP_SIGN);
+    f.breath = k; f.size = b.held + 0.5 * k;
+    if (mark.size === 0) { away(); b.act = "done"; f.breath = 0; f.size = b.held; return; }
+    if (b.t >= LEAP_SIGN) { b.act = "air"; b.t = 0; b.air = true; f.breath = 0; f.wet = f.miss = 0; }
+    return;
+  }
+  const k = Math.min(1, b.t / LEAP_TIME), dir = norm(rotate(b.from, norm(cross(b.from, to)), angle(b.from, to) * k));
+  f.pos = add(scale(dir, surfaceRadius(def, dir)), dir, LEAP_HIGH * 4 * k * (1 - k)); f.normal = dir;
+  if (k < 1) return;
+  f.pos = surfacePoint(def, to); f.normal = groundNormal(def, to);
+  b.act = "done"; b.air = false; away();
+  w.events.push({ e: "fireFed", id: f.id, pos: f.pos });
+}
+
+/** A flame that is out glows on. A burning neighbour that nobody sprays draws breath and lights it again. */
+function relight(w: World, f: Fire, b: Burn, again: number) {
+  if (f.size > 0) { b.t = 0; return; }
+  const by = w.s.fires.find((x) => x !== f && x.source === f.source && x.size > 0 && x.wet < 0.3);
+  if (!by) return; // all are out, or water holds them back
+  b.t += STEP;
+  by.breath = Math.max(by.breath ?? 0, smooth((b.t - again + LEAP_SIGN) / LEAP_SIGN));
+  if (b.t < again) return;
+  b.t = 0; f.size = RELIGHT; by.breath = 0;
+  w.events.push({ e: "fireFed", id: f.id, pos: f.pos });
+}

@@ -1,0 +1,84 @@
+// The loop around the rules: input from several fingers, fixed steps, hit stops, saving, quiet help.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { AudioApi, Ev, Level, SceneApi } from "../src/contract.ts";
+import { STEP } from "../src/contract.ts";
+import { createLevel } from "../src/sim/level.ts";
+import { setupOf } from "../src/sim/players/run.ts";
+import { noButtons } from "../src/ui/api.ts";
+
+// The few things of a browser that these files touch.
+const page = new EventTarget();
+Object.assign(globalThis, { addEventListener: page.addEventListener.bind(page), removeEventListener: page.removeEventListener.bind(page), requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
+const { createControls } = await import("../src/game/input.ts");
+const { createLoop } = await import("../src/game/loop.ts");
+const { afterLoss, afterWin, helpFor, loadProgress, nextPlace, setupFor, stops } = await import("../src/game/progress.ts");
+
+const pointer = (type: string, pointerId: number, clientX: number, clientY: number, target: unknown = { closest: () => null }) => {
+  const e = new Event(type); Object.defineProperties(e, { target: { value: target } });
+  return Object.assign(e, { pointerId, clientX, clientY, button: 0 });
+};
+function hands() {
+  const area = Object.assign(new EventTarget(), { setPointerCapture() {} }), buttons = noButtons();
+  return { area, buttons, c: createControls(area as unknown as HTMLElement, buttons), send: (...a: Parameters<typeof pointer>) => area.dispatchEvent(pointer(...a)) };
+}
+const key = (type: string, code: string) => page.dispatchEvent(Object.assign(new Event(type), { code }));
+
+test("input: the steering finger is followed by its own id, a second finger changes nothing", () => {
+  const { send, c } = hands();
+  send("pointerdown", 1, 100, 400); send("pointerdown", 2, 900, 400); send("pointermove", 1, 180, 320); send("pointermove", 2, 0, 0);
+  const i = c.read(2); assert.ok(Math.abs(i.dx - 0.05) < 1e-9 && Math.abs(i.dy - 0.05) < 1e-9, "80 of 800 pixels, over two steps, up is positive"); assert.ok(i.touch);
+  c.used(); assert.equal(c.read(1).dx, 0); send("pointerup", 2, 0, 0); assert.ok(c.read(1).touch); send("pointerup", 1, 0, 0); assert.ok(!c.read(1).touch); c.dispose();
+});
+test("input: water, a weapon and steering at the same time", () => {
+  const { send, c, buttons } = hands(); send("pointerdown", 1, 100, 400); buttons.water = true; buttons.slots[1] = true; send("pointermove", 1, 140, 400);
+  const i = c.read(1); assert.ok(i.water && i.slots[1] && i.dx > 0); c.dispose();
+});
+test("input: a finger that starts on a button does not steer", () => {
+  const { send, c } = hands(); send("pointerdown", 1, 100, 400, { closest: () => ({}) }); send("pointermove", 1, 300, 400); assert.equal(c.read(1).dx, 0); c.dispose();
+});
+test("input: the keyboard does everything", () => {
+  const { c } = hands();
+  for (const [code, sees] of [["ArrowLeft", (i) => i.hold![0] === -1], ["KeyD", (i) => i.hold![0] === 1], ["KeyW", (i) => i.hold![1] === 1], ["Space", (i) => i.water && i.launch], ["KeyJ", (i) => i.fire], ["KeyK", (i) => i.slots[0]], ["KeyL", (i) => i.slots[1]]] as [string, (i: ReturnType<typeof c.read>) => boolean][]) {
+    key("keydown", code); assert.ok(sees(c.read(1)), code); key("keyup", code); assert.ok(!sees(c.read(1)), code);
+  }
+  key("keydown", "Space"); c.release(); assert.ok(!c.read(1).water, "a pause lets go of all keys"); c.dispose();
+});
+
+function machine(level: Level = createLevel(setupOf(2)), seen: Ev[] = []) {
+  const { c } = hands(), drawn: number[] = [];
+  const scene = { render: (_a: unknown, _b: unknown, mix: number) => { drawn.push(mix); }, event() {} } as unknown as SceneApi, audio = { update() {}, event() {} } as unknown as AudioApi;
+  return { level, drawn, seen, loop: createLoop({ level, scene, audio, controls: c, hud: () => null, onEvent: (e) => { seen.push(e); }, seen: false }) };
+}
+test("loop: any frame rate gives the same speed, and a long gap gives no jump", () => {
+  for (const fps of [30, 60, 90, 144]) { const m = machine(); for (let i = 0; i < fps * 3; i++) m.loop.frame(1 / fps); assert.ok(Math.abs(m.level.state.time - 3) < 0.05, `${fps}: ${m.level.state.time}`); assert.ok(m.drawn.every((x) => x >= 0 && x < 1)); }
+  const m = machine(); m.loop.frame(0.25); assert.ok(m.level.state.time <= 5 * STEP + 1e-9);
+});
+test("loop: a strong hit almost stops the clock for a moment", () => {
+  const level = createLevel(setupOf(2)); let sent = false;
+  const m = machine({ ...level, step: (i) => { const ev = level.step(i); if (sent) return ev; sent = true; return [{ e: "hurt", by: "test", pos: [0, 0, 0] }]; } });
+  for (let i = 0; i < 6; i++) m.loop.frame(STEP * 1.001); const t = level.state.time; assert.ok(t < 3 * STEP, `${t / STEP} steps`);
+  for (let i = 0; i < 30; i++) m.loop.frame(STEP * 1.001); assert.ok(level.state.time > 25 * STEP);
+});
+
+test("loop: the levels of the picture go to the sound in every frame", () => {
+  const levels = { jet: 1, flame: 0, hiss: 0.5, tips: 0, splash: 0, drips: 3 }, heard: unknown[] = [], level = createLevel(setupOf(2)), { c } = hands();
+  const scene = { render() {}, event() {}, levels: () => levels } as unknown as SceneApi, audio = { update: (...a: unknown[]) => { heard.push(a[2]); }, event() {} } as unknown as AudioApi;
+  const loop = createLoop({ level, scene, audio, controls: c, hud: () => null, onEvent() {}, seen: false }); loop.frame(STEP); loop.frame(STEP); assert.deepEqual(heard, [levels, levels]);
+});
+
+const GOALS = { saved: true, noHouseLost: false, allPresents: true };
+test("saving: a win keeps the best goals, the power, and opens only finished places", () => {
+  let p = loadProgress(); assert.equal(nextPlace(p), "pink");
+  p = afterWin(p, "pink", GOALS, "tank"); p = afterWin(p, "pink", { saved: true, noHouseLost: true, allPresents: false }, "tank");
+  assert.deepEqual(p.saved.pink, { saved: true, noHouseLost: true, allPresents: true }); assert.deepEqual(p.powers, ["tank"]);
+  assert.equal(stops(p)[0].state, "saved"); assert.equal(stops(p).length, 11); assert.ok(stops(p).slice(1).every((s) => s.state === "dark"), "nothing else is finished"); assert.equal(nextPlace(p), null);
+});
+test("quiet help: gentler after two losses in a row, harder after three wins, and a win ends it", () => {
+  let p = loadProgress(); assert.equal(setupFor(p, "pink", 1).losses, 0);
+  p = afterLoss(p, "pink"); assert.equal(setupFor(p, "pink", 1).losses, 1); assert.equal(helpFor(p), 0);
+  p = afterLoss(p, "pink"); assert.equal(helpFor(p), -1);
+  p = afterWin(p, "pink", GOALS, "tank"); assert.equal(helpFor(p), 0); assert.equal(setupFor(p, "pink", 1).losses, 0);
+  p = afterWin(afterWin(p, "pink", GOALS, "tank"), "pink", GOALS, "tank"); assert.equal(helpFor(p), 1);
+  assert.deepEqual(setupFor(p, "pink", 1).powers, ["tank"], "powers stay");
+});

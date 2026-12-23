@@ -1,0 +1,109 @@
+/** After the boss: collect presents, give them to the children, the planet celebrates, the children offer a power. */
+import type { Power, V3 } from "../../contract.ts";
+import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
+import { surfaceRadius } from "../ground.ts";
+import { clamp01, dist, norm, rotate, scale, tangent, toward } from "../math.ts";
+import { GIVE_R, PARTY_TIME, PRESENT_TIME } from "../tuning.ts";
+import { addThing, drop, go, pump, type PhaseRules, type World } from "../world.ts";
+import { along, createOrbit, gather, lead, moveOrbit, showOrbit, type Orbit } from "./orbit.ts";
+
+const GIVE_GAP = 0.28;
+const LEAD_AFTER = 1.2, LEAD_FROM = 9; // seconds, metres
+type Party = { orbit: Orbit; wait: number; end: number; /** Seconds without a find or a gift. */ quiet: number; homes: Map<number, { dir: V3; age: number }> };
+
+export const presents: PhaseRules = {
+  enter(w) {
+    const s = w.s, def = w.rules.def, p: Party = { orbit: createOrbit(w), wait: 0, end: -1, quiet: 0, homes: new Map() };
+    w.own.party = p;
+    s.things = []; s.fires = [];
+    showOrbit(w, p.orbit);
+    // Near every child floats one present, a short way off. So the way to a present leads to a child.
+    def.kids.forEach((kid, i) => {
+      const away = rotate(tangent(def.arrive.heading, kid.dir), kid.dir, w.rnd.range(-Math.PI, Math.PI));
+      const dir = norm(rotate(kid.dir, norm([kid.dir[1] * away[2] - kid.dir[2] * away[1], kid.dir[2] * away[0] - kid.dir[0] * away[2], kid.dir[0] * away[1] - kid.dir[1] * away[0]]), w.rnd.range(0.22, 0.42)));
+      const t = addThing(w, "present", scale(dir, surfaceRadius(def, dir) + HOVER * 0.9), 0.8, i % 6);
+      p.homes.set(t.id, { dir, age: i });
+    });
+    s.presents = { held: 0, given: 0, total: def.kids.length };
+  },
+  step(w, input) {
+    const s = w.s, p = w.own.party as Party, def = w.rules.def, o = p.orbit;
+    moveOrbit(w, o, input, 1);
+    pump(w, input, true);
+    p.wait -= STEP; p.quiet += STEP;
+    if (gather(w)) p.quiet = 0;
+    for (const t of s.things) {
+      if (t.kind !== "present") continue;
+      const h = p.homes.get(t.id)!;
+      h.age += STEP;
+      t.pos = scale(h.dir, surfaceRadius(def, h.dir) + HOVER * 0.9 + Math.sin(h.age * 1.4) * 0.35);
+      if (dist(t.pos, s.rocket.pos) > w.tune.pick * 1.7 + t.r) continue;
+      drop(w, t); p.homes.delete(t.id); p.quiet = 0;
+      s.presents = { ...s.presents, held: s.presents.held + 1 };
+      w.events.push({ e: "pickup", kind: "present", pos: t.pos });
+    }
+    const given = s.kidsGiven!;
+    if (s.presents.held > 0 && p.wait <= 0) {
+      const kid = def.kids.findIndex((k, i) => !given.includes(i) && along(o.dir, k.dir) < GIVE_R);
+      if (kid >= 0) {
+        const pos = scale(def.kids[kid].dir, surfaceRadius(def, def.kids[kid].dir));
+        s.kidsGiven = [...given, kid];
+        s.presents = { held: s.presents.held - 1, given: s.presents.given + 1, total: s.presents.total };
+        s.partyFrom = pos; p.wait = GIVE_GAP; p.quiet = 0;
+        w.events.push({ e: "give", pos, left: s.presents.total - s.presents.given });
+      }
+    }
+    if (p.end < 0 && p.quiet > LEAD_AFTER) { p.quiet = 0; guide(w, p); }
+    if (p.end < 0 && (s.presents.given === s.presents.total || s.t > PRESENT_TIME)) {
+      // The change sweeps over the globe from the last present.
+      p.end = 0; s.things = [];
+      s.goals.allPresents = s.presents.given === s.presents.total;
+      if (!s.presents.given) s.partyFrom = scale(o.dir, GLOBE_R);
+      w.events.push({ e: "party" });
+    }
+    if (p.end >= 0) {
+      p.end += STEP;
+      s.party = clamp01(p.end / PARTY_TIME);
+      if (p.end > PARTY_TIME + 0.6) go(w, "gift");
+    }
+  },
+};
+
+/** Sprinkles lead to what is next: a child when there is something to give, else a present. The far side is dark and wide. */
+function guide(w: World, p: Party) {
+  const { held } = w.s.presents, given = w.s.kidsGiven!;
+  const goals = held ? w.rules.def.kids.filter((_, i) => !given.includes(i)).map((k) => k.dir) : [...p.homes.values()].map((h) => h.dir);
+  const near = goals.sort((a, b) => along(p.orbit.dir, a) - along(p.orbit.dir, b))[0];
+  if (near && along(p.orbit.dir, near) > LEAD_FROM) lead(w, p.orbit, near);
+}
+
+/** The first two powers of the place that the player does not have yet. The other one is offered again later. */
+export function offer(w: World): [Power, Power] {
+  const has = w.s.setup.powers, left = w.rules.offers.filter((p) => !has.includes(p));
+  const all = left.length >= 2 ? left : [...left, ...w.rules.offers.filter((p) => has.includes(p))];
+  return [all[0], all[1]];
+}
+
+export const gift: PhaseRules = {
+  enter(w) { w.s.offer = offer(w); w.s.party = 1; },
+  step(w) { hover(w); },
+};
+export const won: PhaseRules = { step: hover };
+function hover(w: World) {
+  const p = w.own.party as Party | undefined;
+  if (p) moveOrbit(w, p.orbit, { dx: 0, dy: 0, water: false, fire: false, slots: [false, false, false], launch: false }, 1);
+}
+
+/** A short funny tumble. The screens show what hit the rocket, and start the level again. */
+export const lost: PhaseRules = {
+  enter(w) { w.own.tumble = { up: w.s.rocket.up, pos: w.s.rocket.pos }; },
+  step(w) {
+    const r = w.s.rocket, t = w.own.tumble as { up: V3; pos: V3 }, k = Math.min(1, w.s.t / 2);
+    const axis = norm([r.up[1] * r.nose[2] - r.up[2] * r.nose[1], r.up[2] * r.nose[0] - r.up[0] * r.nose[2], r.up[0] * r.nose[1] - r.up[1] * r.nose[0]]);
+    const spin = 9 * (1 - k) * STEP;
+    r.nose = norm(rotate(r.nose, axis, spin)); r.up = norm(rotate(r.up, axis, spin));
+    const h = Math.sin(k * Math.PI) * 2.2;
+    r.pos = [t.pos[0] + t.up[0] * h, t.pos[1] + t.up[1] * h, t.pos[2] + t.up[2] * h];
+    r.speed = toward(r.speed, 0, STEP * 10); r.bank = 0;
+  },
+};

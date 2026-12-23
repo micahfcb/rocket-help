@@ -1,0 +1,206 @@
+/** The launch and the climb: steer across the path, collect, choose a side at the forks. */
+import type { Found, Input, Thing, V3 } from "../../contract.ts";
+import { CLIMB_X, CLIMB_Z, STEP } from "../../contract.ts";
+import { clamp, clamp01, dist, ease, norm, toward } from "../math.ts";
+import { steerAcross, type Across } from "../steer.ts";
+import { BOOST, CLIMB_GAIN, CLIMB_SPEED, LIFT_TIME, RING_BEST, RING_TIME, SHOT_SPEED, SPRINKLES_PER_BOOST } from "../tuning.ts";
+import { addThing, carry, drop, go, hurt, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
+import { LAND_BIG, planClimb, sizeOf, type Planned } from "./climb-plan.ts";
+
+const LIFT_UP = 16; // metres per second, each second
+/** Where the climb begins: the height after LIFT_TIME. */
+const LIFT_HIGH = CLIMB_SPEED * (LIFT_TIME - CLIMB_SPEED / LIFT_UP / 2);
+const VIEW = 120; // things exist from this far ahead
+const FOUND: Record<string, true> = { wheel: true, star: true, ornament: true, land: true };
+
+type Launch = { up: boolean; lift: number };
+export const launch: PhaseRules = {
+  enter(w) {
+    w.s.launchRing = 0; w.s.launchBest = RING_BEST;
+    w.own.launch = { up: true, lift: -1 } satisfies Launch;
+    // The first things already float over the rocket while it waits.
+    prepare(w, LIFT_HIGH); appear(w);
+  },
+  step(w, input) {
+    const s = w.s, l = w.own.launch as Launch;
+    if (l.lift < 0) {
+      if (input.launch) {
+        // The ring fills, and swings back slowly when nobody lets go.
+        s.launchRing = clamp01(s.launchRing + (l.up ? STEP / RING_TIME : -STEP / (RING_TIME * 1.5)));
+        if (s.launchRing === 1) l.up = false;
+        if (s.launchRing === 0) l.up = true;
+      } else if (s.launchRing > 0.02) {
+        const good = clamp01(1 - Math.max(0, Math.abs(s.launchRing - RING_BEST) - 0.05) / 0.45);
+        l.lift = 0;
+        s.boost = good > 0.8 ? 3 : 0;
+        w.events.push({ e: "launch", good });
+      }
+      return;
+    }
+    l.lift += STEP;
+    s.rocket.speed = toward(s.rocket.speed, CLIMB_SPEED, STEP * LIFT_UP);
+    s.rocket.pos = [0, s.rocket.pos[1] + s.rocket.speed * STEP, 0];
+    appear(w);
+    for (const t of s.things) meet(w, w.own.climb as Climb, t);
+    if (l.lift >= LIFT_TIME) go(w, "climb");
+  },
+};
+
+type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number };
+type Climb = { plan: Planned[]; start: number; length: number; across: Across; slow: number; move: Map<number, Motion> };
+
+export const climb: PhaseRules = {
+  enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
+  step(w, input) {
+    const s = w.s, c = w.own.climb as Climb, r = s.rocket;
+    steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z);
+    s.boost = Math.max(0, (s.boost ?? 0) - STEP);
+    c.slow = Math.max(0, c.slow - STEP);
+    const want = CLIMB_SPEED * (s.boost > 0 ? 1 + BOOST : 1) * (c.slow > 0 ? 0.55 : 1);
+    r.speed += (want - r.speed) * ease(4, STEP);
+    const y = r.pos[1] + r.speed * STEP;
+    r.pos = [c.across.x, y, c.across.y];
+    r.nose = norm([c.across.vx * 0.022, 1, c.across.vy * 0.022]);
+    r.up = norm([0, -r.nose[2], 1]);
+    r.bank += (clamp(c.across.vx / 16, -1, 1) - r.bank) * ease(9, STEP);
+    s.climb = clamp01((y - c.start) / c.length);
+
+    appear(w);
+    spray(w, c, input);
+    shoot(w, input);
+    for (const t of s.things) meet(w, c, t);
+    if (s.climb >= 1) { s.things = []; go(w, "arrive"); }
+  },
+};
+
+function prepare(w: World, start: number) {
+  const plan = planClimb(w.s.setup.losses > 0 ? w.rules.again : w.rules.climb, w.rnd);
+  w.own.climb = { plan, start, length: w.tune.climbTime * CLIMB_SPEED, slow: 0, move: new Map(), across: { x: 0, y: 0, vx: 0, vy: 0 } } satisfies Climb;
+}
+/** Puts the planned things in the sky as the rocket comes near. */
+function appear(w: World) {
+  const c = w.own.climb as Climb;
+  while (c.plan.length && c.plan[0].y + c.start < w.s.rocket.pos[1] + VIEW) {
+    const p = c.plan.shift()!;
+    float(w, c, addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin));
+  }
+}
+
+const float = (_w: World, c: Climb, t: Thing, vel: V3 = [0, 0, 0], wait = 0) =>
+  c.move.set(t.id, { base: t.pos, age: 0, vel, wait, gone: false, drip: 0 });
+
+/** Moves one floating thing, and handles what happens when the rocket is near. */
+function meet(w: World, c: Climb, t: Thing) {
+  const s = w.s, r = s.rocket, m = c.move.get(t.id)!;
+  m.age += STEP; m.wait -= STEP;
+  const dy = t.pos[1] - r.pos[1];
+  if (dy < -14 || Math.abs(t.pos[0]) > 16) { drop(w, t); c.move.delete(t.id); return; }
+
+  if (t.kind === "racecar" && !m.gone) {
+    // It starts when the rocket comes near, keeps ahead for a while, and loses sprinkles on the way.
+    if (dy < 26) t.alert = Math.min(1, t.alert + STEP * 2);
+    if (t.alert === 1) {
+      m.drip += STEP;
+      m.vel = [0, dy < 9 ? r.speed + 2 : r.speed * 0.95, 0];
+      if (m.drip > 4.5) { m.gone = true; m.vel = [0, 34, 0]; }
+      else if (Math.floor(m.drip / 0.3) !== Math.floor((m.drip - STEP) / 0.3)) float(w, c, addThing(w, "sprinkle", [t.pos[0], t.pos[1] - 2.5, t.pos[2]], sizeOf("sprinkle"), t.id % 6));
+      const near = Math.abs(t.pos[0] - r.pos[0]) < 1.9 && Math.abs(t.pos[2] - r.pos[2]) < 2 && dy > 1;
+      if (near && dy < 17) { if (!s.boost) w.events.push({ e: "pickup", kind: "racecar", pos: t.pos }); s.boost = Math.max(s.boost ?? 0, 0.5); }
+    }
+  }
+  if (t.kind === "monster" && !m.gone) {
+    const side = Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]);
+    if (dy > 0 && dy < 26 && side < 4.2) t.alert = Math.min(1, t.alert + STEP / 1.5);
+    else t.alert = Math.max(0, t.alert - STEP / 2);
+  }
+  m.base = [m.base[0] + m.vel[0] * STEP, m.base[1] + m.vel[1] * STEP, m.base[2] + m.vel[2] * STEP];
+  const sway = t.kind === "sprinkle" ? 0.15 : t.kind === "racecar" && m.vel[1] ? 2 * Math.min(1, m.drip) : 0.45;
+  t.pos = [m.base[0] + Math.sin(m.age * 0.9 + t.id) * sway, m.base[1], m.base[2] + Math.cos(m.age * 0.7 + t.id * 2) * sway * 0.6];
+
+  const d = dist(t.pos, r.pos);
+  if (m.wait > 0) return;
+  if (t.kind === "sprinkle") {
+    if (d < w.tune.pick) take(w, c, t);
+  } else if (FOUND[t.kind] && t.skin !== LAND_BIG) {
+    if (d < w.tune.pick + t.r * 0.7) take(w, c, t);
+  } else if (t.kind === "monster") {
+    if (d < t.r + 0.75 && !m.gone) {
+      // The climb never takes the last heart.
+      if (s.hearts > 1) hurt(w, "monster", "boss"); else w.events.push({ e: "bump", pos: t.pos });
+      shoo(m, t, r.pos);
+    }
+  } else if (t.kind === "land" || t.kind === "icechunk") {
+    if (d < t.r + 0.7) {
+      w.events.push({ e: "bump", pos: t.pos });
+      c.slow = 0.8;
+      m.vel = [Math.sign(t.pos[0] - r.pos[0] || 1) * 5, 4, 0]; m.wait = 1.5;
+    }
+  }
+}
+
+function shoo(m: Motion, t: Thing, from: V3) {
+  m.gone = true; t.alert = 1;
+  m.vel = [Math.sign(t.pos[0] - from[0] || t.pos[0] || 1) * 7, 9, 0];
+}
+
+function take(w: World, c: Climb, t: Thing) {
+  const s = w.s;
+  drop(w, t); c.move.delete(t.id);
+  w.events.push({ e: "pickup", kind: t.kind, pos: t.pos });
+  if (t.kind === "sprinkle") {
+    s.sprinkles = (s.sprinkles ?? 0) + 1;
+    if (s.sprinkles % SPRINKLES_PER_BOOST === 0) s.boost = Math.max(s.boost ?? 0, 2);
+    return;
+  }
+  const lost = carry(w, t.kind as Found);
+  // The old thing floats ahead for a moment, so that a change of mind is possible. It is far enough to the side
+  // that nobody catches it without wanting to.
+  if (lost) float(w, c, addThing(w, lost, [s.rocket.pos[0] + (s.rocket.pos[0] > 0 ? -5 : 5), s.rocket.pos[1] + 8, s.rocket.pos[2]], sizeOf(lost)), [0, 10, 0], 0.7);
+}
+
+function spray(w: World, c: Climb, input: Input) {
+  const s = w.s, r = s.rocket, power = pump(w, input, false);
+  const from: V3 = [r.pos[0], r.pos[1] + 1.1, r.pos[2]];
+  let to: V3 = [r.pos[0] + r.nose[0] * 14, r.pos[1] + 13, r.pos[2] + r.nose[2] * 14];
+  let aimed: Thing | null = null;
+  for (const t of s.things) {
+    const dy = t.pos[1] - r.pos[1];
+    if (t.kind === "monster" && dy > 0 && dy < 14 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) aimed = t;
+  }
+  if (aimed) to = aimed.pos;
+  s.jet = { on: input.water || input.fire, pressure: input.water ? s.jet.pressure : input.fire ? 1 : s.jet.pressure, from, to, hit: aimed ? [0, -1, 0] : null, kind: input.water || !input.fire ? "water" : "fire", aim: to, aimOn: !!aimed };
+  if (aimed && (power > 0.3 || (input.fire && !input.water))) {
+    const m = c.move.get(aimed.id)!;
+    // A wet monster sneezes and drifts off. The star behind it is free.
+    if (!m.gone) { shoo(m, aimed, r.pos); w.events.push({ e: "bump", pos: aimed.pos }); }
+  }
+}
+
+function shoot(w: World, input: Input) {
+  const s = w.s, r = s.rocket, i = trigger(w, input);
+  if (i >= 0) {
+    const kind = s.slots[i]!.kind;
+    spend(w, i);
+    const v = SHOT_SPEED[kind] + r.speed;
+    s.shots.push({ id: w.nextId++, kind, pos: [r.pos[0], r.pos[1] + 1.4, r.pos[2]], vel: [r.nose[0] * v, v, r.nose[2] * v], mine: true });
+    w.events.push({ e: "shoot", tool: kind, pos: r.pos });
+  }
+  const c = w.own.climb as Climb;
+  for (const b of s.shots) {
+    b.pos = [b.pos[0] + b.vel[0] * STEP, b.pos[1] + b.vel[1] * STEP, b.pos[2] + b.vel[2] * STEP];
+    for (const t of s.things) {
+      if (t.kind !== "monster" && !(t.kind === "land" && t.skin === LAND_BIG)) continue;
+      if (dist(t.pos, b.pos) > t.r + 0.9) continue;
+      b.vel = [0, -1e4, 0]; // gone in this step
+      w.events.push({ e: "bump", pos: t.pos });
+      if (t.kind === "monster") shoo(c.move.get(t.id)!, t, r.pos);
+      else if (b.kind === "wheel") {
+        // The wheel cracks hard things. Sprinkles were inside.
+        drop(w, t); c.move.delete(t.id);
+        for (let n = 0; n < 5; n++) float(w, c, addThing(w, "sprinkle", [t.pos[0] + Math.cos(n * 1.26), t.pos[1] + n * 0.8, t.pos[2] + Math.sin(n * 1.26)], sizeOf("sprinkle"), n), [0, 5, 0]);
+      }
+      break;
+    }
+  }
+  s.shots = s.shots.filter((b) => b.vel[1] > 0 && b.pos[1] < r.pos[1] + 70);
+}
