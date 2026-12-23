@@ -18,19 +18,23 @@ import { loadFx, loadKit, type Fx } from "./kit.ts";
 import { createMark } from "./mark.ts";
 import { applyMood, MOODS, type Mood } from "./moods.ts";
 import { createPad } from "./pad.ts";
+import { createPick } from "./pick.ts";
 import { createPicture } from "./picture.ts";
 import { createHero } from "./rocket.ts";
 import { createLights } from "./lights.ts";
 import { look, setEnv, setShadeDetail } from "./shade.ts";
+import { createCrack, createRing } from "./signs.ts";
 import { createSpace } from "./space.ts";
 
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
-const UP: V3 = [0, 1, 0], PAD_FLOOR: V3 = [0, -1.2, 0], engineAt: V3 = [0, 0, 0], engineBack: V3 = [0, -1, 0];
+/** Phases in which the player aims. In all others there is no ring on the ground. */
+const AIMS = new Set(["climb", "planet", "inside", "boss"]);
+const UP: V3 = [0, 1, 0], PAD_FLOOR: V3 = [0, -1.2, 0], engineAt: V3 = [0, 0, 0], engineBack: V3 = [0, -1, 0], sick: V3 = [0, 0, 0];
 const tuple = (v: Vector3, out: V3): V3 => { out[0] = v.x; out[1] = v.y; out[2] = v.z; return out; };
 /** The rules may give a place on the ground instead of a direction. */
 const unit = (p: V3): V3 => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
 const PLACES: Partial<Record<string, PlaceDef>> = { pink };
-const MODELS = ["house0", "house1", "house2", "house0burned", "house1burned", "house2burned", "lamp", "fence", "bridge", "well", "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "flower0", "flower1",
+const MODELS = ["house0", "house1", "house2", "house0burned", "house1burned", "house2burned", "lamp", "fence", "bridge", "well", "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "rim0", "rim1", "rim2", "flower0", "flower1",
   "land0", "land1", "land2", "wheel", "star", "ornament0", "ornament1", "ornament2", "present0", "present1", "present2", "racecar", "icechunk", "shell0", "shell1", "shell2", "monster", "kid0", "kid1"];
 /** How the painted sky is turned in each space, so that its best part stands in the frame. */
 export const SKY_TURN: Record<SpaceName, V3> = { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] };
@@ -40,16 +44,16 @@ export type StageScene = SceneApi & { frame: { camera: ReturnType<typeof createE
 export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }): StageScene {
   let tier = options.tier, calm = false, time = 0, place: PlaceDef = pink, space: SpaceName = "climb", live = false;
   setShadeDetail(tier === "low");
-  const picture = createPicture(canvas, tier), { renderer } = picture, scene = new Scene(), eye = createEye();
-  const sky = createSpace(tier), hero = createHero(), floaters = createFloaters(), mark = createMark(), worlds: Record<SpaceName, Group> = { climb: new Group(), globe: new Group(), inside: new Group(), boss: new Group() };
-  scene.add(sky.group, hero.group, floaters.group, mark.mesh, ...Object.values(worlds));
+  const picture = createPicture(canvas, tier), { renderer } = picture, scene = new Scene(), eye = createEye(), finger = createPick();
+  const sky = createSpace(tier), hero = createHero(), floaters = createFloaters(), mark = createMark(), ring = createRing(), crack = createCrack(), worlds: Record<SpaceName, Group> = { climb: new Group(), globe: new Group(), inside: new Group(), boss: new Group() };
+  scene.add(sky.group, hero.group, floaters.group, mark.mesh, ring.mesh, crack.mesh, ...Object.values(worlds));
   let globe: Globe | null = null, fx: Fx | null = null, cave: Cave | null = null, far: Far | null = null, drifts: Partial<Record<SpaceName, Drift>> = {}, pad: ReturnType<typeof createPad> | null = null, egg: EggActor | null = null;
   const envs = {} as Record<SpaceName, WebGLRenderTarget>;
-  let mood: Mood = MOODS.climb, dark = 0, flakes = 0, cheer = 1;
+  let mood: Mood = MOODS.climb, dark = 0, flakes = 0, cheer = 1, call = 0, shown = false;
   const v = new Vector3(), fire = new Color("#ff7a26"), engineGlow = new Color("#ffb060"), windowGlow = new Color("#ffb45a"), lights = createLights(), pause = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 
   let now1: LevelState | null = null;
-  const threat = (i: number) => (space === "globe" && now1 ? threatAt(now1, place, i) : 0), high = (p: V3) => (space === "globe" ? above(place, p) : 0);
+  const threat = (i: number) => (space === "globe" && now1 ? threatAt(now1, place, i) : 0), high = (p: V3) => (space === "globe" ? above(place, p) : space === "climb" ? 99 : 0);
 
   const enter = (next: SpaceName) => {
     space = next; for (const [name, g] of Object.entries(worlds)) g.visible = name === next;
@@ -89,6 +93,16 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     lights.end(dt);
   };
 
+  /** The ring on what the player tapped: `state.goal` of the rules. */
+  const target = (s: LevelState, dt: number) => {
+    const goal = s.goal; let n: V3 | null = null, r = 1.5;
+    if (goal && space === "globe") {
+      const fire = s.fires.find((f) => Math.hypot(f.pos[0] - goal.pos[0], f.pos[1] - goal.pos[1], f.pos[2] - goal.pos[2]) < 1.5);
+      if (above(place, goal.pos) < 1.6) { n = fire?.normal ?? (goal.kind === "cave" ? s.opening?.normal : null) ?? unit(goal.pos); r = goal.kind === "cave" ? 4 : fire ? 1.6 + fire.size * 0.5 : goal.kind === "lake" ? 2.6 : goal.kind === "spot" ? 1.1 : 1.5; }
+    } else if (goal && space === "inside") { n = UP; r = 2.6; }
+    ring.update(goal?.pos ?? null, n, r, eye.camera, dt);
+  };
+
   const api: StageScene = {
     frame: { camera: eye.camera, scene }, missing: [], skyTurn: SKY_TURN, enter, pictures: () => Object.values(envs).map((e) => e.texture),
     async prepare(setup: LevelSetup, progress = () => {}) {
@@ -123,12 +137,16 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       // Without its fire the cave is lit by the plants alone. The eye gets used to it.
       if (space === "inside") { dark += ((s.fires.some((f) => f.size > 0.05) ? 0 : 1) - dark) * (1 - Math.exp(-1.2 * dt)); look.uSky.value.multiplyScalar(1 + dark * 0.9); }
       const from = unit(s.partyFrom); look.uParty.value.set(from[0], from[1], from[2], space === "globe" ? s.party : 0);
-      hero.pose(s, space !== "climb", time, calm);
+      hero.group.scale.setScalar(space === "boss" ? 1.35 : 1); hero.pose(s, space !== "climb", time, calm); // in the arena the eye is far away
+      // All fires outside are out: the way in calls, and the eye turns to it once.
+      const calls = s.phase === "planet" && !!s.opening && s.opening.smoke > 0.05 && s.t > 1 && !s.fires.some((f) => f.size > 0.02);
+      call += ((calls ? 1 : 0) - call) * (1 - Math.exp(-(calls ? 3.5 : 7) * dt)); if (s.show && s.opening && !shown && !calm) eye.show(s.opening.pos, s.opening.normal, place); shown = !!s.show;
       eye.place(s, place, dt, calm); now1 = s;
       light(s, dt);
-      floaters.update(s, time, space, eye.camera); mark.update(s.jet, space === "globe", dt);
+      floaters.update(s, time, space, eye.camera); mark.update(s.jet, space === "globe", dt, AIMS.has(s.phase) && s.party <= 0 && s.boss?.act !== "out");
+      target(s, dt); crack.update(eye.camera, dt);
       const saved = s.party > 0 || s.phase === "won";
-      if (space === "globe") globe!.update(s, eye.camera, dt);
+      if (space === "globe") globe!.update(s, eye.camera, dt, call, calm);
       else if (space === "inside") cave!.update(s);
       else if (space === "climb") {
         // The goal stands beside the path, so that nothing on the path is lost in its fire. Near the end it moves over the path. At the end it fills a third of the view.
@@ -139,9 +157,13 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         far!.set({ middle: [5, -47, -72], scale: 2.7, flat: true, turn: 0.6 + time * 0.006, crown: 0, rim: 4, rimColor: "#ff7a4a", light: [0.12, 0.5, -0.86], dim: 0.35 }); far!.update(eye.camera);
       }
       drifts[space]?.update(eye.camera, time);
-      if (egg) { egg.root.visible = space === "boss" && !!s.boss; if (egg.root.visible) egg.pose(s.boss!, dt, s.rocket.pos); }
+      if (egg) { egg.root.visible = space === "boss" && !!s.boss; if (egg.root.visible) {
+        egg.pose(s.boss!, dt, s.rocket.pos);
+        // Far away it is drawn a little larger, so that its face can be read. Beside the rocket it has its true size.
+        const b = s.boss!.pos, big = 0.18 * smooth((-b[2] - 3) / 8); egg.root.scale.setScalar(1 + big); egg.root.position.set(-b[0] * big, -b[1] * big, -b[2] * big);
+      } }
       if (fx) {
-        fx.fires(s.fires, threat, high); fx.jet(s.jet); fx.smoke(s.opening); 
+        fx.fires(s.fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(s.opening, call); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
         const start = s.phase === "launch", boost = Math.min(1, (s.boost ?? 0) * 2), power = start ? 0.12 + s.launchRing * 0.6 : 0.42 + s.rocket.speed / 26 + boost * 0.5;
         const [e, b] = [tuple(hero.engine, engineAt), tuple(hero.back, engineBack)]; fx.engine(e, b, power);
         if (space === "climb" && s.rocket.pos[1] < 7) fx.launchCloud(PAD_FLOOR, UP, (start ? s.launchRing * 0.7 : 1) * Math.max(0, 1 - s.rocket.pos[1] / 7));
@@ -164,18 +186,21 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         case "fireSmaller": eye.kick(0.25, 0); break;
         case "fireFed": eye.kick(0, 0.25); fx?.burst("sparks", ev.pos, up(ev.pos), 0.8); break;
         case "houseLost": { const d = place.houses[ev.house]?.dir; if (d) fx?.burst("poof", surfacePoint(place, d), d, 1.4); break; }
-        case "bossHit": eye.kick(1, 0.5); fx?.burst(ev.stage > 0 ? "shell" : "sparks", ev.pos, front, 1.1); break;
+        case "bossHit": eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.6], 3.6); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("stars", [ev.pos[0], ev.pos[1] + 1.2, ev.pos[2] + 0.5], UP, 1.8); fx?.burst("shell", ev.pos, front, ev.stage > 0 ? 1.2 : 0.7); break;
         case "bossWrong": fx?.burst("poof", ev.pos, front, 0.6); break;
         case "bossDone": eye.kick(1.4, 0.6); if (state.boss) { fx?.burst("shell", state.boss.pos, front, 1.6); fx?.burst("stars", state.boss.pos, front, 1.4); } break;
         case "bump": eye.kick(0, 0.45); fx?.burst("poof", ev.pos, up(ev.pos), 0.5); break;
-        case "hurt": eye.kick(0, 1); fx?.burst("sparks", ev.pos, up(ev.pos), 1); break;
+        case "hurt": eye.kick(0, 2.6); hero.hit(); fx?.burst("sparks", ev.pos, up(ev.pos), 1.5); fx?.burst("shock", ev.pos, up(ev.pos), 0.8); break;
+        case "heal": fx?.burst("stars", ev.pos, up(ev.pos), 1.6); break;
         case "wash": fx?.burst("splash", r.pos, r.up, 0.6); break;
         case "give": fx?.burst("confetti", ev.pos, up(ev.pos), 0.8); fx?.burst("stars", ev.pos, up(ev.pos), 0.5); break;
         case "party": { const p = unit(state.partyFrom), at: V3 = [p[0] * (GLOBE_R + 3), p[1] * (GLOBE_R + 3), p[2] * (GLOBE_R + 3)]; eye.kick(0.8, 0); fx?.burst("confetti", at, p, 1.6); fx?.burst("snow", at, p, 1.5); break; }
       }
     },
     project(p) { v.set(...p).project(eye.camera); return v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 ? null : [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]; },
+    pick(x, y, reach) { return !live ? null : (reach && now1 ? finger.thing(x, y, reach, eye.still, space, now1, place) : null) ?? finger.at(x, y, eye.still, space, now1, place); },
     resize(w, h, ratio) { eye.camera.aspect = w / h; picture.resize(w, h, ratio); },
+    setSide(side) { eye.setSide(side); },
     setTier(t) { tier = t; picture.setTier(t, false); sky.setTier(t); globe?.setTier(t); fx?.setTier(t); },
     setCalm(on) { calm = on; egg?.setCalm(on); fx?.setCalm(on); },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, programs: renderer.info.programs?.length ?? 0 }),

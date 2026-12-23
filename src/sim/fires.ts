@@ -46,10 +46,10 @@ function put(w: World, dir: Dir, size: number, source: number, more: Partial<Bur
 }
 
 export function lightFires(w: World) {
-  const less = w.s.setup.losses ? AGAIN_SMALLER : 0;
+  const part = w.s.setup.losses ? AGAIN_SMALLER : 1;
   w.burns.clear();
   w.s.fires = w.rules.def.fires.flatMap((f, i) => {
-    const size = Math.max(1, f.size - less), way = f.way;
+    const size = Math.max(1, f.size * part), way = f.way;
     if (way?.kind !== "group") return [put(w, f.dir, size, i, { way })];
     return Array.from({ length: way.count }, (_, n) => put(w, beside(f.dir, way.spread, (n * 2 * Math.PI) / way.count), size, i, { way, most: Math.max(GROUP_MOST, size) }));
   });
@@ -67,7 +67,7 @@ export function stepFires(w: World) {
 }
 
 function creep(w: World, f: Fire, to: Dir, speed: number) {
-  if (f.size === 0 || f.wet > 0.1) return;
+  if (f.size === 0 || f.wet > 0.1 || w.calm.has(f.id)) return;
   const def = w.rules.def, dir = norm(f.pos), left = angle(dir, to), by = (speed * STEP) / GLOBE_R / w.tune.growSlow;
   if (left < 0.01) return;
   const next = norm(rotate(dir, norm(cross(dir, to)), Math.min(left, by)));
@@ -102,7 +102,7 @@ function leap(w: World, f: Fire, b: Burn, to: Dir) {
 
 /** A flame that is out glows on. A burning neighbour that nobody sprays draws breath and lights it again. */
 function relight(w: World, f: Fire, b: Burn, again: number) {
-  if (f.size > 0) { b.t = 0; return; }
+  if (f.size > 0 || !again) { b.t = 0; return; }
   const by = w.s.fires.find((x) => x !== f && x.source === f.source && x.size > 0 && x.wet < 0.3);
   if (!by) return; // all are out, or water holds them back
   b.t += STEP;

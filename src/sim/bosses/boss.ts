@@ -16,10 +16,14 @@ export type BossRules = {
    * The boss changes its own state. The frame sends the events.
    */
   hit(w: World, tool: Tool, pos: V3): "hurt" | "wrong" | "none";
-  /** Water or flame touches the body in this step. `power` 0 to 1. */
-  spray(w: World, tool: "water" | "fire", power: number): "wrong" | "none" | "wash";
+  /** Water or flame touches the body in this step, at `at`. `power` 0 to 1. */
+  spray(w: World, tool: "water" | "fire", power: number, at: V3): "wrong" | "none" | "wash";
   /** A shot piece of land floats in front of the rocket now. Leave out when the boss has no use for it: then it drifts off. */
   placed?(w: World, pos: V3): void;
+  /** Special places of the body for the light pull, now: eyes for water, a stalk for a shot. Without it, or when none is near, the pull goes to the body. */
+  aims?(w: World, tool: "spray" | "shot"): V3[];
+  /** Water in the sign spoils the attack. Hints and scripted players use it. */
+  wet?: boolean;
   /** Half width and half height of the body that can be hit. */
   size: [number, number];
   /** The funny exit. */

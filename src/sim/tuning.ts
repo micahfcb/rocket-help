@@ -16,21 +16,28 @@ export const SPRINKLES_PER_BOOST = 10;
 // ---- water
 export const TANK_TIME = 4;
 export const REFILL_TIME = 3;
+/** Who holds the button on an empty tank also gets water again, only slower: it fills to HELD_FULL, and then sprays. */
+export const REFILL_HELD = 7;
+export const HELD_FULL = 0.4;
 /** The pump needs this long after letting go. Quick taps never fill the tank. */
 export const REFILL_WAIT = 0.35;
 export const SPRAY_PER_SIZE = 0.8;
 export const REACH = 6; // distance along the ground from the rocket to the landing point
-export const PULL_ALONG = 1.9; // how far the light pull corrects the distance
-export const PULL_SIDE = 0.42; // and the direction, in radians
-export const LOOK_R = 10; // while water runs and nobody steers, the nose turns to a fire this near
-export const LOOK_SIDE = 2.2; // and this far to the side, in radians
+export const PULL_ALONG = 3.4; // how far the pull corrects the distance
+export const PULL_SIDE = 1.1; // and the direction, in radians: the water finds the nearest fire
+export const LOOK_R = 12; // while nobody steers, the nose turns to a fire this near
+export const LOOK_SIDE = 4; // to all sides
+/** Water that touches any part of the flame works this well. The root gives 1. */
+export const ANY_PART = 0.65;
+/** A fire that got water does not grow or move again for this long. */
+export const CALM_AFTER = 6;
 
 // ---- fire
 export const FIRE_MAX = 5;
 export const GROUP_MOST = 2; // the flames of a group stay small
 export const LEAP_AT = 0.5; // of the size at the start
-export const LEAP_SIGN = 1.9; // the sound of the breath is this long
-export const LEAP_TIME = 0.75;
+export const LEAP_SIGN = 2.8; // it draws breath
+export const LEAP_TIME = 1.3;
 export const LEAP_HIGH = 3.4;
 export const SPARK = 1;
 export const RELIGHT = 0.6; // size of a flame that a neighbour lit again
@@ -39,25 +46,25 @@ export const rootRadius = (size: number) => 0.7 + 0.16 * size;
 /** Closer than this, the flames touch the rocket. */
 export const burnRadius = (size: number) => 1.3 + 0.14 * size;
 export const HEAT_TIME = 20;
-/** After a loss the outside fires start this much smaller: the way back is short. */
-export const AGAIN_SMALLER = 1;
+/** After a loss the outside fires start at this share of their size. */
+export const AGAIN_SMALLER = 0.85;
 /** When nothing burns outside and the player still looks for the way in, sprinkles lead there after this time. */
 export const TRAIL_AFTER = 3;
 export const HOUSE_RISK = 4.6; // a fire this near to a house scorches it
-export const HOUSE_TIME = 6.2; // at size 3. A bigger fire is faster
+export const HOUSE_TIME = 18; // at size 3. A bigger fire is faster, a small one slower: the first house of the pink planet falls after about 20 s
 export const BLOW_R = 4.6; // a hidden fire blows a ring of flame this far
 export const BLOW_EVERY = 5;
 export const BLOW_SIGN = 1.9;
 
 // ---- rocket
 export const SAFE_TIME = 1.5;
-export const PICK_R = 1.7;
+export const PICK_R = 2.2;
 export const SHOTS = 3;
 export const SHOT_GAP = 0.45;
 export const SHOT_SPEED: Record<Exclude<Tool, "water" | "fire">, number> = { wheel: 24, star: 42, ornament: 22, land: 16 };
 
 // ---- presents
-export const PRESENT_TIME = 30;
+export const PRESENT_TIME = 60;
 export const GIVE_R = 4.6;
 export const PARTY_TIME = 3.5;
 
@@ -76,21 +83,27 @@ export type Tune = {
   /** Added to every sign and to every opening of a boss. */
   signMore: number;
   openMore: number;
+  /** The planet gets hot this much slower. */
+  heatSlow: number;
 };
 
-export function tune(setup: LevelSetup): Tune {
+/** How forgiving a place is. The first planets give more of everything. */
+export type Gentle = { hearts?: number; tank?: number; sign?: number; open?: number; heat?: number };
+
+export function tune(setup: LevelSetup, gentle: Gentle = {}): Tune {
   const has = (p: string) => setup.powers.includes(p as never);
   const kind = (setup.losses >= 2 ? 1 : 0) + (setup.help < 0 ? 0.6 : setup.help > 0 ? -0.5 : 0);
   return {
-    maxHearts: HEARTS + (has("heart") ? 1 : 0),
-    tankTime: TANK_TIME * (has("tank") ? 1.5 : 1),
+    maxHearts: (gentle.hearts ?? HEARTS) + (has("heart") ? 1 : 0),
+    tankTime: (gentle.tank ?? TANK_TIME) * (has("tank") ? 1.5 : 1),
     reach: has("reach") ? 1.4 : 1,
     slots: has("slot") ? 3 : 2,
     split: has("split") ? 1.6 : 1,
     pick: PICK_R * (has("magnet") ? 2.4 : 1),
     climbTime: setup.losses > 0 ? CLIMB_TIME_AGAIN : CLIMB_TIME,
     growSlow: 1 + 0.35 * Math.max(0, kind),
-    signMore: 0.4 * kind,
-    openMore: 1.5 * kind,
+    signMore: (gentle.sign ?? 0) + 0.4 * kind,
+    openMore: (gentle.open ?? 0) + 1.5 * kind,
+    heatSlow: gentle.heat ?? 1,
   };
 }

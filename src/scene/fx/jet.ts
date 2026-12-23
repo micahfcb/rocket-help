@@ -3,7 +3,7 @@
  *
  * The ribbon remembers. Every part of the water left the nose a moment ago, so its place comes from where the nose and
  * the target were at that moment. A turning rocket therefore swings the jet like a real hose, a new jet shoots out from
- * the nose, and a closed one flies away to its end. Pressure changes travel along the water in the same way.
+ * the nose, and a closed one flies away to its end. The swing has a limit, so a hard turn never makes a hook. Pressure changes travel along the water in the same way.
  */
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial, Vector3 } from "three";
 import type { Jet } from "../../contract.ts";
@@ -13,6 +13,8 @@ import { look } from "../shade.ts";
 const PARTS = 30, PAST = 96;
 /** Seconds from the nose to the target at full pressure. */
 export const FLIGHT = 0.2;
+/** How far the water may swing behind a turn, as a part of its way from the nose. */
+const SWING = 0.16;
 
 const vertexShader = /* glsl */ `
 ${FX_VERTEX}
@@ -119,6 +121,7 @@ export class JetRibbon {
     let at = this.newest, back = 1;
     const first = this.newest * 8;
     const press = past[first + 7], slow = FLIGHT * (1 + 0.9 * (1 - press));
+    const ax = past[first + 1], ay = past[first + 2], az = past[first + 3], bx = past[first + 4] - ax, by = past[first + 5] - ay, bz = past[first + 6] - az, now1 = Math.hypot(bx, by, bz);
     for (let i = 0; i <= PARTS; i++) {
       const s = i / PARTS, when = now - s * slow;
       // Walk back to the two remembered frames around this moment.
@@ -129,13 +132,15 @@ export class JetRibbon {
       const m = (c: number) => past[a + c] + (past[b + c] - past[a + c]) * k;
       const fx = m(1), fy = m(2), fz = m(3), tx = m(4), ty = m(5), tz = m(6), dx = tx - fx, dy = ty - fy, dz = tz - fz, l = Math.hypot(dx, dy, dz);
       if (i === 0) this.length = l;
+      // How far this part lags behind the line of now, at most a part of its way.
+      let gx = fx + dx * s - ax - bx * s, gy = fy + dy * s - ay - by * s, gz = fz + dz * s - az - bz * s; const lag = Math.hypot(gx, gy, gz), most = SWING * now1 * s, keep = lag > 1e-5 ? (most * Math.tanh(lag / Math.max(most, 1e-4))) / lag : 0; gx *= keep; gy *= keep; gz *= keep;
       const g = look.uGlobe.value > 0.5; let ux = 0, uy = 1, uz = 0;
       if (g) { const mx = fx + tx, my = fy + ty, mz = fz + tz, q = Math.hypot(mx, my, mz) || 1; ux = mx / q; uy = my / q; uz = mz / q; }
       // Less pressure, slower water, higher bow.
-      const bow = Math.min(l * (0.13 + 0.12 * (1 - press)), 2.2) * 4 * s * (1 - s);
+      const bow = Math.min(now1 * (0.13 + 0.12 * (1 - press)), 2.2) * 4 * s * (1 - s);
       const sway = Math.sin(now * 9 - s * 7) * 0.05 * s * (1.2 - s) * Math.min(l, 8) * 0.25;
       const o = i * 4;
-      line[o] = fx + dx * s + ux * bow + sway * uy; line[o + 1] = fy + dy * s + uy * bow + sway * uz; line[o + 2] = fz + dz * s + uz * bow + sway * ux; line[o + 3] = p;
+      line[o] = ax + bx * s + gx + ux * bow + sway * uy; line[o + 1] = ay + by * s + gy + uy * bow + sway * uz; line[o + 2] = az + bz * s + gz + uz * bow + sway * ux; line[o + 3] = p;
       if (p > 0.1) this.flying = true;
     }
     this.arrives = line[PARTS * 4 + 3];

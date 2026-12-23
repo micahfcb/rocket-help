@@ -7,7 +7,7 @@ import { afterLoss, afterWin, loadProgress, nextPlace, saveProgress, setupFor, s
 import { firstTier, lowerTier } from "./game/tier.ts";
 import { Gift, Hud, Loading, Loss, Pause, Result, Rockets, SettingsScreen, SolarMap, Stage, Title } from "./game/screens.ts";
 import { createLevel } from "./sim/level.ts";
-import { placeRules } from "./sim/places.ts";
+import { openForTests, placeRules } from "./sim/places.ts";
 import { connectSound } from "./ui/index.ts";
 import { noButtons, type HudHandle, type StageSize } from "./ui/api.ts";
 
@@ -15,10 +15,14 @@ export type AppProps = {
   makeScene(canvas: HTMLCanvasElement, options: { tier: Tier }): Promise<SceneApi> | SceneApi;
   makeAudio(): AudioApi;
 };
-type Over = { goals: { saved: boolean; noHouseLost: boolean; allPresents: boolean }; power?: Power; to: "boss" | "heat" };
+type Over = { goals: { saved: boolean; noHouseLost: boolean; allPresents: boolean }; power?: Power; to: "boss" | "heat"; dry?: boolean };
 type View =
   | { at: "title" } | { at: "map" } | { at: "loading"; progress: number }
   | { at: "play" } | { at: "pause" } | { at: "gift"; offer: [Power, Power] } | { at: "result"; over: Over } | { at: "loss"; over: Over };
+
+/** Only on the development server: ?place=ice opens a place that is written and not published yet, and the title leads there. */
+const TRY = import.meta.env.DEV ? (new URLSearchParams(location.search).get("place") as PlaceId | null) : null;
+if (TRY) openForTests(TRY);
 
 /** After the level is decided, the last picture stays for this long before the screen comes. */
 const LOSS_WAIT = 1900, WIN_WAIT = 500;
@@ -47,7 +51,7 @@ export function App({ makeScene, makeAudio }: AppProps) {
       setView({ at: "loading", progress: 0 });
       game.scene ??= await makeScene(canvas.current!, { tier: game.tier });
       const s = size.current!, { settings } = now.current;
-      game.scene.resize(s.w, s.h, s.ratio); game.scene.setCalm(settings.calm); game.scene.setTier(game.tier);
+      game.scene.resize(s.w, s.h, s.ratio); game.scene.setCalm(settings.calm); game.scene.setSide?.(settings.side); game.scene.setTier(game.tier);
       const def = placeRules(place).def;
       // Sound never holds the picture back.
       void sound.prepare(place, def.boss);
@@ -68,7 +72,8 @@ export function App({ makeScene, makeAudio }: AppProps) {
       }
       if (ev.e === "lost") {
         keep(afterLoss(now.current, place));
-        finish(() => ({ at: "loss", over: { goals: { ...s.goals }, to: s.lostTo ?? "heat" } }), LOSS_WAIT);
+        const over: Over = { goals: { ...s.goals }, to: s.lostTo ?? "heat", dry: s.lostTo === "heat" && (s.dry ?? 0) > 1 / 3 };
+        finish(() => ({ at: "loss", over }), LOSS_WAIT);
       }
       // A slower picture steps down between phases, where a hitch does not hurt.
       if (ev.e === "phase" && slow.current && ev.phase !== "boss") { slow.current = false; const t = lowerTier(game.tier); if (t !== game.tier) { game.tier = t; game.ready = `${place} ${setup.rocket} ${t}`; game.scene!.setTier(t); } }
@@ -115,7 +120,7 @@ export function App({ makeScene, makeAudio }: AppProps) {
   }, [buttons, game, pause]);
 
   const { settings, learned, rocket } = progress;
-  useEffect(() => { audio.current!.setMusic(settings.music); audio.current!.setEffects(settings.effects); game.scene?.setCalm(settings.calm); }, [game, settings]);
+  useEffect(() => { audio.current!.setMusic(settings.music); audio.current!.setEffects(settings.effects); game.scene?.setCalm(settings.calm); game.scene?.setSide?.(settings.side); }, [game, settings]);
 
   // The loop drives the sound during a level. Here: the music of the title and the map, and the end of a level goes on.
   const quiet = view.at === "title" || view.at === "map", over = view.at === "result" || view.at === "loss";
@@ -139,13 +144,13 @@ export function App({ makeScene, makeAudio }: AppProps) {
       )}
       {sheet === "rockets" ? <Rockets rocket={rocket} onPick={(r) => { keep({ ...now.current, rocket: r }); setSheet(null); }} onBack={() => setSheet(null)} />
         : sheet === "settings" ? <SettingsScreen settings={settings} onChange={(s) => keep({ ...now.current, settings: s })} onBack={() => setSheet(null)} />
-        : view.at === "title" ? <Title onPlay={() => (Object.keys(progress.saved).length ? toMap() : void start("pink"))} onSettings={() => setSheet("settings")} onRockets={() => setSheet("rockets")} />
+        : view.at === "title" ? <Title onPlay={() => (TRY ? void start(TRY) : Object.keys(progress.saved).length ? toMap() : void start("pink"))} onSettings={() => setSheet("settings")} onRockets={() => setSheet("rockets")} />
         : view.at === "map" ? <SolarMap stops={stops(progress)} at={nextPlace(progress) ?? place} rocket={rocket} onGo={(p) => void start(p)} onRockets={() => setSheet("rockets")} onSettings={() => setSheet("settings")} />
         : view.at === "loading" ? <Loading progress={view.progress} rocket={rocket} />
         : view.at === "pause" ? <Pause onContinue={resume} onAgain={() => void start(place)} onMap={toMap} onSettings={() => setSheet("settings")} />
         : view.at === "gift" ? <Gift offer={view.offer} rocket={rocket} onChoose={(p) => game.level?.choose(p)} />
         : view.at === "result" ? <Result place={place} rocket={rocket} goals={view.over.goals} power={view.over.power} onNext={next} onAgain={() => void start(place)} />
-        : view.at === "loss" ? <Loss to={view.over.to} boss={placeRules(place).def.boss} place={place} rocket={rocket} onAgain={() => void start(place)} onMap={toMap} />
+        : view.at === "loss" ? <Loss to={view.over.to} dry={view.over.dry} boss={placeRules(place).def.boss} place={place} rocket={rocket} onAgain={() => void start(place)} onMap={toMap} />
         : null}
     </Stage>
   );

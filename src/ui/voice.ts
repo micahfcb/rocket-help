@@ -1,10 +1,12 @@
-import type { Hint } from "../contract.ts";
+import type { Found, Hint } from "../contract.ts";
 
-/** At most four words. The hand shows the same thing, so nothing is lost without a voice. */
+/** Short. The hand shows the same thing, so nothing is lost without a voice. */
 export const HINT_LINES: Record<Hint, string> = {
-  steer: "Drag to fly!", launch: "Hold, then let go!", water: "Hold to spray!", root: "Aim down low!", refill: "Let go. It fills!",
-  smoke: "Follow the smoke!", goIn: "Fly inside!", pickup: "Catch it!", slot: "Tap to throw!", dodge: "Fly away!", give: "Bring the presents!",
+  steer: "Point where to fly!", launch: "Hold, then let go!", water: "Hold to spray!", root: "Aim down low!", refill: "Let go. It fills!",
+  smoke: "The fire is hiding in the cave!", goIn: "Tap the cave!", pickup: "Tap it to catch it!", slot: "Throw it now!", dodge: "Hide behind a rock!", give: "Tap a kid!",
 };
+/** Said when it flies into its button. */
+export const NAMES: Record<Found, string> = { wheel: "Wheel!", star: "Star!", ornament: "Ball!", land: "Rock!" };
 
 /** The voice belongs to the sound effects. The stage passes the switch on. */
 let allowed = true;

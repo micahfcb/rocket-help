@@ -7,6 +7,7 @@ import { dist, norm } from "../src/sim/math.ts";
 import { offer } from "../src/sim/phases/presents.ts";
 import { carry, hurt } from "../src/sim/world.ts";
 import { FIRE, IDLE, WATER, at, count, has, moveTo, press } from "./help/sim.ts";
+import { PRESENT_TIME } from "../src/sim/tuning.ts";
 
 const near = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, expected ${b}`);
 /** A planet with one fire, straight ahead of the hovering rocket at `d` metres. */
@@ -29,11 +30,11 @@ test("launch: a full ring gives a boost, a bad release still flies", () => {
   assert.ok(good.s.boost! > 1); assert.equal(bad.s.boost, 0);
 });
 
-test("tank: 4 s of spray, then it drips, and it does not refill while held", () => {
+test("tank: 6 s of spray on pink, then it drips and says why, and it fills slowly while held", () => {
   const g = at("boss"); g.s.tank = 1;
-  const ev = g.run(3.9, WATER); assert.ok(g.s.tank > 0); assert.ok(!has(ev, "empty"));
-  assert.ok(has(g.run(0.2, WATER), "empty"));
-  g.run(5, WATER); assert.equal(g.s.tank, 0); assert.ok(g.s.jet.pressure < 0.2);
+  const ev = g.run(5.9, WATER); assert.ok(g.s.tank > 0); assert.ok(!has(ev, "empty"));
+  assert.ok(has(g.run(0.2, WATER), "empty")); g.run(1, WATER); assert.ok(g.s.jet.pressure < 0.2); assert.equal(g.s.why, "empty");
+  g.run(2.2, WATER); assert.ok(g.s.jet.pressure > 0.5, "it sprays again"); g.run(1); assert.equal(g.s.why, null);
 });
 test("tank: full again about 3 s after letting go", () => {
   const g = at("boss"); g.s.tank = 0; g.run(0.1, WATER);
@@ -41,7 +42,7 @@ test("tank: full again about 3 s after letting go", () => {
 });
 test("tank: quick taps never fill it", () => {
   const g = at("boss"); g.s.tank = 0.5; let i = 0;
-  g.run(5, () => (i++ % 20 < 10 ? WATER : IDLE)); assert.ok(g.s.tank < 0.05);
+  g.run(9, () => (i++ % 20 < 10 ? WATER : IDLE)); assert.ok(g.s.tank < 0.1);
 });
 test("tank: a lake fills it at once", () => {
   const g = at("arrive"); g.run(3); g.s.tank = 0;
@@ -54,9 +55,14 @@ test("fire: one full tank puts out the biggest fire, and one size costs 0.8 s", 
   const one = oneFire(3); one.run(0.5, WATER); const was = one.fire.size; one.run(0.8, WATER); near(was - one.fire.size, 1, 0.05, "size per 0.8 s");
   const big = oneFire(5); const ev = big.run(4, WATER); assert.equal(big.fire.size, 0); assert.ok(has(ev, "fireOut"));
 });
-test("fire: only the root counts", () => {
-  const g = oneFire(4, 2.3); // too near: the water passes over the root
-  g.run(0.25, WATER); assert.ok(g.fire.miss > 0.6, "the tips get wet"); assert.ok(g.fire.size > 3.9);
+test("fire: water that touches any part makes it smaller, from near, from far, and from the side", () => {
+  for (const d of [3.2, 4.5, 6, 8, 9.5]) { const g = oneFire(4, d), ev = g.run(2, WATER); assert.ok(g.fire.size < 3, `from ${d} m: ${g.fire.size}`); assert.ok(has(ev, "fireSmaller")); }
+});
+test("fire: after water it does not grow again for 6 s", () => {
+  const g = oneFire(3); g.run(0.8, WATER); const was = g.fire.size; g.run(5.5); near(g.fire.size, was, 0.01, "calm"); g.run(5); assert.ok(g.fire.size > was + 0.1);
+});
+test("fire: nobody steers, and the nose turns to the nearest one by itself", () => {
+  const g = oneFire(4, 6), o = (g.w.own.globe as { orbit: { f: { nose: number[] } } }).orbit; o.f.nose = o.f.nose.map((x) => -x); g.run(1.2); assert.ok(has(g.run(1.5, WATER), "fireSmaller"));
 });
 test("fire: water beside it does nothing", () => {
   const g = oneFire(3, 14); g.run(1.5, WATER); assert.ok(g.fire.size >= 3);
@@ -74,16 +80,17 @@ test("fire: flames burn, and push the rocket away", () => {
   const g = oneFire(5, 1), was = g.s.rocket.pos; const ev = g.run(0.5); assert.equal(count(ev, "hurt"), 1); assert.ok(dist(was, g.s.rocket.pos) > 1);
 });
 
-test("heat: all fires at size 5 for 20 s lose the level", () => {
+test("heat: all fires at size 5 for 40 s lose the pink level, and never while water runs", () => {
+  const wet = at("arrive"); wet.run(3); for (let i = 0; i < 60; i++) { for (const f of wet.s.fires) f.size = 5; wet.s.tank = 1; wet.run(1, WATER); } assert.equal(wet.s.phase, "planet");
   const g = at("arrive"); g.run(3); for (const f of g.s.fires) f.size = 5;
-  g.run(19.5); assert.equal(g.s.phase, "planet"); assert.ok(g.s.heat > 0.9);
-  g.run(1); assert.equal(g.s.phase, "lost"); assert.equal(g.s.lostTo, "heat");
+  g.run(39); assert.equal(g.s.phase, "planet"); assert.ok(g.s.heat > 0.9);
+  g.run(2); assert.equal(g.s.phase, "lost"); assert.equal(g.s.lostTo, "heat");
 });
 test("heat: falls again when the fires get smaller", () => {
   const g = at("arrive"); g.run(3); for (const f of g.s.fires) f.size = 1; g.s.heat = 0.5; g.run(2); assert.ok(g.s.heat < 0.3);
 });
 test("houses: a fire beside them costs the goal, and never the level", () => {
-  const g = at("arrive"); const ev = g.run(16); assert.ok(has(ev, "houseLost")); assert.equal(g.s.goals.noHouseLost, false); assert.equal(g.s.phase, "planet");
+  const g = at("arrive"); const early = g.run(17); assert.ok(!has(early, "houseLost"), "nobody loses a house in the first 15 s"); const ev = g.run(14); assert.ok(has(ev, "houseLost")); assert.equal(g.s.goals.noHouseLost, false); assert.equal(g.s.phase, "planet");
   const calm = at("arrive"); for (const f of calm.s.fires) f.size = 1; calm.run(12); assert.equal(calm.s.goals.noHouseLost, true);
 });
 test("the way in stays shut while anything burns outside, and then opens", () => {
@@ -121,7 +128,7 @@ test("weapons: the replaced one floats off and can be caught again", () => {
 });
 
 test("hearts: a hit costs one, then 1.5 s of safety", () => {
-  const { w, s, run } = at("boss"); assert.ok(hurt(w, "test", "boss")); assert.ok(!hurt(w, "test", "boss")); assert.equal(s.hearts, 3);
+  const { w, s, run } = at("boss"); assert.ok(hurt(w, "test", "boss")); assert.ok(!hurt(w, "test", "boss")); assert.equal(s.hearts, 4);
   run(1.4); assert.ok(!hurt(w, "test", "boss")); run(0.2); assert.ok(hurt(w, "test", "boss"));
 });
 test("hearts: none left is a loss, with its reason", () => {
@@ -129,7 +136,7 @@ test("hearts: none left is a loss, with its reason", () => {
   assert.equal(s.phase, "lost"); assert.equal(s.lostTo, "boss"); assert.ok(!has(ev, "won"));
 });
 test("hearts and tank are full when the boss arrives", () => {
-  const g = at("inside"); g.s.hearts = 1; g.s.tank = 0; g.s.fires[0].size = 0; g.run(9); assert.equal(g.s.phase, "bossIntro"); assert.equal(g.s.hearts, 4); assert.equal(g.s.tank, 1);
+  const g = at("inside"); g.s.hearts = 1; g.s.tank = 0; g.s.fires[0].size = 0; g.run(9); assert.equal(g.s.phase, "bossIntro"); assert.equal(g.s.hearts, 5); assert.equal(g.s.tank, 1);
 });
 test("the climb never takes the last heart", () => {
   for (let seed = 0; seed < 6; seed++) { const g = at("climb", {}, seed); g.s.hearts = 1; g.run(45, IDLE, () => g.s.phase !== "climb"); assert.equal(g.s.hearts, 1); }
@@ -144,13 +151,13 @@ for (const [power, works] of POWERS) test(`power "${power}" changes the play`, (
 
 test("quiet help: a short climb after one loss, longer openings and slower fires after two", () => {
   const t = (losses: number, help = 0) => at("launch", { losses, help }).w.tune;
-  assert.equal(t(0).climbTime, 40); assert.equal(t(1).climbTime, 25); assert.equal(t(0).openMore, 0);
-  assert.ok(t(2).openMore > 0 && t(2).signMore > 0 && t(2).growSlow > 1); assert.ok(t(0, 1).signMore < 0, "three wins in a row make it harder");
+  assert.equal(t(0).climbTime, 40); assert.equal(t(1).climbTime, 25); assert.equal(t(0).openMore, 1.5);
+  assert.ok(t(2).openMore > 1.5 && t(2).signMore > t(0).signMore && t(2).growSlow > 1); assert.ok(t(0, 1).signMore < t(0).signMore, "three wins in a row make it harder");
 });
 
 test("presents: ten kids, every gift counts, and the goal needs all", () => {
   const g = at("presents"); assert.equal(g.s.presents.total, 10);
-  g.run(35); assert.equal(g.s.phase, "gift"); assert.equal(g.s.goals.allPresents, false);
+  g.run(PRESENT_TIME + 5); assert.equal(g.s.phase, "gift"); assert.equal(g.s.goals.allPresents, false);
 });
 test("gift: two different new powers, one is taken, then the level is won", () => {
   const g = at("gift"); const [a, b] = g.s.offer!; assert.notEqual(a, b);

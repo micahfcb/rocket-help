@@ -3,7 +3,7 @@
  * between two spaces there is a cut. Kicks and shakes are added last and never enter the smoothing.
  */
 import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from "three";
-import type { LevelState, Phase, PlaceDef } from "../contract.ts";
+import type { LevelState, Phase, PlaceDef, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
 import { caveZ, tunnelCentre } from "../sim/cave.ts";
 
@@ -24,42 +24,89 @@ const pose = (): Pose => ({ eye: new Vector3(), at: new Vector3(), up: new Vecto
 /** Metres behind, above, ahead of the rocket that the view looks at, sideways, and the lens. Fitted on the hero picture. */
 export const GLOBE_VIEW = { back: 7.4, high: 6.7, ahead: 3.4, drop: 2.5, side: 2.1, fov: 42 };
 
+/** The last picture: metres over the ground and behind the middle of the village, height of the point it looks at, lens. */
+export const WIN_VIEW = { high: 9.5, back: 13, at: 0.5, fov: 40 };
+
+/** The short film of the cave: seconds to go there, to rest and to come back. */
+const FILM = { go: 1, rest: 1.6, back: 0.9 };
+/** The eye follows the rocket softly, so that what lies under a resting finger stays there: how fast, per second, for the place and for the turn, and the largest turn in radians per second. */
+const SOFT = { place: 5, turn: 3.2, most: 0.9 };
+
 export type Eye = {
   camera: PerspectiveCamera;
+  /** The same view without kicks and shakes, for the finger. */
+  still: PerspectiveCamera;
   place(state: LevelState, place: PlaceDef, dt: number, calm: boolean): void;
   /** A short push. `along` metres toward the rocket, `shake` 0 to 1. */
   kick(along: number, shake: number): void;
   cut(): void;
+  /** On the globe: flies over the ground to a place, rests there, and comes back to the rocket. */
+  show(pos: V3, normal: V3, place: PlaceDef): void;
+  /** The side of the buttons. The boss fight stands in the free part beside them. */
+  setSide(side: "left" | "right"): void;
 };
+
+/** The half size of the picture in the boss fight: the whole arena, in metres where the rocket flies. The buttons take the outer part of one side, so the middle of the view moves by SHIFT of half the width. */
+const BOSS = { wide: 12.5, high: 7.2, fov: 26, shift: 0.3 };
+
+/** The middle of the houses that stand together, seen from the side of the sun. The last picture is taken there. */
+function villageOf(place: PlaceDef): { up: Vector3; way: Vector3 } {
+  const dirs = place.houses.map((h) => new Vector3(...h.dir)), near = (a: Vector3) => dirs.filter((b) => a.angleTo(b) * GLOBE_R < 7.5), group = dirs.map(near).sort((a, b) => b.length - a.length)[0] ?? [new Vector3(...place.arrive.dir)];
+  const up = group.reduce((sum, d) => sum.add(d), new Vector3()).normalize();
+  return { up, way: new Vector3(0, 1, 0).projectOnPlane(up).normalize() };
+}
 
 export function createEye(): Eye {
   const camera = new PerspectiveCamera(45, 1.6, 0.3, 400);
+  const still = new PerspectiveCamera();
   const want = pose(), last = pose(), gap = pose();
   const p = new Vector3(), u = new Vector3(), v = new Vector3(), s = new Vector3(), tilt = new Matrix4(), q = new Quaternion();
   const q3 = new Vector3(), lead = new Vector3(), before = new Vector3(), speed = new Vector3();
-  let phase: Phase | null = null, space: SpaceName = "climb", blend = 0, push = 0, shake = 0, wide = 0, fresh = true, clock = 0;
+  let phase: Phase | null = null, space: SpaceName = "climb", blend = 0, push = 0, shake = 0, wide = 0, fresh = true, clock = 0, buttons = 1, shift = 0, home: { of: PlaceDef; up: Vector3; way: Vector3 } | null = null;
 
-  const aim = (st: LevelState, place: PlaceDef) => {
+  const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let follows = false, hand = 1;
+  /** The place and the way that the eye believes in: behind those of the rocket by a small time. */
+  const follow = (dt: number) => {
+    u.copy(p).normalize();
+    if (!follows || near.distanceTo(p) > 9) { near.copy(p); way.copy(v); follows = true; return; }
+    u0.copy(near).normalize(); near.lerp(p, 1 - Math.exp(-SOFT.place * dt)); near.setLength(near.length() + (p.length() - near.length()) * 0.2);
+    // Carried over the round ground, then turned toward the way of the rules.
+    way.applyQuaternion(turned.setFromUnitVectors(u0, side1.copy(near).normalize())); way.addScaledVector(side1, -way.dot(side1)).normalize();
+    s.copy(v).addScaledVector(side1, -v.dot(side1)).normalize(); const gapOf = way.angleTo(s); if (gapOf < 1e-4) return;
+    const step = Math.min(gapOf * (1 - Math.exp(-SOFT.turn * dt)), SOFT.most * dt), sign = Math.sign(side1.dot(u0.crossVectors(way, s))) || 1; way.applyQuaternion(turned.setFromAxisAngle(side1, step * sign));
+  };
+
+  const aim = (st: LevelState, place: PlaceDef, dt: number) => {
     const r = st.rocket; p.set(...r.pos); want.up.set(0, 1, 0);
     if (space === "climb") {
       // Below and behind, looking up the path. The burning planet is the goal in the upper part.
-      want.eye.set(p.x * 0.74, p.y - 7.2, p.z * 0.6 + 5.4); want.at.set(p.x * 0.84, p.y + 5.4, p.z * 0.6 - 0.4);
+      want.eye.set(p.x * 0.5, p.y - 7.2, p.z * 0.6 + 5.4); want.at.set(p.x * 0.55, p.y + 5.4, p.z * 0.6 - 0.4);
       want.fov = 56;
       if (st.phase === "launch") { want.eye.set(p.x + 2.9, Math.max(p.y - 1.5, -0.55), p.z + 6.2); want.at.set(p.x - 0.35, p.y + 0.75, p.z); want.fov = 52; }
     } else if (space === "globe") {
-      u.copy(p).normalize(); v.set(...(r.view ?? r.nose)); v.addScaledVector(u, -v.dot(u)).normalize(); s.crossVectors(v, u);
+      u.copy(p).normalize(); v.set(...(r.view ?? r.nose)); v.addScaledVector(u, -v.dot(u)).normalize();
+      if (st.phase === "planet" || st.phase === "presents") { follow(dt); p.copy(near); u.copy(p).normalize(); v.copy(way); } else follows = false;
+      s.crossVectors(v, u); hand += (buttons - hand) * (dt ? 1 - Math.exp(-6 * dt) : 1);
       const g = GLOBE_VIEW, more = st.phase === "arrive" ? 1 + 0.5 * Math.max(0, 1 - st.t / 2.2) ** 2 : 1;
-      want.eye.copy(p).addScaledVector(v, -g.back * more).addScaledVector(u, g.high * more).addScaledVector(s, g.side * 0.5);
-      want.at.copy(p).addScaledVector(v, g.ahead).addScaledVector(u, -g.drop).addScaledVector(s, g.side);
+      want.eye.copy(p).addScaledVector(v, -g.back * more).addScaledVector(u, g.high * more).addScaledVector(s, g.side * 0.5 * hand);
+      want.at.copy(p).addScaledVector(v, g.ahead).addScaledVector(u, -g.drop).addScaledVector(s, g.side * hand);
       want.up.copy(u); want.fov = g.fov;
+      if (film.t < FILM.go + FILM.rest + FILM.back) {
+        film.t += dt; if (st.phase !== "planet") film.t = 99; else if (st.goal && st.goal.kind !== "cave" && film.t < FILM.go + FILM.rest) film.t = Math.max(FILM.go + FILM.rest, 0); // the player wants to go on
+        const k = MathUtils.smootherstep(film.t, 0, FILM.go) * (1 - MathUtils.smootherstep(film.t, FILM.go + FILM.rest, FILM.go + FILM.rest + FILM.back)), far = u.angleTo(film.stand);
+        const stop = far * k; side1.crossVectors(u, film.stand).normalize(); turned.setFromAxisAngle(side1, stop); u0.copy(u).applyQuaternion(turned); q3.copy(film.up).addScaledVector(u0, -film.up.dot(u0)).normalize(); // up and ahead there
+        const high = GLOBE_R + 7.6 + 5 * Math.sin(k * Math.PI) * Math.min(1, far), soft = MathUtils.smoothstep(k, 0, 0.45);
+        want.eye.lerp(side1.copy(u0).multiplyScalar(high).addScaledVector(q3, -3), soft).setLength(MathUtils.lerp(want.eye.length(), Math.hypot(high, 3), soft)); want.at.lerp(side1.copy(film.up).multiplyScalar(GLOBE_R + 3.4), soft); want.up.lerp(u0, soft).normalize();
+      }
       if (st.phase === "arrive") {
         // Coming in from space: the eye is behind the rocket on the line to the planet, then swings into the flight over the ground.
         const k = MathUtils.smoothstep(p.length(), GLOBE_R + 7, GLOBE_R + 26);
         want.eye.lerp(q3.copy(p).addScaledVector(u, 7.5).addScaledVector(v, -4.2).addScaledVector(s, 1.6), k); want.at.lerp(q3.copy(p).multiplyScalar(0.55).addScaledVector(v, 3), k); want.up.lerp(v, k).normalize(); want.fov += 8 * k;
       } else if (st.phase === "gift" || st.phase === "won") {
-        // A slow turn around the hero, with more of the planet in the picture.
-        const a = 0.35 + st.t * 0.05, c = Math.cos(a), d = Math.sin(a);
-        want.eye.copy(p).addScaledVector(v, -c * 10).addScaledVector(s, d * 10).addScaledVector(u, 7.2); want.at.copy(p).addScaledVector(u, -3.2).addScaledVector(v, 1.5);
+        // The village that was saved: it stays in the picture between the title and the buttons, and the eye sways a little around it.
+        if (home?.of !== place) home = { of: place, ...villageOf(place) };
+        const a = -0.12 + 0.2 * Math.sin(st.t * 0.16), c = Math.cos(a), d = Math.sin(a), w = WIN_VIEW; u.copy(home.up); v.copy(home.way); s.crossVectors(v, u);
+        want.eye.copy(u).multiplyScalar(GLOBE_R + w.high).addScaledVector(v, -w.back * c).addScaledVector(s, w.back * d); want.at.copy(u).multiplyScalar(GLOBE_R + w.at); want.up.copy(u); want.fov = w.fov;
       }
     } else if (space === "inside") {
       v.set(...(r.view ?? r.nose)).setY(0).normalize(); s.set(-v.z, 0, v.x);
@@ -75,14 +122,30 @@ export function createEye(): Eye {
       // Never outside the rock.
       if (cave) { const z = caveZ(place), far = place.inside.caveR - 1.6; q.identity(); s.set(want.eye.x, 0, want.eye.z - z); if (want.eye.z < -place.inside.length && s.length() > far) { s.setLength(far); want.eye.x = s.x; want.eye.z = z + s.z; } }
     } else {
-      want.eye.set(p.x * 0.62, p.y * 0.5 + 2.1, 10.6); want.at.set(p.x * 0.34, p.y * 0.3 + 0.9, -9); want.fov = 47;
+      // From far with a long lens: the rocket, both rocks and the egg stay in the free part for every place in the arena.
+      const t = Math.tan((BOSS.fov * Math.PI) / 360), back = Math.min(48, Math.max(BOSS.wide / (t * camera.aspect), BOSS.high / t));
+      want.eye.set(p.x * 0.125, p.y * 0.2 + 3.4, back); want.at.set(p.x * 0.125, p.y * 0.16 + 0.5, -7); want.fov = BOSS.fov;
     }
   };
 
   return {
-    camera,
+    camera, still,
     kick(along, k) { push = Math.max(push, along); shake = Math.max(shake, k); },
-    cut() { fresh = true; },
+    cut() { fresh = true; follows = false; film.t = 99; },
+    show(pos, normal, place) {
+      film.t = 0; film.up.set(...pos).normalize();
+      // The eye stands before the opening, 10 m down its slope, and looks into it.
+      film.stand.set(...normal).addScaledVector(film.up, -film.up.dot(side1.set(...normal))); if (film.stand.length() < 0.08) film.stand.copy(last.eye).addScaledVector(film.up, -film.up.dot(last.eye));
+      // The nearest direction in which no tree stands between.
+      const ahead = q3.copy(film.stand).normalize(); let least = 1e9;
+      for (const turnBy of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
+        u0.copy(ahead).applyAxisAngle(film.up, turnBy); side1.crossVectors(film.up, u0); let bad = Math.abs(turnBy) * 1.2;
+        for (const t of place.trees) { s.set(...t.dir).multiplyScalar(GLOBE_R); const d = s.dot(u0), off = Math.abs(s.dot(side1)); if (s.dot(film.up) > 0 && d > 0.5 && d < 12 && off < 2.4) bad += 2.4 - off; }
+        if (bad < least) { least = bad; film.stand.copy(u0); }
+      }
+      film.stand.multiplyScalar(Math.sin(11 / GLOBE_R)).addScaledVector(film.up, Math.cos(11 / GLOBE_R));
+    },
+    setSide(side) { buttons = side === "left" ? -1 : 1; },
     place(st, place, dt, calm) {
       clock += dt;
       if (st.phase !== phase) {
@@ -90,7 +153,7 @@ export function createEye(): Eye {
         if (next !== space || !phase) fresh = true; else blend = 1;
         space = next; phase = st.phase;
       }
-      aim(st, place);
+      aim(st, place, dt);
       if (fresh) { blend = 0; lead.set(0, 0, 0); before.copy(p); last.eye.copy(want.eye); last.at.copy(want.at); last.up.copy(want.up); last.fov = want.fov; fresh = false; }
       if (blend === 1) { gap.eye.copy(last.eye).sub(want.eye); gap.at.copy(last.at).sub(want.at); gap.up.copy(last.up).sub(want.up); gap.fov = last.fov - want.fov; }
       if (blend > 0) {
@@ -113,7 +176,11 @@ export function createEye(): Eye {
       // A wider lens at speed, and at least 72 degrees across on narrow windows.
       const fov = want.fov + wide * 6, across = 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * camera.aspect) * (180 / Math.PI);
       camera.fov = across > 90 ? 2 * Math.atan(Math.tan(Math.PI / 4) / camera.aspect) * (180 / Math.PI) : fov;
+      // The window looks past the middle, toward the buttons. Nothing turns, so the fight keeps its shape.
+      shift = space === "boss" ? BOSS.shift * buttons : 0;
+      if (shift) camera.setViewOffset(1000 * camera.aspect, 1000, shift * 500 * camera.aspect, 0, 1000 * camera.aspect, 1000); else if (camera.view?.enabled) camera.clearViewOffset();
       camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      still.fov = camera.fov; still.aspect = camera.aspect; still.position.copy(want.eye); still.up.copy(want.up); still.lookAt(want.at); still.updateMatrixWorld(); still.projectionMatrix.copy(camera.projectionMatrix); still.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     },
   };
 }

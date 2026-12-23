@@ -3,8 +3,10 @@ import type { Input, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
 import { lightFires, stepFires } from "../fires.ts";
 import { lean } from "../fly.ts";
+import { byHand } from "../goal.ts";
 import { groundNormal, overLake, surfacePoint } from "../ground.ts";
-import { add, clamp01, cross, ease, lerp, mix, norm, rotate, scale, smooth, tangent } from "../math.ts";
+import { geyserHeight, geyserNear } from "../geysers.ts";
+import { add, clamp01, cross, ease, lerp, mix, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
 import { easeOff, growFires, sprayFires } from "../spray.ts";
 import { HEAT_TIME, HOUSE_RISK, HOUSE_TIME, REACH, SHOT_SPEED, TRAIL_AFTER, burnRadius } from "../tuning.ts";
 import { go, hurt, lose, trigger, type PhaseRules, type World } from "../world.ts";
@@ -12,19 +14,23 @@ import { along, createOrbit, gather, lead, moveOrbit, orbitGround, type Orbit } 
 
 const ARRIVE_TIME = 2.8;
 const ENTER_TIME = 1.8;
-/** Metres along the ground from the way in, at which the rocket goes in. */
-export const ENTER_R = 3.4;
+/** Metres along the ground from the way in, at which the rocket flies in by itself. */
+export const ENTER_R = 6;
+/** When nothing burns outside any more, the view turns to the way in for this long. */
+const SHOW_TIME = 1.5;
 /** The tank refills at once over a lake, and this far over its shore, in radians. */
 const SHORE = 0.07;
 
-type Globe = { orbit: Orbit; toys: Map<number, { dir: V3; heading: V3; left: number }>; quiet: number };
+type Globe = { orbit: Orbit; toys: Map<number, { dir: V3; heading: V3; left: number }>; quiet: number; show: number };
 
 export const arrive: PhaseRules = {
   enter(w) {
     const s = w.s, def = w.rules.def;
-    w.own.globe = { orbit: createOrbit(w), toys: new Map(), quiet: 0 } satisfies Globe;
+    w.own.globe = { orbit: createOrbit(w), toys: new Map(), quiet: 0, show: 0 } satisfies Globe;
     lightFires(w);
-    s.opening = { pos: surfacePoint(def, def.opening.dir), normal: groundNormal(def, def.opening.dir), smoke: 0.35, open: 0 };
+    const way = w.rules.hiding.start?.(w) ?? def.opening.dir;
+    s.opening = { pos: surfacePoint(def, way), normal: groundNormal(def, way), smoke: 0.35, open: 0 };
+    s.geysers = def.geysers?.map(() => 0);
     place(w, 0);
   },
   step(w, input) {
@@ -45,9 +51,13 @@ export const planet: PhaseRules = {
   step(w, input) {
     const s = w.s, g = w.own.globe as Globe, o = g.orbit, ground = orbitGround(w, o);
     moveOrbit(w, o, input, easeOff(w, ground));
-    const { touch, look } = sprayFires(w, input, ground, !input.water && overLake(w.rules.def, o.dir, SHORE));
-    lean(o.f, o.dir, look, REACH, STEP);
+    const { touch, look } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), w.rules.hiding.spot?.(w));
+    lean(o.f, o.dir, look, REACH, STEP, input.water || input.fire);
+    if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
+    s.dry = w.dryTime / Math.max(STEP, s.t);
+    reached(w, o);
 
+    if (s.geysers) s.geysers = s.geysers.map((_, i) => geyserHeight(s.time, i));
     growFires(w);
     stepFires(w);
     for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
@@ -56,20 +66,41 @@ export const planet: PhaseRules = {
 
     const op = s.opening!, open = w.rules.hiding.step(w, touch);
     op.open = open;
-    op.smoke += ((s.fires.every((f) => f.size === 0) ? 1 : 0.35) - op.smoke) * ease(1.5, STEP);
-    if (open >= 1 && along(o.dir, norm(op.pos)) < ENTER_R) go(w, "enter");
+    turnToWay(w, g, input);
+    op.smoke += ((w.rules.hiding.smoke?.(w) ?? (s.fires.every((f) => f.size === 0) ? 1 : 0.35)) - op.smoke) * ease(1.5, STEP);
+    if (open >= 1 && along(o.dir, norm(op.pos)) < ENTER_R) { s.goal = null; go(w, "enter"); }
     toys(w, g, input);
     trail(w, g);
   },
 };
 
+/** Ends a goal that the rocket has reached. */
+export function reached(w: World, o: Orbit) {
+  const s = w.s, g = s.goal;
+  if (!g || g.kind === "fire" || g.kind === "cave" || along(o.dir, norm(g.pos)) > 0.7) return;
+  if (g.kind !== "lake" || s.tank > 0.98) s.goal = null;
+}
+
+/** All fires outside are out: the rocket and the view turn to the way in, for everybody to see. Who steers is not disturbed. */
+function turnToWay(w: World, g: Globe, input: Input) {
+  const s = w.s, o = g.orbit;
+  if (s.fires.some((f) => f.size > 0)) { g.show = 0; s.show = null; return; }
+  if (g.show >= SHOW_TIME) { s.show = null; return; }
+  if (g.show === 0 && s.goal?.kind === "fire") s.goal = null;
+  g.show += STEP;
+  s.show = s.opening!.pos;
+  if (byHand(input) || s.goal) return;
+  const a = turn(o.f.view, tangent(norm(s.show), o.dir), o.dir) * ease(4.5, STEP);
+  o.f.view = norm(rotate(o.f.view, o.dir, a)); o.f.nose = norm(rotate(o.f.nose, o.dir, turn(o.f.nose, tangent(norm(s.show), o.dir), o.dir) * ease(6, STEP)));
+}
+
 /** Sprinkles from the rocket to the way in, once, for a player who still looks for it. */
 function trail(w: World, g: Globe) {
   gather(w);
   if (w.s.fires.some((f) => f.size > 0)) return;
-  const was = g.quiet;
+  const was = g.quiet, after = w.rules.hiding.trailAfter ?? TRAIL_AFTER;
   g.quiet += STEP;
-  if (was < TRAIL_AFTER && g.quiet >= TRAIL_AFTER) lead(w, g.orbit, norm(w.s.opening!.pos));
+  if (was < after && g.quiet >= after) lead(w, g.orbit, norm(w.s.opening!.pos));
 }
 
 function touchFlames(w: World, o: Orbit, pos: V3, size: number) {
@@ -104,12 +135,13 @@ function scorch(w: World) {
   });
 }
 
-/** The planet gets too hot while fires stay at full size. With every fire at full size it takes HEAT_TIME, with fewer it takes longer. */
+/** Never while water runs: who sprays is never punished for it. The planet gets too hot while fires stay at full size. With every fire at full size it takes HEAT_TIME, with fewer it takes longer. */
 function heat(w: World) {
   const s = w.s;
   let full = 0, all = 0;
   for (const f of s.fires) { const b = w.burns.get(f.id)!; if (b.spark) continue; all += b.most; if (f.size >= b.most - 0.01) full += b.most; }
-  s.heat = clamp01(s.heat + (full ? (STEP * full) / all / HEAT_TIME : -STEP / 8));
+  s.heat = clamp01(s.heat + (full ? (STEP * full) / all / HEAT_TIME / w.tune.heatSlow : -STEP / 8));
+  if (s.jet.on && s.jet.kind === "water" && !w.dry) s.heat = Math.min(s.heat, 0.97);
   if (s.heat >= 1) lose(w, "heat", "heat");
 }
 

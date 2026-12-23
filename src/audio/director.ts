@@ -9,6 +9,8 @@ import { Voices, type Play, type Voice } from "./voices.ts";
 
 const HIT: Partial<Record<Tool, string>> = { wheel: "wheelHit", star: "starHit", ornament: "ornamentHit", land: "landHit" };
 const SHOOT: Partial<Record<Tool, string>> = { wheel: "wheelGo", star: "starGo", ornament: "ornamentGo", land: "landGo", fire: "flameGo" };
+/** Wheel: it bounces. Star: it shoots up. Ornament: it rings, ding-dong. Land: it drops into the hand. */
+const CAUGHT: Record<string, [string, number[], number]> = { wheel: ["mallet.72", [0, 2, 0, 2], 0.11], star: ["bell.86", [0, 2, 4, 7], 0.05], ornament: ["bell.74", [4, 2], 0.19], land: ["mallet.72", [3, 0], 0.13] };
 const GET: Record<string, string> = { wheel: "getWheel", star: "getStar", ornament: "getOrnament", land: "getLand", icechunk: "getOrnament", shell: "getLand" };
 
 /** Turns the events and the state of the game into sound and music. It knows any kind of sound clock, so tests can run it faster than time. */
@@ -85,6 +87,15 @@ export class Director {
     return this.voices.play(name, { group: "danger", ...more });
   }
 
+  /** A line is spoken now: the music makes room for it. Call it again as long as the voice speaks. */
+  talk() { this.mixer.duck("music", 6, 0.3); this.mixer.duck("world", 3, 0.3); }
+
+  /** The player tapped a thing, and the rocket is on its way. */
+  private target(thing: boolean) {
+    this.voices.play("tap", { group: "screen", note: this.player.step(2) + 12, gain: thing ? 1.5 : 0.7 });
+    if (thing) this.voices.play("mallet.72", { group: "screen", note: this.player.step(4) + 12, gain: 0.7, at: this.ctx.currentTime + 0.06 });
+  }
+
   event(e: Ev, s: LevelState) {
     const p = this.player, mix = this.mixer;
     switch (e.e) {
@@ -99,14 +110,15 @@ export class Director {
         if (e.kind === "sprinkle") { this.voices.play("sprinkle", { group: "reward", note: this.climbStep() + 12, pan }); break; }
         if (e.kind === "present") { this.voices.play("present", { group: "reward", note: this.climbStep(6) }); break; }
         if (e.kind === "racecar") { this.say("carPush", "action"); mix.duck("music", 4, 0.9); break; }
-        this.say(GET[e.kind] ?? "getOrnament", "reward", { pan });
-        const root = p.step(0);
-        for (const [i, up] of [0, 7, 12].entries()) this.voices.play("mallet.72", { group: "reward", note: root + up, gain: 0.85, at: this.ctx.currentTime + i * 0.07 });
+        // Each weapon has its own material and its own little tune, so that the ear knows what is in the hand.
+        this.say(GET[e.kind] ?? "getOrnament", "reward", { pan, gain: 1.7 });
+        const [inst, steps, gap] = CAUGHT[e.kind] ?? CAUGHT.ornament;
+        for (const [i, up] of steps.entries()) this.voices.play(inst, { group: "reward", note: p.step(up) + (inst === "mallet.72" ? 0 : 12), gain: 0.9, at: this.ctx.currentTime + 0.05 + i * gap });
         break;
       }
       case "swap": this.say("swap", "screen"); break;
       case "shoot": { const n = SHOOT[e.tool]; if (n && e.tool !== "fire") this.say(n, "action"); break; }
-      case "empty": this.say("gurgle", "action"); break;
+      case "empty": this.beds.dry(); break;
       case "refill": if (e.full) this.say("jetStop", "action", { gain: 0.8 }); break; // a dip into the lake. The swallows follow the tank
       case "fireSmaller": {
         const f = s.fires.find((x) => x.id === e.id), left = Math.ceil(f?.size ?? 1);
@@ -121,7 +133,7 @@ export class Director {
         const len = s.boss?.len || 1.9;
         // The breath of the sign ends exactly when the attack starts.
         this.voices.stop(this.sign);
-        this.sign = this.boss ? this.warn(this.boss.sign(e.what), len + 0.1, { rate: Math.max(0.8, Math.min(1.35, 1.9 / len)) }) : null;
+        this.sign = this.boss ? this.warn(this.boss.sign(e.what), len + 0.1, { rate: Math.max(0.68, Math.min(1.35, 1.9 / len)) }) : null;
         break;
       }
       case "bossAttack":
@@ -134,10 +146,11 @@ export class Director {
         break;
       case "bossHit": {
         const pan = this.pan(s, e.pos), t = this.ctx.currentTime;
-        this.say(HIT[e.tool] ?? "wheelHit", "action", { pan });
-        for (const [i, n] of (this.boss?.hit(e.stage) ?? []).entries()) this.say(n, "boss", { at: t + 0.05 + i * 0.28, pan, rate: 1 });
+        this.say(HIT[e.tool] ?? "wheelHit", "action", { pan, gain: 1.2 });
+        for (const [i, n] of (this.boss?.hit(e.stage) ?? []).entries()) this.say(n, "boss", { at: t + 0.05 + i * 0.28, pan, rate: 1, gain: 1.35 });
         mix.duck("music", 12, 0.9); // the reward for the plan: everybody listens to the crack
-        if (e.stage < 3) for (const [i, n] of [0, 2, 3, 5].entries()) this.voices.play("bell.74", { group: "reward", note: p.step(n) + 12, gain: 1, at: t + 0.42 + i * 0.075 });
+        // The opposite of "ouch": bright, and it climbs. Every mark that the boss loses climbs higher.
+        for (const [i, n] of [0, 2, 4, 5, 7].entries()) this.voices.play(i < 3 ? "bell.74" : "bell.86", { group: "reward", note: p.step(n + e.stage - 1) + 12, gain: 1.8, at: t + 0.1 + i * 0.075 });
         break;
       }
       case "bossWrong": { const n = this.boss?.wrong(e.tool, s.boss?.v ?? {}); if (n) this.say(n, "boss", { pan: this.pan(s, e.pos) }); break; }
@@ -148,7 +161,9 @@ export class Director {
         break;
       }
       case "bump": this.say("bump", "action", { pan: this.pan(s, e.pos) }); break;
-      case "hurt": this.voices.play("hurt", { group: "danger" }); mix.duck("music", 7, 0.5); mix.duck("world", 6, 0.4); break;
+      case "hurt": this.voices.play("hurt", { group: "danger" }); for (const g of ["music", "world", "boss", "action"] as const) mix.duck(g, g === "music" ? 14 : 8, 0.5); this.beds.hurt(); break;
+      case "goal": this.target(e.kind !== "spot"); break; // plain ground answers too, but softer
+      case "heal": for (const [i, n] of [0, 4, 7].entries()) this.voices.play("bell.74", { group: "reward", note: p.step(n) + 12, gain: 1.1, at: this.ctx.currentTime + i * 0.12 }); this.say("getStar", "reward", { gain: 1.2 }); break;
       case "wash": this.say("wash", "action"); break;
       case "give": this.voices.play("give", { group: "reward", rate: 0.93 + Math.random() * 0.16 }); if (this.boss?.after && Math.random() < 0.4) this.voices.play(this.boss.after, { group: "world", at: this.ctx.currentTime + 0.9 }); break;
       case "party": {

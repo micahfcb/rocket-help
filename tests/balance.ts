@@ -33,6 +33,7 @@ function summary(all: Round[]) {
     time: mean((r) => r.time, won), hearts: mean((r) => r.hearts, won), houses: share((r) => r.won && r.goals.noHouseLost), kept: boss.length ? (100 * boss.filter((r) => r.goals.noHouseLost).length) / boss.length : 0, gifts: share((r) => r.won && r.goals.allPresents),
     earned: mean(earned), bossAt: mean((r) => r.bossAt, boss), bossTime: mean((r) => (r.phases.boss ?? 0), won),
     empty: Math.max(...all.map((r) => r.empty)), emptyIn: tally(all.filter((r) => r.empty > 12).map((r) => r.emptyIn)), emptyMean: mean((r) => r.empty), choices: mean((r) => (r.decisions * 60) / r.time),
+    hits: all.flatMap((r) => Object.entries(r.hurtBy)).reduce((a, [k, v]) => ({ ...a, [k]: (a[k] ?? 0) + (v as number) }), {} as Record<string, number>),
     phases: Object.fromEntries(["launch", "climb", "arrive", "planet", "inside", "boss", "presents"].map((p) => [p, mean((r) => (r.phases as Record<string, number>)[p] ?? 0, all.filter((r) => (r.phases as Record<string, number>)[p]))])),
   };
 }
@@ -62,6 +63,11 @@ async function main() {
   for (const j of jobs) {
     const l = lines.get(j.id)!;
     console.log(j.id.padEnd(34), f(l.win, 0, 5), f(l.toBoss, 0, 14), f(l.bossWin, 0, 10), f(l.heat, 0, 6), f(l.lostBoss, 0, 14), f(l.stuck), f(l.time), f(l.hearts, 1), f(l.houses, 0, 12), f(l.kept, 0, 13), f(l.gifts), f(l.earned, 1), f(l.bossAt, 0, 10), f(l.bossTime, 0, 8));
+  }
+  // Only the fight: what takes the hearts there.
+  for (const j of jobs.filter((x) => x.boss && !x.slots && !LAZY.includes(x.name as never))) {
+    const h = lines.get(j.id)!.hits, sum = Object.values(h).reduce((a, x) => a + x, 0) || 1;
+    console.log(`\nHits, ${j.id}: ${Object.entries(h).map(([k, v]) => `${k} ${v} (${((100 * v) / sum).toFixed(0)}%)`).join(", ")}`);
   }
   const p = lines.get("beginner")!;
   console.log("\nPace of a beginner, seconds:", Object.entries(p.phases).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", "));

@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -18,6 +20,26 @@ function buildId(): Plugin {
         }
         return html.replace('<meta name="build" content="dev">', `<meta name="build" content="${hash.digest('hex').slice(0, 8)}">`)
       },
+    },
+  }
+}
+
+// Files of public/ keep their names, so a browser could mix a new picture with an old shape from its store.
+// Every address gets one version, a hash over the content of all of them: src/asset.ts, and the links of the page and the manifest here.
+function assetVersion(): Plugin {
+  const files = readdirSync('public', { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).sort()
+  const hash = createHash('sha256')
+  for (const f of files) hash.update(f).update(readFileSync(f))
+  const version = hash.digest('hex').slice(0, 8)
+  let out = 'docs'
+  return {
+    name: 'asset-version',
+    config: () => ({ define: { ASSET_VERSION: JSON.stringify(version) } }),
+    configResolved(c) { out = c.build.outDir },
+    transformIndexHtml: (html) => html.replace(/href="(manifest\.webmanifest|icons\/[^"?]+)"/g, `href="$1?v=${version}"`),
+    writeBundle() {
+      const file = join(out, 'manifest.webmanifest')
+      if (existsSync(file)) writeFileSync(file, readFileSync(file, 'utf8').replace(/("src": "icons\/[^"?]+)"/g, `$1?v=${version}"`))
     },
   }
 }
@@ -50,5 +72,5 @@ function quietTests(): Plugin {
 export default defineConfig({
   base: './',                 // relative URLs: works under /<repo>/ and survives a rename
   build: { outDir: 'docs' },  // Pages serves main /docs; commit docs/
-  plugins: [react(), quietTests(), buildId()],
+  plugins: [react(), quietTests(), assetVersion(), buildId()],
 })

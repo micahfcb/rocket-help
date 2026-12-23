@@ -2,16 +2,20 @@
 import type { V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
 import { CAVE_FLOOR, CAVE_HOVER, TUNNEL_R, caveZ, tunnelCentre } from "../cave.ts";
-import { GLOBE_FLY, createFlyer, fly, lean, type Flyer } from "../fly.ts";
+import { GLOBE_FLY, createFlyer, fly, flyToward, lean, type Flyer } from "../fly.ts";
 import { clamp, dist, ease, len, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
-import { easeOff, growFires, sprayFires, type Ground } from "../spray.ts";
+import { easeOff, growFires, shrink, sprayFires, type Ground, type Touch } from "../spray.ts";
 import { steerAcross, type Across } from "../steer.ts";
 import { BLOW_EVERY, BLOW_R, BLOW_SIGN, FIRE_MAX, REACH, burnRadius } from "../tuning.ts";
 import { addThing, drop, go, hurt, type PhaseRules, type World } from "../world.ts";
+import { aimOf, keepOff } from "./orbit.ts";
 
 const UP: V3 = [0, 1, 0];
 const TUNNEL_SPEED = 11;
 const EXIT_TIME = 1.9;
+
+/** Flame has to land this near to the foot of a frozen waterfall. It melts in FALLS_TIME, and its flood takes FLOOD sizes off the fire. */
+const FALLS_R = 2.4, FALLS_TIME = 2, FLOOD = 2, POOL_R = 3;
 
 type Inside = { z: number; across: Across; f: Flyer; cave: boolean; blow: number };
 
@@ -21,6 +25,7 @@ export const inside: PhaseRules = {
     s.things = []; s.heat = 0;
     s.fires = w.rules.def.inside.fires.map((f) => ({ id: w.nextId++, pos: f.pos, normal: UP, size: f.size, wet: 0, miss: 0, breath: 0 }));
     s.rocket.pos = [0, 0, 0]; s.rocket.nose = [0, 0, -1]; s.rocket.up = UP; s.rocket.view = [0, 0, -1];
+    s.falls = w.rules.def.inside.falls && 0;
     // Sprinkles wind along the tunnel, so that there is something to steer for.
     for (let i = 0; i < 12; i++) {
       const z = -7 - i * 2.9, [x, y] = tunnelCentre(w.rules.def, z), a = i * 0.45 + w.s.setup.seed;
@@ -36,7 +41,10 @@ export const inside: PhaseRules = {
       see: (p) => { const to: V3 = [p[0] - r.pos[0], 0, p[2] - r.pos[2]]; return { d: len(to), b: turn(o.nose, norm(to), UP) }; },
       at: (d, b) => { const h = rotate(o.nose, UP, b); return { pos: [r.pos[0] + h[0] * d, CAVE_FLOOR, r.pos[2] + h[2] * d], normal: UP }; },
     };
-    fly(o, input, UP, { ...GLOBE_FLY, speed: 9 * easeOff(w, ground) }, STEP);
+    const spec = { ...GLOBE_FLY, speed: 9 * easeOff(w, ground) }, to = aimOf(w, input), flat = (p: V3) => { const v: V3 = [p[0] - r.pos[0], 0, p[2] - r.pos[2]]; return { d: len(v), way: norm(v) }; };
+    if (to) { const at = flat(to.pos), left = at.d - to.stop; flyToward(o, UP, left < 0 ? o.nose : at.way, left, spec, STEP); if (left < 0.6 && s.goal && (s.goal.kind === "spot" || s.tank > 0.98 && s.goal.kind === "lake")) s.goal = null; }
+    else fly(o, input, UP, spec, STEP);
+    o.vel = keepOff(w, o.vel, flat, UP);
     let x = r.pos[0] + o.vel[0] * STEP, z = r.pos[2] + o.vel[2] * STEP;
     // The wall: the rocket slides along it.
     const cz = caveZ(def), most = def.inside.caveR - 2, out = Math.hypot(x, z - cz);
@@ -44,9 +52,10 @@ export const inside: PhaseRules = {
     r.pos = [x, r.pos[1] + (CAVE_FLOOR + CAVE_HOVER - r.pos[1]) * ease(3, STEP), z];
     r.nose = o.nose; r.up = UP; r.view = o.view; r.bank = o.bank; r.speed = len(o.vel);
 
-    const pool = def.inside.pools.some((p) => Math.hypot(p[0] - x, p[2] - z) < 3);
-    const { look } = sprayFires(w, input, ground, pool && !input.water);
-    lean(o, UP, look, REACH, STEP);
+    const pool = poolsOf(w).some((p) => Math.hypot(p[0] - x, p[2] - z) < POOL_R), falls = def.inside.falls;
+    const { look, touch } = sprayFires(w, input, ground, pool && !input.water, falls && s.falls! < 1 ? { pos: falls.pos, r: FALLS_R } : null);
+    if (falls && s.falls! < 1) melt(w, falls.pos, touch);
+    lean(o, UP, look, REACH, STEP, input.water || input.fire);
     growFires(w);
     breathe(w, c);
     for (const f of s.fires) if (f.size > 0 && ground.see(f.pos).d < burnRadius(f.size)) burn(w, c, f.pos, "fire");
@@ -56,7 +65,9 @@ export const inside: PhaseRules = {
 
 function tunnel(w: World, c: Inside, input: Parameters<PhaseRules["step"]>[1]) {
   const s = w.s, r = s.rocket, def = w.rules.def, most = TUNNEL_R - 1.3;
-  steerAcross(c.across, input, 18, most, most);
+  // The finger points at the wall ahead: the rocket flies on that side of the tunnel.
+  const p = input.at, [px, py] = p ? tunnelCentre(def, Math.max(p[2], -def.inside.length)) : [0, 0];
+  steerAcross(c.across, input, 18, most, most, 30, p ? [clamp((p[0] - px) * 0.8, -most, most), clamp((p[1] - py) * 0.8, -most, most)] : null);
   // Round, not square: slide along the wall.
   const out = Math.hypot(c.across.x, c.across.y);
   if (out > most) { c.across.x *= most / out; c.across.y *= most / out; }
@@ -72,7 +83,18 @@ function tunnel(w: World, c: Inside, input: Parameters<PhaseRules["step"]>[1]) {
     w.events.push({ e: "pickup", kind: "sprinkle", pos: t.pos });
   }
   sprayFires(w, input, { see: () => ({ d: 1e3, b: 0 }), at: (d) => ({ pos: [r.pos[0] + r.nose[0] * d, r.pos[1] + r.nose[1] * d - 1, r.pos[2] - d], normal: UP }) }, false);
-  if (c.z <= -def.inside.length - 2) { c.cave = true; s.things = []; c.f = createFlyer([0, 0, -1]); c.f.vel = [0, 0, -TUNNEL_SPEED]; }
+  if (c.z <= -def.inside.length - 2) { c.cave = true; s.things = []; s.goal = null; c.f = createFlyer([0, 0, -1]); c.f.vel = [0, 0, -TUNNEL_SPEED]; }
+}
+
+/** The melted waterfall stands as a pool at its foot. */
+export const poolsOf = (w: World): V3[] => (w.s.falls === 1 ? [...w.rules.def.inside.pools, w.rules.def.inside.falls!.pos] : w.rules.def.inside.pools);
+
+function melt(w: World, foot: V3, touch: Touch) {
+  const s = w.s, on = touch?.tool === "fire" && dist(touch.at, foot) < FALLS_R;
+  s.falls = on ? Math.min(1, s.falls! + STEP / FALLS_TIME) : Math.max(0, s.falls! - STEP / 12);
+  if (s.falls < 1) return;
+  w.events.push({ e: "flood", pos: foot });
+  for (const f of s.fires) if (f.size > 0) shrink(w, f, FLOOD);
 }
 
 /** The hidden fire fights back: it draws in air, then blows out a ring of flame. Water on its root stops that. */

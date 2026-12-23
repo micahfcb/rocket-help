@@ -1,7 +1,7 @@
-/** A scripted hand: it steers only through finger moves with a limited speed, like a person. */
+/** A scripted hand: it points at places, a little wrong and with a limited speed, or it taps them. */
 import type { Input, LevelState, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
-import { cross, dot, norm, tangent } from "../math.ts";
+import { add, cross, dist, dot, norm, rotate, scale, tangent } from "../math.ts";
 import type { Rnd } from "../rng.ts";
 
 export type Hand = {
@@ -12,9 +12,11 @@ export type Hand = {
   rnd: Rnd;
   x: number; y: number; down: boolean; lift: number;
   drift: number; off: number; clock: number;
+  /** Only taps and lets go, instead of holding. One of `misses` taps lands beside the thing. */
+  taps: boolean; misses: number; wait: number;
 };
-export const createHand = (speed: number, wrong: number, rnd: Rnd): Hand =>
-  ({ speed, wrong, rnd, x: 0, y: 0, down: false, lift: 0, drift: 0, off: 0, clock: 0 });
+export const createHand = (speed: number, wrong: number, rnd: Rnd, taps = false): Hand =>
+  ({ speed, wrong, rnd, x: 0, y: 0, down: false, lift: 0, drift: 0, off: 0, clock: 0, taps, misses: 0.2, wait: 0 });
 
 export const blank = (): Input => ({ dx: 0, dy: 0, water: false, fire: false, slots: [false, false, false], launch: false, touch: false });
 
@@ -26,13 +28,6 @@ function wobble(h: Hand) {
   h.off = h.rnd.range(-1, 1) * h.wrong * 2.5;
 }
 
-/** Moves the finger toward a place relative to its start, no faster than the hand can. */
-function reach(h: Hand, input: Input, x: number, y: number) {
-  if (!h.down) { h.down = true; h.x = h.y = 0; }
-  const dx = x - h.x, dy = y - h.y, l = Math.hypot(dx, dy), most = h.speed * STEP, k = l > most ? most / l : 1;
-  input.dx = dx * k; input.dy = dy * k; input.touch = true;
-  h.x += input.dx; h.y += input.dy;
-}
 export function letGo(h: Hand) { h.down = false; h.x = h.y = 0; }
 
 /** Where a point lies, seen from the rocket: metres along the ground, and the angle on the screen (right is positive). */
@@ -47,26 +42,48 @@ export function bearing(s: LevelState, to: V3): { d: number; b: number; off: num
 }
 const side = (way: V3, ahead: V3, up: V3) => Math.atan2(dot(way, cross(ahead, up)), dot(way, ahead));
 
+/** Farther than this along the ground nothing can be seen. */
+const HORIZON = 13;
+
 /** Flies over the ground toward a point and stops `stop` metres before it. Returns true when it is there and looks at it. */
 export function flyTo(h: Hand, s: LevelState, input: Input, to: V3, stop: number): boolean {
   wobble(h);
-  const at = bearing(s, to), b = at.b + h.drift, left = at.d - (stop + h.off * 0.5);
-  let p = Math.max(-0.3, Math.min(1, left / 6)) * 0.12;
-  const there = left < 0.9 && left > -1.6, looks = Math.abs(at.off) < 0.4 + h.wrong;
-  if (there && (looks || stop < 1.5)) { letGo(h); return true; }
-  if (Math.abs(p) < 0.03) p = p < 0 && Math.abs(b) < 0.5 ? -0.03 : 0.03;
-  reach(h, input, Math.sin(b) * Math.abs(p), Math.cos(b) * p);
+  const at = bearing(s, to), left = at.d - stop, fire = stop > 4;
+  if (left < (fire ? 1.4 : 0.9) && (Math.abs(at.off) < 0.5 + h.wrong || !fire)) { letGo(h); return true; }
+  // A place on the ground: the thing itself, or the way to it at the edge of the planet.
+  const r = s.rocket, flat = s.phase === "inside", up: V3 = flat ? [0, 1, 0] : norm(r.pos), way = flat ? norm([to[0] - r.pos[0], 0, to[2] - r.pos[2]]) : tangent(norm(to), up);
+  const d = Math.min(at.d, HORIZON), turned = rotate(way, up, at.d > HORIZON ? h.drift : h.drift * 0.4);
+  const ground = (m: number): V3 => (flat ? [r.pos[0] + turned[0] * m, to[1], r.pos[2] + turned[2] * m] : scale(norm(add(scale(up, Math.cos(m / GLOBE_R)), turned, Math.sin(m / GLOBE_R))), Math.hypot(...to)));
+  if (h.taps) {
+    h.wait -= STEP;
+    if (h.wait > 0) return false;
+    // It waits and looks where the rocket goes.
+    const goal = s.goal;
+    if (goal && dist(goal.pos, to) < 1.5) return false;
+    h.wait = h.rnd.range(0.7, 1.3);
+    input.tap = at.d < HORIZON + 4 && h.rnd() > h.misses ? to : ground(d + h.rnd.range(-1.5, 1.5));
+    return false;
+  }
+  h.down = true;
+  input.touch = true; input.at = ground(Math.max(1, d + (at.d > HORIZON ? 0 : h.off * 0.5)));
   return false;
 }
 
-/** Drags the rocket across the path or the arena toward a place, in strokes. */
+/** The finger goes across the path or the arena to a place, and the rocket follows it. */
 export function dragTo(h: Hand, s: LevelState, input: Input, x: number, y: number, gain: number) {
   wobble(h);
-  if (h.lift > 0) { h.lift -= STEP; return; }
-  const r = s.rocket, up = s.phase === "climb" ? r.pos[2] : r.pos[1];
-  const ex = x + h.off - r.pos[0], ey = y + h.off * 0.6 - up;
-  if (Math.hypot(ex, ey) < 0.35 + h.wrong) return;
-  if (Math.hypot(h.x, h.y) > 0.5) { letGo(h); h.lift = 0.2; return; }
-  // Slower near the goal: the rocket follows the finger with a short delay.
-  reach(h, input, h.x + (ex / gain) * 0.14, h.y + (ey / gain) * 0.14);
+  const r = s.rocket, climb = s.phase === "climb", ry = climb ? r.pos[2] : r.pos[1], gx = x + h.off, gy = y + h.off * 0.6;
+  if (Math.hypot(gx - r.pos[0], gy - ry) < 0.35 + h.wrong) { letGo(h); return; }
+  const place = (px: number, py: number): V3 => (climb ? [px, r.pos[1], py] : [px, py, 0]);
+  if (h.taps) {
+    h.wait -= STEP;
+    if (h.wait > 0) return;
+    h.wait = h.rnd.range(0.5, 0.9);
+    input.tap = place(gx, gy);
+    return;
+  }
+  if (!h.down) { h.down = true; h.x = r.pos[0]; h.y = ry; }
+  const dx = gx - h.x, dy = gy - h.y, l = Math.hypot(dx, dy), most = h.speed * gain * 0.4 * STEP, k = l > most ? most / l : 1;
+  h.x += dx * k; h.y += dy * k;
+  input.touch = true; input.at = place(h.x, h.y);
 }

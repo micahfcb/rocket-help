@@ -8,11 +8,12 @@ Checklist, written before the first shape
  2. The body is 6.2 m tall and 3.6 m wide. With the horns about 6.9 m tall and 5.9 m wide. The origin is the middle of the body.
  3. The headband crosses the head at 24 % from the top and slants: higher on the viewer's right. Never level, never a crown.
  4. The horns are not mirrored: the left one is a J, the right one is longer and straighter, with a chip. 0.7 m thick at the root, blunt ends.
- 5. Small eyes: at most 0.55 m, right under the band. Heavy dark brows, 0.25 m thick. Never big cute eyes: those belong to the chick.
+ 5. Large round white eyes, 0.9 m, that stand out of the shell, with big dark pupils: the dots of the drawing. Heavy dark brows above them.
+    It is a grumpy uncle, never a mask.
  6. The mouth is square, 1.7 x 1.3 m, at 58 to 80 % from the top. Never a smile curve.
- 7. Two rows of five blocky teeth, 0.3 m wide, no two alike, with gums. They stand in a real hole 0.8 m deep. The jaw moves.
- 8. The shell is sculpted: brow ridge, eye bags, cheeks, a raised muzzle with a rolled lip, a chin. Never an egg with parts stuck on.
- 9. Shell: pores, brown speckles in three sizes, satin gloss. Leather: grain, stitches, studs. Horn: growth rings, dark root to pale tip.
+ 7. Two rows of blunt, clean, rounded teeth, and one funny gap above. No stain, no pink gums. They stand in a real hole 0.8 m deep. The jaw moves.
+ 8. The shell is sculpted, but smooth like an egg: brow ridge, round cheeks, a raised muzzle, a button nose, a chin. No wrinkles, nothing like skin.
+ 9. Shell: matte cream, fine pores, brown speckles in three sizes. Leather: grain, stitches, studs. Horn: growth rings, dark root to pale tip.
 10. The back tells the story: a tyre track runs over it, and an old crack is held by three steel staples. The band closes with a buckle.
 11. Underside: a worn ring where it stood, scratches, dust. Brightest: teeth and brow light. Darkest: the mouth and the horn roots.
 12. It breaks into 14 thick pieces along lines that nobody sees before. Crack 1 runs over the crown to the left cheek,
@@ -37,8 +38,8 @@ unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 # ------------------------------------------------------------------ the shell as a function of a direction
 
 YC, LOW, UP, WIDE = -.75, 2.35, 3.85, 1.80
-EYE = (.67, .80); MOUTH = (0, -1.17); MW, MH, MR = .84, .66, .21
-NOSE = (.02, .16)
+EYE = (.56, .66); EW = .42; MOUTH = (0, -1.17); MW, MH, MR = .84, .66, .21
+NOSE = (.02, -.09)
 
 
 def base(d):
@@ -79,32 +80,23 @@ def mouth_gap(x, y, grow=0):
 
 def eye_gap(x, y):
     """1 on the rim of the nearer eye hole."""
-    s = np.sign(x) + (x == 0); return np.hypot((x - s * EYE[0]) / .32, (y - EYE[1]) / .285)
+    s = np.sign(x) + (x == 0); return np.hypot(x - s * EYE[0], y - EYE[1]) / EW
 
 
 def shell(d, fine=False):
     p, n = base(d); x, y = p[:, 0], p[:, 1]; front = smoothstep(.05, .35, d[:, 2]); ax = np.abs(x); amt = np.zeros(len(p)); back = np.zeros(len(p))
     m = mouth_gap(x, y); e = eye_gap(x, y); s = np.sign(x)
     amt += .15 * gauss((ax - .62) / .50, (y - 1.17 - .10 * (ax - .5)) / .19)                         # brow ridge
-    amt -= .05 * gauss(x / .16, (y - 1.05) / .22)                                                    # frown valley
-    amt += .06 * gauss((e - 1.12) / .16) - .035 * gauss((e - 1.42) / .09) * smoothstep(.75, .55, y)  # rim of the eye, bag below it
-    amt += .04 * gauss((e - 1.66) / .14) * smoothstep(.70, .45, y)
-    amt += .24 * gauss((x - NOSE[0]) / .165, (y - NOSE[1]) / .145) + .06 * gauss(x / .13, (y - .45) / .28)
+    amt += .035 * gauss((e - 1.12) / .12)                                                            # a soft ring around the eye
+    amt += .04 * smoothstep(1.0, .15, np.hypot((x - NOSE[0]) / .28, (y - NOSE[1]) / .26))                                   # where the button nose sits
     amt += .17 * gauss((ax - 1.10) / .34, (y + .26) / .34)                                           # cheeks
     pad = smoothstep(.62, .06, m); amt += .115 * pad + .035 * pad * np.minimum(ax / MW, 1.2) ** 2
-    amt += .060 * gauss((m - .070) / .070)                                                           # rolled lip
-    amt -= .055 * gauss((m - .43) / .055) * smoothstep(-1.35, -.6, y) * smoothstep(.25, .5, ax)      # fold from the nose around the mouth
-    amt += .15 * gauss(x / .62, (y + 2.20) / .26) - .03 * gauss(x / .07, (y + 2.26) / .16)           # chin with a dimple
+    amt += .045 * gauss((m - .080) / .075)                                                           # rounded edge of the mouth
+    amt += .15 * gauss(x / .62, (y + 2.20) / .26)                                              # chin
     back += .30 * smoothstep(1.0, .62, e) + .70 * smoothstep(.015, -.085, m)
     if fine:
-        for k, (yy, a) in enumerate(((1.30, .9), (1.40, .6))): amt -= .016 * gauss((y - yy - .05 * np.cos(x * 5 + k)) / .018) * smoothstep(a, a * .4, ax)   # wrinkles on the forehead
-        for q in (-.085, .10): amt -= .030 * gauss((x - q - .3 * (y - 1.0) * q) / .024) * gauss((y - 1.03) / .17)
-        for k in (1.30, 1.55, 1.80): amt -= .013 * gauss((e - k) / .035) * smoothstep(.70, .50, y) * smoothstep(-.1, .1, ax - .3)
-        for k in range(4): a = math.radians(-22 + 20 * k); u, v = (ax - EYE[0]), (y - EYE[1]); amt -= .02 * gauss((v * math.cos(a) - u * math.sin(a)) / .017) * smoothstep(.40, .50, u) * smoothstep(.86, .60, u)
-        for q in (-1, 1): amt -= .07 * gauss((x - NOSE[0] - q * .075) / .032, (y - NOSE[1] + .055) / .036)
-        amt += .012 * noise(np.stack([np.arctan2(y - MOUTH[1], x) * 6, m * 2, m * 0], 1), 1.6, 3) * gauss((m - .08) / .09)   # small folds in the lip
         amt = amt * front; front = 1 * front
-        amt += fbm(d, 5, 3, 2) * .006 + np.minimum(0, noise(d, 3.6, 9) + .50) * .06                   # soft growth waves and a few dents
+        amt += fbm(d, 5, 3, 2) * .006 + np.minimum(0, noise(d, 3.6, 9) + .50) * .025                  # soft growth waves and a few dents
         worn = gauss((np.hypot(p[:, 0], p[:, 2]) - .78) / .20) * (y < -2); amt -= worn * (.012 + .02 * np.abs(noise(d, 22, 4)))
     else: amt = amt * front
     p = p + n * amt[:, None]; p[:, 2] -= back * front
@@ -177,11 +169,11 @@ def light_shell():
         ids = [add(q) for q in line]; edges += list(zip(ids, ids[1:]))
     def ring(x, y): return on_face(x, y)
     marks, loops = [], []
-    for d, n in ((.60, 26), (.44, 28), (.30, 30), (.19, 32), (.11, 34), (.05, 36), (-.005, 36), (-.04, 36), (-.080, 36)): marks.append(ring(*mouth_line(d, n))); loops.append(marks[-1])
+    for d, n in ((.54, 26), (.42, 28), (.30, 30), (.19, 32), (.11, 34), (.05, 36), (-.005, 36), (-.04, 36), (-.080, 36)): marks.append(ring(*mouth_line(d, n))); loops.append(marks[-1])
     for s in (-1, 1):
-        for k, n in ((1.72, 15), (1.40, 17), (1.12, 18), (.92, 18), (.66, 12)):
-            t = np.linspace(0, TAU, n, endpoint=False) + k; marks.append(ring(s * EYE[0] + .32 * k * np.cos(t), EYE[1] + .285 * k * np.sin(t))); loops.append(marks[-1])
-        t = np.linspace(0, TAU, 6, endpoint=False); marks += [ring([s * 1.13], [-.27])] + [ring(s * (1.13 + k * np.cos(t + k)), -.27 + k * np.sin(t + k)) for k in (.13, .26)]; t = np.linspace(-.30, .42, 5); marks.append(ring(s * (.62 + t), 1.22 + .06 * t)); marks.append(ring(s * (.62 + t[1:4]), 1.38 + .05 * t[1:4]))
+        for k, n in ((1.29, 18), (1.12, 20), (.95, 20), (.66, 14)):
+            t = np.linspace(0, TAU, n, endpoint=False) + k; marks.append(ring(s * EYE[0] + EW * k * np.cos(t), EYE[1] + EW * k * np.sin(t))); loops.append(marks[-1])
+        t = np.linspace(0, TAU, 6, endpoint=False); marks += [ring([s * 1.13], [-.27])] + [ring(s * (1.13 + k * np.cos(t + k)), -.27 + k * np.sin(t + k)) for k in (.13, .26)]; t = np.linspace(-.30, .42, 5); marks.append(ring(s * (.62 + t), 1.27 + .06 * t)); None
     t = np.linspace(0, TAU, 7, endpoint=False); marks += [ring([NOSE[0]], [NOSE[1]]), ring(NOSE[0] + .13 * np.cos(t), NOSE[1] + .115 * np.sin(t)), ring(NOSE[0] + .26 * np.cos(t + .4), NOSE[1] + .23 * np.sin(t + .4)), ring([-.3, 0, .3, -.15, .15], [-2.24, -2.26, -2.24, -2.44, -2.44])]
     marks = np.concatenate(marks); at = lambda d: base(np.atleast_2d(d))[0]; line_at = at(np.array(pts)); keep = [q for q in marks if np.linalg.norm(line_at - at(q), axis=1).min() > .05]
     for q in keep: add(q)
@@ -194,7 +186,7 @@ def light_shell():
         for a in np.arange(0, 360, 4): fill.append(way(a + (y * 37) % 4, y))
     fill = np.array(fill); RND.shuffle(fill); pos = at(fill); near = smoothstep(-.2, .7, fill[:, 2]); want = .335 - .075 * near - .07 * smoothstep(1.9, 2.5, pos[:, 1])
     have = at(np.array(pts)); px, py = pos[:, 0], pos[:, 1]; front = fill[:, 2] > .1
-    ok = ~(front & ((mouth_gap(px, py) < .74) | (eye_gap(px, py) < 1.95) | (np.hypot(px - NOSE[0], py - NOSE[1]) < .38)))
+    ok = ~(front & ((mouth_gap(px, py) < .74) | (eye_gap(px, py) < 1.5) | (np.hypot(px - NOSE[0], py - NOSE[1]) < .38)))
     for q, p, w, good in zip(fill, pos, want, ok):
         if not good or np.arccos(np.clip(q @ POLE, -1, 1)) < .24: continue
         if np.linalg.norm(have - p, axis=1).min() > w * .78: add(q); have = np.vstack([have, p])
@@ -276,7 +268,9 @@ class EggStudio(Studio):
                     q, sk, gp = cache[ck]; seen[key] = len(vs); w = [(names.index(b), x) for b, x in sk][:4]; w += [(0, 0)] * (4 - len(w)); fl = Surface.all[p.mat].code(q) if hasattr(Surface.all[p.mat], "code") else (0, 0, 0, 0)
                     vs.append((*q, *nr[l], *uv[l], *fl, *gp, *[i for i, _ in w], *[x for _, x in w]))
                 ids.append(seen[key])
-            if len(set(ids)) == 3: groups[p.kind].append(ids)
+            if len(set(ids)) == 3: groups[p.kind].append((of_face(p, pc), ids))
+        # What belongs to the face stands at the very beginning and at the end of the shell, so that the game can leave it out in one draw call.
+        face = [sum(f for f, _ in groups[k]) for k in ("skin", "inside")]; groups = {k: [i for _, i in sorted(g, key=lambda q: q[0] * (-1 if k == "skin" else 1))] for k, g in groups.items()}
         vs = np.array(vs); idx = [i for g in groups.values() for i in g]; lo, hi = vs[:, :3].min(0), vs[:, :3].max(0)
         w = vs[:, 20:24]; w = np.round(w / np.maximum(w.sum(1, keepdims=True), 1e-9) * 255); w[:, 0] += 255 - w.sum(1)
         # Points in the order of their first use: smaller steps, and kinder to the chip.
@@ -286,7 +280,7 @@ class EggStudio(Studio):
         inv = np.array(sorted(order, key=order.get)); vs, w = vs[inv], w[inv]; idx = np.array([[order[i] for i in t] for t in idx])
         d8 = lambda x, m: studio.delta8(np.round(np.clip(x, -1, 1) * m)); data = [studio.planes16(np.round((vs[:, k] - lo[k]) / (hi[k] - lo[k]) * 65535)) for k in range(3)] + [studio.planes16(np.round(np.clip(vs[:, 6 + k], 0, 1) * 65535)) for k in range(2)]
         data += [d8(vs[:, 3 + k], 127) for k in range(3)] + [d8(vs[:, 8 + k], 255) for k in range(4)] + [d8(vs[:, 12 + k], 127) for k in range(4)] + [studio.delta8(vs[:, 16 + k]) for k in range(4)] + [studio.delta8(w[:, k]) for k in range(4)] + [studio.planes16(idx.ravel())]
-        head = {"verts": len(vs), "tris": [len(g) for g in groups.values()], "min": lo.round(5).tolist(), "max": hi.round(5).tolist(), "bones": [[n, p.round(4).tolist(), q if n != "body" else None] for n, p, q in BONES]}
+        head = {"verts": len(vs), "tris": [len(g) for g in groups.values()], "face": face, "min": lo.round(5).tolist(), "max": hi.round(5).tolist(), "bones": [[n, p.round(4).tolist(), q if n != "body" else None] for n, p, q in BONES]}
         h = json.dumps(head, separators=(",", ":")).encode(); h += b" " * (-len(h) % 4); os.makedirs(studio.MODELS, exist_ok=True); f = os.path.join(studio.MODELS, name + ".bin")
         open(f, "wb").write(zlib.compress(struct.pack("<I", len(h)) + h + b"".join(data), 9)); say(name, head["tris"], "points", len(vs), round(os.path.getsize(f) / 1024, 1), "kB")
         if pictures and hasattr(s, "maps"):
@@ -314,6 +308,11 @@ def face_pull(q):
     out.append(("lip", .8 * f * float(gauss(x / .75, (y + .40) / .20)))); return out
 
 
+def of_face(p, piece):
+    if p.piece is not None: return int(PIECES[piece] == "face")
+    return int(p.model in ("brows", "eyes", "lids", "nose", "mouth", "tongue"))
+
+
 def skin_of(p, q, piece):
     if callable(p.skin): return p.skin(q)
     if p.piece is None: return [(p.skin, 1.0)]
@@ -324,7 +323,7 @@ def share(pull, home):
     """The three strongest small bones, and the rest for the home bone."""
     pull = sorted((w for w in pull if w[1] > .02), key=lambda w: -w[1])[:3]; rest = 1 - sum(w for _, w in pull)
     if rest < 0: pull = [(b, w / (1 - rest)) for b, w in pull]; rest = 0
-    return sorted([(home, rest)] + pull, key=lambda w: -w[1])
+    return [(home, rest)] + pull      # the home bone is always the first: when the shell breaks, only that one counts
 
 
 def gap_of(q, piece):
@@ -358,30 +357,30 @@ def flags(s, metal=0, glow=0, horn=0, kind=0):
 def surfaces():
     # Shell: warm white, satin, with pores, speckles in three sizes, cloudy stains, and dust where it stood.
     s = flags(Surface("shell"), kind=1); y = s.axis(1); cloud = s.noise(.9, 5, warp=.5); fine = s.noise(5.5, 5)
-    c = s.mix(s.ramp(cloud, .32, .68), "#e7cfae", "#f6ead6"); c = s.mix(s.ramp(y, -.4, -2.9), c, s.mix(.62, c, "#c79a78")); c = s.mix(s.ramp(y, 1.9, 3.1), c, s.mix(.40, c, "#cfa184"))
+    c = s.mix(s.ramp(cloud, .32, .68), "#eee3cc", "#fbf6e8"); c = s.mix(s.ramp(y, -.6, -2.9), c, s.mix(.50, c, "#cfbd9c")); c = s.mix(s.ramp(y, 1.9, 3.1), c, s.mix(.30, c, "#ddcaa6"))
     freck = 0
-    for scale, size, where, seed in ((1.7, .17, .47, 0), (4.0, .19, .46, 3), (10.0, .19, .45, 7)):
+    for scale, size, where, seed in ((2.2, .13, .50, 0), (4.6, .16, .47, 3), (11.0, .17, .45, 7)):
         v = s.stretch(1, 1.15, 1); wob = s.noise(scale * 2.2, 2); d = s.add(s.cells(scale, vec=v), s.mul(s.sub(wob, .5), .16)); clump = s.ramp(s.noise(.8 + seed * .13, 3, s.stretch(1, .8, 1)), where - .04, where + .10)
         spot = s.mul(s.ramp(d, size, size * .62), clump); freck = s.big(freck, spot)
-    c = s.mix(s.mul(freck, s.ramp(fine, .2, .5, .55, .95)), c, "#8a5638")
-    flesh = tint(s, 0); c = s.mix(s.mul(flesh, .80), c, "#c4735f"); c = s.mix(s.mul(s.ramp(flesh, .55, 1.0), .55), c, "#8d3f3c")
+    c = s.mix(s.mul(freck, s.ramp(fine, .2, .5, .55, .95)), c, "#94744c")
+    flesh = tint(s, 0); c = s.mix(s.mul(flesh, .60), c, "#d2ae74"); c = s.mix(s.mul(s.ramp(flesh, .60, 1.0), .45), c, "#8a6a45")
     track = s.mul(tint(s, 2), s.ramp(s.noise(3.2, 6, rough=.7), .36, .58)); c = s.mix(s.mul(track, .78), c, "#46383a")
     old = tint(s, 3); c = s.mix(old, c, "#4a2f28")
     dust = s.mul(tint(s, 1), s.ramp(s.noise(4, 6, rough=.7), .25, .62)); c = s.mix(s.mul(dust, .80), c, "#7a6058")
-    cav = s.inv(s.cavity(.30, 1.1)); c = s.mix(s.mul(s.ramp(cav, .12, .80), .62), c, "#8c4a3c")
+    cav = s.inv(s.cavity(.30, 1.1)); c = s.mix(s.mul(s.ramp(cav, .12, .80), .50), c, "#86704f")
     scr = s.ramp(s.noise(3.5, 3, s.stretch(1.2, 9, 1.2), rough=.6), .70, .73); c = s.mix(s.mul(scr, .22), c, "#fffaf0")
-    pore = s.mul(s.ramp(s.cells(17), .20, .06), s.ramp(s.noise(2.3, 3), .30, .55)); c = s.mix(s.mul(pore, .42), c, "#a5745a")
-    r = s.add(s.add(.36, s.mul(cloud, .16)), s.add(s.mul(freck, .10), s.add(s.mul(dust, .35), s.mul(track, .3)))); r = s.sub(r, s.mul(flesh, .10))
-    s.finish(c, r, s.sub(s.add(s.mul(s.noise(9, 4), .55), s.mul(freck, .35)), s.add(pore, s.mul(track, .5))), .55, .035)
+    pore = s.mul(s.ramp(s.cells(17), .20, .06), s.ramp(s.noise(2.3, 3), .30, .55)); c = s.mix(s.mul(pore, .38), c, "#a88f63")
+    r = s.add(s.add(.58, s.mul(cloud, .16)), s.add(s.mul(freck, .10), s.add(s.mul(dust, .35), s.mul(track, .3))))
+    s.finish(c, r, s.sub(s.add(s.mul(s.noise(9, 4), .55), s.mul(freck, .35)), s.add(pore, s.mul(track, .5))), .38, .025)
     # Broken edge and inside: chalk white outside, then the warm skin that the light shines through.
     s = flags(Surface("shellin"), glow=lambda q: 1.0, kind=1); n = s.noise(2.5, 5, warp=.8); vein = s.ramp(s.math("ABSOLUTE", s.sub(s.noise(1.9, 4, warp=1.0), .5)), .035, .0)
     c = s.mix(s.ramp(n, .3, .7), "#ff9a3a", "#ffc873"); c = s.mix(s.mul(vein, .6), c, "#e0502a"); s.finish(c, .55)
     s = flags(Surface("shelledge"), glow=lambda q: .42, kind=1); n = s.noise(14, 5); s.finish(s.mix(s.ramp(n, .3, .7), "#e6c49c", "#fff4e0"), .8, n, .5, .02)
     # Horn: dark brown root, streaks along, pale worn tip and ridges.
     s = flags(Surface("horn"), horn=horn_place); t = tint(s, 0); g = s.noise(6, 6, s.stretch(1, 1, 1), rough=.65); ridge = tint(s, 1); e = s.edge(.04)
-    c = s.mix(s.ramp(s.add(t, s.mul(s.sub(g, .5), .30)), .10, .72), "#1f1413", "#563a2e"); c = s.mix(s.ramp(s.add(t, s.mul(s.sub(g, .5), .25)), .74, 1.0), c, "#c9a77f")
-    c = s.mix(s.mul(ridge, .30), c, s.mix(.42, c, "#d8b48c")); c = s.mix(s.mul(s.ramp(ridge, .28, .0), .62), c, "#1c1110"); c = s.mix(s.mul(e, .5), c, "#e9d3b0")
-    s.finish(c, s.sub(s.add(.42, s.mul(s.sub(g, .5), .3)), s.mul(ridge, .10)), s.noise(22, 4), .5, .02)
+    c = s.mix(s.ramp(s.add(t, s.mul(s.sub(g, .5), .30)), .10, .72), "#2a2220", "#6a5744"); c = s.mix(s.ramp(s.add(t, s.mul(s.sub(g, .5), .25)), .74, 1.0), c, "#dccda6")
+    c = s.mix(s.mul(ridge, .30), c, s.mix(.42, c, "#d8b48c")); c = s.mix(s.mul(s.ramp(ridge, .22, .0), .45), c, "#231b18"); c = s.mix(s.mul(e, .5), c, "#e9d3b0")
+    s.finish(c, s.sub(s.add(.58, s.mul(s.sub(g, .5), .3)), s.mul(ridge, .06)), s.noise(22, 4), .5, .02)
     # Leather, brass, steel, hair, eyes, mouth
     s = flags(Surface("belt")); g = s.cells(11, "DISTANCE_TO_EDGE", random=.95); n = s.noise(1.8, 6); e = s.edge(.05)
     c = s.mix(s.ramp(n, .3, .7), "#4a241c", "#7c4029"); c = s.mix(s.mul(e, .75), c, "#c07f50"); c = s.mix(s.mul(s.inv(s.cavity(.16)), .8), c, "#1c0d0c"); c = s.mix(s.mul(s.ramp(s.noise(5, 4), .56, .70), .30), c, "#b98058")
@@ -389,15 +388,14 @@ def surfaces():
     p = mats.plain("thread", "#e3c08a", .8); flags(p)
     for name, col, dark in (("brass", "#e2ab48", "#6d4214"), ("steel", "#b9bfc8", "#50545e")): flags(mats.steel(name, col, .30, (4, 9, 4), dark, scale=5), metal=.9)
     s = flags(Surface("hair")); g = s.noise(7, 5, s.stretch(1, 5, 5)); e = s.edge(.03); t = tint(s, 0); c = s.mix(s.ramp(g, .3, .7), "#1d1113", "#4a2c26"); c = s.mix(s.mul(t, .7), c, "#8a5a44"); c = s.mix(s.mul(s.inv(s.cavity(.08)), .7), c, "#0d0709"); s.finish(c, .55, g, .4, .02)
-    s = flags(Surface("eye"), kind=.5); t = tint(s, 0); a = tint(s, 1); n = s.noise(9, 4); c = s.mix(s.ramp(t, .95, .62), "#d98a5a", "#fff3dc")
-    vein = s.mul(s.ramp(s.math("ABSOLUTE", s.sub(s.noise(5, 4, warp=1.2), .5)), .03, .0), s.ramp(t, .60, .95)); c = s.mix(s.mul(vein, .6), c, "#c43a2a")
-    iris = s.ramp(t, .47, .445); ray = s.noise(3, 3, None); c = s.mix(iris, c, s.mix(s.ramp(t, .20, .46), "#ffb42e", "#a8380f")); c = s.mix(s.mul(iris, s.ramp(t, .40, .46)), c, "#3d0f0a"); c = s.mix(s.ramp(t, .245, .225), c, "#120507"); c = s.mix(a, c, "#ffffff"); s.finish(c, .10)
-    s = flags(Surface("gum")); n = s.noise(5, 5); c = s.mix(s.ramp(n, .3, .7), "#a83a42", "#d9666a"); c = s.mix(s.mul(s.inv(s.cavity(.20)), .85), c, "#4d1018"); s.finish(c, .26, s.noise(8, 4), .4, .03)
-    s = flags(Surface("throat")); z = s.axis(2); s.finish(s.mix(s.ramp(z, .35, 1.15), "#26090c", "#93323a"), .95, s.noise(4, 4), .4, .04)
-    s = flags(Surface("tongue")); n = s.cells(16); s.finish(s.mix(s.ramp(s.axis(2), .7, 1.4), "#8a2733", "#d8626a"), .32, n, .4, .02)
+    s = flags(Surface("eye"), kind=.5); t = tint(s, 0); a = tint(s, 1); n = s.noise(9, 4); c = s.mix(s.ramp(t, 1.65, 1.05), "#d9c79f", "#fffdf6")
+    c = s.mix(s.ramp(t, .74, .72), c, "#4a2c1c"); c = s.mix(s.ramp(t, .665, .645), c, "#120d14"); c = s.mix(a, c, "#ffffff"); s.finish(c, .10)      # a big dark dot
+    s = flags(Surface("gum")); n = s.noise(5, 5); c = s.mix(s.ramp(n, .3, .7), "#4a2740", "#6b3a55"); c = s.mix(s.mul(s.inv(s.cavity(.20)), .85), c, "#241021"); s.finish(c, .70, s.noise(8, 4), .4, .03)
+    s = flags(Surface("throat")); z = s.axis(2); s.finish(s.mix(s.ramp(z, .35, 1.15), "#150c1c", "#4a2a44"), .95, s.noise(4, 4), .4, .04)
+    s = flags(Surface("tongue")); n = s.cells(16); s.finish(s.mix(s.ramp(s.axis(2), .7, 1.4), "#a8476a", "#ef8a9a"), .6, n, .4, .02)
     s = flags(Surface("tooth")); t = tint(s, 0); n = s.noise(3.5, 5); st = s.noise(6, 5, s.stretch(4, .7, 4)); e = s.edge(.05)
-    c = s.mix(s.ramp(s.add(t, s.mul(s.sub(n, .5), .5)), .30, .95), "#fff6e2", "#d9a860"); c = s.mix(s.mul(s.ramp(st, .52, .72), .35), c, "#b98548"); c = s.mix(s.mul(s.inv(s.cavity(.14)), .9), c, "#6b3524"); c = s.mix(s.mul(e, .4), c, "#fffdf5")
-    s.finish(c, s.add(.22, s.mul(n, .14)), s.add(st, s.mul(s.noise(20, 2), .2)), .35, .02)
+    c = s.mix(s.ramp(t, .5, 1.0), "#fffaf0", "#efe0c4"); c = s.mix(s.mul(s.inv(s.cavity(.14)), .8), c, "#8d7a78"); c = s.mix(s.mul(e, .4), c, "#fffdf5")
+    s.finish(c, s.add(.24, s.mul(n, .10)), n, .10, .01)
     # The chick
     s = flags(Surface("down")); g = s.noise(10, 5, s.stretch(1.6, .7, 1.6)); y = s.axis(1); c = s.mix(s.ramp(g, .3, .7), "#f7a71c", "#ffe06a"); c = s.mix(s.ramp(y, -.1, -.5), c, "#fff0b8"); c = s.mix(s.mul(s.inv(s.cavity(.07)), .8), c, "#d9720f"); s.finish(c, .85, g, .5, .015)
     flags(mats.plain("beak", "#ff7d1f", .35, vary=.2)); s = flags(Surface("bead")); s.finish(s.mix(tint(s, 0), s.mix(s.ramp(s.axis(1), .02, .24), "#6b3416", "#170a08"), "#ffffff"), .07)
@@ -415,8 +413,8 @@ def horn_place(q):
 
 
 def horn(s, d):
-    t = np.linspace(0, 1, 260) if d else np.r_[np.linspace(0, 1, 2 * RINGS + 3)[:-1], .974, .992, 1]; n = len(t); c = _horn[s]; mid = np.stack([np.interp(t * 199, np.arange(200), c[:, k]) for k in range(3)], 1); r = np.interp(t, *spline([(0, .41), (.2, .415), (.45, .385), (.7, .345), (.86, .295), (.94, .245), (.975, .190), (.993, .110), (1, .03)], 400).T)
-    k = t * (2 * RINGS + 2) / 2; saw = k % 1; ring = (np.where(saw < .72, saw / .72, (1 - saw) / .28) if d else np.where((np.arange(n) % 2) & (t < .98), .85, 0)) * smoothstep(1.0, .80, t); r = r * (.97 + .06 * ring)
+    t = np.linspace(0, 1, 260) if d else np.r_[np.linspace(0, 1, 2 * RINGS + 3)[:-1], .974, .992, 1]; n = len(t); c = _horn[s]; mid = np.stack([np.interp(t * 199, np.arange(200), c[:, k]) for k in range(3)], 1); r = np.interp(t, *spline([(0, .41), (.2, .415), (.45, .385), (.7, .335), (.86, .270), (.94, .200), (.975, .145), (.993, .085), (1, .03)], 400).T)
+    k = t * (2 * RINGS + 2) / 2; saw = k % 1; ring = (np.where(saw < .72, saw / .72, (1 - saw) / .28) if d else np.where((np.arange(n) % 2) & (t < .98), .85, 0)) * smoothstep(1.0, .80, t); r = r * (.985 + .03 * ring)
     g = sweep(mid, r, HI(d, 90, 10), up=(0, 0, 1))
     if d:
         m = 90; tt = np.repeat(t, m); rr = np.repeat(ring, m); a = np.tile(np.arange(m) / m * TAU, n); q = np.stack([np.cos(a) * 5, np.sin(a) * 5, tt * 5], 1); amt = noise(q, 1.0, 6) * .012 * (1 - tt) + np.abs(noise(np.stack([np.cos(a) * 9, np.sin(a) * 9, tt * 2], 1), 1.4, 2)) * -.014
@@ -495,64 +493,67 @@ def tail(d):
 
 
 def eye_at(s):
-    p, n = base(on_face([s * EYE[0]], [EYE[1]])); return p[0] + np.array([0, 0, -.105])
+    p, n = base(on_face([s * EYE[0]], [EYE[1]])); return p[0] + np.array([0, 0, -.17])
 
 
-ER = .29
+ER = .44
 
 
 def eyeball(s, d):
-    c = eye_at(s); rows = HI(d, 60, 6); prof = [(ER * math.sin(t), ER * math.cos(t)) for t in np.linspace(1.75, 0, rows)]; prof[-1] = (0, ER); g = lathe(prof, HI(d, 120, 12)).rot("x", 90).rot("y", s * 13)
+    c = eye_at(s); rows = HI(d, 60, 8); prof = [(ER * math.sin(t), ER * math.cos(t)) for t in np.linspace(1.9, 0, rows)]; prof[-1] = (0, ER); g = lathe(prof, HI(d, 120, 18)).rot("x", 90).rot("y", s * 13)
     if d:
-        q = Geo(g.v, []).rot("y", -s * 13).v / ER; t = np.arccos(np.clip(q[:, 2], -1, 1)); shine = np.maximum(smoothstep(.115, .09, np.hypot(q[:, 0] + .13, q[:, 1] - .16)), smoothstep(.05, .035, np.hypot(q[:, 0] - .12, q[:, 1] + .13)) * .7) * (q[:, 2] > 0)
+        q = Geo(g.v, []).rot("y", -s * 13).v / ER; t = np.arccos(np.clip(q[:, 2], -1, 1)); shine = np.maximum(smoothstep(.150, .125, np.hypot(q[:, 0] + .20, q[:, 1] - .22)), smoothstep(.065, .05, np.hypot(q[:, 0] - .20, q[:, 1] + .20)) * .7) * (q[:, 2] > 0)
         EggStudio.paint[id(g := g.move(*c))] = np.stack([t, shine, t * 0, t * 0], 1); return g
     return g.move(*c)
 
 
 def lid(s, up, d):
     """A piece of a ball that turns around the eye. The rest pose is half open."""
-    c = eye_at(s); n, m = HI(d, 60, 9), HI(d, 40, 3); R = .325; a0, a1 = (24, 118) if up else (-34, -112); v, f = [], []
+    c = eye_at(s); n, m = HI(d, 60, 13), HI(d, 40, 5); R = ER + .035; a0, a1 = (24, 118) if up else (-34, -112); v, f = [], []
     sec = [(R - .045, a0)] + [(R + (.030 * math.exp(-((k * (a1 - a0)) / 11) ** 2) if d else .02 * (k == 0)), a0 + (a1 - a0) * k) for k in np.linspace(0, 1, m)]
     for r, a in sec:
         for b in np.linspace(-88, 88, n):
-            rr = r + (0 if not d else -.010 * math.exp(-(((a - a0) * (1 if up else -1) - 17) / 3) ** 2) - .007 * math.exp(-(((a - a0) * (1 if up else -1) - 30) / 3) ** 2)); A, B = math.radians(a), math.radians(b); v.append((rr * math.sin(B) * 1.04, rr * math.cos(B) * math.sin(A), rr * math.cos(B) * math.cos(A)))
+            rr = r; A, B = math.radians(a), math.radians(b); v.append((rr * math.sin(B) * 1.04, rr * math.cos(B) * math.sin(A), rr * math.cos(B) * math.cos(A)))
     for i in range(len(sec) - 1): f += [(i * n + k, i * n + k + 1, (i + 1) * n + k + 1, (i + 1) * n + k) for k in range(n - 1)]
     g = Geo(v, f, [(k, k + 1) for k in range(n - 1)]); g = g if up else g.flip(); g = g.rot("y", s * 13).move(*c)
-    if d: r = np.repeat(np.arange(len(sec)), n) / len(sec); EggStudio.paint[id(g)] = np.stack([.40 + .50 * smoothstep(.22, .0, r), r * 0, r * 0, r * 0], 1)
+    if d: r = np.repeat(np.arange(len(sec)), n) / len(sec); EggStudio.paint[id(g)] = np.stack([.10 + .45 * smoothstep(.16, .0, r), r * 0, r * 0, r * 0], 1)
     return g
 
 
+def nose(d):
+    p = shell(on_face([NOSE[0]], [NOSE[1]]))[0]; g = ball(1, HI(d, 80, 12), HI(d, 50, 7)); return Geo(g.v * [.185, .165, .170], g.f, g.seams).move(p[0], p[1], p[2] + .05)
+
+
 def brow(s, d):
-    xy = np.array([(s * .13, 1.045), (s * .36, 1.17), (s * .70, 1.27), (s * 1.02, 1.24), (s * 1.24, 1.08)]); n = HI(d, 60, 8); xy = spline(xy, n); p = shell(on_face(xy[:, 0], xy[:, 1])); o = unit(p * [1, .35, 1]); p = p + o * .055
+    xy = np.array([(s * .10, 1.11), (s * .34, 1.22), (s * .66, 1.31), (s * .96, 1.28), (s * 1.18, 1.13)]); n = HI(d, 60, 8); xy = spline(xy, n); p = shell(on_face(xy[:, 0], xy[:, 1])); o = unit(p * [1, .35, 1]); p = p + o * (.06 + .20 * gauss((np.abs(xy[:, 0]) - .56) / .42))[:, None]
     t = np.linspace(0, 1, n); size = np.interp(t, [0, .12, .45, .8, 1], [.085, .145, .155, .105, .03])
     if not d:
         g = sweep(p, size, 7, up=(0, 1, 0), shape=lambda a: 1.0 - .28 * abs(math.sin(a))); return g
     r = np.random.RandomState(5 + s); out, paint = [], []
     core = sweep(p, size * .82, 24, up=(0, 1, 0), shape=lambda a: 1.0 - .28 * abs(math.sin(a))); out.append(core); paint.append(np.zeros(len(core.v)))
     T = unit(np.gradient(p, axis=0))
-    for k in range(120):
+    for k in range(90):
         i = int(r.uniform(0, .93) * n); a = r.uniform(-2.0, 2.0); up = unit(np.cross(o[i], T[i])) * (1 if np.cross(o[i], T[i])[1] > 0 else -1); q0 = p[i] + (o[i] * math.cos(a) * .72 + up * math.sin(a)) * size[i] * .80; L = r.uniform(.20, .36) * (1 - .3 * t[i])
         flare = up * (.35 * math.sin(a) + .22) + o[i] * .20; line = [q0 + (T[i] * u + flare * u * u * .9 - o[i] * u * u * u * .35) * L + r.normal(0, .004, 3) for u in np.linspace(-.15, 1, 7)]
         b = sweep(line, np.interp(np.linspace(0, 1, 7), [0, .3, .7, 1], [.006, .036, .025, .004]) * r.uniform(.8, 1.25), 8, up=(.1, 1, .1)); out.append(b); paint.append(np.repeat(np.linspace(0, 1, 7), 8) ** 2 * r.uniform(.3, 1))
     g = join(*out); q = np.concatenate(paint); EggStudio.paint[id(g)] = np.stack([q] * 4, 1); return g
 
 
+GAP = (3, True)      # the missing tooth
 def lip_z(x, y): return shell(on_face(np.array([x]), np.array([y])))[0, 2]
 
 
 def tooth(k, upper, d):
     r = np.random.RandomState(20 + k + 10 * upper); w = [.33, .37, .39, .36, .32][k] if upper else [.31, .36, .38, .37, .32][k]; W = [.33, .37, .39, .36, .32] if upper else [.31, .36, .38, .37, .32]
     x = sum(W[:k]) + w / 2 - sum(W) / 2; h = .665 + r.uniform(-.03, .03); deep = .26; z = min(lip_z(x, MOUTH[1] + (MH + .09) * (1 if upper else -1)), lip_z(0, MOUTH[1] + MH + .09)) - .30
-    sgn = -1 if upper else 1; w2 = w - .022
+    sgn = -1 if upper else 1; w2 = w - .008
     if d:
-        g = subdivide(bevel(box(w2, h, deep), .036, 4), 3, False); q = g.v / np.array([w2 / 2, h / 2, deep / 2]); biting = q[:, 1] * sgn       # 1 at the biting edge
-        q[:, 0] *= 1 - .07 * smoothstep(.2, -1, biting); v = q * np.array([w2 / 2, h / 2, deep / 2]); v[:, 1] += sgn * (.012 * np.sin(q[:, 0] * 4 + k)) * smoothstep(.4, 1, biting); v[:, 2] += .035 * (1 - q[:, 0] ** 2) * (q[:, 2] > 0) - .010 * np.abs(np.sin(q[:, 0] * 5 + k * 2)) * (q[:, 2] > 0)
+        g = subdivide(bevel(box(w2, h, deep), .060, 6), 3, False); q = g.v / np.array([w2 / 2, h / 2, deep / 2]); biting = q[:, 1] * sgn       # 1 at the biting edge
+        q[:, 0] *= 1 - .07 * smoothstep(.2, -1, biting); v = q * np.array([w2 / 2, h / 2, deep / 2]); v[:, 1] += sgn * (.012 * np.sin(q[:, 0] * 4 + k)) * smoothstep(.4, 1, biting); v[:, 2] += .035 * (1 - q[:, 0] ** 2) * (q[:, 2] > 0) 
         v += fbm(v + k, 7, 3, k)[:, None] * .008
-        if (k, upper) in ((3, True), (1, False)): cut = np.clip(v[:, 0] * (1 if upper else -1) + v[:, 1] * sgn * .8 - w2 * .5 - h * .27, 0, 1); v[:, 1] -= sgn * cut * .9; v[:, 0] -= (1 if upper else -1) * cut * .5     # broken corners
         g = Geo(v, g.f)
     else:
-        g = bevel(box(w2, h, deep), .040, 1); g.v[:, 0] *= 1 - .07 * (g.v[:, 1] * sgn < 0)
-        if (k, upper) in ((3, True), (1, False)): cut = np.clip(g.v[:, 0] * (1 if upper else -1) + g.v[:, 1] * sgn * .8 - w2 * .5 - h * .27, 0, 1); g.v[:, 1] -= sgn * cut * .9
+        g = bevel(box(w2, h, deep), .050, 1); g.v[:, 0] *= 1 - .07 * (g.v[:, 1] * sgn < 0)
     paint = smoothstep(.55, -1, g.v[:, 1] * sgn / (h / 2)); g = g.rot("z", r.uniform(-3, 3)).rot("y", x * 14).move(MOUTH[0] + x, MOUTH[1] + (.345 if upper else -.355), z)
     if d: EggStudio.paint[id(g)] = np.stack([paint] * 4, 1)
     return g
@@ -600,10 +601,10 @@ def chick(st):
     st.model("chick", (12, 0, 0)); prof = [(0, -.50), (.22, -.485), (.40, -.36), (.455, -.17), (.42, .02), (.375, .14), (.385, .28), (.36, .42), (.24, .55), (0, .60)]
     R = lambda y: float(np.interp(y, [p[1] for p in prof], [p[0] for p in prof])); soft = lambda q: [("chick", 1 - (w := float(smoothstep(-.02, .20, q[1])))), ("chead", w)]
     def body(d):
-        g = lathe(spline(prof, HI(d, 160, 9)) if d else spline(prof, 9), HI(d, 220, 13), start=180); g.v[np.abs(g.v[:, 0]) + np.abs(g.v[:, 2]) < 1e-4] *= [0, 1, 0]
-        v = g.v; a = np.arctan2(v[:, 0], v[:, 2]); q = np.stack([np.sin(a) * 9, np.cos(a) * 9, v[:, 1] * 6], 1); f = (np.abs(noise(q + fbm(v, 5, 2, 3)[:, None] * .6, 1.7, 2)) - .3) * .026 + noise(v, 26, 4) * .008 if d else (RND.uniform(-.012, .020, len(v)))
+        g = lathe(spline(prof, HI(d, 160, 9)) if d else spline(prof, 14), HI(d, 220, 20), start=180); g.v[np.abs(g.v[:, 0]) + np.abs(g.v[:, 2]) < 1e-4] *= [0, 1, 0]
+        v = g.v; a = np.arctan2(v[:, 0], v[:, 2]); q = np.stack([np.sin(a) * 9, np.cos(a) * 9, v[:, 1] * 6], 1); f = (np.abs(noise(q + fbm(v, 5, 2, 3)[:, None] * .6, 1.7, 2)) - .3) * .026 + noise(v, 26, 4) * .008 if d else np.zeros(len(v))
         return push(g, f)
-    st.part(body, "down", soft, .05, .9, "chick")
+    st.part(body, "down", soft, .05, 1.7, "chick")
     for s, n in ((-1, "L"), (1, "R")):
         ex, ey = s * .170, .315; z = math.sqrt(R(ey) ** 2 - ex ** 2)
         def ceye(d):
@@ -629,12 +630,12 @@ def chick(st):
 
 def paint_shell(d, p):
     x, y = p[:, 0], p[:, 1]; front = smoothstep(.05, .35, d[:, 2]); m = mouth_gap(x, y); e = eye_gap(x, y); b0 = base(d)[0]
-    flesh = np.maximum.reduce([smoothstep(.17, .045, m), .45 * smoothstep(1.22, .92, e), .85 * gauss((x - NOSE[0]) / .17, (y - NOSE[1]) / .15), .22 * gauss((np.abs(x) - 1.1) / .34, (y + .2) / .3)]) * front
+    flesh = np.maximum(smoothstep(.16, .045, m), .30 * gauss((x - NOSE[0]) / .15, (y - NOSE[1]) / .13)) * front      # a darker rim around the mouth
     r = np.hypot(p[:, 0], p[:, 2]); dust = np.maximum(gauss((r - .78) / .24) * (y < -2) * 1.0, .45 * smoothstep(-2.3, -2.9, y))
     # The tyre track: it comes from the lower left of the back and runs over the old crack.
     u = -x * math.cos(.95) + (y - .15) * math.sin(.95); v = x * math.sin(.95) + (y - .15) * math.cos(.95); bars = smoothstep(-.1, .25, np.sin((u - np.abs(v) * .75) * 21)) * smoothstep(.40, .36, np.abs(v)) * smoothstep(.035, .06, np.abs(v)); edge = smoothstep(.055, .04, np.abs(np.abs(v) - .43))
     track = np.maximum(bars, edge) * smoothstep(-.1, -.35, d[:, 2]) * smoothstep(-2.1, -1.4, u) * smoothstep(2.0, 1.3, u); old = old_crack(b0)
-    up = y - (1.60 + .17 * d[:, 0] / np.maximum(np.hypot(d[:, 0], d[:, 2]), 1e-6)); under = .55 * smoothstep(-.52, -.17, up) * smoothstep(.32, .17, up); b = .45 * front * gauss((np.abs(x) - .68) / .52, (y - 1.12) / .16)
+    up = y - (1.60 + .17 * d[:, 0] / np.maximum(np.hypot(d[:, 0], d[:, 2]), 1e-6)); under = .55 * smoothstep(-.52, -.17, up) * smoothstep(.32, .17, up); b = .28 * front * gauss((np.abs(x) - .60) / .50, (y - 1.16) / .10)
     return np.stack([flesh, dust, track, np.maximum(smoothstep(.034, .012, old), .75 * np.maximum(under, b))], 1)
 
 
@@ -689,7 +690,7 @@ def build():
     for p, m in zip(PIECES, MIDDLE): bone("p_" + p, m * .93)
     bone("jaw", (0, -.95, .75), "p_face"); bone("lip", (0, -.42, 1.7), "p_face")
     for s, n in ((-1, "L"), (1, "R")):
-        for b, q in (("corner", (s * .92, MOUTH[1], 1.6)), ("cheek", (s * 1.08, -.22, 1.45)), ("ridge", (s * .62, 1.2, 1.4)), ("brow", (s * .66, 1.18, 1.55)), ("eye", eye_at(s)), ("lidU", eye_at(s)), ("lidD", eye_at(s))): bone(b + n, q, "p_face")
+        for b, q in (("corner", (s * .92, MOUTH[1], 1.6)), ("cheek", (s * 1.08, -.22, 1.45)), ("ridge", (s * .62, 1.2, 1.4)), ("brow", (s * .62, 1.24, 1.60)), ("eye", eye_at(s)), ("lidU", eye_at(s)), ("lidD", eye_at(s))): bone(b + n, q, "p_face")
     bone("band", (.05, 1.6, 0))
     for s, n in ((-1, "L"), (1, "R")): bone("horn" + n, _horn[s][6], "band")
     for k in range(3): bone(f"staple{k}", staple(k, False).v.mean(0))
@@ -709,11 +710,12 @@ def build():
     for s, n in ((-1, "L"), (1, "R")): st.part(lambda q: brow(s, q), "hair", "brow" + n, .12, 1.1)
     st.model("eyes", (-24, 0, 0))
     for s, n in ((-1, "L"), (1, "R")): st.part(lambda q: eyeball(s, q), "eye", "eye" + n, .02, 1.7)
+    st.model("nose", (-72, 0, 0)); st.part(nose, "shell", "p_face", .03, 1.1)
     st.model("lids", (-60, 0, 0))
     for s, n in ((-1, "L"), (1, "R")): st.part(lambda q: lid(s, True, q), "shell", "lidU" + n, .05, 1.0); st.part(lambda q: lid(s, False, q), "shell", "lidD" + n, .05, .9)
     st.model("mouth", (-36, 0, 0))
     for u in (True, False):
-        for k in range(5): st.part(lambda q: tooth(k, u, q), "brass" if (k, u) == (3, False) else "tooth", "p_face" if u else "jaw", .06, 1.15)
+        for k in [q for q in range(5) if (q, u) != GAP]: st.part(lambda q: tooth(k, u, q), "tooth", "p_face" if u else "jaw", .06, 1.15)
         st.part(lambda q: gum(u, q), "gum", "p_face" if u else "jaw", .05, .8)
     st.part(throat, "throat", throat_skin, .03, .45); st.model("tongue", (-48, 0, 0)); st.part(tongue, "tongue", "jaw", .05, .7)
     st.model("inside", (0, 24, 0)); eg, ep, ig, ip = insides(d, f, piece); st.hi(Geo(eg.v, eg.f), "shelledge"); st.light_part(eg, "shelledge", None, .02, .45, "inside", ep); st.hi(Geo(ig.v, ig.f), "shellin"); st.light_part(ig, "shellin", None, .02, .22, "inside", ip); st.model("egg")
@@ -725,7 +727,7 @@ def rim_ring(s):
 
 
 # How much of each surface stays on weak devices. What is not named here stays whole: eyes, brows and lids carry the acting.
-LESS = {"egg:shell": .46, "hat:horn": .50, "hat:brass": .45, "hat:belt": .60, "mouth:tooth": .72, "mouth:brass": .72, "mouth:gum": .55, "chick:down": .60}
+LESS = {"egg:shell": .42, "lids:shell": .75, "hat:horn": .50, "hat:brass": .45, "hat:belt": .60, "mouth:tooth": .72, "mouth:brass": .72, "mouth:gum": .55, "chick:down": .50}
 
 
 def lighter(st):
@@ -744,7 +746,7 @@ def lighter(st):
     bpy.context.view_layer.objects.active = out[0]; bpy.ops.object.join(); return bpy.context.object
 
 
-WHOLE = {"egg", "hat", "brows", "eyes", "lids", "mouth", "tongue"}
+WHOLE = {"egg", "hat", "brows", "eyes", "lids", "nose", "mouth", "tongue"}
 
 
 def whole(st):

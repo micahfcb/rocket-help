@@ -10,6 +10,8 @@ export const pinkRules: PlaceRules = {
   needs: "wheel",
   growEvery: 25,
   hiding: cave,
+  // The first planet is for somebody who has never played.
+  gentle: { hearts: 5, tank: 6, sign: 0.7, open: 1.5, heat: 2 },
   offers: ["tank", "reach", "heart", "magnet", "split", "slot"],
   climb: [
     { at: -0.7, trail: 5, x: 0, to: 0 }, // over the launch pad

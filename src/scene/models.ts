@@ -10,6 +10,7 @@ import {
   Bone, BufferAttribute, BufferGeometry, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
   MeshLambertMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3,
 } from "three";
+import { asset } from "../asset.ts";
 import type { Tier } from "../contract.ts";
 import { finish, type Finish } from "./shade.ts";
 
@@ -27,6 +28,8 @@ type PackDef = {
   glow?: [number, number];
   /** Leaves sway, burned walls carry soot. */
   village?: boolean;
+  /** The flag z marks ice: a deep core that changes with the view, see `ICE`. */
+  ice?: boolean;
 };
 /** One more change to a material of a pack, for example the poses of the children. */
 export type Change = NonNullable<Finish["extra"]>;
@@ -38,8 +41,14 @@ export const PACKS: Record<string, PackDef> = {
   rocket1: rocket(1), rocket2: rocket(2), rocket3: rocket(3), rocket4: rocket(4), rocket5: rocket(5),
   village: {
     names: ["house0", "house1", "house2", "house0burned", "house1burned", "house2burned", "lamp", "fence", "bridge", "well",
-      "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "flower0", "flower1"],
+      "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "rim0", "rim1", "rim2", "flower0", "flower1"],
     look: { rim: 0.25, snow: 0.95, thin: 0.5 }, glow: [0.3, 2.6], village: true,
+  },
+  ice: {
+    names: ["cabin0", "cabin1", "cabin2", "cabin0burned", "cabin1burned", "cabin2burned", "icehouse0", "icelamp", "sledge", "fir0", "fir1", "fir0far", "fir1far",
+      "crystal0", "crystal1", "crystal2", "slab0", "slab1", "slab2", "drift0", "geyser", "waterfall", "icepillar0", "icepillar1",
+      "block0", "block1", "block2", "block3", "spaceplant"],
+    look: { rim: 0.25, snow: 0.6, thin: 0.5 }, glow: [1.5, 2.6], village: true, ice: true,
   },
   floats: {
     names: ["land0", "land1", "land2", "wheel", "star", "ornament0", "ornament1", "ornament2", "present0", "present1", "present2",
@@ -56,7 +65,7 @@ const materials = new Map<string, Material>();
 const sources = new Map<string, { tier: Tier; color: Texture; relief: Texture }>();
 const loading = new Map<string, Promise<void>>();
 
-const fileUrl = (file: string) => `${import.meta.env.BASE_URL}models/${file}`;
+const fileUrl = (file: string) => asset(`models/${file}`);
 
 /** Loads the packs that hold these models. Models that are there already cost nothing. */
 export async function loadModels(names: string[], tier: Tier): Promise<void> {
@@ -234,7 +243,7 @@ function makeMaterial(pack: string, more?: Change): Material {
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -247,6 +256,7 @@ function makeMaterial(pack: string, more?: Change): Material {
             totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (lamp * mix(uGlow.x, uGlow.y, vParty));
             diffuseColor.rgb *= 1. - .75 * lamp;`);
         if (def.village) livingVillage(s);
+        if (def.ice) deepIce(s);
         more?.change(s);
       },
     },
@@ -281,5 +291,57 @@ function livingVillage(s: Parameters<Change["change"]>[0]): void {
         material.diffuseContribution = material.diffuseColor * (1. - metalnessFactor);
         material.specularColor *= .3; material.specularColorBlended = mix(material.specularColor, material.specularColorBlended, metalnessFactor);
       #endif
+      directLight.direction = normalize(`);
+}
+
+/**
+ * Ice that looks deep without a see-through layer. Works the same on models, on the frozen lake and in the cavern.
+ * Needs SHADE (uNoise) before it. All colours are linear.
+ *   paint  the painted skin: cracks, bubbles and bright edges are light, the rest is dark
+ *   n, v   surface normal and direction to the eye, same space, unit length
+ *   at     a place on the surface, about 1.5 units per metre
+ *   slide  the direction to the eye along the surface, in the units of `at`, divided by dot(n, v) + 0.35
+ *   dist   metres to the eye
+ * Gives the colour of the ice. Light it like any colour, then add `iceShine`.
+ */
+export const ICE = /* glsl */ `
+vec3 iceColor(vec3 paint, vec3 n, vec3 v, vec2 at, vec2 slide, float dist) {
+  float straight = clamp(dot(n, v), 0., 1.), lod = clamp(log2(dist * .22), 0., 5.);
+  // Two layers inside. The deeper one slides more when the eye moves, and that reads as depth.
+  float deep = textureLod(uNoise, (at - slide * .75) * .22, lod).r, near = textureLod(uNoise, (at - slide * .30) * vec2(.30, .17) + deep * .22, lod).g;
+  float cloud = smoothstep(.42, .72, deep), sheet = smoothstep(.45, .85, near) * smoothstep(.40, .75, deep);
+  vec3 inside = mix(vec3(.006, .060, .110), vec3(.020, .235, .320), cloud) + vec3(.10, .30, .33) * sheet * .55;
+  // Looked at from the side the way through the ice is short and pale. Looked into, it is long and dark.
+  float side = 1. - straight; inside = mix(inside, vec3(.26, .62, .70), side * side * .85);
+  float light = dot(paint, vec3(.3, .5, .2));
+  return mix(inside, paint, smoothstep(.16, .62, light));
+}
+/** Mirror light of the sky and the sun, for devices without a reflection picture. */
+vec3 iceShine(vec3 n, vec3 v, vec3 up, vec3 sun, vec3 sunColor, float party) {
+  vec3 r = reflect(-v, n); float f = 1. - clamp(dot(n, v), 0., 1.); f = .05 + .75 * f * f * f * f;
+  float spot = max(dot(r, sun), 0.); spot *= spot; spot *= spot; spot *= spot; spot *= spot; spot *= spot;
+  return skyLight(r, up, party) * f * 1.6 + sunColor * (spot * .55);
+}`;
+
+function deepIce(s: Parameters<Change["change"]>[0]): void {
+  s.fragmentShader = s.fragmentShader
+    .replace("varying vec4 vFlag; uniform vec2 uGlow;\nvoid main() {", `varying vec4 vFlag; uniform vec2 uGlow;\n${ICE}\nvoid main() {`)
+    // The ice house glows from inside: the lamp flag there means warm light in the walls, not a lit window.
+    .replace("float lamp = vFlag.y;", "float ice = step(.5, vFlag.z), warm = vFlag.y * ice, lamp = vFlag.y * (1. - ice); vec3 icy = vec3(0.);")
+    .replace("directLight.direction = normalize(", `
+      if (ice > .5) {
+        vec3 toEye = normalize(vViewPosition), wV = transformNormalByInverseViewMatrix(toEye, viewMatrix), along = toEye * tbn;
+        icy = iceColor(diffuseColor.rgb, wN, wV, vMapUv * 16., along.xy / (max(along.z, 0.) + .35), length(vViewPosition));
+        material.diffuseColor = icy;
+        // Sun that comes through from behind, and light that wanders around inside.
+        float through = max(dot(wV, -vSun), 0.);
+        reflectedLight.directDiffuse += icy * (vSunC * (.05 + .30 * through * through) + skyLight(-wV, wUp, vParty) * .45);
+        totalEmissiveRadiance += warm * mix(uGlow.x, uGlow.y, vParty) * vec3(1., .36, .07) * (.25 + .75 * clamp(dot(wN, wV), 0., 1.)) * 1.5 * clamp((diffuseColor.r - diffuseColor.b) * 1.6, 0., 1.);
+        #ifdef STANDARD
+          material.diffuseContribution = icy; material.specularColor = material.specularColorBlended = vec3(.06);
+        #else
+          reflectedLight.directDiffuse += iceShine(wN, wV, wUp, vSun, vSunC, vParty);
+        #endif
+      }
       directLight.direction = normalize(`);
 }

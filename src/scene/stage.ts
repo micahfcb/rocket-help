@@ -7,7 +7,7 @@ import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, 
 import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
 import { GLOBE_R, HOVER } from "../contract.ts";
 import { pink } from "../places/pink.ts";
-import { surfacePoint, surfaceRadius } from "../sim/ground.ts";
+import { groundNormal, surfacePoint, surfaceRadius } from "../sim/ground.ts";
 import { add, cross, norm, rotate, scale, tangent } from "../sim/math.ts";
 import { GLOBE_VIEW } from "./camera.ts";
 import { step } from "./globe/layout.ts";
@@ -52,7 +52,7 @@ function build(stage: string): LevelState {
     const s = blank(stage === "party" ? "presents" : "planet");
     over(s, place.fires[VILLAGE].dir, 6.2, Number(query.get("turn") ?? 4.7), HOVER);
     if (stage === "hero") s.rocket.view = rotate(s.rocket.view!, s.rocket.up, Number(query.get("look") ?? 0.75));
-    s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 1, open: 0 };
+    s.opening = { pos: surfacePoint(place, place.opening.dir), normal: groundNormal(place, place.opening.dir), smoke: 1, open: 0 };
     if (stage === "party") { s.party = Number(query.get("party") ?? 0.6); s.partyFrom = place.houses[1].dir; }
     else { s.fires = [fireAt(0, 3), fireAt(1, 3.6, 0.8), fireAt(2, 3)]; }
     if (stage === "hero") {

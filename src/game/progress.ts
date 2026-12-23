@@ -57,8 +57,8 @@ const seen = (p: Progress, place: PlaceId) => (p.seen.includes(place) ? p.seen :
 export function stops(p: Progress): MapStop[] {
   const ready = finished();
   return ORDER.map((id, i) => {
-    const open = ready.includes(id) && (i === 0 || !!p.saved[ORDER[i - 1]]);
-    return { id, state: !open ? "dark" : p.saved[id] ? "saved" : "burning", goals: p.saved[id] ?? { saved: false, noHouseLost: false, allPresents: false } };
+    const done = ready.includes(id), open = done && (i === 0 || !!p.saved[ORDER[i - 1]]);
+    return { id, locked: done && !open, state: !open ? "dark" : p.saved[id] ? "saved" : "burning", goals: p.saved[id] ?? { saved: false, noHouseLost: false, allPresents: false } };
   });
 }
 /** Where the big button leads: the first burning place, or null when everything that is finished is saved. */

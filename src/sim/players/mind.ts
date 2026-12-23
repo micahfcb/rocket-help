@@ -1,0 +1,31 @@
+/** What a scripted person keeps in mind. */
+import type { LevelState, V3 } from "../../contract.ts";
+import { STEP } from "../../contract.ts";
+import type { Rnd } from "../rng.ts";
+import { letGo, type Hand } from "./finger.ts";
+import type { Skill } from "./skills.ts";
+
+export type Mind = {
+  k: Skill; h: Hand; rnd: Rnd;
+  /** Things noticed at a time: the answer comes `late` seconds after it. */
+  seen: Map<string, number>;
+  dream: number; fire: number; refill: boolean; empty: number; wander: number; heading: number;
+  dodge: { sign: string; on: boolean; x: number; y: number } | null; signs: number; uses: boolean; act: string; lure: boolean; pick: boolean;
+  /** Uses the trick of this place now: the waterfall, or water into the eyes. */
+  trick: boolean | null;
+  /** What it does about the ice: where, with which tool, and since when. */
+  ice: { at: V3; tool: "water" | "fire"; held: number; rest: number } | null;
+};
+
+/** True when the person has seen `what` long enough to answer. */
+export function noticed(m: Mind, s: LevelState, what: string, extra = 0) {
+  let t = m.seen.get(what);
+  if (t === undefined) m.seen.set(what, t = s.time);
+  return s.time - t >= m.k.late + extra;
+}
+export function dreaming(m: Mind) {
+  m.dream -= STEP;
+  if (m.dream < -1.2 / Math.max(0.01, m.k.dreams) * 0.5) m.dream = m.k.dreams > 0 ? m.rnd.range(0.3, 0.9) : 0;
+  if (m.dream > 0) { letGo(m.h); return true; }
+  return false;
+}

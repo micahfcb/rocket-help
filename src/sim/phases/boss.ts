@@ -1,6 +1,7 @@
 /** The frame of every boss fight: the rocket moves in the plane z = 0, shoots toward -z, and catches what drifts by. */
 import type { Found, Input, Thing, V3 } from "../../contract.ts";
 import { ARENA_X, ARENA_Y, STEP } from "../../contract.ts";
+import { because } from "../goal.ts";
 import { clamp, dist, ease, norm } from "../math.ts";
 import { steerAcross, type Across } from "../steer.ts";
 import { SHOT_SPEED } from "../tuning.ts";
@@ -9,12 +10,13 @@ import { LAND_BIG, sizeOf } from "./climb-plan.ts";
 
 const GAIN = 30; // metres per screen height
 export const DRIFT_EVERY = 12;
+const HEART_AT = 2, HEART_EVERY = 45;
 const FIRST_DRIFT = 9; // who brought the wrong things waits
 /** The rocket meets shots of its own on this line, in front of it. */
 const LAND_Z = -2.5;
 const OTHERS: Found[] = ["land", "star", "ornament", "wheel"];
 
-export type Arena = { across: Across; drift: number; count: number; moving: Map<number, { vel: V3; age: number; y: number }>; talk: number };
+export type Arena = { across: Across; drift: number; count: number; moving: Map<number, { vel: V3; age: number; y: number }>; talk: number; /** Seconds until the next heart may come. */ heart: number };
 export const arena = (w: World) => w.own.arena as Arena;
 
 export const bossIntro: PhaseRules = {
@@ -23,7 +25,7 @@ export const bossIntro: PhaseRules = {
     s.things = []; s.fires = []; s.opening = null; s.shots = [];
     s.hearts = s.maxHearts; s.tank = 1; r.safe = 0;
     r.pos = [0, -1, 0]; r.up = [0, 1, 0]; r.nose = [0, 0, -1]; r.view = undefined;
-    w.own.arena = { across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0 } satisfies Arena;
+    w.own.arena = { across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0 } satisfies Arena;
     s.boss = w.rules.boss.start(w);
   },
   step(w, input) {
@@ -64,7 +66,9 @@ export const beaten = (w: World) => go(w, "bossOut");
 
 function move(w: World, input: Input) {
   const a = arena(w).across, r = w.s.rocket;
-  steerAcross(a, input, GAIN, ARENA_X, ARENA_Y, 26);
+  const g = w.s.goal, to = input.at ?? g?.pos;
+  steerAcross(a, input, GAIN, ARENA_X, ARENA_Y, 26, to ? [to[0], to[1]] : null);
+  if (g?.kind === "spot" && g.t > 0.8) w.s.goal = null;
   r.pos = [a.x, a.y, 0];
   // The nose leads into the turn, and looks a little at the boss.
   const b = w.s.boss!.pos;
@@ -76,15 +80,28 @@ function move(w: World, input: Input) {
 
 /** The light pull toward the boss: how far to the side it still helps. */
 const PULL_X = 1.4, PULL_Y = 1.8;
-function target(w: World): { to: V3; on: boolean } {
+/** While the boss is open, every shot finds it. */
+const OPEN_PULL = 20;
+/** The pull to an eye or a stalk: narrow to the side, so that the player chooses, and wide in height, so that the rocket need not climb to it. */
+const SPOT_X = 1.7, SPOT_Y = 6;
+function target(w: World, tool: "spray" | "shot"): { to: V3; on: boolean } {
+  const special = w.rules.boss.aims?.(w, tool), side = w.s.boss!.act === w.rules.boss.openAct && tool === "shot" ? OPEN_PULL : SPOT_X;
+  if (special) {
+    const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side && Math.abs(a[1] - p[1]) < SPOT_Y).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
+    if (near) return { to: near, on: true };
+    // Straight ahead: whatever part of the body is there.
+    const b = w.s.boss!, [hw, hh] = w.rules.boss.size, on = Math.abs(b.pos[0] - p[0]) < hw && Math.abs(b.pos[1] - p[1]) < hh + PULL_Y;
+    return { to: [p[0], on ? clamp(p[1], b.pos[1] - hh * 0.6, b.pos[1] + hh * 0.6) : p[1], on ? b.pos[2] : -16], on };
+  }
   const b = w.s.boss!, r = w.s.rocket, [hw, hh] = w.rules.boss.size;
   const dx = b.pos[0] - r.pos[0], dy = b.pos[1] - r.pos[1];
-  const on = Math.abs(dx) < hw + PULL_X && Math.abs(dy) < hh + PULL_Y && b.pos[2] < -0.5;
+  const more = b.act === w.rules.boss.openAct ? OPEN_PULL : 0;
+  const on = Math.abs(dx) < hw + PULL_X + more && Math.abs(dy) < hh + PULL_Y + more && b.pos[2] < -0.5;
   return on ? { to: b.pos, on } : { to: [r.pos[0] + clamp(dx, -1, 1), r.pos[1] + clamp(dy, -1, 1), -16], on };
 }
 
 function aim(w: World, input: Input) {
-  const s = w.s, r = s.rocket, power = pump(w, input, false), { to, on } = target(w);
+  const s = w.s, r = s.rocket, power = pump(w, input, false), { to, on } = target(w, "spray");
   const flame = input.fire && !input.water;
   s.jet = {
     on: input.water || flame, pressure: flame ? 1 : s.jet.pressure, kind: flame ? "fire" : "water",
@@ -92,7 +109,7 @@ function aim(w: World, input: Input) {
   };
   const strength = flame ? 1 : power;
   if (!on || strength < 0.3 || s.phase !== "boss") return;
-  const said = w.rules.boss.spray(w, flame ? "fire" : "water", strength), a = arena(w);
+  const said = w.rules.boss.spray(w, flame ? "fire" : "water", strength, to), a = arena(w);
   if (said === "wash") w.events.push({ e: "wash" });
   if (said === "wrong" && a.talk === 0) { a.talk = 1.6; w.events.push({ e: "bossWrong", tool: flame ? "fire" : "water", pos: to }); }
 }
@@ -102,7 +119,7 @@ function fire(w: World, input: Input) {
   if (i >= 0) {
     const kind = s.slots[i]!.kind, from: V3 = [r.pos[0], r.pos[1], -1.3], v = SHOT_SPEED[kind];
     spend(w, i);
-    const to = kind === "land" ? ([r.pos[0], r.pos[1], -16] as V3) : target(w).to;
+    const to = kind === "land" ? ([r.pos[0], r.pos[1], -16] as V3) : target(w, "shot").to;
     const d = norm([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
     s.shots.push({ id: w.nextId++, kind, pos: from, vel: [d[0] * v, d[1] * v, d[2] * v], mine: true });
     w.events.push({ e: "shoot", tool: kind, pos: r.pos });
@@ -118,7 +135,7 @@ function fire(w: World, input: Input) {
       if (said === "none") continue;
       gone.add(b.id);
       if (said === "hurt") w.events.push({ e: "bossHit", tool: b.kind as Found, stage: s.boss!.stage, pos: b.pos });
-      else w.events.push({ e: "bossWrong", tool: b.kind as Found, pos: b.pos });
+      else { w.events.push({ e: "bossWrong", tool: b.kind as Found, pos: b.pos }); if (s.boss!.act !== rules.openAct) because(w, "closed"); }
       if (w.next) break;
     }
     if (b.pos[2] < -40) gone.add(b.id);
@@ -137,6 +154,13 @@ function drift(w: World, a: Arena) {
     const t = addThing(w, kind, [side * (ARENA_X + 3), y, 0], sizeOf(kind));
     a.moving.set(t.id, { vel: [-side * 2.2, 0, 0], age: 0, y });
   }
+  // Few hearts are left: one drifts by, close enough to catch.
+  a.heart -= STEP;
+  if (s.hearts <= HEART_AT && a.heart <= 0) {
+    a.heart = HEART_EVERY;
+    const side = s.rocket.pos[0] > 0 ? -1 : 1, y = w.rnd.range(-2, 2), t = addThing(w, "heart", [side * (ARENA_X + 2), y, 0], sizeOf("heart"));
+    a.moving.set(t.id, { vel: [-side * 1.8, 0, 0], age: 0, y });
+  }
   for (const t of s.things) {
     const m = a.moving.get(t.id);
     if (!m) continue;
@@ -145,6 +169,7 @@ function drift(w: World, a: Arena) {
     if (Math.abs(t.pos[0]) > ARENA_X + 5) { forget(w, a, t); continue; }
     if (m.age < 0.6 || dist(t.pos, s.rocket.pos) > w.tune.pick + t.r * 0.7) continue;
     forget(w, a, t);
+    if (t.kind === "heart") { s.hearts = Math.min(s.maxHearts, s.hearts + 1); w.events.push({ e: "heal", pos: t.pos }); continue; }
     w.events.push({ e: "pickup", kind: t.kind, pos: t.pos });
     const lost = carry(w, t.kind as Found);
     if (lost) {

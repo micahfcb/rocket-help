@@ -1,7 +1,9 @@
 /** Flying over the round ground of a planet: used while it burns, and while presents are handed out. */
 import type { Input, V3 } from "../../contract.ts";
 import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
-import { GLOBE_FLY, carry, createFlyer, fly, type Flyer } from "../fly.ts";
+import { REACH, burnRadius } from "../tuning.ts";
+import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fly.ts";
+import { byHand, fireAt, stopBefore } from "../goal.ts";
 import { groundHeight, groundNormal, surfacePoint, surfaceRadius } from "../ground.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import type { Ground } from "../spray.ts";
@@ -22,12 +24,34 @@ function wanted(w: World, o: Orbit) {
 }
 
 export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number) {
-  fly(o.f, input, o.dir, { ...GLOBE_FLY, speed: GLOBE_FLY.speed * speedFactor }, STEP);
+  const spec = { ...GLOBE_FLY, speed: GLOBE_FLY.speed * speedFactor }, to = aimOf(w, input);
+  if (to) {
+    const dir = norm(to.pos), left = along(o.dir, dir) - to.stop;
+    flyToward(o.f, o.dir, left < 0 ? o.f.nose : tangent(dir, o.dir), left, spec, STEP);
+  } else fly(o.f, input, o.dir, spec, STEP);
+  o.f.vel = keepOff(w, o.f.vel, (p) => { const dir = norm(p); return { d: along(o.dir, dir), way: tangent(dir, o.dir) }; }, o.dir);
   const v = len(o.f.vel);
   if (v > 1e-4) o.dir = norm(rotate(o.dir, norm(cross(o.dir, o.f.vel)), (v * STEP) / (GLOBE_R + HOVER)));
   carry(o.f, o.dir);
   o.height += (GLOBE_R + wanted(w, o) - o.height) * ease(6, STEP);
   showOrbit(w, o);
+}
+/** Where the player wants to go: under the finger, or to the tapped goal. */
+export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null {
+  const g = w.s.goal;
+  if (input.at) { const f = fireAt(w.s, input.at); return f ? { pos: f.pos, stop: REACH - 0.3 } : { pos: input.at, stop: 0 }; }
+  return g && !byHand(input) ? { pos: g.pos, stop: stopBefore(w, g) } : null;
+}
+/** Flames are a soft wall: the rocket slides around them. */
+export function keepOff(w: World, vel: V3, see: (p: V3) => { d: number; way: V3 }, up: V3): V3 {
+  for (const f of w.s.fires) {
+    if (f.size === 0 || w.burns.get(f.id)?.air) continue;
+    const { d, way } = see(f.pos), wall = burnRadius(f.size) + 1.1, into = vel[0] * way[0] + vel[1] * way[1] + vel[2] * way[2];
+    if (d > wall + 0.6 || into <= -1) continue;
+    const side = cross(way, up), turnTo = Math.sign(vel[0] * side[0] + vel[1] * side[1] + vel[2] * side[2]) || 1;
+    vel = add(add(vel, way, -into - Math.max(0, wall - d) * 4), side, turnTo * Math.max(0, into) * 0.7);
+  }
+  return vel;
 }
 /** Writes the flight into the state. */
 export function showOrbit(w: World, o: Orbit) {

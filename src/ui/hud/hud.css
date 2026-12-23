@@ -53,8 +53,11 @@
 .left-hand .controls { right: auto; left: calc(var(--safe-l) + var(--u) * 19); --side: -1; }
 .pipe { width: calc(var(--u) * 58.05); max-width: none; left: calc(var(--u) * -31.71); top: calc(var(--u) * -32.79); height: calc(var(--u) * 58.05); transition: opacity .4s; }
 .left-hand .pipe { transform: scaleX(-1); left: calc(var(--u) * -26.34); }
-.pipe.four, .hud.three .pipe.three { opacity: 0; }
-.hud.three .pipe.four { opacity: 1; }
+.pipe.four, .hud.three .pipe.three, .hud[data-pipes="0"] .pipe { opacity: 0; }
+/* Cut along the lines from the tank to the middle of the last button. */
+.hud[data-pipes="1"] .pipe { clip-path: polygon(54.6% 56.5%, 0 28.7%, 0 100%, 54.6% 100%); }
+.hud[data-pipes="2"] .pipe { clip-path: polygon(54.6% 56.5%, 38.4% 0, 0 0, 0 100%, 54.6% 100%); }
+.hud.three:not([data-pipes="0"]) .pipe.four { opacity: 1; }
 .ctl { --d: 13; position: absolute; width: calc(var(--u) * var(--d)); height: calc(var(--u) * var(--d)); left: calc(var(--u) * (var(--x, 0) * var(--side) - var(--d) / 2)); top: calc(var(--u) * (var(--y, 0) - var(--d) / 2));
   border-radius: 50%; pointer-events: auto; touch-action: none; cursor: pointer; }
 .ctl::before { content: ""; position: absolute; inset: calc(var(--u) * -1.3); border-radius: 50%; }
@@ -106,8 +109,16 @@
 
 /* slots */
 .slot .item { inset: 13%; width: 74%; height: 74%; object-fit: contain; }
-.slot.empty .body { opacity: .58; }
-.slot.empty .item, .slot.empty .shots { opacity: 0; }
+/* Without a thing in it there is no button. */
+.hud .ctl.slot.empty { pointer-events: none; }
+.hud .ctl.slot.empty .body { opacity: 0; transform: scale(.5); }
+/* The boss is open: this one now. */
+.slot.right { z-index: 2; }
+.hud .slot.right .body { animation: right-now .62s ease-in-out infinite; }
+.slot.right .body::before { opacity: 1; inset: -30%; background: radial-gradient(closest-side, #fff6c8 60%, rgba(255, 214, 70, .85) 74%, rgba(255, 190, 30, 0)); }
+@keyframes right-now { 0%, 100% { transform: scale(1.1); } 45% { transform: scale(1.3) translateY(-7%); } }
+.hud .slot.right.down .body { animation: none; transform: scale(1.3); }
+.choose .ctl.slot:not(.right):not(.empty) .body, .choose .ctl.fire .body { opacity: .42; }
 .slot.arrive .body { animation: arrive .45s .32s var(--ease-out) backwards; }
 @keyframes arrive { 0% { transform: scale(.82); } 45% { transform: scale(1.14); } }
 .slot.shot .item { animation: kick .28s ease-out; }
@@ -137,6 +148,71 @@
 .hud.away .status { transform: translateY(-140%); }
 .hud.away .pause { opacity: 0; pointer-events: none; }
 
+/* the tank is empty: the glass blinks, and drops fall out */
+.water.drained .alarm { background: radial-gradient(closest-side, rgba(255, 60, 40, .34) 40%, rgba(255, 74, 40, .95)); animation: alarm .55s ease-in-out infinite; }
+.drips { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; }
+.water.drained .drips { display: block; }
+.drips i, .way-sign .drop { position: absolute; border-radius: 4% 58% 58% 58%; background: radial-gradient(circle at 34% 40%, #f2fdff 0 9%, transparent 20%), linear-gradient(135deg, #b9f1ff, #35a9ec 45%, #0b56ad); }
+.drips i { width: 15%; height: 15%; left: 42.5%; top: 84%; box-shadow: 0 0 calc(var(--u) * .5) rgba(4, 20, 60, .7); animation: drip 1.05s ease-in infinite; }
+.drips i:nth-child(2) { left: 26%; top: 79%; animation-delay: -.4s; }
+.drips i:nth-child(3) { left: 60%; top: 80%; animation-delay: -.75s; }
+@keyframes drip { 0% { transform: rotate(45deg) scale(.1); opacity: 1; } 35% { transform: rotate(45deg) scale(1); } 100% { transform: translateY(210%) rotate(45deg) scale(.9); opacity: 0; } }
+.way-sign .drop { left: 38%; top: 40%; width: 24%; height: 24%; rotate: 45deg; animation: drop-in 1.1s ease-in-out infinite; }
+@keyframes drop-in { 0%, 100% { transform: scale(.92); } 50% { transform: scale(1.1); } }
+
+/* ------------------------------------------------ a hit on the rocket, and a hit on the boss */
+.hurt-edge { position: absolute; inset: 0; opacity: 0; background:
+  linear-gradient(to right, rgba(226, 0, 6, .94), rgba(226, 0, 6, 0) 17%, rgba(226, 0, 6, 0) 83%, rgba(226, 0, 6, .94)),
+  linear-gradient(to bottom, rgba(226, 0, 6, .94), rgba(226, 0, 6, 0) 23%, rgba(226, 0, 6, 0) 77%, rgba(226, 0, 6, .94)); }
+.hurt-edge.last { animation: last-heart 1.7s ease-in-out infinite; }
+.hurt-edge.flash { animation: hurt-flash .95s ease-out; }
+@keyframes hurt-flash { 0%, 26% { opacity: 1; } 34% { opacity: .55; } 44% { opacity: .95; } 100% { opacity: 0; } }
+@keyframes last-heart { 0%, 100% { opacity: .14; } 50% { opacity: .42; } }
+.calm .hurt-edge.last { opacity: .28; }
+.calm .hurt-edge.flash { opacity: .8; animation: hurt-flash .95s ease-out !important; }
+.heart.land .full, .heart.land > :first-child { animation: heart-land .35s ease-out; }
+@keyframes heart-land { 0% { transform: scale(1.5); } }
+.boss-row { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.boss-row .strip { left: calc(var(--u) * -17.5); top: calc(var(--u) * -6); width: calc(var(--u) * 35); height: calc(var(--u) * 12); padding: 0; justify-content: center; gap: calc(var(--u) * .4); border-image: none; border: 0;
+  opacity: 0; transform: scale(.3); transition: transform .45s var(--settle), opacity .2s; }
+.boss-row.on .strip { opacity: 1; transform: none; }
+.boss-row .heart { width: calc(var(--u) * 10.6); height: calc(var(--u) * 10.6); }
+.boss-row.blow .strip { animation: row-blow .5s ease-out; }
+@keyframes row-blow { 0% { transform: scale(1.35); } 40% { transform: scale(1.2) rotate(-4deg); } 70% { transform: rotate(3deg); } }
+
+/* ------------------------------------------------ the way to a fire that is out of view */
+/* The origin is the middle of the disc. Outside, it waits behind the edge from which it comes. */
+.way-sign { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.way-sign .in { position: absolute; left: calc(var(--u) * -10.5); top: calc(var(--u) * -10.5); width: calc(var(--u) * 21); height: calc(var(--u) * 21); opacity: 0; transition: transform .16s ease-in, opacity .16s; }
+.way-sign[data-edge="left"] .in { transform: translateX(-110%); }
+.way-sign[data-edge="right"] .in { transform: translateX(110%); }
+.way-sign[data-edge="top"] .in { transform: translateY(-110%); }
+.way-sign[data-edge="bottom"] .in { transform: translateY(110%); }
+.way-sign.on .in { transform: none; opacity: 1; transition: transform .5s var(--settle), opacity .12s; }
+.way-sign.on .in { pointer-events: auto; cursor: pointer; }
+.way-sign.tapped .in { animation: sign-tap .22s ease-out; }
+@keyframes sign-tap { 40% { transform: scale(.86); } }
+.way-sign .gift { left: 32%; top: 31%; width: 36%; height: 36%; object-fit: contain; animation: drop-in 1.1s ease-in-out infinite; }
+.way-sign .tip { inset: 0; width: 100%; height: 100%; }
+.way-sign.on .tip { animation: way-tip 1.3s ease-in-out infinite; }
+@keyframes way-tip { 0%, 100% { transform: none; } 50% { transform: scale(1.07); } }
+.way-sign .flame { position: absolute; left: 34%; top: 27.5%; width: 32%; height: 40%; overflow: hidden; filter: drop-shadow(0 0 calc(var(--u) * .8) rgba(255, 130, 30, .8)); }
+.way-sign .flame img { left: 0; top: 0; height: 100%; width: 1000%; max-width: none; animation: burn .95s steps(10) infinite; }
+.way-sign .smoke { position: absolute; inset: 27.5%; border-radius: 50%; overflow: hidden; }
+.way-sign .smoke i { position: absolute; left: 24%; top: 26%; width: 52%; height: 52%; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #f4f1f2, #b9b6c2 38%, rgba(112, 110, 132, .9) 56%, rgba(90, 90, 112, 0) 71%); animation: puff 2.5s linear infinite; }
+.way-sign .smoke i:nth-child(2) { animation-delay: -.5s; }
+.way-sign .smoke i:nth-child(3) { animation-delay: -1s; }
+.way-sign .smoke i:nth-child(4) { animation-delay: -1.5s; }
+.way-sign .smoke i:nth-child(5) { animation-delay: -2s; }
+@keyframes puff { 0% { transform: translate(-4%, 92%) scale(.42); } 30% { transform: translate(13%, 34%) scale(.7); } 60% { transform: translate(-12%, -28%) scale(.98); opacity: 1; } 100% { transform: translate(16%, -112%) scale(1.3); opacity: .1; } }
+.calm .way-sign .smoke i { animation: none; transform: translate(-12%, -38%) scale(1.05); }
+.calm .way-sign .smoke i:nth-child(2) { transform: translate(12%, 8%) scale(.86); }
+.calm .way-sign .smoke i:nth-child(3) { transform: translate(-3%, 50%) scale(.62); }
+.calm .way-sign .smoke i:nth-child(n + 4) { display: none; }
+.way-sign:not([data-kind="flame"]) .flame, .way-sign:not([data-kind="smoke"]) .smoke, .way-sign:not([data-kind="drop"]) .drop, .way-sign:not([data-kind="gift"]) .gift { display: none; }
+.calm .way-sign .tip { animation: none; }
+.calm .way-sign .in { transform: none; }
+
 /* ------------------------------------------------ things that fly to their socket */
 .flyers, .hint-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .flyers img { left: 0; top: 0; max-width: none; }
@@ -155,8 +231,6 @@
 .on[data-move="lift"] .glove { animation: hand-lift 2s ease-in-out infinite; }
 .on[data-move="point"] .glove { animation: hand-point 1.1s ease-in-out infinite; }
 .on[data-move="point"] .ring { animation: ring-point 1.1s ease-in-out infinite; }
-.on[data-move="drag"] .glove { animation: hand-drag 2.6s ease-in-out infinite; }
-.on[data-move="sweep"] .glove { animation: hand-drag 1.3s ease-in-out infinite; }
 @keyframes hand-tap { 0%, 100% { transform: translate(6%, 22%) rotate(-8deg); } 45%, 55% { transform: rotate(-8deg) scale(.95); } }
 @keyframes ring-tap { 0%, 42% { opacity: 0; transform: scale(.3); } 55% { opacity: 1; } 100% { opacity: 0; transform: scale(1.15); } }
 @keyframes hand-hold { 0%, 100% { transform: translate(8%, 26%) rotate(-8deg); } 22%, 78% { transform: rotate(-8deg) scale(.94); } }
@@ -164,8 +238,7 @@
 @keyframes hand-lift { 0%, 25% { transform: rotate(-8deg) scale(.95); opacity: 1; } 60%, 85% { transform: translate(26%, 40%) rotate(10deg) scale(1.08); opacity: 1; } 100% { transform: translate(26%, 40%) rotate(10deg); opacity: 0; } }
 @keyframes hand-point { 0%, 100% { transform: translateY(16%) rotate(-10deg); } 50% { transform: translateY(5%) rotate(-10deg); } }
 @keyframes ring-point { 0%, 100% { opacity: .5; transform: scale(.8); } 50% { opacity: 1; transform: scale(.95); } }
-@keyframes hand-drag { 0%, 100% { transform: translateX(-75%) rotate(-14deg); } 50% { transform: translateX(75%) rotate(4deg); } }
 .calm-hand .ring { opacity: 1; }
 
 /* Under a screen (pause, result) the controls leave, so that nothing stands behind its buttons. */
-.hud:has(~ .screen) .controls, .hud:has(~ .screen) .hint-layer, .hud:has(~ .screen) .pause { opacity: 0; }
+.hud:has(~ .screen) .controls, .hud:has(~ .screen) .way-sign, .hud:has(~ .screen) .boss-row, .hud:has(~ .screen) .hint-layer, .hud:has(~ .screen) .pause { opacity: 0; }

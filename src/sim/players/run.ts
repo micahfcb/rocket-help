@@ -23,7 +23,7 @@ const LIVE = new Set(["launch", "pickup", "swap", "shoot", "empty", "fireSmaller
 /** Moments in which the player chooses: a weapon or not, a side, a fire, refill or go, stand or dodge. */
 const CHOICE = new Set(["pickup", "swap", "empty", "fireOut", "bossSign", "bossOpen"]);
 
-export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Phase; slots?: Found[]; watch?: (e: Ev, t: number) => void } = {}): Round {
+export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Phase; slots?: Found[]; /** Ends when this phase begins. */ stop?: Phase; watch?: (e: Ev, t: number) => void } = {}): Round {
   let level = opts.from ? null : createLevel(setup);
   if (!level) {
     const w = createWorld(setup, placeRules(setup.place));
@@ -48,7 +48,7 @@ export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Ph
     }
     if (s.boss) out.stage = s.boss.stage;
     if (s.jet.on && s.jet.aimOn) live = s.time;
-    if (s.phase === "won" || s.phase === "lost") break;
+    if (s.phase === "won" || s.phase === "lost" || s.phase === opts.stop) break;
   }
   out.won = s.phase === "won"; out.lostTo = s.phase === "lost" ? s.lostTo : out.won ? null : "time";
   out.time = s.time; out.hearts = s.hearts; out.sprinkles = s.sprinkles ?? 0; out.given = s.presents.given;

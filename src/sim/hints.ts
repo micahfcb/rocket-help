@@ -19,7 +19,7 @@ export function giveHint(w: World, input: Input) {
 }
 
 function learn(w: World, k: Know, input: Input) {
-  const s = w.s, steering = !!input.hold?.[0] || !!input.hold?.[1] || Math.hypot(input.dx, input.dy) > 0.002;
+  const s = w.s, steering = !!input.at || !!input.tap || !!input.hold?.[0] || !!input.hold?.[1] || Math.hypot(input.dx, input.dy) > 0.002;
   if (s.phase === "climb" && steering) k.done.steer = true;
   for (const e of w.events) {
     if (e.e === "launch") k.done.launch = true;

@@ -1,5 +1,6 @@
 /**
  * Shows any screen and state on top of a colourful picture: ui.html?screen=hud&phase=planet&hint=water&side=left&calm&dark&freeze
+ * &lost=120 shows the sign at the edge toward a fire 120 degrees to the right, &smoke toward the cave.
  * `window.ui` steps the clock for pictures: ui.step(seconds), ui.set({ tank: .1 }), ui.event({ e: "hurt", … }).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,11 +19,17 @@ const start: Values = { music: true, effects: true, side: q.get("side") === "lef
 
 const Backdrop = () => <div className={`backdrop ${q.get("bg") ?? ""}`}><img src={img(q.get("bg") === "bright" ? "pink-saved" : "pink-burning")} alt="" /></div>;
 
+/** No fire in view: the nearest one is `degrees` to the right of the way ahead, or the cave with `smoke`. */
+function lost(degrees: number, smoke: boolean): Partial<LevelState> {
+  const a = (degrees * Math.PI) / 180, base = sample("planet"), pos: [number, number, number] = [Math.sin(a) * 14, 7.7, -Math.cos(a) * 14], normal: [number, number, number] = [0, 1, 0];
+  return { rocket: { ...base.rocket, pos: [0, 20.5, 0], up: [0, 1, 0], nose: [0, 0, -1], view: [0, 0, -1] }, fires: base.fires.map((f, i) => ({ ...f, pos: i ? [0, -16, 0] : pos, normal, size: smoke ? 0 : f.size })), opening: { ...base.opening!, pos, normal } };
+}
+
 function Play({ settings }: { settings: Values }) {
   const hud = useRef<HudHandle>(null);
   const buttons = useMemo(noButtons, []);
   useEffect(() => {
-    let state: LevelState = sample((q.get("phase") as Phase) ?? "planet", { hint: (q.get("hint") as Hint) ?? null, ...JSON.parse(q.get("state") ?? "{}") });
+    let state: LevelState = sample((q.get("phase") as Phase) ?? "planet", { hint: (q.get("hint") as Hint) ?? null, ...(q.has("lost") ? lost(Number(q.get("lost") || 90), q.has("smoke")) : {}), ...JSON.parse(q.get("state") ?? "{}") });
     const step = (dt: number) => {
       const on = buttons.water && state.tank > 0;
       if (!q.has("freeze") && !frozen) {
@@ -43,7 +50,7 @@ function Play({ settings }: { settings: Values }) {
     } });
     return () => cancelAnimationFrame(id);
   }, [buttons]);
-  return <Hud ref={hud} buttons={buttons} onPause={() => console.info("pause")} settings={settings} learned={{}} rocket={5} project={() => [.42, .46]} />;
+  return <Hud ref={hud} buttons={buttons} onPause={() => console.info("pause")} settings={settings} learned={{}} rocket={5} project={() => (q.has("lost") ? null : [.42, .46])} />;
 }
 
 function App() {

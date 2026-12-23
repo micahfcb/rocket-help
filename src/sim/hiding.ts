@@ -1,16 +1,99 @@
 /** How a planet hides its last fire: when does the way in open? One implementation for each planet. */
-import type { V3 } from "../contract.ts";
+import type { Dir, V3 } from "../contract.ts";
+import { GLOBE_R, STEP } from "../contract.ts";
+import { onIce, surfacePoint } from "./ground.ts";
+import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
+import type { Spot } from "./spray.ts";
 import type { World } from "./world.ts";
 
 export type HideRules = {
+  /** The place chooses where the way in is. Without it: `PlaceDef.opening`. */
+  start?(w: World): Dir;
   /**
    * Runs in every step of the phase "planet". `touch` is where a tool lands now and how strongly (0 to 1), so that
    * fire can melt ice or water can wash something open. Returns how open the way is, 0 to 1. At 1 the rocket can fly in.
    */
   step(w: World, touch: { tool: "water" | "fire"; at: V3; power: number } | null): number;
+  /** Where flame works, for the light pull. */
+  spot?(w: World): Spot | null;
+  /** How much it smokes, 0 to 1. Without it: a little while something burns outside, and then a lot. */
+  smoke?(w: World): number;
+  /** Seconds without a find until sprinkles lead to the way in. */
+  trailAfter?: number;
 };
+
+const quiet = (w: World) => w.s.fires.every((f) => f.size === 0);
 
 /** The simple way: a cave that breathes hot smoke, and lets the rocket in when nothing burns outside. */
 export const cave: HideRules = {
-  step: (w) => (w.s.fires.every((f) => f.size === 0) ? Math.min(1, (w.s.opening?.open ?? 0) + 1 / 60) : 0),
+  step: (w) => (quiet(w) ? Math.min(1, (w.s.opening?.open ?? 0) + 1 / 60) : 0),
 };
+
+const THIN_R = 2.4;
+/** Seconds of flame: for the thin ice, and for a puddle of full size. Water closes the hole in FREEZE. */
+const MELT = 1.8, PUDDLE = 1.2, FREEZE = 1.2;
+/** Open this far, the hidden fire breaks through by itself, when nothing burns outside. Less than that freezes again. */
+const NEARLY = 0.8, BREAK = 1.2, AGAIN = 12, PUDDLE_AGAIN = 5;
+const PUDDLES = 4, PUDDLE_R = 1.6;
+/** The glow rests at the thin place, wanders off and comes back. Seconds, and metres. */
+const REST = 4, ROUND = 11, AWAY = 6.5;
+
+type Ice = { from: Dir; clock: number; away: Dir; through: boolean };
+
+/** A frozen lake over the fire. Its light wanders under the ice, bubbles gather where the ice is thin, and there flame melts a way in. */
+export const ice: HideRules = {
+  trailAfter: 7,
+  start(w) {
+    const spots = w.rules.def.thin!, from = spots[Math.floor(w.rnd() * spots.length)];
+    w.own.ice = { from, clock: ROUND * 0.5, away: from, through: false } satisfies Ice;
+    w.s.puddles = [];
+    return from;
+  },
+  spot: (w) => (w.s.opening!.open < 1 ? { pos: w.s.opening!.pos, r: THIN_R } : null),
+  smoke: (w) => w.s.opening!.open * 0.8,
+  step(w, touch) {
+    const s = w.s, o = w.own.ice as Ice, op = s.opening!, calm = quiet(w);
+    wander(w, o);
+    op.bubbles = (calm ? 0.7 : 0.35) + 0.3 * (dist(op.glow!, op.pos) < 1 ? 1 : 0);
+
+    const here = touch !== null && dist(touch.at, op.pos) < THIN_R, hot = touch?.tool === "fire";
+    puddles(w, hot && !here && onIce(w.rules.def, norm(touch!.at)) ? touch!.at : null);
+
+    let open = op.open;
+    if (here && !hot) open -= (STEP * touch!.power) / FREEZE;
+    else if (here) open += STEP / MELT;
+    else if (open >= NEARLY && open < 1) open += calm ? STEP / BREAK : 0;
+    else if (open < 1) open -= STEP / AGAIN;
+    // While something burns outside, the hidden fire has not the strength to break through.
+    open = calm ? clamp01(open) : Math.min(clamp01(open), 0.9);
+    if (open === 1 && !o.through) w.events.push({ e: "thaw", pos: op.pos });
+    o.through = open === 1;
+    return open;
+  },
+};
+
+function wander(w: World, o: Ice) {
+  const def = w.rules.def, was = o.clock;
+  o.clock = (o.clock + STEP) % ROUND;
+  if (o.clock < was || o.away === o.from) {
+    // A new place to look at, still on the ice.
+    for (let n = 0; n < 12; n++) {
+      const way = rotate(tangent([0.3, 0.9, 0.1], o.from), o.from, w.rnd.range(-Math.PI, Math.PI));
+      o.away = norm(rotate(o.from, norm(cross(o.from, way)), AWAY / GLOBE_R));
+      if (onIce(def, o.away)) break;
+    }
+  }
+  const k = o.clock < REST ? 0 : Math.sin(Math.PI * smooth((o.clock - REST) / (ROUND - REST)));
+  const dir = k < 0.001 ? o.from : norm(rotate(o.from, norm(cross(o.from, o.away)), angle(o.from, o.away) * k));
+  w.s.opening!.glow = surfacePoint(def, dir);
+}
+
+/** Thick ice melts a little, steams, and freezes again. */
+function puddles(w: World, at: V3 | null) {
+  const s = w.s, old = s.puddles!;
+  if (!old.length && !at) return;
+  const near = at ? old.findIndex((p) => dist(p.pos, at) < PUDDLE_R) : -1;
+  const next = old.map((p, i) => ({ pos: p.pos, size: i === near ? Math.min(1, p.size + STEP / PUDDLE) : p.size - STEP / PUDDLE_AGAIN })).filter((p) => p.size > 0);
+  if (at && near < 0) { if (next.length >= PUDDLES) next.shift(); next.push({ pos: at, size: STEP }); }
+  s.puddles = next;
+}

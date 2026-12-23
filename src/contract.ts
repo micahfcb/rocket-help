@@ -63,6 +63,13 @@ export type Input = {
   launch: boolean;
   /** A finger rests on the steering area, also when it does not move. Letting go makes the rocket hover. */
   touch?: boolean;
+  /** Pointing: where the finger is, as a point of the current space (SceneApi.pick). The rocket flies there while `touch` is on. */
+  at?: V3;
+  /**
+   * The player touched a thing (src/sim/targets.ts lists them, the loop finds the nearest one on the screen within 90 px and gives its place),
+   * or tapped the ground. The rocket flies there by itself, also after letting go. `LevelState.goal` says where.
+   */
+  tap?: V3;
   /** Keyboard: the direction that is held, -1 to 1, right and up. Instead of dx and dy. */
   hold?: [number, number];
 };
@@ -112,15 +119,25 @@ export type Fire = {
   miss: number;
   /** Hidden fires only: 0 to 1 while it draws in air. At 1 it blows out a ring of flame that reaches BLOW_R (src/sim/tuning.ts). */
   breath?: number;
+  /** A small burning thing on the climb: it moves with a floating thing, and water puts it out. No ground, no burnt patch. `normal` points toward the camera. */
+  adrift?: boolean;
   /** Outside fires: which entry of `PlaceDef.fires` it came from. The flames of a group share it, and so does the spark that shows where a fire will land. */
   source?: number;
 };
 
 /** The way in to a hidden fire. Smoke leaves it as long as the hidden fire burns. */
-export type Opening = { pos: V3; normal: V3; smoke: number; open: number };
+export type Opening = {
+  pos: V3; normal: V3; smoke: number; open: number;
+  /** Kind "ice": where the light of the hidden fire is now, on the ice. It wanders, and rests at the thin place. */
+  glow?: V3;
+  /** Kind "ice": 0 to 1, bubbles under the ice at `pos`. */
+  bubbles?: number;
+};
 
 export type ThingKind = Found
+  | "heart" // drifts by in a boss fight when few are left
   | "sprinkle" | "present" | "racecar" | "monster" | "icechunk"
+  | "block" | "plant" // letter blocks (skin 0 to 3: B, O, S, S), and a space plant with stalks that a star cuts. `alert` 1: cut
   | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
 
 /** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
@@ -133,6 +150,10 @@ export type Thing = {
   r: number;
   /** 0 to 1: monsters open their eyes, cars start, before they do something. */
   alert: number;
+  /** Big rocks in a boss fight: 0 to 1 in the second before the push of a charge can hurt who hides behind. Shake and glow with it. */
+  warn?: number;
+  /** Found things while all slots are full: 0 to 1, how long the rocket has been beside it. At 1 it is swapped in. Draw it as a filling bubble. */
+  hold?: number;
 };
 
 export type Shot = { id: number; kind: Tool | "gunk" | "laser" | "rainbow"; pos: V3; vel: V3; mine: boolean };
@@ -210,12 +231,44 @@ export type LevelState = {
   houseHeat?: number[];
   /** Children that hold a present, by index in PlaceDef.kids. */
   kidsGiven?: number[];
+  /** Places where the player melted thick ice: `size` 0 to 1. They freeze again by themselves. At most 4. */
+  puddles?: { pos: V3; size: number }[];
+  /** 0 to 1 for each of PlaceDef.geysers: how high it stands now. Over 0.5 it fills the tank of a rocket that flies through. */
+  geysers?: number[];
+  /** The frozen waterfall of PlaceDef.inside.falls: 0 frozen, 1 melted. Then its flood is a pool. */
+  falls?: number;
   lostTo: "boss" | "heat" | null;
   /** One hint at a time. Pictures and a voice show it, beside the control. */
   hint: Hint | null;
+  /** Where the rocket flies by itself after a tap. Draw a ring on it. `t`: seconds since the tap. "spot" is plain ground. */
+  goal?: { kind: GoalKind; pos: V3; id?: number; t: number } | null;
+  /**
+   * Why nothing happens, while it is so: "empty" the tank is empty and water is held, "fires" the cave was tapped and something still burns outside,
+   * "closed" a weapon hit the boss and it was not open.
+   */
+  why?: "empty" | "fires" | "closed" | null;
+  /** The nearest lake or pool, for the arrow while the tank is empty. */
+  source?: V3 | null;
+  /** The part of the level, for the row of pictures and the spoken line at its start. */
+  part?: "launch" | "climb" | "fires" | "cave" | "boss" | "presents" | "gift";
+  /** Seconds without anything useful from the player. From 6 on, the line and the hand of this part come again. */
+  idle?: number;
+  /** Which part of the time on the planet the tank was empty, 0 to 1. For the advice after a loss. */
+  dry?: number;
+  /** In a boss fight: the boss is open now, and the slot whose thing works, or -1 when no slot has it. */
+  open?: boolean;
+  right?: number;
+  /** True for some seconds after two missed openings: show the clue of the loss screen once. */
+  clue?: boolean;
+  /** The rules turn the view to this place for a moment (the cave, when nothing burns outside). No steering is needed or lost. */
+  show?: V3 | null;
+  /** The same for the tricks of later planets: "melt" the thin ice, "flood" (melt the waterfall), "eyes" (water into the eyes during the sign). */
+  tip?: "melt" | "flood" | "eyes" | null;
 };
 
 export type Hint = "steer" | "launch" | "water" | "root" | "refill" | "smoke" | "goIn" | "pickup" | "slot" | "dodge" | "give";
+
+export type GoalKind = "fire" | "cave" | "lake" | "kid" | "present" | "thing" | "rock" | "spot";
 
 /** Things that happen once. The picture, the sound and the screens react. */
 export type Ev =
@@ -236,6 +289,10 @@ export type Ev =
   | { e: "bump"; pos: V3 }
   | { e: "hurt"; by: string; pos: V3 }
   | { e: "wash" }
+  /** A tap was understood: ring and sound at once. A drifting heart was caught. */
+  | { e: "goal"; kind: GoalKind; pos: V3 } | { e: "heal"; pos: V3 }
+  /** The ice over the hidden fire breaks, the frozen waterfall comes down, a stalk of a space plant or a chunk of ice opens. */
+  | { e: "thaw"; pos: V3 } | { e: "flood"; pos: V3 } | { e: "cut"; pos: V3 }
   | { e: "give"; pos: V3; left: number }
   | { e: "party" }
   | { e: "power"; power: Power }
@@ -262,7 +319,7 @@ export type FireWay =
   | { kind: "creep"; to: Dir; speed: number }
   /** At half size it leaps once. A spark burns at the landing place first: who puts it out stops the leap. */
   | { kind: "leap"; to: Dir }
-  /** Small flames in a ring, `spread` metres from the middle. One that is out is lit again by a neighbour after `again` seconds. */
+  /** Small flames in a ring, `spread` metres from the middle. One that is out is lit again by a neighbour after `again` seconds, or never when it is 0. */
   | { kind: "group"; count: number; spread: number; again: number };
 
 /** One fact, one owner: rules, picture, map and tests all read the same description. */
@@ -273,16 +330,23 @@ export type PlaceDef = {
   hue: string;
   accent: string;
   bumps: Bump[];
-  lakes: { dir: Dir; angle: number }[];
+  /** `frozen`: flat ice, and no refill. Lakes after it in the list, without `frozen`, are open holes in it. */
+  lakes: { dir: Dir; angle: number; frozen?: boolean }[];
+  /** Geysers, for refilling. */
+  geysers?: { dir: Dir }[];
   houses: { dir: Dir; turn: number; skin: number }[];
   kids: { dir: Dir }[];
   trees: { dir: Dir; scale: number }[];
   fires: { dir: Dir; size: number; way?: FireWay }[];
   opening: { dir: Dir; kind: string };
+  /** Kind "ice": the places where the ice is thin. The seed picks one, and `state.opening.pos` is there. */
+  thin?: Dir[];
   /** The hidden fire, in the space of "inside". */
-  inside: { length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[] };
+  inside: { length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[]; /** A frozen waterfall. `pos` is its foot, where flame melts it. */ falls?: { pos: V3 } };
   /** Where the rocket arrives, and its first heading. */
   arrive: { dir: Dir; heading: Dir };
+  /** Where the rocket hovers during the party, the gift and the win: over the village. `heading`: up on the screen. Without it: `arrive`. */
+  party?: { dir: Dir; heading: Dir };
 };
 
 // ---------------------------------------------------------------- picture, sound
@@ -299,7 +363,16 @@ export type SceneApi = {
   project(p: V3): [number, number] | null;
   resize(width: number, height: number, ratio: number): void;
   setTier(tier: Tier): void;
+  /**
+   * The point of the current space under a place on the screen (0 to 1, from the upper left): on the ground of the globe or the cave,
+   * on the plane of the path in the climb (y of the rocket), on the plane z = 0 in the boss fight. Null when nothing is there. On the globe a place in the sky gives the nearest point of the visible edge.
+   * For a tap, give `reach` (a part of the height of the screen, for example 0.08): when a fire, the way in, a child or a thing is drawn
+   * within it, the answer is exactly its `pos`. Without it, a tap on a tall flame gives the ground far behind it.
+   */
+  pick?(x: number, y: number, reach?: number): V3 | null;
   setCalm(reducedMotion: boolean): void;
+  /** On which side the buttons are, so that the view keeps the fight clear of them. */
+  setSide?(side: "left" | "right"): void;
   stats(): { calls: number; triangles: number; textures: number; programs: number };
   /** For the sound: how strong the effects are in this frame, 0 to 1. `drips` counts up with each drop of an empty tank. Null before `prepare`. */
   levels?(): { jet: number; flame: number; hiss: number; tips: number; splash: number; drips: number } | null;

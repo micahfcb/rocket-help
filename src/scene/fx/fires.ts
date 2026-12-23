@@ -22,10 +22,12 @@ class Burning {
   /** Seconds that the coals and the water stay after the end. */
   cool = 0; soak = 0;
   seed = 0; phase = 0; seen = false; first = true;
-  /** Draws in air: a sign that it will leap or light a neighbour. `threat`: fire will come to this place. `high`: metres over the ground. */
+  /** Draws in air: a sign that it will leap or light a neighbour. `threat`: fire will come to this place. `high`: metres over the ground, 99 for a fire that floats in space. */
   breath = 0; threat = 0; high = 0; beat = 0; when = 0;
   /** Way of the flight, smoothed. */
   fly: V3 = [0, 0, 0];
+  /** 0 to 1: water worked in the last seconds, and the flame flinches from it right now. */
+  tired = 0; flinch = 0;
   gulp = 0; steam = 0; smoke = 0; spark = 0; hiss = 0;
   /** Two directions along the ground, for the places of the flames. */
   t: V3 = [1, 0, 0]; b: V3 = [0, 0, 1];
@@ -38,6 +40,9 @@ const PLACES = [
   { turn: 2.9, off: 0.66, high: 0.72, wide: 0.7 },
   { turn: 4.6, off: 0.7, high: 0.5, wide: 0.66 },
 ];
+
+/** "Up" for the eye of the climb, which looks up the path from below. */
+export const UPSCREEN: V3 = [0, 0.42, 0.908];
 
 export class Fires {
   readonly list = Array.from({ length: MOST }, () => new Burning());
@@ -61,8 +66,8 @@ export class Fires {
         slot.fly[0] = slot.fly[1] = slot.fly[2] = 0; slot.id = f.id; slot.first = true; slot.cool = slot.soak = slot.flare = 0; slot.size = 0; slot.seed = (f.id * 0.618034) % 1; slot.phase = slot.seed * 0.97;
       }
       slot.seen = true; slot.want = Math.max(f.size, 0); slot.wet = f.wet; slot.miss = f.miss; slot.breath = f.breath ?? 0; slot.threat = coming; slot.high = high?.(f.pos) ?? 0;
-      const n = f.normal;
-      const air = slot.high > 0.3; if (air && !slot.first) for (let k = 0; k < 3; k++) slot.fly[k] += (f.pos[k] - slot.pos[k]) * 0.5;
+      const n = slot.high > 50 ? UPSCREEN : f.normal; // in space it burns up the screen, so that all of the flame is seen
+      const air = slot.high > 0.3 && slot.high < 50; if (air && !slot.first) for (let k = 0; k < 3; k++) slot.fly[k] += (f.pos[k] - slot.pos[k]) * 0.5;
       if (slot.pos[0] !== f.pos[0] || slot.pos[1] !== f.pos[1] || slot.pos[2] !== f.pos[2] || slot.first) {
         slot.pos[0] = f.pos[0]; slot.pos[1] = f.pos[1]; slot.pos[2] = f.pos[2]; slot.normal[0] = n[0]; slot.normal[1] = n[1]; slot.normal[2] = n[2];
         const flat = Math.abs(n[1]) < 0.9, x = flat ? -n[2] : 0, y = flat ? 0 : n[2], z = flat ? n[0] : -n[1], l = Math.hypot(x, y, z) || 1, t = slot.t, b = slot.b;
@@ -106,11 +111,15 @@ export class Fires {
       if (f.want <= 0 && f.size < 0.28) f.size = 0;
       if (f.want > 0) f.first = false;
       f.flare *= Math.exp(-2.2 * dt);
+      // Water takes a bite: the flame ducks, and stays red and thin for the seconds in which it does not grow.
+      if (f.want < f.size - 0.012 && f.size > 0) { f.tired = 1; f.flinch = Math.min(1, f.flinch + dt * 9); }
+      f.tired = Math.max(0, f.tired - dt / 6); f.flinch *= Math.exp(-5 * dt);
+      const cold = f.tired * Math.min(1, 0.22 + 0.78 * Math.max(0, (2.6 - f.size) / 1.9));
       if (before > 0 && f.size === 0) this.end(f);
       const p = f.pos, n = f.normal;
 
       if (f.size > 0) {
-        const air = f.high > 0.3, pant = f.breath * (0.55 + 0.45 * Math.sin(f.beat)), jitter = 1 + f.wet * 0.10 * Math.sin(now * 37 + f.seed * 30), H = tall(f.size) * (1 + 0.30 * f.flare + 0.5 * pant) * (1 - 0.20 * f.wet * (1 - f.breath)) * jitter, R = wideOf(f.size) * (1 + 0.15 * f.flare + 0.22 * pant + 0.2 * f.wet), W = (0.55 + R * 2.1) * 1.32;
+        const air = f.high > 0.3 && f.high < 50, pant = f.breath * (0.55 + 0.45 * Math.sin(f.beat)), jitter = 1 + f.wet * 0.10 * Math.sin(now * 37 + f.seed * 30), H = tall(f.size) * (1 + 0.30 * f.flare + 0.5 * pant) * (1 - 0.20 * f.wet * (1 - f.breath)) * (1 - 0.24 * f.flinch * (0.75 + 0.25 * Math.sin(now * 43 + f.seed * 9))) * jitter, R = wideOf(f.size) * (1 + 0.15 * f.flare + 0.22 * pant + 0.2 * f.wet), W = (0.55 + R * 2.1) * 1.32;
         f.beat += dt * (6 + 9 * f.breath);
         // Small fires flicker faster than large ones.
         f.phase += dt * (0.62 / Math.sqrt(0.55 + H * 0.32)) * (1 + 0.5 * f.wet + 0.35 * f.flare); if (f.phase > 1) f.phase -= 1;
@@ -125,10 +134,10 @@ export class Fires {
           const blow = H * 0.10 * Math.sin(now * (1.3 + i * 0.37) + f.seed * 20 + i * 2);
           x.bx = f.t[0] * blow; x.by = f.t[1] * blow; x.bz = f.t[2] * blow;
           x.height = H * q.high * (1 + 0.10 * Math.sin(now * (2.3 + i) + f.seed * 40 + i)); x.width = W * q.wide * ((i + (f.seed > 0.5 ? 1 : 0)) % 2 ? -1 : 1);
-          x.phase = (f.phase + i * 0.29) % 1; x.seed = (f.seed + i * 0.37) % 1; x.wet = f.wet * (1 - f.breath); x.flare = Math.min(1, f.flare + 0.75 * pant); x.paint = PAINT.fire; x.opacity = 1; x.foot = 1; x.head = 1; x.lift = 0.25 + R * 0.7;
+          x.phase = (f.phase + i * 0.29) % 1; x.seed = (f.seed + i * 0.37) % 1; x.wet = f.wet * (1 - f.breath); x.flare = Math.min(1, f.flare + 0.75 * pant); x.paint = PAINT.fire + 0.45 * cold; x.opacity = 1 - 0.3 * cold * Math.max(0, Math.sin(now * 23 + i * 2 + f.seed * 40)); x.foot = 1; x.head = 1; x.lift = 0.25 + R * 0.7;
           flames.add();
         }
-        if (!air) decals.add(MARK.bed, p[0], p[1], p[2], n[0], n[1], n[2], 0.45 + R * 1.45, (0.75 + 0.5 * f.flare + 0.6 * pant) * (1 - 0.6 * f.wet), 1, f.seed);
+        if (f.high < 0.3) decals.add(MARK.bed, p[0], p[1], p[2], n[0], n[1], n[2], 0.45 + R * 1.45, (0.75 + 0.5 * f.flare + 0.6 * pant) * (1 - 0.6 * f.wet), 1, f.seed);
         if (f.wet > 0.02) f.soak = Math.min(1, f.soak + dt * f.wet * 1.5);
 
         if (air) { f.soak = 0; f.wet = 0; for (let i = emit.count(3); i > 0; i--) emit.ember(p, n, 1.4, 1.2, R, 0.1); }
@@ -142,9 +151,9 @@ export class Fires {
 
         // Water at the root: the fire hisses and boils away. First a hard burst, then a steady column.
         if (f.wet > 0.12) {
-          if (f.hiss <= 0) { for (let i = emit.count(9, emit.steamy) + 2; i > 0; i--) emit.steam(p, n, 1, R); emit.flash(this.above(p, n, 0.3), 1.5, 1.5, 1.7, 1.9); }
-          f.hiss = 0.35; f.steam += dt * (7 + 19 * f.wet) * emit.steamy * (1 - 0.75 * f.breath); // the swelling flame must be seen
-          while (f.steam > 1) { f.steam -= 1; emit.steam(p, n, 0.5 + 0.5 * f.wet, R * 0.9); }
+          if (f.hiss <= 0) { for (let i = emit.count(5, emit.steamy) + 1; i > 0; i--) emit.steam(p, n, 0.7, 0.5 + R); emit.flash(this.above(p, n, 0.3), 1.5, 1.5, 1.7, 1.9); }
+          f.hiss = 0.35; f.steam += dt * (3 + 6 * f.wet) * emit.steamy * (1 - 0.75 * f.breath); // the swelling flame must be seen
+          while (f.steam > 1) { f.steam -= 1; emit.steam(p, n, 0.25 + 0.25 * f.wet, 0.8 + R * 1.7); }
         } else f.hiss -= dt;
         this.hiss = Math.max(this.hiss, f.wet); this.tips = Math.max(this.tips, f.miss);
       } else {

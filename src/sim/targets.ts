@@ -1,0 +1,41 @@
+/**
+ * What a tap can mean. `SceneApi.pick` finds the thing that is drawn nearest to the finger and gives its place.
+ * Here the rules find out which thing stands there. See goal.ts.
+ */
+import type { GoalKind, LevelState, V3 } from "../contract.ts";
+import { GLOBE_R } from "../contract.ts";
+import { scale } from "./math.ts";
+import { surfacePoint } from "./ground.ts";
+import { LAND_BIG } from "./phases/climb-plan.ts";
+import { placeRules } from "./places.ts";
+
+export type Target = { kind: GoalKind; pos: V3; id?: number };
+
+const FOUND = new Set(["wheel", "star", "ornament", "land", "heart"]);
+
+export function targetsOf(s: LevelState): Target[] {
+  const def = placeRules(s.setup.place).def, out: Target[] = [];
+  for (const f of s.fires) if (f.size > 0) out.push({ kind: "fire", pos: f.pos, id: f.id });
+  if (s.phase === "planet") {
+    if (s.opening) out.push({ kind: "cave", pos: s.opening.pos });
+    for (const l of def.lakes) if (!l.frozen) out.push({ kind: "lake", pos: surfacePoint(def, l.dir) });
+  } else if (s.phase === "presents") {
+    for (const t of s.things) if (t.kind === "present") out.push({ kind: "present", pos: t.pos, id: t.id });
+    def.kids.forEach((k, i) => { if (!s.kidsGiven?.includes(i)) out.push({ kind: "kid", pos: surfacePoint(def, k.dir), id: i }); });
+  } else if (s.phase === "inside") {
+    for (const p of s.falls === 1 ? [...def.inside.pools, def.inside.falls!.pos] : def.inside.pools) out.push({ kind: "lake", pos: p });
+  } else if (s.phase === "climb" || s.phase === "boss") {
+    for (const t of s.things) {
+      if (t.kind === "land" && t.skin === LAND_BIG) { if (s.phase === "boss") out.push({ kind: "rock", pos: t.pos, id: t.id }); }
+      else if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
+    }
+  }
+  return out;
+}
+/** The nearest open water, for the arrow while the tank is empty. */
+export function nearestWater(s: LevelState): V3 | null {
+  if (s.phase !== "planet" && s.phase !== "inside") return null;
+  const def = placeRules(s.setup.place).def, r = s.rocket.pos;
+  const all = s.phase === "inside" ? def.inside.pools : def.lakes.filter((l) => !l.frozen).map((l) => scale(l.dir, GLOBE_R));
+  return all.reduce<V3 | null>((best, p) => (!best || Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < Math.hypot(best[0] - r[0], best[1] - r[1], best[2] - r[2]) ? p : best), null);
+}

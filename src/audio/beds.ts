@@ -6,6 +6,8 @@ import { clamp01, far, mix, surface } from "./scale.ts";
 import type { Voices } from "./voices.ts";
 
 const FLYING: ReadonlySet<Phase> = new Set(["climb", "arrive", "planet", "enter", "inside", "exit", "bossIntro", "boss", "bossOut", "presents", "gift"]);
+const HEARTS_COUNT: ReadonlySet<Phase> = new Set(["climb", "planet", "inside", "boss"]);
+const QUICK = 0.95; // sizes per second: water that hits the root well
 const SWALLOWS = 8; // glugs from empty to full
 
 /** How a fire outside behaves. The hidden one has no way of its own. */
@@ -36,6 +38,11 @@ export class Beds {
   private lastWhoosh = 0;
   private counted = 0;
   private drops = -1;
+  /** How fast the wet fire shrinks, 0 to 1. */
+  private speed = 0;
+  private size = { id: -1, was: 0 };
+  private nextGurgle = 0;
+  private nextHeart = 0;
   private readonly breaths: Breaths;
   private readonly voices: Voices;
   private readonly player: Player;
@@ -45,14 +52,48 @@ export class Beds {
   /** A new phase has a new space, so nothing from the old one may be compared with it. */
   enter() { this.side.clear(); this.awake.clear(); this.counted = 0; this.work.id = -1; this.breaths.clear(); }
 
+  /** The tank is empty, or somebody presses the button of an empty tank: the pipe gurgles, and then it drips. */
+  dry() {
+    if (this.time < this.nextGurgle) return;
+    this.voices.play("gurgle", { group: "action", rate: 0.97 + Math.random() * 0.08, gain: 1.2 });
+    this.nextGurgle = this.time + 1.6;
+  }
+  /** After a hit, the calm reminder waits until the "ouch" is over. */
+  hurt() { this.nextHeart = this.time + 1.8; }
+
+  /** The last heart: slow and soft. It keeps still while the boss gives a sign, because that is more urgent. */
+  private lastHeart(s: LevelState) {
+    if (s.hearts !== 1 || s.maxHearts < 2 || !HEARTS_COUNT.has(s.phase)) { this.nextHeart = Math.max(this.nextHeart, this.time + 0.6); return; }
+    if (this.time < this.nextHeart || s.boss?.act === "sign" || s.boss?.act === "attack") return;
+    this.voices.play("lastHeart", { group: "danger", gain: 1.5, note: this.player.step(0) >= 70 ? this.player.step(0) - 12 : this.player.step(0) });
+    this.nextHeart = this.time + 3;
+  }
+
+  /** When nothing burns outside, the cave is the next goal. It breathes, and the ear finds it: louder when the nose points there. */
+  private cave(s: LevelState, place: PlaceSound | null) {
+    const o = s.opening, goal = !!o && s.phase === "planet" && !s.fires.some((f) => f.size > 0 && !f.adrift);
+    let g = 0;
+    if (goal) {
+      const r = s.rocket, d = o.pos.map((v, i) => v - r.pos[i]), up = r.up, high = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+      const flat = d.map((v, i) => v - high * up[i]), l = Math.hypot(...flat) || 1, face = Math.max(0, (flat[0] * r.nose[0] + flat[1] * r.nose[1] + flat[2] * r.nose[2]) / l);
+      g = mix(0.4, 1, face) * mix(0.5, 1, 1 - (far(o.pos, r.pos) - 6) / 26);
+    }
+    // In for 1.6 seconds, out for 2.4: slower than a sleeping person.
+    const t = this.time % 4, breath = t < 1.6 ? Math.sin((t / 3.2) * Math.PI) ** 2 : Math.cos(((t - 1.6) / 4.8) * Math.PI) ** 2;
+    this.voices.bed("fireBig", "world", g * (0.5 + 0.7 * breath), 0.5, 900, "caveRumble");
+    this.voices.bed(place?.air.inside.sound ?? "wind", "world", g * (0.2 + 3.4 * breath), 0.55 + 0.25 * breath, 500 + 1300 * breath, "caveBreath");
+  }
+
   /** A fire grew. */
   fed(s: LevelState, id: number, place: PlaceSound | null) { this.breaths.fed(s, id, wayIn(s, place)); }
 
   update(s: LevelState, dt: number, place: PlaceSound | null, boss: BossSound | null, levels?: Levels) {
     this.time += dt;
-    this.water(s, place, levels ?? null);
+    this.water(s, dt, place, levels ?? null);
     this.tankSounds(s);
     this.fires(s);
+    this.cave(s, place);
+    this.lastHeart(s);
     this.breaths.update(s, wayIn(s, place));
     this.rocket(s);
     this.air(s, place);
@@ -69,16 +110,21 @@ export class Beds {
    * How strong they are comes from the picture, so eye and ear agree: the jet stutters, flies, and lands at the same time in both.
    * Which fire it is, and what the water lands on, only the state knows.
    */
-  private water(s: LevelState, place: PlaceSound | null, l: NonNullable<Levels> | null) {
+  private water(s: LevelState, dt: number, place: PlaceSound | null, l: NonNullable<Levels> | null) {
     const v = this.voices, j = s.jet, on = j.on && j.kind === "water", p = l ? clamp01(l.jet) : on ? clamp01(j.pressure) : 0, dry = on && (l ? j.pressure < 0.12 : j.pressure < 0.2);
     if (on && !this.wasOn && !dry) v.play("jetStart", { group: "action", rate: 0.95 + Math.random() * 0.1 });
     if (!on && this.wasOn && this.tank > 0.02) v.play("jetStop", { group: "action", rate: 0.95 + Math.random() * 0.1 });
+    if (on && !this.wasOn && s.tank < 0.03) this.dry();
     this.wasOn = on;
 
     let root: Fire | null = null, miss = 0;
     for (const f of s.fires) { if (f.wet > (root?.wet ?? 0.05)) root = f; miss = Math.max(miss, f.miss); }
     if (l) miss = clamp01(l.tips);
     const wet = l ? clamp01(l.hiss) : on && root ? clamp01(root.wet) : 0;
+    // The hiss tells how well it works: a thin fizz when the fire hardly shrinks, a full roar when it shrinks fast.
+    if (root && this.size.id === root.id) this.speed = mix(this.speed, clamp01((this.size.was - root.size) / Math.max(dt, 0.001) / QUICK), 1 - Math.exp(-9 * dt)); else this.speed *= Math.exp(-9 * dt);
+    this.size.id = root?.id ?? -1; this.size.was = root?.size ?? 0;
+    const hiss = wet * mix(0.4, 1.1, this.speed);
     if (root && on) {
       if (this.work.id !== root.id) this.work = { id: root.id, from: Math.max(1, root.size), p: 0 };
       this.work.p = clamp01(1 - root.size / this.work.from);
@@ -89,8 +135,8 @@ export class Beds {
     // It steps back for what it lands on, because that is the news. On the tips it hits nothing, and sounds like it.
     v.bed("jet", "action", dry && !l ? 0 : p ** 1.2 * (wet > 0.05 ? mix(0.9, 0.6, wet) : miss > 0.05 ? mix(0.9, 0.42, miss) : land ? 0.72 : 0.9), 0.78 + 0.27 * p, 900 + 9500 * p * p);
     // The root. It gets brighter, higher and stronger as the fire gives in, and at last the steam sings.
-    v.bed("rootHiss", "action", wet * mix(1.15, 1.8, k), mix(0.86, 1.2, k), mix(3800, 14000, k));
-    v.bed("rootBody", "action", wet * mix(0.95, 0.65, k), mix(0.8, 1.35, k));
+    v.bed("rootHiss", "action", hiss * mix(1.15, 1.8, k), mix(0.86, 1.2, k), mix(3800, 14000, k) * mix(0.6, 1, this.speed));
+    v.bed("rootBody", "action", hiss * mix(0.95, 0.65, k), mix(0.8, 1.35, k));
     const goal = this.player.tone(84) - 72;
     v.bed("kettle", "action", wet * clamp01((k - 0.12) * 1.5) * 1.1, 2 ** ((goal - 12 * (1 - k)) / 12));
     v.bed("tips", "action", on || l ? miss * (1 - wet) * 1.7 : 0);

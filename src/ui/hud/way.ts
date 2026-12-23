@@ -1,0 +1,114 @@
+import type { LevelState, V3 } from "../../contract.ts";
+import { GLOBE_R } from "../../contract.ts";
+import { add, angle, norm, tangent, turn } from "../../sim/math.ts";
+
+/** Shows the way to the next thing to do when it is not in the picture: a fire, the cave, a present or a child without one. And to the lake when the tank is empty. */
+export type Way = { kind: "flame" | "smoke" | "drop" | "gift"; /** The thing itself, for a tap on the sign. */ target: V3; /** Where to steer, in radians: 0 is ahead, positive is to the right. */ bearing: number; /** The place itself, when it is in the picture. */ at?: [number, number] };
+export type Edge = "top" | "right" | "bottom" | "left";
+
+/** Seconds without a goal in view before the sign comes. The view turns to the cave by itself first. */
+export const WAIT = { flame: 1, smoke: 2, drop: 0, gift: 1 };
+/** A new goal must be this much nearer, in metres, so that the sign does not jump between two fires. */
+const STICK = 2.5;
+/** Radians past a corner before the sign changes to the other edge. */
+const CORNER = .14;
+
+type Spot = { pos: V3; /** A little above the ground, where the eye looks for it. */ high: V3 };
+type Goal = { key: number; spots: Spot[] };
+
+const single = (pos: V3, key: number, up = 1): Goal => ({ key, spots: [{ pos, high: add(pos, norm(pos), up) }] });
+
+/** What is left to do: each fire, where one source is one fire, or the cave when all are out. After the boss the presents, and children while one is on board. */
+function goals(s: LevelState, kids: V3[]): { kind: Way["kind"]; list: Goal[] } | null {
+  if (s.phase === "presents") {
+    if (s.party > 0) return null;
+    const free = s.things.filter((t) => t.kind === "present").map((t) => single(t.pos, t.id, 0));
+    return { kind: "gift", list: s.presents.held > 0 || !free.length ? kids.flatMap((k, i) => (s.kidsGiven?.includes(i) ? [] : [single(k, -1 - i)])) : free };
+  }
+  if (s.phase !== "planet") return null;
+  const list: Goal[] = [];
+  for (const f of s.fires) {
+    if (f.size <= .02) continue;
+    const key = f.source ?? -1 - f.id, one = single(f.pos, key), same = list.find((g) => g.key === key);
+    if (same) same.spots.push(...one.spots); else list.push(one);
+  }
+  if (list.length || !s.opening) return { kind: "flame", list };
+  return { kind: "smoke", list: [single(s.opening.pos, 0)] };
+}
+
+/** The picture tells what lies inside its frame. The far side of the globe must be left out here: the eye flies behind and above the rocket. */
+function inView(spot: V3, s: LevelState, project: (p: V3) => [number, number] | null): boolean {
+  const at = project(spot);
+  if (!at || at[0] < .02 || at[0] > .98 || at[1] < .02 || at[1] > .98) return false;
+  const up = norm(s.rocket.pos), eye = add(add(s.rocket.pos, tangent(s.rocket.view ?? s.rocket.nose, up), -7.4), up, 6.7);
+  const reach = (p: V3) => Math.acos(Math.min(1, GLOBE_R / Math.hypot(...p)));
+  return angle(norm(eye), norm(spot)) < reach(eye) + reach(spot);
+}
+
+export function createWay() {
+  let lost = 0, kind: Way["kind"] = "flame", held: number | null = null;
+  return {
+    /** Null while nothing must be shown. `lakes` only while the tank is empty: then water comes first. `kids` are the places of all children. */
+    step(s: LevelState, dt: number, project: (p: V3) => [number, number] | null, lakes: V3[] | null = null, kids: V3[] = []): Way | null {
+      // The rocket is on its way already.
+      if (s.goal && s.goal.kind !== "spot") { lost = 0; held = null; return null; }
+      const up = norm(s.rocket.pos), far = (p: V3) => angle(up, norm(p)) * GLOBE_R;
+      const heading = tangent(s.rocket.view ?? s.rocket.nose, up), bearing = (p: V3) => -turn(heading, tangent(p, up), up);
+      if (lakes?.length) {
+        kind = "drop"; lost = 0; held = null;
+        const target = lakes.reduce((a, b) => (far(b) < far(a) ? b : a)), seen = inView(target, s, project);
+        return { kind, target, bearing: bearing(target), ...(seen ? { at: project(target)! } : {}) };
+      }
+      const left = goals(s, kids);
+      if (!left?.list.length || left.kind !== kind || left.list.some((g) => g.spots.some((p) => inView(p.high, s, project)))) {
+        lost = 0; held = null; kind = left?.kind ?? "flame";
+        return null;
+      }
+      lost += dt;
+      if (lost < WAIT[kind]) return null;
+      let target: V3 = up, key = 0, least = Infinity;
+      for (const g of left.list) for (const p of g.spots) {
+        const d = far(p.pos) - (g.key === held ? STICK : 0);
+        if (d < least) { least = d; key = g.key; target = p.pos; }
+      }
+      held = key;
+      return { kind, target, bearing: bearing(target) };
+    },
+  };
+}
+
+/** The edge of the picture on the side of the goal. `now` keeps its place a little past the corner. */
+export function edgeFor(bearing: number, now: Edge | null): Edge {
+  const a = Math.abs(bearing), stay = (e: Edge) => (now === e ? CORNER : now ? -CORNER : 0);
+  if (a < .7 + stay("top")) return "top";
+  if (a > 2.35 - stay("bottom")) return "bottom";
+  return bearing > 0 ? "right" : "left";
+}
+
+/** What must stay clear, in pixels of the stage: the sign never lies on hearts, pause, buttons, or under the steering hand. */
+export type Free = {
+  /** The stage without the unsafe borders. */
+  l: number; t: number; r: number; b: number;
+  /** Half the size of the sign. */
+  half: number;
+  /** Lower right corner of the hearts, lower left corner of pause, and the upper inner corner of the buttons. */
+  status: [number, number]; pause: [number, number]; controls: [number, number];
+  leftHand: boolean;
+};
+
+const within = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+
+/** The middle of the sign: at the edge, on the line from the middle of the picture toward the goal, pushed out of everything that must stay clear. */
+export function placeSign(edge: Edge, bearing: number, f: Free): [number, number] {
+  const cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2, w = f.r - f.l, h = f.b - f.t, k = f.half;
+  if (edge === "top") return [within(cx + Math.tan(bearing) * h / 2, f.status[0] + k, f.pause[0] - k), f.t + k];
+  if (edge === "bottom") {
+    const hand = w * .3, x = cx - Math.tan(bearing) * h / 2;
+    return [f.leftHand ? within(x, f.controls[0] + k, f.r - hand - k) : within(x, f.l + hand + k, f.controls[0] - k), f.b - k];
+  }
+  const right = edge === "right", corner = right ? f.pause : f.status, buttons = right !== f.leftHand;
+  const lo = corner[1] + k, hi = (buttons ? f.controls[1] : f.t + h * .74) - k;
+  // A low phone has no room between the corner and the buttons. There the sign stands beside the corner.
+  if (lo > hi) return [corner[0] + (right ? -k : k), f.t + k];
+  return [right ? f.r - k : f.l + k, within(cy - w / 2 / Math.tan(Math.abs(bearing)), lo, hi)];
+}

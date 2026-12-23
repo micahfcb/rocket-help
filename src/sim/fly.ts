@@ -19,6 +19,10 @@ const DEAD = 0.012;
 /** While hovering, the nose points this far to the side of "up on the screen", in radians. */
 const QUARTER = 0.5;
 
+/** While pointing, the view turns slower: else the planet turns away under a finger that rests at the side. */
+const POINT_TURN = 0.4;
+/** Metres per second for each metre that is left. */
+const SOFT = 2.4;
 const GLIDE = 4; // metres per second, before the brake
 
 export type FlySpec = { speed: number; push: number; brake: number; viewRate: number; noseRate: number };
@@ -84,14 +88,29 @@ export function fly(f: Flyer, input: Input, up: V3, spec: FlySpec, dt: number): 
 }
 
 /**
- * While water runs and nobody steers, the rocket helps: the nose turns to the nearest fire, and the rocket glides to the
+ * Pointing: the rocket flies toward a place on the ground, `left` metres away in the direction `way`. It slows down softly and
+ * stops there without going past it. The view turns after it like with the stick.
+ */
+export function flyToward(f: Flyer, up: V3, way: V3, left: number, spec: FlySpec, dt: number): void {
+  const speed = Math.min(spec.speed, Math.max(0, left) * SOFT);
+  f.stick[0] = f.stick[1] = 0;
+  f.effort = clamp((left - 0.3) / 1.5, 0, 1);
+  f.vel = add(scale(f.vel, 1 - ease(9, dt)), scale(way, speed), ease(9, dt));
+  const a = turn(f.nose, way, up), b = turn(f.view, way, up);
+  f.nose = norm(rotate(f.nose, up, a * ease(spec.noseRate, dt) * Math.min(1, left)));
+  f.view = norm(rotate(f.view, up, spec.viewRate * POINT_TURN * Math.sin(b) * f.effort * dt));
+  f.bank += (clamp(-a * 1.2, -1, 1) * f.effort - f.bank) * ease(8, dt);
+}
+
+/**
+ * While nobody steers, the rocket helps: the nose turns to the nearest fire. While water runs it also glides to the
  * distance from which the water lands on the root. A finger that steers is stronger. `d` and `b` as in spray.ts.
  */
-export function lean(f: Flyer, up: V3, at: { d: number; b: number } | null, best: number, dt: number): void {
+export function lean(f: Flyer, up: V3, at: { d: number; b: number } | null, best: number, dt: number, glide = true): void {
   if (!at || f.effort > 0.9) return;
   const k = 1 - f.effort, way = rotate(f.nose, up, at.b);
   f.nose = norm(rotate(f.nose, up, at.b * ease(4.5 * k, dt)));
-  f.vel = add(f.vel, scale(way, clamp((at.d - best) * 2, -GLIDE, GLIDE)), k * dt * 5);
+  if (glide) f.vel = add(f.vel, scale(way, clamp((at.d - best) * 2, -GLIDE, GLIDE)), k * dt * 5);
 }
 
 /** After a move on a round ground: lays all directions along the ground again. */

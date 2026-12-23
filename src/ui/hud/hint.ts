@@ -1,19 +1,21 @@
 import type { Hint } from "../../contract.ts";
 
-type Move = "drag" | "hold" | "tap" | "lift" | "point" | "sweep";
-const MOVES: Record<Hint, Move> = {
-  steer: "drag", dodge: "sweep", launch: "hold", water: "hold", refill: "lift", slot: "tap",
-  root: "point", smoke: "point", goIn: "point", pickup: "point", give: "drag",
+type Move = "hold" | "tap" | "lift" | "point";
+/** "sign" is the sign at the edge of the picture. */
+export type Pointing = Hint | "sign";
+const MOVES: Record<Pointing, Move> = {
+  steer: "hold", dodge: "hold", launch: "hold", water: "hold", refill: "lift", slot: "tap",
+  root: "point", smoke: "tap", goIn: "tap", pickup: "tap", give: "tap", sign: "tap",
 };
 
 /** One hand at a time. It shows the movement on the real control, or points at the real thing. */
 export class HintHand {
-  private shown: Hint | null = null;
+  private shown: Pointing | null = null;
   private at: [number, number] = [0, 0];
   constructor(private layer: HTMLElement) {}
 
   /** True when the hand has just appeared. */
-  show(hint: Hint, [x, y]: [number, number], calm: boolean): boolean {
+  show(hint: Pointing, [x, y]: [number, number], calm: boolean): boolean {
     const fresh = this.shown !== hint;
     if (fresh || Math.hypot(x - this.at[0], y - this.at[1]) > 1) {
       this.at = [x, y];

@@ -16,7 +16,7 @@ const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink };
 const BOSSES: Partial<Record<BossId, BossSound>> = { egg };
 
 export function createAudio(): AudioApi & { readonly director: Director | null } {
-  let ctx: AudioContext | null = null, director: Director | null = null, timer = 0;
+  let ctx: AudioContext | null = null, director: Director | null = null, timer = 0, turn = 0, spoken = 0;
   let musicOn = true, effectsOn = true, wanted: [PlaceId, BossId] | null = null;
   const banks = new Map<string, Promise<Loaded | null>>();
 
@@ -58,7 +58,12 @@ export function createAudio(): AudioApi & { readonly director: Director | null }
       director.mixer.setMusic(musicOn); director.mixer.setEffects(effectsOn);
       void (wanted ? prepare(...wanted) : ready());
       wake();
-      timer = window.setInterval(() => { if (ctx?.state === "running") director?.tick(); }, 25);
+      timer = window.setInterval(() => {
+        if (ctx?.state !== "running" || !director) return;
+        // The screens speak with the voice of the browser. It is outside of the mixer, so the music steps back for it here.
+        if (++turn % 4 === 0) { spoken = "speechSynthesis" in window && speechSynthesis.speaking ? spoken + 1 : 0; if (spoken && spoken < 80) director.talk(); } // some browsers forget to say that a line is over
+        director.tick();
+      }, 25);
       // After a call or another app the output may sleep. It wakes with the page, or with the next touch.
       document.addEventListener("visibilitychange", () => { if (document.hidden) void ctx?.suspend(); else wake(); });
       window.addEventListener("pointerdown", wake, { passive: true });

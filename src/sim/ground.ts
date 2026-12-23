@@ -19,13 +19,16 @@ export function groundHeight(place: PlaceDef, dir: Dir): number {
   for (const l of place.lakes) {
     const d = angle(dir, l.dir) / l.angle;
     // Inside the shore the ground falls to the bed. A soft bank reaches 25% further out.
-    if (d < 1.25) h = h * smooth((d - 0.9) / 0.35) - LAKE_DEPTH * smooth((1.08 - d) / 0.4);
+    // Ice is flat, and lies where the water would stand.
+    if (d < 1.25) h = h * smooth((d - 0.9) / 0.35) - (l.frozen ? -LAKE_LEVEL * smooth((1.12 - d) / 0.2) : LAKE_DEPTH * smooth((1.08 - d) / 0.4));
   }
   return h;
 }
 
 /** True over open water. `more` widens the lake, in radians: a rocket at the shore already draws water. */
-export const overLake = (place: PlaceDef, dir: Dir, more = 0) => place.lakes.some((l) => angle(dir, l.dir) < l.angle + more);
+export const overLake = (place: PlaceDef, dir: Dir, more = 0) => place.lakes.some((l) => !l.frozen && angle(dir, l.dir) < l.angle + more);
+/** True on the ice of a frozen lake. */
+export const onIce = (place: PlaceDef, dir: Dir) => place.lakes.some((l) => l.frozen && angle(dir, l.dir) < l.angle) && !overLake(place, dir);
 
 /** Where something stands or lands: on the ground, or on the water of a lake. */
 export const surfaceRadius = (place: PlaceDef, dir: Dir) =>

@@ -302,7 +302,7 @@ class Studio:
             cover = m[..., 3:4] > .5; small[k] = shrink(m[..., :3], cover, len(m) // s.size)
             mask = mask & (shrink(np.ones_like(cover, float), cover, len(m) // s.size)[..., 0] > 0)
         say("texture area used", round(float(mask.mean()), 2))
-        soft = s._raster(lambda p: Surface.all[p.mat].soft)
+        soft = s._raster(lambda p: getattr(p, "soft", Surface.all[p.mat].soft))
         a = small["aux"]; shade = np.clip(a[..., 0], 0, 1) * (1 - far + far * np.clip(a[..., 2], 0, 1)); shade = 1 - ao_strength * (1 - soft) * (1 - shade)
         t = np.array(tint)[None, None]; tone = shade[..., None] ** (1 + t)          # shade keeps a little color
         col = srgb(np.clip(small["color"] * tone, 0, 1)); gloss = 1 - np.clip(a[..., 1], 0, 1)
@@ -366,8 +366,8 @@ class Studio:
 
     # -------------------------------------------------------------- files
 
-    def write(s, quality=(76, 80), half=True):
-        """Without a bake before it, only the mesh file is written. The texture layout is the same in every run."""
+    def write(s, quality=(76, 80), half=True, low=None):
+        """low: quality of the half size files, if it differs. Without a bake before it, only the mesh file is written. The texture layout is the same in every run."""
         os.makedirs(MODELS, exist_ok=True); s.light = getattr(s, "light", None) or s._light(); me = s.light.data
         part = np.empty(len(me.polygons), int); me.attributes["part"].data.foreach_get("value", part)
         uv = np.empty(len(me.loops) * 2); me.uv_layers[0].data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
@@ -403,11 +403,11 @@ class Studio:
         h = json.dumps(head, separators=(",", ":")).encode(); h += b" " * (-len(h) % 4)
         out = os.path.join(MODELS, s.name); open(out + ".bin", "wb").write(zlib.compress(struct.pack("<I", len(h)) + h + blob, 9))
         files = [out + ".bin"]
-        for k, q in zip(("color", "relief"), quality) if hasattr(s, "maps") else ():
+        for k, q, ql in zip(("color", "relief"), quality, low or quality) if hasattr(s, "maps") else ():
             m = (np.clip(s.maps[k], 0, 1) * 255 + .5).astype(np.uint8)
             for tag, im in (("", m),) + ((("-s", halve(m)),) if half else ()):
                 tmp = f"/tmp/{s.name}-{k}{tag}.png"; save_png(tmp, im); f = f"{out}-{k}{tag}.webp"
-                subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", str(q), "-alpha_q", "70", "-exact"] + (["-sharp_yuv"]) + [tmp, "-o", f], check=True); os.remove(tmp); files.append(f)
+                subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", str(ql if tag else q), "-alpha_q", "70", "-exact"] + (["-sharp_yuv"]) + [tmp, "-o", f], check=True); os.remove(tmp); files.append(f)
         for f in files: say(os.path.basename(f), round(os.path.getsize(f) / 1024, 1), "kB")
         say("written", sizes)
 

@@ -2,13 +2,13 @@
  * The door to the models and the effects, which other files deliver. While a part is missing, a gray stand-in
  * takes its place, so that the scene always runs.
  */
-import { Group, InstancedMesh, Mesh, type Camera, type Material, type Object3D, type Scene, type WebGLRenderer } from "three";
-import type { Fire, FxApi, Shot, Tier, V3 } from "../contract.ts";
+import { Group, InstancedMesh, Mesh, type BufferGeometry, type Camera, type Material, type Object3D, type Scene, type WebGLRenderer } from "three";
+import type { Fire, FxApi, Opening, Shot, Tier, V3 } from "../contract.ts";
 import { standIn } from "./standins.ts";
 import type { Finish } from "./shade.ts";
 
-type Models = { loadModels(names: string[], tier: Tier): Promise<void>; model(name: string): Object3D; instanced(name: string, count: number): InstancedMesh | InstancedMesh[]; foldLegs?(copy: Object3D, fold: number): void; setTank?(copy: Object3D, level: number): void; spinWheels?(car: Object3D, angle: number): void; changedMaterial?(name: string, change: NonNullable<Finish["extra"]>): Material };
-export type Fx = Omit<FxApi, "fires"> & { fires(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number): void; clear(): void; setCalm(on: boolean): void; shots(list: readonly Shot[]): void; launchCloud(pos: V3, up: V3, power: number): void; streaks(way: V3, amount: number): void; levels: { jet: number; flame: number; hiss: number; tips: number; splash: number; drips: number }; prewarm(renderer: WebGLRenderer): void; setTier(t: Tier): void; dispose(): void };
+type Models = { loadModels(names: string[], tier: Tier): Promise<void>; geometryOf(name: string): BufferGeometry; model(name: string): Object3D; instanced(name: string, count: number): InstancedMesh | InstancedMesh[]; foldLegs?(copy: Object3D, fold: number): void; setTank?(copy: Object3D, level: number): void; spinWheels?(car: Object3D, angle: number): void; changedMaterial?(name: string, change: NonNullable<Finish["extra"]>): Material };
+export type Fx = Omit<FxApi, "fires" | "smoke"> & { smoke(opening: Opening | null, call?: number): void; ailing(pos: V3, amount: number): void; fires(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number): void; clear(): void; setCalm(on: boolean): void; shots(list: readonly Shot[]): void; launchCloud(pos: V3, up: V3, power: number): void; streaks(way: V3, amount: number): void; levels: { jet: number; flame: number; hiss: number; tips: number; splash: number; drips: number }; prewarm(renderer: WebGLRenderer): void; setTier(t: Tier): void; dispose(): void };
 type FxModule = { createFx(on: { scene: Scene; camera: Camera; tier: Tier }): Fx };
 
 const modelFile = import.meta.glob<Models>("./models.ts"), fxFile = import.meta.glob<FxModule>("./fx/index.ts");
@@ -20,7 +20,7 @@ export async function loadKit(names: string[], tier: Tier): Promise<string[]> {
   models ??= (await modelFile["./models.ts"]?.()) ?? null;
   const missing: string[] = [];
   await Promise.all(names.filter((n) => !ready.has(n)).map(async (name) => {
-    try { if (!models) throw new Error("no models yet"); await models.loadModels([name], tier); ready.add(name); } catch { missing.push(name); }
+    try { if (!models) throw new Error("no models yet"); await models.loadModels([name], tier); models.geometryOf(name); ready.add(name); } catch { missing.push(name); }
   }));
   return missing;
 }

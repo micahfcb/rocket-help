@@ -14,8 +14,8 @@ import { IDLE, count } from "./help/sim.ts";
 
 const metres = (a: number[], b: number[]) => angle(norm(a as [number, number, number]), norm(b as [number, number, number])) * 16;
 /** The pink planet with one fire from its list. The rocket stays away, and the tests wet the fire by hand. */
-function only(kind: FireWay["kind"], losses = 0) {
-  const at = pink.fires.find((f) => f.way?.kind === kind)!, rules = placeRules("pink");
+function only(kind: FireWay["kind"], losses = 0, again = 0) {
+  const found = pink.fires.find((f) => f.way?.kind === kind)!, at = again ? { ...found, way: { ...found.way, again } as FireWay } : found, rules = placeRules("pink");
   const w = createWorld(setupOf(1, { losses }), { ...rules, def: { ...rules.def, fires: [at] } }), level = levelOf(w, "arrive"), s = w.s;
   const run = (seconds: number, each = () => {}) => { const all = []; for (let i = 0; i < Math.round(seconds * 60); i++) { each(); all.push(...level.step(IDLE)); } return all; };
   run(2.85); assert.equal(s.phase, "planet");
@@ -49,8 +49,9 @@ test("leap: whoever puts out the spark stops it", () => {
 });
 test("leap: the spark is no fire of its own for the heat", () => { const { s, run } = only("leap"); s.fires[0].size = 1.4; run(0.5); assert.equal(s.heat, 0); });
 
-test("group: a flame that is out is lit again by a neighbour, with a sign", () => {
-  const { s, run, way } = only("group"); if (way.kind !== "group") return;
+test("group on pink: a flame that is out stays out", () => { const { s, run } = only("group"); s.fires[0].size = 0; run(15); assert.equal(s.fires[0].size, 0); });
+test("group elsewhere: a flame that is out is lit again by a neighbour, with a sign", () => {
+  const { s, run, way } = only("group", 0, 3.2); if (way.kind !== "group") return;
   assert.equal(s.fires.length, way.count); s.fires[0].size = 0; run(way.again - 0.3); assert.equal(s.fires[0].size, 0); assert.ok(s.fires.some((f) => f.breath! > 0.8), "a neighbour draws breath");
   const ev = run(0.4); assert.ok(s.fires[0].size > 0); assert.equal(count(ev, "fireFed"), 1); run(0.1); assert.ok(s.fires.every((f) => !f.breath));
 });

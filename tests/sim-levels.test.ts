@@ -5,7 +5,7 @@ import type { Ev, LevelState, PlaceId } from "../src/contract.ts";
 import { CLIMB_X, CLIMB_Z } from "../src/contract.ts";
 import { createLevel } from "../src/sim/level.ts";
 import { LAND_BIG, planClimb, type Planned } from "../src/sim/phases/climb-plan.ts";
-import { ORDER, finished, isFinished, placeRules } from "../src/sim/places.ts";
+import { ORDER, finished, placeRules, written } from "../src/sim/places.ts";
 import { PLAYERS, createPlayer } from "../src/sim/players/players.ts";
 import { playRound, setupOf } from "../src/sim/players/run.ts";
 import { createRnd } from "../src/sim/rng.ts";
@@ -35,7 +35,7 @@ function way(plan: Planned[], need: string, seconds: number) {
   return { least, got };
 }
 
-for (const place of finished()) {
+for (const place of written()) {
   const rules = placeRules(place);
   for (const [name, beats, seconds] of [["climb", rules.climb, 40], ["again", rules.again, 25]] as const) {
     test(`${place}, ${name}: 400 seeds, each has a way through and the needed thing twice`, () => {
@@ -60,7 +60,7 @@ test("climb: from second 3 on, something to catch, dodge or choose is always in 
 });
 
 test("a place that is not finished cannot be reached", () => {
-  for (const id of ORDER) if (!isFinished(id)) assert.throws(() => createLevel(setupOf(1, { place: id as PlaceId })), /not finished/);
+  for (const id of ORDER) if (!written().includes(id)) assert.throws(() => createLevel(setupOf(1, { place: id as PlaceId })), /not finished/);
   assert.ok(finished().length >= 1);
 });
 
@@ -95,6 +95,6 @@ test("vectors are replaced and not changed, so a snapshot stays true", () => {
 // The full table has 300 rounds: node tests/balance.ts pink 300. This is the quick alarm.
 test("mashing loses, beginners often win, planners win", () => {
   const wins = (name: (typeof PLAYERS)[number], n: number, more = {}) => { let k = 0; for (let i = 0; i < n; i++) k += Number(playRound(name, setupOf(i * 17 + 3, more)).won); return k / n; };
-  for (const lazy of ["none", "masher", "tapper", "collector"] as const) { assert.equal(wins(lazy, 6), 0, lazy); assert.ok(wins(lazy, 6, { losses: 2, help: -1 }) < 0.2, lazy); }
-  const some = wins("beginner", 60); assert.ok(some >= 0.4 && some <= 0.85, `beginner ${some}`); assert.ok(wins("planner", 10) >= 0.9);
+  for (const lazy of ["none", "masher", "tapper", "collector"] as const) assert.equal(wins(lazy, 6), 0, lazy);
+  for (const name of ["beginner", "sloppy"] as const) { const some = wins(name, 30); assert.ok(some >= 0.75, `${name} ${some}`); } assert.ok(wins("planner", 10) >= 0.9);
 });

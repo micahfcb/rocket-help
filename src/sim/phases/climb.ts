@@ -11,6 +11,7 @@ const LIFT_UP = 16; // metres per second, each second
 /** Where the climb begins: the height after LIFT_TIME. */
 const LIFT_HIGH = CLIMB_SPEED * (LIFT_TIME - CLIMB_SPEED / LIFT_UP / 2);
 const VIEW = 120; // things exist from this far ahead
+const MELT = 0.7; // seconds of flame until a chunk of ice opens
 const FOUND: Record<string, true> = { wheel: true, star: true, ornament: true, land: true };
 
 type Launch = { up: boolean; lift: number };
@@ -53,7 +54,9 @@ export const climb: PhaseRules = {
   enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
   step(w, input) {
     const s = w.s, c = w.own.climb as Climb, r = s.rocket;
-    steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z);
+    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind === "thing" ? (s.goal = null) : s.goal, to = input.at ?? g?.pos;
+    steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z, 30, to ? [to[0], to[2]] : null);
+    if (g?.kind === "spot" && g.t > 0.8) s.goal = null;
     s.boost = Math.max(0, (s.boost ?? 0) - STEP);
     c.slow = Math.max(0, c.slow - STEP);
     const want = CLIMB_SPEED * (s.boost > 0 ? 1 + BOOST : 1) * (c.slow > 0 ? 0.55 : 1);
@@ -167,13 +170,29 @@ function spray(w: World, c: Climb, input: Input) {
     const dy = t.pos[1] - r.pos[1];
     if (t.kind === "monster" && dy > 0 && dy < 14 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) aimed = t;
   }
+  // Flame opens a chunk of ice. Water does nothing to it.
+  const flame = input.fire && !input.water;
+  if (flame && !aimed) aimed = s.things.find((t) => t.kind === "icechunk" && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
   if (aimed) to = aimed.pos;
   s.jet = { on: input.water || input.fire, pressure: input.water ? s.jet.pressure : input.fire ? 1 : s.jet.pressure, from, to, hit: aimed ? [0, -1, 0] : null, kind: input.water || !input.fire ? "water" : "fire", aim: to, aimOn: !!aimed };
-  if (aimed && (power > 0.3 || (input.fire && !input.water))) {
+  if (aimed?.kind === "icechunk") {
+    aimed.alert = Math.min(1, aimed.alert + STEP / MELT);
+    if (aimed.alert === 1) open(w, c, aimed);
+  } else if (aimed && (power > 0.3 || (input.fire && !input.water))) {
     const m = c.move.get(aimed.id)!;
     // A wet monster sneezes and drifts off. The star behind it is free.
     if (!m.gone) { shoo(m, aimed, r.pos); w.events.push({ e: "bump", pos: aimed.pos }); }
   }
+}
+
+/** Sprinkles were inside. */
+function open(w: World, c: Climb, t: Thing) {
+  drop(w, t); c.move.delete(t.id);
+  w.events.push({ e: "cut", pos: t.pos });
+  spill(w, c, t.pos, 6);
+}
+function spill(w: World, c: Climb, at: V3, count: number) {
+  for (let n = 0; n < count; n++) float(w, c, addThing(w, "sprinkle", [at[0] + Math.cos(n * 1.26), at[1] + n * 0.8, at[2] + Math.sin(n * 1.26)], sizeOf("sprinkle"), n % 6), [0, 5, 0]);
 }
 
 function shoot(w: World, input: Input) {
@@ -189,15 +208,18 @@ function shoot(w: World, input: Input) {
   for (const b of s.shots) {
     b.pos = [b.pos[0] + b.vel[0] * STEP, b.pos[1] + b.vel[1] * STEP, b.pos[2] + b.vel[2] * STEP];
     for (const t of s.things) {
-      if (t.kind !== "monster" && !(t.kind === "land" && t.skin === LAND_BIG)) continue;
+      if (t.kind !== "monster" && t.kind !== "icechunk" && !(t.kind === "plant" && t.alert < 1) && !(t.kind === "land" && t.skin === LAND_BIG)) continue;
       if (dist(t.pos, b.pos) > t.r + 0.9) continue;
       b.vel = [0, -1e4, 0]; // gone in this step
       w.events.push({ e: "bump", pos: t.pos });
-      if (t.kind === "monster") shoo(c.move.get(t.id)!, t, r.pos);
+      if (t.kind === "plant") {
+        // A star goes through a stalk, and the sprinkles of its blossom fall out. Other things only shake it.
+        if (b.kind === "star") { t.alert = 1; w.events.push({ e: "cut", pos: t.pos }); spill(w, c, t.pos, 7); }
+      } else if (t.kind === "monster") shoo(c.move.get(t.id)!, t, r.pos);
       else if (b.kind === "wheel") {
         // The wheel cracks hard things. Sprinkles were inside.
         drop(w, t); c.move.delete(t.id);
-        for (let n = 0; n < 5; n++) float(w, c, addThing(w, "sprinkle", [t.pos[0] + Math.cos(n * 1.26), t.pos[1] + n * 0.8, t.pos[2] + Math.sin(n * 1.26)], sizeOf("sprinkle"), n), [0, 5, 0]);
+        spill(w, c, t.pos, 5);
       }
       break;
     }

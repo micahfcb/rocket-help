@@ -17,9 +17,9 @@ export { loadEgg, freeEgg } from "./egg-model.ts";
 export type EggActor = { root: Object3D; pose(state: BossState, dt: number, rocket?: V3): void; setCalm(on: boolean): void; dispose(): void };
 
 const PIECES = ["capL", "capF", "capR", "chip", "face", "sideL", "lowL", "sideR", "lowR", "backR", "backL", "backD", "footL", "footR"] as const;
-/** Seconds after the shell comes apart when each piece lets go. The cap goes first, and the face falls last, like a mask. */
-const LET_GO: Record<(typeof PIECES)[number], number> = { capL: -0.93, capF: -0.9, capR: -0.95, chip: -0.93, sideL: 0.04, sideR: 0, backR: 0.05, backL: 0.09, lowL: 0.14, lowR: 0.1, backD: 0.17, footL: 0.24, footR: 0.21, face: 0.2 };
-const NOSTRIL = new Vector3(0, 0.12, 2.0);
+/** Seconds after the shell comes apart when each piece lets go. The cap goes first. The face is dust at once: nobody should see a broken face fly. */
+const LET_GO: Record<(typeof PIECES)[number], number> = { capL: -0.93, capF: -0.9, capR: -0.95, chip: -0.93, sideL: 0.04, sideR: 0, backR: 0.05, backL: 0.09, lowL: 0.14, lowR: 0.1, backD: 0.17, footL: 0.24, footR: 0.21, face: 0 };
+const NOSTRIL = new Vector3(0, -0.16, 1.95);
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), smooth = (x: number) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
@@ -36,8 +36,8 @@ export function createEgg(): EggActor {
   const root = new Group(), body = new Group(); root.name = "egg boss"; body.add(parts.egg, parts.chick); root.add(body, bits.group);
 
   const now = newPose(), from = newPose(), goal = newPose();
-  const cue: Cue = { t: 0, len: 1, clock: 0, stage: 0, fake: false, angry: false, turn: 0, worry: false };
-  let act = "", last = 0, clock = 0, calm = false, first = true, blinkAt = 2, blinks = 0, dust = 0, steam = 0, chipAt = -1, stapleAt = -1, tugs = 0, sneezed = false;
+  const cue: Cue = { t: 0, len: 1, clock: 0, stage: 0, fake: false, angry: false, turn: 0, worry: false, way: 1 };
+  let act = "", last = 0, clock = 0, calm = false, first = true, blinkAt = 2, blinks = 0, dust = 0, steam = 0, chipAt = -1, stapleAt = -1, tugs = 0, sneezed = false, burst = false;
   const yaw = new Lag(), gazeX = new Lag(), gazeY = new Lag(), headX = new Lag(), headY = new Lag(), flop = new Lag(), slip = new Lag(), heat = new Lag(); let pitchBefore = 0;
   const e = new Euler(0, 0, 0, "YXZ"), q = new Quaternion(), turn = new Quaternion(), v = new Vector3(), w = new Vector3(), Y = new Vector3(0, 1, 0);
   const eyes = [["L", -1], ["R", 1]].map(([n, s]) => ({ side: s as number, eye: joint(`eye${n}`), up: joint(`lidU${n}`), down: joint(`lidD${n}`), brow: joint(`brow${n}`), ridge: joint(`ridge${n}`), corner: joint(`corner${n}`), cheek: joint(`cheek${n}`), horn: joint(`horn${n}`) }));
@@ -49,7 +49,7 @@ export function createEgg(): EggActor {
 
   const begin = (s: BossState) => {
     copyPose(from, now); if (s.act === "idle") { cue.turn++; cue.worry = act !== "" && s.stage > stageSeen; stageSeen = s.stage; }
-    act = s.act; tugs = 0; sneezed = false;
+    act = s.act; tugs = 0; sneezed = burst = false;
     if (act === "open") for (let i = 0; i < 9; i++) { const a = i * 0.7; bits.puff(s.pos[0] + Math.cos(a) * 1.6, s.pos[1] - 1.6 + 0.3 * hash(i), s.pos[2] + 1.4 + Math.sin(a) * 1.2, Math.cos(a) * 3.4, 1.4, Math.sin(a) * 3 + 0.8, 1.3 + hash(i + 4), 0.8, 0); }
     if (act === "hurt") {
       if (s.stage === 1) stapleAt = clock; if (s.stage === 2) chipAt = clock;
@@ -57,7 +57,7 @@ export function createEgg(): EggActor {
       for (let i = 0; i < 4; i++) bits.puff(s.pos[0] + i - 1.5, s.pos[1] + 0.8, s.pos[2] + 1.4, (i - 1.5) * 2, 1, 1, 1.6, 0.6, 0);
     }
   };
-  let stageSeen = 0;
+  let stageSeen = 0, beforeX = 0;
 
   const blink = () => { const t = clock - blinkAt; if (t > 0.16) { blinks++; blinkAt = clock + 1.6 + 3 * hash(blinks); } return t < 0 ? 0 : t < 0.05 ? t / 0.05 : Math.max(0, 1 - (t - 0.05) / 0.1); };
 
@@ -66,6 +66,7 @@ export function createEgg(): EggActor {
     if (s.stage < stageSeen || (s.stage === 0 && (chipAt >= 0 || stapleAt >= 0))) { stageSeen = s.stage; chipAt = stapleAt = -1; cue.turn = 0; bits.clear(); }
     const over = s.act === "out", hard = s.v.hard ?? 0, angry = (s.v.angry ?? 0) > 0 && !over;
     cue.t = s.t; cue.len = Math.max(0.05, s.len); cue.clock = clock; cue.stage = s.stage; cue.fake = (s.v.fake ?? 0) > 0; cue.angry = angry;
+    if (Math.abs(s.pos[0] - beforeX) > 0.004) cue.way = Math.sign(s.pos[0] - beforeX); beforeX = s.pos[0];
     poseAct(goal, s.act, cue); react(goal, s.act, s.v.wrong ?? 0, s.v.blink ?? 0, hard, clock);
     blendPose(now, from, goal, first ? 1 : smooth(s.t / intoTime(s.act)));
     const p = now, still = calm ? 0.25 : 1;
@@ -88,12 +89,16 @@ export function createEgg(): EggActor {
     const shut = blink(), hot = heat.to(p.heat, p.heat > heat.x ? 0.05 : 0.12, dt), hatch = over ? s.t - HATCH.apart : -9;
     eggLook.uGap.value.set(p.gap1 + 0.016 * Math.sin(clock * 4.1) * (s.stage > 0 ? 1 : 0), p.gap2 + 0.016 * Math.sin(clock * 5.3 + 1) * (s.stage > 1 ? 1 : 0));
     eggLook.uBend.value.set(p.bendX + 0.10 * hx, p.bendZ - 0.12 * hy, p.twist + 0.16 * hx, p.fat);
-    eggLook.uMood.value.set(hard, Math.max(s.v.blink ?? 0, 0), p.blush, angry ? 1 : 0); eggLook.uHeat.value.set(hot, over ? 1.6 + 2.2 * smooth((s.t - 0.4) / 0.7) * (1 - smooth((s.t - 1.9) / 1.2)) : 1.5);
+    eggLook.uMood.value.set(hard, Math.max(s.v.blink ?? 0, 0), p.blush, angry ? 1 : 0); eggLook.uHeat.value.set(hot, over ? 1.6 + 2.2 * smooth((s.t - 0.4) / 0.7) * (1 - 1.25 * smooth((s.t - HATCH.apart) / 0.5)) : 1.5);
 
+    if (over && hatch >= 0 && !burst) {
+      burst = true;
+      for (let i = 0; i < 26; i++) { const a = hash(i + 40) * 6.28, m = 1.5 * Math.sqrt(hash(i + 71)); place(Math.cos(a) * m, Math.sin(a) * m * 1.3, 1.5, v); if (i < 11) bits.puff(v.x, v.y, v.z, Math.cos(a) * 3.4, Math.sin(a) * 3 + 0.5, 1.5, 2.6 + hash(i), 0.8, 0); bits.crumb(v.x, v.y, v.z, Math.cos(a) * 5 * m, Math.sin(a) * 4 * m + 3, 2 + 3 * hash(i), 0.08 + 0.14 * hash(i + 9)); }
+    }
     for (const f of eyes) {
       const d = f.side, L = d < 0, lid = Math.min(1, Math.max(L ? p.lidL : p.lidR, shut * (over ? 0 : 1))), low = Math.max(p.low, shut), ang = L ? p.angL : p.angR, lift = L ? p.browL : p.browR, side = L ? p.cornerL : p.cornerR;
-      f.eye.rotation.set(-ey, ex, 0, "YXZ"); f.up.rotation.set(-0.42 + 1.22 * lid - ey * 0.35 * (1 - lid), 0, d * ang * 0.62 * (1 - 0.7 * lid)); f.down.rotation.set(0.22 - 0.46 * low, 0, -d * ang * 0.12);
-      f.brow.position.set(f.brow.rest.x - d * Math.max(0, ang) * 0.12, f.brow.rest.y + lift + hy * 0.08, f.brow.rest.z - Math.max(0, lift) * 0.16); f.brow.rotation.z = d * ang * 0.85;
+      f.eye.rotation.set(-ey * 0.62, ex * 0.68, 0, "YXZ"); f.up.rotation.set(-0.86 + 1.66 * lid - ey * 0.25 * (1 - lid), 0, d * ang * 0.42 * (1 - 0.7 * lid)); f.down.rotation.set(0.62 - 0.86 * low, 0, -d * ang * 0.12);
+      f.brow.position.set(f.brow.rest.x - d * Math.max(0, ang) * 0.12, f.brow.rest.y + lift * 0.85 + hy * 0.06, f.brow.rest.z - Math.max(0, lift) * 0.16); f.brow.rotation.z = d * ang * 0.85;
       f.ridge.position.set(f.ridge.rest.x, f.ridge.rest.y + lift * 0.7, f.ridge.rest.z); f.corner.position.set(f.corner.rest.x + d * p.wide, f.corner.rest.y + side, f.corner.rest.z - p.wide * 0.35);
       f.cheek.position.set(f.cheek.rest.x + d * p.cheek * 0.4, f.cheek.rest.y + p.cheek + side * 0.5, f.cheek.rest.z + p.cheek * 0.5);
       f.horn.rotation.set(p.hornFwd + lag, 0, d * p.hornIn + d * (L ? p.hornL : p.hornR));
@@ -102,20 +107,21 @@ export function createEgg(): EggActor {
 
     // The belt sits looser after every hit.
     const loose = slip.to(p.bandDown + (over ? 0 : 0.05 * s.stage), 0.08, dt); band.position.copy(band.rest).setY(band.rest.y - loose); band.rotation.set(lag * 0.25, 0, p.bandTilt + (over ? 0 : 0.03 * s.stage)); band.scale.setScalar(1 + loose * 0.22);
-    shell(s, hatch, over); inside(s, over); breathe(s, dt, angry, hot, over);
+    shell(s, hatch, over); inside(s, over, rocket); breathe(s, dt, angry, hot, over);
     first = false; bits.update(dt);
   };
 
   /** Pieces, chip and staples: at home, or on their way. */
   const shell = (s: BossState, hatch: number, over: boolean) => {
-    parts.open(s.stage > 0 || over);
+    const gone = over && hatch >= 0; parts.open(s.stage > 0 || over, gone); eggLook.uApart.value = gone ? 1 : 0; eggLook.uShow.value = over ? 1 + 0.4 * smooth((hatch + 0.2) / 0.5) : 1;
     for (let i = 0; i < pieces.length; i++) {
       const { name, bone, way } = pieces[i]; let t = hatch - LET_GO[name]; bone.scale.setScalar(1);
       if (name === "chip" && s.stage > 1) t = clock - chipAt;
       if (t <= 0 || (!over && name !== "chip") || (name === "chip" && s.stage < 2 && !over)) { bone.position.copy(bone.rest); bone.rotation.set(0, 0, 0); continue; }
-      const cap = name.startsWith("cap"), mask = name === "face", fast = mask ? 0.9 : cap ? 2.6 : name === "chip" ? 4 : 2.4, lift = cap ? 6.4 : mask ? 0.5 : 1.5, h = hash(i + 2) - 0.5;
-      bone.position.copy(bone.rest).addScaledVector(way, fast * t); bone.position.y += lift * t - (mask ? 2.6 : 4.2) * t * t;
-      bone.rotation.set((mask ? 0.55 : cap ? -1.6 : 1.3 * way.z) * t + h * t, h * 3 * t, (mask ? 0.25 : -1.5 * way.x) * t); if (name === "chip" && t > 2.5) bone.scale.setScalar(0);
+      if (name === "face") { bone.position.copy(bone.rest); bone.rotation.set(0, 0, 0); continue; } // not drawn any more
+      const cap = name.startsWith("cap"), fast = cap ? 2.6 : name === "chip" ? 4 : 2.8, lift = cap ? 6.4 : 1.8, h = hash(i + 2) - 0.5;
+      bone.position.copy(bone.rest).addScaledVector(way, fast * t); bone.position.y += lift * t - 4.2 * t * t;
+      bone.rotation.set((cap ? -1.6 : 1.3 * way.z) * t + h * t, h * 3 * t, -1.5 * way.x * t); if (name === "chip" && t > 2.5) bone.scale.setScalar(0);
     }
     for (let i = 0; i < 3; i++) {
       const b = staples[i], t = s.stage < 1 ? 0 : clock - stapleAt - i * 0.04; b.position.copy(b.rest); b.rotation.set(0, 0, 0); b.scale.setScalar(t > 1.6 ? 0 : 1);
@@ -128,31 +134,38 @@ export function createEgg(): EggActor {
   };
 
   /** Somebody is in there. First a shadow in the crack, then an eye at the hole, then a chick. */
-  const inside = (s: BossState, over: boolean) => {
+  const inside = (s: BossState, over: boolean, rocket?: V3) => {
     parts.chick.visible = over || s.stage > 0; if (!parts.chick.visible) return;
-    const c = clock, t = s.t; let blinkC = Math.max(0, 1 - Math.abs(((c * 0.43) % 1) - 0.5) * 24), open = 0, flap = 0.12 + 0.08 * Math.sin(c * 3), squash = 1, size = 1;
+    const c = clock, t = s.t; let blinkC = Math.max(0, 1 - Math.abs(((c * 0.43) % 1) - 0.5) * 24), open = 0, flap = 0.12 + 0.08 * Math.sin(c * 3), squash = 1, size = 1, greet = 0;
     chead.rotation.set(0, 0, 0); chick.rotation.set(0, 0, 0);
     if (!over) {
       if (s.stage === 1) { chick.position.set(-0.34 + 0.22 * Math.sin(c * 1.7), 1.55 + 0.22 * Math.sin(c * 2.6), 0.30); chick.rotation.set(0.1, -0.5 + 0.3 * Math.sin(c * 1.1), 0.12 * Math.sin(c * 5)); }
       else { const duck = smooth(Math.sin(c * 0.9) * 3 - 1.6); chick.position.set(0.40, 1.92 - 0.75 * duck + 0.04 * Math.sin(c * 6), 0.42); chick.rotation.set(-0.05, 0.62 + 0.18 * Math.sin(c * 1.4), 0.1 * Math.sin(c * 2)); }
       size = 0.92;
     } else {
-      // It peeks over the edge, finds itself in the open, blinks, sneezes, and flies away very fast.
-      const { peek, apart, sneeze, off } = HATCH, up = smooth((t - peek) / 0.35), free = smooth((t - apart) / 0.4), go = Math.max(0, t - off), in_ = smooth((t - sneeze + 0.5) / 0.42) * (t < sneeze ? 1 : 0), puff = t >= sneeze ? Math.exp(-(t - sneeze) * 5) : 0;
-      size = 1.25 + 0.15 * free; const sink = 0.5 * free;
-      chick.position.set(0.05, 0.2 + 1.55 * up - sink * 1.6 + 0.12 * Math.sin(c * 5) * free, 0.1 + 2.6 * free - 1.3 * puff);
-      chick.position.x += 1.6 * go * go * 2.2 + 0.25 * Math.sin(go * 9) * Math.min(1, go * 3); chick.position.y += 0.5 * Math.sin(Math.min(1, go * 2) * Math.PI) * -0.5 + 5.2 * go * go; chick.position.z += 1.6 * go;
-      const watch = smooth((t - peek - 0.25) / 0.1) * 0.5 - smooth((t - peek - 0.5) / 0.1) * 1.0 + smooth((t - apart + 0.05) / 0.1) * 0.5; chead.rotation.set(-0.42 * in_ + 0.75 * puff, watch, 0.12 * Math.sin(c * 2) + 0.2 * free * (1 - in_) * (go > 0 ? 0 : 1) * smooth((t - apart - 0.35) / 0.15));
-      chick.rotation.set(-0.25 * in_ + 0.3 * puff - 0.35 * Math.min(1, go * 2), 0.7 * Math.min(1, go * 2), -0.35 * Math.min(1, go * 2));
-      squash = 1 + 0.12 * in_ - 0.28 * puff; open = 0.25 * in_ + 1 * puff + 0.35 * smooth((t - apart) / 0.1) * (1 - smooth((t - apart - 0.3) / 0.2));
-      flap = free * (0.35 + 0.65 * Math.abs(Math.sin(c * (go > 0 ? 26 : 16)))) * (1 - 0.7 * in_); blinkC = Math.max(in_ * 0.8, puff > 0.2 ? 1 : 0, bump(t, apart + 0.42), bump(t, apart + 0.62), t > off - 0.3 && t < off - 0.18 ? 1 : 0);
+      // It peeks over the edge, hops out to the player and stands there large and proud. It looks, sneezes, is surprised, waves, and flies off.
+      const { peek, apart, sneeze, wave, off } = HATCH, up = smooth((t - peek) / 0.3), free = smooth((t - apart) / 0.5), go = Math.max(0, t - off), in_ = smooth((t - sneeze + 0.45) / 0.38) * (t < sneeze ? 1 : 0), puff = t >= sneeze ? Math.exp(-(t - sneeze) * 6) : 0;
+      const near = smooth((t - apart - 0.05) / 0.45), hello = smooth((t - wave) / 0.12) * (1 - smooth((t - off + 0.12) / 0.12)), look = smooth((t - apart - 0.4) / 0.12);
+      size = 1.25 + 0.3 * near;
+      // Where it stands is a place in the picture, not on the egg: in the middle, or beside the rocket when that is there.
+      const rx = rocket ? rocket[0] : 9, side = Math.abs(rx) < 3.4 ? (rx > 0 ? -3 : 3) : 0;
+      v.set(rx * 0.125 * (rocket ? 1 : 0) + side, 1.5, 8).sub(body.position).applyQuaternion(turn.copy(body.quaternion).invert()).divide(body.scale);
+      const hop = Math.sin(near * Math.PI) * 1.6, bob = 0.07 * Math.sin(c * 5) * near;
+      chick.position.set(0.05, 0.2 + 1.55 * up, 0.1).lerp(v, near); chick.position.y += hop + bob; chick.position.z -= 0.9 * puff;
+      chick.position.x += 9 * go * go * go * 6 + 0.5 * Math.sin(go * 11) * Math.min(1, go * 4); chick.position.y += -0.35 * Math.sin(Math.min(1, go * 3) * Math.PI) + 34 * go * go; chick.position.z -= 14 * go;
+      const watch = smooth((t - peek - 0.12) / 0.08) * 0.5 - smooth((t - peek - 0.3) / 0.08) + smooth((t - apart + 0.05) / 0.1) * 0.5;
+      chead.rotation.set(-0.5 * in_ + 0.8 * puff - 0.05 * look, watch, 0.28 * look * (1 - smooth((t - sneeze + 0.5) / 0.1)) * Math.sin(c * 3) + 0.22 * hello * Math.sin(c * 6));
+      chick.rotation.set(-0.3 * in_ + 0.35 * puff - 0.3 * Math.min(1, go * 3), 0.7 * Math.min(1, go * 3) + 0.05 * Math.sin(c * 2) * near, 0.12 * hello - 0.4 * Math.min(1, go * 3));
+      squash = 1 + 0.14 * in_ - 0.3 * puff + 0.12 * Math.sin(Math.min(1, near * 1.2) * Math.PI) - 0.1 * bump(t, apart + 0.5); open = 0.3 * in_ + 1.1 * puff + 0.7 * smooth((t - apart - 0.02) / 0.1) * (1 - smooth((t - apart - 0.45) / 0.15)) + 0.55 * hello * Math.abs(Math.sin(c * 9));
+      flap = 0.1 + (free * (1 - near) + Math.min(1, go * 6)) * (0.3 + 0.7 * Math.abs(Math.sin(c * 26))) + 0.25 * in_ + 0.5 * puff; greet = hello;
+      blinkC = Math.max(in_ * 0.9, puff > 0.25 ? 1 : 0, bump(t, apart + 0.62), bump(t, apart + 0.8), bump(t, wave + 0.05));
       if (!sneezed && t >= sneeze) {
-        sneezed = true; place(chick.position.x, chick.position.y + 0.3, chick.position.z + 0.8, w);
-        for (let i = 0; i < 7; i++) bits.puff(w.x, w.y, w.z, (hash(i) - 0.5) * 3, (hash(i + 5) - 0.6) * 2, 4 + 2 * hash(i + 8), 0.5 + 0.5 * hash(i), 0.6, 1);
+        sneezed = true; chick.updateWorldMatrix(true, false); w.set(0, 0.2, 0.7).applyMatrix4(chick.matrixWorld);
+        for (let i = 0; i < 9; i++) bits.puff(w.x, w.y, w.z, (hash(i) - 0.5) * 5, (hash(i + 5) - 0.7) * 3, 2 + 2 * hash(i + 8), 0.8 + 0.8 * hash(i), 0.7, 1);
       }
     }
     chick.scale.set(size / Math.sqrt(squash), size * squash, size / Math.sqrt(squash)); beak.rotation.x = 0.7 * open; for (const b of ceyes) b.scale.set(1 + 0.06 * blinkC, 1 - 0.9 * blinkC, 1);
-    wings[0].rotation.z = -2.2 * flap; wings[1].rotation.z = 2.2 * flap;
+    wings[0].rotation.z = -2.2 * flap; wings[1].rotation.z = 2.2 * flap * (1 - greet) + greet * (2.35 + 0.45 * Math.sin(c * 17));
   };
 
   /** Steam from the nose, and the sweat of shell dust while it pulls. */

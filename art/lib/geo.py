@@ -205,6 +205,17 @@ def boolean(a, b, op="DIFFERENCE"):
     r = from_object(apply(oa)); bpy.data.objects.remove(ob); return r
 
 
+def cut(g, planes):
+    """Cuts a solid with planes (point, normal) and closes each cut with a flat face. What lies on the side of the normal goes away."""
+    bm = _to_bm(g)
+    for co, no in planes:
+        r = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=list(map(float, co)), plane_no=list(map(float, no)), clear_outer=True)
+        es = [e for e in r["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+        if es: bmesh.ops.contextual_create(bm, geom=es)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bmesh.ops.dissolve_limit(bm, angle_limit=.02, verts=bm.verts[:], edges=bm.edges[:])
+    return _from_bm(bm)
+
+
 def melt(geos, voxel, smooth=6):
     """Melts solids into one skin, like clay."""
     o = to_object(join(*geos), "melt")

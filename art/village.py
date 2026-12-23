@@ -426,29 +426,35 @@ def trunk(st, paths, mat="bark", dens=.7):
         st.both(g, mat, cage=.03, dens=dens)
 
 
-def far_tree(st, name, mat, clumps, trunk_line, triangles=84):
-    """The cheap version for a distance. It stands on the same place as the near one, so it is baked from the same detailed form."""
-    st.model(name + "far", st.place[name]); C = np.array(clumps, float)
-    st.lo(reduce(melt([ico(1, 3).scale(*[c[3] * 1.04] * 3).move(*c[:3]) for c in C], .10, 6), triangles), mat, cage=.17, dens=.42)
-    k = len(trunk_line); st.lo(sweep(np.array(trunk_line, float), np.linspace(.13, .07, k), 4, up=(1, 0, 0), caps=False), "bark", cage=.05, dens=.4)
+def far_tree(st, name, mat, blobs, trunk_line):
+    """The cheap version for a distance: one or two calm crowns with soft shade. It has its own detailed form, because single
+    leaves turn into crumpled paper when so few pixels hold them. blobs: (x, y, z, rx, ry, rz, around, rows, point)."""
+    x, y, z = st.place[name]; st.model(name + "far", (x, y, z - 60.0))
+    for k, (bx, by, bz, rx, ry, rz, n, m, point) in enumerate(blobs):
+        def form(d):
+            g = ball(1, HI(d, 90, n), HI(d, 60, m)); v = g.v; w = 1 - point * smoothstep(-.4, 1, v[:, 1]); a = np.arctan2(v[:, 0], v[:, 2])
+            r = 1 + .07 * np.sin(a * 2 + k * 2 + 1) + .05 * np.sin(a * 3 + v[:, 1] * 2.2 + k); g = Geo(np.stack([v[:, 0] * w * rx * r + bx + point * .06 * v[:, 1], v[:, 1] * ry + by, v[:, 2] * w * rz * r + bz], 1), g.f, g.seams)
+            return push(g, fbm(g.v, 2.6, 2, k + 3) * .05) if d else g
+        st.both(form, mat + "calm", cage=.09, dens=.50); st.los[-1].soft = .75
+    k = len(trunk_line); st.both(lambda d: sweep(np.array(trunk_line, float), np.linspace(.13, .07, k), HI(d, 16, 4), up=(1, 0, 0), caps=False), "bark", cage=.05, dens=.4)
 
 
 def tree_round(st):
     trunk(st, [([(0, -.2, 0), (.03, .35, .02), (-.05, .8, 0), (.04, 1.3, .03)], .11, .06, 7), ([(-.03, .75, 0), (-.28, 1.05, .10), (-.45, 1.35, .12)], .05, .03, 5), ([(0, .85, 0), (.25, 1.1, -.12), (.42, 1.4, -.16)], .045, .028, 5)])
     C = [(.04, 1.92, .02, .56), (-.48, 1.55, .16, .42), (.50, 1.60, -.16, .43), (.14, 1.48, .44, .38), (-.10, 1.52, -.44, .40), (-.22, 2.28, -.06, .34)]
-    crown(st, C, "leafteal", 3300, .15, 185, 26, 1, .92); far_tree(st, "tree0", "leafteal", C, [(0, -.2, 0), (0, .5, 0), (.04, 1.3, .03)])
+    crown(st, C, "leafteal", 3300, .15, 185, 26, 1, .92); far_tree(st, "tree0", "leafteal", [(.02, 2.00, .0, .64, .60, .60, 8, 4, .10), (.46, 1.58, -.06, .50, .40, .48, 6, 3, 0), (-.44, 1.56, .14, .48, .38, .46, 6, 3, 0)], [(0, -.2, 0), (0, .5, 0), (.04, 1.3, .03)])
 
 
 def tree_tall(st):
     trunk(st, [([(0, -.2, 0), (.02, .5, 0), (-.02, 1.4, .02), (.03, 2.3, 0)], .10, .03, 7)])
     C = [(.0, .92, .0, .46), (.20, 1.02, .20, .32), (-.24, 1.0, -.10, .32), (.03, 1.42, .0, .40), (-.16, 1.52, .14, .27), (.16, 1.60, -.12, .27), (.02, 1.90, .02, .31), (.04, 2.28, .0, .21), (.07, 2.56, .0, .12)]
-    crown(st, C, "leafblue", 3300, .135, 190, 26, 2, .9); far_tree(st, "tree1", "leafblue", C, [(0, -.2, 0), (0, .8, 0)], 90)
+    crown(st, C, "leafblue", 3300, .135, 190, 26, 2, .9); far_tree(st, "tree1", "leafblue", [(.0, 1.62, .0, .60, 1.10, .58, 10, 6, .62)], [(0, -.2, 0), (0, .8, 0)])
 
 
 def tree_blossom(st):
     trunk(st, [([(0, -.2, 0), (.08, .3, .02), (-.04, .7, .05), (.10, 1.12, .02)], .12, .06, 7), ([(-.02, .62, .04), (-.34, .95, .05), (-.62, 1.26, .02)], .06, .03, 5), ([(.04, .8, .03), (.36, 1.08, .10), (.64, 1.32, .12)], .055, .03, 5)])
     C = [(.10, 1.50, .02, .46), (-.60, 1.40, .0, .40), (.64, 1.46, .12, .38), (-.22, 1.62, .36, .34), (.22, 1.60, -.40, .36), (-.30, 1.66, -.26, .32), (.34, 1.74, .20, .28)]
-    crown(st, C, "blossom", 3800, .125, 186, 24, 3, .66); far_tree(st, "tree2", "blossom", [(x, y * .97, z, q * .85) for x, y, z, q in C], [(0, -.2, 0), (0, .6, .04), (.10, 1.2, .02)], 90)
+    crown(st, C, "blossom", 3800, .125, 186, 24, 3, .66); far_tree(st, "tree2", "blossom", [(-.02, 1.58, -.06, .66, .36, .60, 8, 3, .06), (.62, 1.46, .10, .44, .28, .42, 6, 3, 0), (-.60, 1.42, .06, .46, .28, .44, 6, 3, 0)], [(0, -.2, 0), (0, .6, .04), (.10, 1.3, .02)])
 
 
 def bush(st, k):
@@ -468,6 +474,31 @@ def rock(st, k):
             g = Geo(v * np.minimum(far, 1)[:, None] * [a, b, c] + [x, y, z], g.f); out.append(g)
         return melt(out, .012, 3)
     f = form(); hi = push(f, fbm(f.v, 6, 5, k) * .030 + np.minimum(0, noise(f.v, 2.5, k + 9) + .15) * .03); st.hi(hi, "rockrose"); st.lo(reduce(f, [110, 96, 50][k]), "rockrose", cage=.03, dens=.95)
+
+
+def rim(st, k):
+    """A broken boulder for the ring around the cave mouth. +z looks into the hole: there the fire has scorched it.
+    Thick layers with flat faces, moved against each other, and smaller pieces that lean on them."""
+    r = np.random.RandomState(130 + k); hi = []
+    def block(w, h, d, layers, at, tilt, turn, lean=0.0):
+        """Layers of rock on top of each other. Each one is a box with broken corners."""
+        edges = np.concatenate([[0], np.cumsum(r.uniform(.7, 1.4, layers))]); edges = edges / edges[-1] * h
+        for a, b in zip(edges, edges[1:]):
+            top = b == edges[-1]; ww, dd = w * r.uniform(.90, 1.06), d * r.uniform(.90, 1.06); g = box(ww, b - a, dd).move(0, (a + b) / 2, 0); planes = []
+            for sx in (-1, 1):
+                for sz in (-1, 1):
+                    q = r.uniform(.14, .34); planes.append(((sx * ww * (.5 - q), (a + b) / 2, sz * dd * .5), (sx * dd * q * 1.3 + sx * .1, r.uniform(-.10, .14), sz * ww * q)))
+            planes.append(((0, (a + b) / 2, dd * .5 * r.uniform(.86, .96)), (r.uniform(-.2, .2), r.uniform(-.25, .25), 1))); planes.append(((0, (a + b) / 2, -dd * .5 * r.uniform(.86, .96)), (r.uniform(-.2, .2), r.uniform(-.25, .25), -1)))
+            if top: s = r.choice([-1, 1]); planes += [((0, b - (b - a) * .10, 0), (s * r.uniform(.15, .30), 1, r.uniform(-.25, .05))), ((-s * ww * .12, b - (b - a) * .10, 0), (-s * r.uniform(.45, .70), 1, r.uniform(-.1, .25)))]
+            g = cut(g, [(c, np.array(n) / np.linalg.norm(n)) for c, n in planes]).move(r.uniform(-.05, .05) * w, 0, r.uniform(-.06, .06) * d).rot("y", r.uniform(-7, 7)).rot("x", tilt).rot("z", lean).rot("y", turn).move(*at)
+            if g.v[:, 1].min() < -.2: g = cut(g, [((0, -.2, 0), (0, -1, 0))])
+            st.lo(no_floor(g), "rimrock", cage=.05, dens=.62, hard=24); f = _fine(bevel(g, .028, 2, 18), .045); p = f.v; n = normals(f); steep = smoothstep(.75, .35, np.abs(n[:, 1]))
+            lines = np.sin((p[:, 1] + .18 * p[:, 0] + .10 * noise(p, 1.2, k)) * 26 + 3 * noise(p, .9, 4)); crack = np.exp(-(noise(p * [1, .5, 1], 1.5, 21 + k) / .020) ** 2) * smoothstep(-.05, .2, noise(p, 1.2, 8)) * .045
+            hi.append(push(f, fbm(p, 4, 4, 7) * .016 - np.maximum(0, lines) ** 3 * .012 * steep - np.maximum(0, noise(p, 5, 31) - .30) * .09 - crack))
+    if k == 0: block(1.25, 1.95, .85, 3, (-.15, -.2, 0), 12, 0, 5); block(.72, 1.25, .66, 2, (.68, -.2, .06), 8, -24, 20); block(.46, .52, .50, 1, (-.72, -.2, .36), -6, 30, -14)
+    if k == 1: block(.95, 2.55, .80, 3, (.12, -.2, -.04), 10, 8, -6); block(.74, 1.55, .62, 2, (-.58, -.2, .10), 14, 24, -18); block(.44, .48, .42, 1, (.70, -.2, .30), 0, -20, 12)
+    if k == 2: block(1.55, 1.15, .92, 2, (-.18, -.2, 0), 10, -6, -4); block(.95, 1.45, .60, 2, (.62, -.2, -.14), 16, -12, 16); block(.50, .60, .46, 1, (-.98, -.2, .18), 6, 34, -20)
+    st.hi(join(*hi), "rimrock", hard=50)
 
 
 def flower(st, k):
@@ -529,6 +560,10 @@ def surfaces():
     mats.wood("doorwood", "#c04a2c", "#7a2a20", (9, 1, 9), .5); mats.wood("doorteal", "#2f8f8a", "#1c5a60", (9, 1, 9), .5); mats.wood("shutterred", "#d0603a", "#8f3a28", (9, 1, 9), .6); mats.plain("ash", "#39323a", .95, vary=.5); mats.wood("char", "#3a3236", "#121014", (7, 7, 7), .9)
     mats.shingle("roofblue", "#2f68b8", "#173f80", "#5f9ed8"); mats.shingle("roofred", "#e0603c", "#a8382c", "#ffa070"); mats.shingle("roofgold", "#eab04a", "#b8752a", "#ffd98a")
     mats.stone("stonegray", "#a79aa6", "#6f6478", "#d8ccd0"); mats.stone("brick", "#b9695a", "#7e4048", "#dd9a80", scale=.5); mats.stone("rockrose", "#a8849c", "#64507a", "#e0b8c0", moss="#d8709a")
+    s = mats.Surface("rimrock"); n = s.noise(2.6, 6, warp=.5); f = s.noise(15, 5, rough=.65); z = s.axis(2); e = s.edge(.05); c = s.mix(s.ramp(n, .3, .7), "#3a2a48", "#6d5070"); c = s.mix(s.mul(s.ramp(f, .55, .75), .4), c, "#937394"); c = s.mix(s.mul(e, .75), c, "#b592ac")
+    hot = s.ramp(s.add(s.add(s.mul(s.normal(2), .55), s.mul(z, .55)), s.mul(s.sub(n, .5), .9)), .22, .62); soot = s.mix(s.ramp(f, .35, .65), "#241418", "#5c2e28"); soot = s.mix(s.mul(s.ramp(n, .45, .70), .8), soot, "#a85430"); soot = s.mix(s.mul(e, .8), soot, "#f0a468"); c = s.mix(hot, c, soot)
+    c = s.mix(s.mul(s.sub(1.0, s.cavity(.13)), .85), c, "#140c1c"); s.finish(c, .82, s.add(n, s.mul(f, .5)), .6, .03)
+    calm("leafteal", "#3fae92", "#1f7a78", "#8fdcae"); calm("leafblue", "#3a86a8", "#235a88", "#7fc8cf"); calm("blossom", "#ff9ec4", "#d85a98", "#ffe0e6")
     mats.steel("iron", "#4a4c58", .5, (8, 8, 8), "#25252e", metal=.7)
     mats.steel("gold", "#f0b83a", .28, (8, 8, 8), "#8a5a18")
     t = mats.Surface("thatch"); a = t.noise(1, 5, t.round_y(30, 2.2, 2)); b = t.noise(1, 3, t.round_y(90, 3, 3)); cl = t.noise(2.2, 3)
@@ -543,6 +578,12 @@ def surfaces():
     b = mats.Surface("bark"); g = b.noise(1, 6, b.round_y(5, 3.0, 4)); m = b.noise(4, 4); c = b.mix(b.ramp(g, .3, .7), "#4a2f38", "#94686a"); c = b.mix(b.mul(b.ramp(m, .5, .75), .4), c, "#c49a92"); c = b.mix(b.mul(b.sub(1.0, b.cavity(.12)), .7), c, "#2a1a28"); b.finish(c, .85, g, .8, .02)
 
 
+def calm(name, color, dark, light):
+    """The crown of a far tree: light from above, dark below, and soft dabs instead of leaves."""
+    s = mats.Surface(name + "calm", sway=1); up = s.normal(1); i = s.cells(8.5, random=1.0, out=1); leafy = s.math("MULTIPLY", s.axis(0, i), 1.0); d = s.cells(8.5, random=1.0); n = s.noise(2.4, 2); lit = s.add(s.mul(up, .5), s.mul(s.sub(n, .5), .5))
+    c = s.mix(s.ramp(lit, -.42, .30), s.mix(.25, dark, "#0c1420"), s.mix(.30, color, dark)); c = s.mix(s.mul(s.ramp(lit, .10, .62), .75), c, s.mix(.4, color, light)); c = s.mix(s.mul(s.ramp(leafy, .55, .85), .42), c, light); c = s.mix(s.mul(s.ramp(leafy, .42, .12), .50), c, s.mix(.2, dark, "#0c1420")); s.finish(s.mix(s.mul(s.ramp(d, .45, .75), .35), c, dark), .7)
+
+
 def leaf(name, color, dark, light):
     s = mats.Surface(name, sway=1); s.soft = .42; i = s.n.new("ShaderNodeNewGeometry").outputs["Random Per Island"]; up = s.normal(1); n = s.noise(2.0, 2)
     c = s.mix(i, s.mix(.45, color, dark), color); c = s.mix(s.mul(s.ramp(i, .72, .95), .6), c, light); c = s.mix(s.mul(s.ramp(up, -.1, .9), .35), c, light); c = s.mix(s.mul(s.ramp(n, .5, .75), .35), c, dark)
@@ -552,7 +593,7 @@ def leaf(name, color, dark, light):
 
 ALL = {"house0": house_saddle, "house1": house_hat, "house2": house_dome, "lamp": lamp, "fence": fence, "bridge": bridge, "well": well,
        "tree0": tree_round, "tree1": tree_tall, "tree2": tree_blossom, "bush0": lambda s: bush(s, 0), "bush1": lambda s: bush(s, 1),
-       "rock0": lambda s: rock(s, 0), "rock1": lambda s: rock(s, 1), "rock2": lambda s: rock(s, 2), "flower0": lambda s: flower(s, 0), "flower1": lambda s: flower(s, 1)}
+       "rock0": lambda s: rock(s, 0), "rock1": lambda s: rock(s, 1), "rock2": lambda s: rock(s, 2), "rim0": lambda s: rim(s, 0), "rim1": lambda s: rim(s, 1), "rim2": lambda s: rim(s, 2), "flower0": lambda s: flower(s, 0), "flower1": lambda s: flower(s, 1)}
 
 
 def build(names):
@@ -572,7 +613,7 @@ if __name__ == "__main__":
     if "count" in DO: sys.exit()
     st.heavy(20); V = []
     for n in names:
-        p = st.place[n]; s, h = {"h": (3.4, 1.15), "t": (3.0, 1.25), "l": (1.9, .7), "f": (1.3, .25), "b": (2.8, .4) if n == "bridge" else (1.1, .25), "w": (2.0, .8), "r": (1.3, .3)}[n[0]]
+        p = st.place[n]; s, h = {"h": (3.4, 1.15), "t": (3.0, 1.25), "l": (1.9, .7), "f": (1.3, .25), "b": (2.8, .4) if n == "bridge" else (1.1, .25), "w": (2.0, .8), "r": (3.0, .9) if n[:3] == "rim" else (1.3, .3)}[n[0]]
         c = tuple(p + [0, h, 0]); V += [(28, 14, c, s), (180 + 30, 22, c, s)] if n[0] in "htwb" else [(25, 14, c, s)]
     if len(names) == 1: V = [(0, 8, V[0][2], V[0][3]), (90, 8, V[0][2], V[0][3])] + V
     for what in ("clay", "color"):

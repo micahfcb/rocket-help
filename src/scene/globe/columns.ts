@@ -1,0 +1,85 @@
+/**
+ * A tall column of smoke over each fire. It stands above the horizon, so it shows the way from the other side of the planet.
+ * One draw call. Near a fire it thins out, because there the flames are seen.
+ */
+import { AddEquation, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
+import type { LevelState, PlaceDef } from "../../contract.ts";
+import { look, SHADE } from "../shade.ts";
+
+const MOST = 8;
+/** Age 0 to 1 of the smoke at a height 0 to 1, and back: it leaves the fire fast and slows down. Puffs get larger with age. */
+const PUFF = `
+      #define COUNT 19.
+      #define RATE 1.35
+      float ageAt(float h) { return 1. - pow(max(0., 1. - h), .74); }
+      float highAt(float age) { return 1. - pow(max(0., 1. - age), 1.351); }
+      float sizeAt(float age) { return .62 + 2.5 * pow(age, .85); }`;
+type Column = { at: Vector3; on: number; size: number };
+
+export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: LevelState, dt: number): void; dispose(): void } {
+  const columns: Column[] = Array.from({ length: Math.min(MOST, place.fires.length + 1) }, () => ({ at: new Vector3(0, 1, 0), on: 0, size: 0 }));
+  const shape = new InstancedBufferGeometry(), strip = new PlaneGeometry(2, 1, 1, 16).translate(0, 0.5, 0); shape.index = strip.index; shape.setAttribute("position", strip.getAttribute("position"));
+  const at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(MOST * 2), 2); shape.setAttribute("aAt", at); shape.setAttribute("aKind", kind); shape.instanceCount = 0;
+  const mesh = new Mesh(shape, new ShaderMaterial({
+    uniforms: look, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    vertexShader: `${SHADE} attribute vec4 aAt; attribute vec2 aKind; varying vec3 vQ, vL, vW; varying vec4 vK;
+      ${PUFF}
+      void main() {
+        // One wind for the planet. The column stands up from the fire, then leans with it more and more.
+        vec3 up = normalize(aAt.xyz), wind = normalize(cross(up, vec3(.2, .9, .35))); float h = position.y, tall = aKind.x, thick = .55 + tall * .022;
+        float lean = tall * (.05 * h + .30 * h * h), sway = sin(uTime * .32 - h * 4. + aKind.y * 9.) * h * .55;
+        vec3 mid = aAt.xyz + up * (h * tall) + wind * (lean + sway), along = normalize(up + wind * (.05 + .6 * h)), eye = normalize(cameraPosition - mid), side = normalize(cross(along, eye));
+        float x = position.x * sizeAt(ageAt(h)) * thick * 1.95; vW = mid + side * x;
+        vec3 sun = sunAt(vW); vL = vec3(dot(side, sun), dot(along, sun), dot(eye, sun));
+        vQ = vec3(x / thick, h, position.x); vK = vec4(aAt.w * mix(.10, 1., smoothstep(9., 15., distance(cameraPosition, aAt.xyz))), aKind.y, tall / thick, 0.);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
+      }`,
+    // Round puffs that rise, slow down and swell. Together they are one mass: one outline, one light.
+    fragmentShader: `#define SHADE_FRAGMENT
+      ${SHADE} varying vec3 vQ, vL, vW; varying vec4 vK;
+      ${PUFF}
+      float hash(float n) { return fract(sin(n * 12.9898 + vK.y * 37.) * 4375.5453); }
+      void main() {
+        float h = vQ.y, age = ageAt(h), t = uTime * RATE + vK.y * 50., here = age * COUNT - t, first = floor(here + .5), size = sizeAt(age);
+        vec4 a = texture2D(uNoise, vec2(vQ.x * .10 + vK.y, h * vK.z * .10 - uTime * .05) * (1. - .45 * h));
+        vec2 warp = (a.rg - .5) * 1.25 * size; float clear = 1., sum = 0.; vec3 n = vec3(0.);
+        for (int j = -3; j <= 3; j++) {
+          float id = first + float(j), old = (id + t) / COUNT; if (old < 0. || old > 1.) continue;
+          float r = sizeAt(old) * (.72 + .5 * hash(id)); vec2 d = (vec2(vQ.x - (hash(id + .37) - .5) * 1.15 * r, (h - highAt(old)) * vK.z) + warp) / r; float q = length(d) + (a.b - .5) * .35;
+          float body = smoothstep(1.02, .70 - .25 * old, q) * smoothstep(3.6, 2.4, abs(id - here)) * smoothstep(0., .05, old), z = sqrt(max(0., 1. - min(q * q, 1.))), w = body * exp(5. * z * (.7 + .6 * hash(id + .71)));
+          clear *= 1. - body; n += w * vec3(d, z); sum += w;
+        }
+        n = normalize(n / max(sum, 1e-3) + vec3(0., 0., .25));
+        // Dark grey violet with a lit side. The fire lights the bellies of the lowest puffs, and its light is gone after a third.
+        float lit = clamp(dot(n, vL) * .75 + .3, 0., 1.), low = exp(-h * 17.), belly = clamp(.45 - n.y * .75, 0., 1.);
+        vec3 c = mix(vec3(.020, .018, .036), vec3(.180, .158, .285), lit * (.55 + .45 * a.g) * mix(.22, 1., smoothstep(.07, .30, h))) + vec3(1.6, .36, .05) * low * (.10 + belly) + vec3(.20, .035, .03) * exp(-h * 8.) * belly * .5;
+        // The top gets thin and torn until nothing is left.
+        float thin = smoothstep(.98, .38, h + (a.b - .5) * .35), alpha = (1. - clear) * thin * smoothstep(0., .035, h) * smoothstep(1., .86, abs(vQ.z)) * vK.x * .9; if (alpha < .004) discard;
+        gl_FragColor = vec4(shadeGrade(mix(c, hazeColor(vW), hazeAt(vW) * .6)), alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb *= gl_FragColor.a; // after the tone curve, which needs the colour alone
+      }`,
+  }));
+  const m = mesh.material as ShaderMaterial;
+  mesh.frustumCulled = false; mesh.renderOrder = 18; mesh.name = "columns";
+  return {
+    mesh,
+    update(state, dt) {
+      const flying = state.phase === "planet" || state.phase === "arrive" || state.phase === "enter"; let n = 0;
+      columns.forEach((c, i) => {
+        let want = 0;
+        if (i < place.fires.length) {
+          let best = 0; for (const f of state.fires) if ((f.source ?? state.fires.indexOf(f)) === i && f.size > best) { best = f.size; c.at.set(f.pos[0], f.pos[1], f.pos[2]); }
+          want = best > 0.1 ? 1 : 0; if (best > 0) c.size += (Math.min(best, 5) - c.size) * (c.on < 0.02 ? 1 : 1 - Math.exp(-2 * dt));
+        } else if (state.opening) { want = state.opening.smoke > 0.05 ? 0.6 + 0.4 * state.opening.smoke : 0; c.size = 4; c.at.set(state.opening.pos[0], state.opening.pos[1], state.opening.pos[2]); }
+        c.on += ((flying ? want : 0) - c.on) * (1 - Math.exp(-(want ? 3 : 1.1) * dt)); if (c.on < 0.02) return;
+        // It begins in the upper half of the flames, or low in the opening.
+        const start = i < place.fires.length ? 0.35 + c.size * 0.4 : 0.3, k = 1 + start / (c.at.length() || 1);
+        at.setXYZW(n, c.at.x * k, c.at.y * k, c.at.z * k, c.on); kind.setXY(n, 11 + c.size * 1.5, i * 0.31 + 0.1); n++;
+      });
+      shape.instanceCount = n; mesh.visible = n > 0; at.needsUpdate = kind.needsUpdate = true;
+    },
+    dispose() { shape.dispose(); m.dispose(); },
+  };
+}

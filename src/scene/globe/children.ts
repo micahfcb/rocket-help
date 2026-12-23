@@ -11,7 +11,7 @@ const NEAR_FIRE = 5.5, SEES_FIRE = 15, SEES_ROCKET = 15, TURN = 5;
 const SIZE = 1.35;
 const WRAPS = ["#ffffff", "#ffe08a", "#9fd8ff", "#ffb0c8", "#b6f0b0"];
 
-export function createChildren(place: PlaceDef): { group: Group; update(state: LevelState, dt: number): void; dispose(): void } {
+export function createChildren(place: PlaceDef): { group: Group; update(state: LevelState, dt: number, eye: Vector3): void; dispose(): void } {
   const group = new Group(); group.name = "children"; if (!has("kid0") || !place.kids.length) return { group, update() {}, dispose() {} };
   const up = place.kids.map((k) => new Vector3(...k.dir)), at = place.kids.map((k) => drawnPoint(place, k.dir)), front = up.map((u, i) => new Vector3(Math.sin(i * 2.4), 0.3, Math.cos(i * 2.4)).addScaledVector(u, 0).projectOnPlane(u).normalize());
   const m = new Matrix4(), q = new Quaternion(), side = new Vector3(), to = new Vector3(), p = new Vector3(), one = new Vector3(), gone = new Matrix4().makeScale(0, 0, 0), c = new Color();
@@ -23,7 +23,7 @@ export function createChildren(place: PlaceDef): { group: Group; update(state: L
   const far = (i: number, pos: V3) => Math.hypot(at[i].x - pos[0], at[i].y - pos[1], at[i].z - pos[2]);
   return {
     group,
-    update(state, dt) {
+    update(state, dt, eye) {
       const ease = 1 - Math.exp(-TURN * dt), party = look.uParty.value; let boxed = false;
       for (let i = 0; i < up.length; i++) {
         let act: KidAct = "idle", nearest = 1e9; to.set(...state.rocket.pos);
@@ -35,6 +35,7 @@ export function createChildren(place: PlaceDef): { group: Group; update(state: L
         else if (danger) act = "hide";
         else if (nearest < SEES_FIRE && (i % 3 === 0 || far(i, state.rocket.pos) > SEES_ROCKET)) { act = "point"; let best = 1e9; for (const f of state.fires) if (f.size > 0.1 && far(i, f.pos) < best) { best = far(i, f.pos); to.set(...f.pos); } }
         else if (far(i, state.rocket.pos) < SEES_ROCKET || state.phase === "presents") act = "wave";
+        if (state.phase === "gift" || state.phase === "won") to.copy(eye); // the last picture: they cheer to the player
         kids.act(i, act, (i * 0.37) % 0.5);
         to.sub(at[i]).projectOnPlane(up[i]);
         if (to.lengthSq() > 0.01) { front[i].lerp(to.normalize(), ease).projectOnPlane(up[i]); if (front[i].lengthSq() < 0.001) front[i].copy(to); front[i].normalize(); kids.place(i, matrix(i)); }

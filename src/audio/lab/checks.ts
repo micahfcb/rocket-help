@@ -3,6 +3,7 @@ import type { LevelState } from "../../contract.ts";
 import { egg } from "../bosses/egg.ts";
 import { celebration, climb, loss, title, win } from "../music/pieces.ts";
 import type { Mood, Score } from "../music/score.ts";
+import { LEAP_SIGN, LEAP_TIME } from "../../sim/tuning.ts";
 import { pink } from "../places/pink.ts";
 import { band, high, type Sig } from "../synth/dsp.ts";
 import { integrated, momentary, truePeak } from "../synth/loudness.ts";
@@ -98,11 +99,24 @@ export async function session(name = "whole level, by a scripted player", second
 
 /** The breath, the flight and the landing: each against the water, the fires and the music of the same moment. In dB, in its strongest band. */
 export async function cues() {
-  const alone = await record(SCENES["a fire leaps"](), 5.5), full = await record(SCENES["a fire leaps, with water and music"](), 5.5), again = await record(SCENES["a flame is lit again"](), 5.5);
+  const go = 1 + LEAP_SIGN, down = go + LEAP_TIME, len = 3.6 + LEAP_SIGN;
+  const alone = await record(SCENES["a fire leaps"](), len), full = await record(SCENES["a fire leaps, with water and music"](), len);
   const power = (x: Sig, hz: number) => { const y = band(x, hz, 1.6); let s = 0; for (const v of y) s += v * v; return 10 * Math.log10(s / y.length + 1e-12); };
   const over = (a: number, b: number) => Math.max(...[315, 500, 800, 1250, 2000, 3150].map((hz) => power(part(alone.mix, a, b), hz) - power(part(full.mix, 0.3, 0.95), hz)));
   const loud = (t: Take, a: number, b: number) => r1(momentary(part(t.mix, a, b)));
-  return { quiet: loud(alone, 0.2, 0.9), breath: loud(alone, 2, 2.85), flight: loud(alone, 2.95, 3.6), landing: loud(alone, 3.65, 4.3), overWater: { breath: r1(over(2, 2.85)), flight: r1(over(2.95, 3.6)), landing: r1(over(3.65, 4.3)) }, relitBreath: loud(again, 2, 2.85), relit: loud(again, 2.92, 3.4), peak: r1(truePeak(full.mix)) };
+  return { quiet: loud(alone, 0.2, 0.9), breath: loud(alone, go - 0.9, go - 0.05), flight: loud(alone, go + 0.05, down - 0.05), landing: loud(alone, down, down + 0.65), overWater: { breath: r1(over(go - 0.9, go - 0.05)), flight: r1(over(go + 0.05, down - 0.05)), landing: r1(over(down, down + 0.65)) }, peak: r1(truePeak(full.mix)) };
+}
+
+/** What a moment adds to the same moment without it: loudness, and where its energy lies (Hz), so that "ouch" and "well done" can never be mixed up. */
+export async function feels(quiet = "the fight alone", names = ["the rocket is hurt", "the boss is hurt"], from = 1, to = 2) {
+  const less = part((await record(SCENES[quiet](), to + 0.2)).mix, from, to), rows = [];
+  const energy = (x: Sig, hz: number) => { let s = 0; for (const v of band(x, hz, 1.6)) s += v * v; return s / x.length; };
+  for (const name of names) {
+    const x = part((await record(SCENES[name](), to + 0.2)).mix, from, to), hz = [250, 400, 630, 1000, 1600, 2500, 4000];
+    const e = hz.map((h) => energy(x, h)), all = e.reduce((a, b) => a + b);
+    rows.push({ name, lufs: r1(momentary(x)), without: r1(momentary(less)), centre: Math.round(Math.exp(hz.reduce((s, h, i) => s + (Math.log(h) * e[i]) / all, 0))), over: r1(Math.max(...hz.map((h, i) => 10 * Math.log10(e[i] / (energy(less, h) + 1e-12))))) });
+  }
+  return rows;
 }
 
 /** What the code costs in its worst frame, several times: one run says more about the computer than about the game. */

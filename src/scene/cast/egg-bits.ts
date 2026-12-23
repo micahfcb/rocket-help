@@ -11,9 +11,9 @@ export type Bits = {
   update(dt: number): void; clear(): void; dispose(): void;
 };
 
-export function createBits(): Bits {
+export function createBits(chip = "#efdcbd"): Bits {
   const group = new Group(); group.name = "egg bits";
-  const shard = new OctahedronGeometry(1, 0).scale(1, 0.28, 0.8), crumbs = new InstancedMesh(shard, finish(new MeshLambertMaterial({ color: "#efdcbd" }), { rim: 0.5 }), CRUMBS);
+  const shard = new OctahedronGeometry(1, 0).scale(1, 0.28, 0.8), crumbs = new InstancedMesh(shard, finish(new MeshLambertMaterial({ color: chip }), { rim: 0.5 }), CRUMBS);
   const sheet = new PlaneGeometry(1, 1), fade = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3); fade.setUsage(DynamicDrawUsage); sheet.setAttribute("aFade", fade);
   const smoke = new ShaderMaterial({
     uniforms: look as never, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,

@@ -43,15 +43,34 @@ test("fire makes it hard for 5 s, wheels bounce off, and water undoes it", () =>
   g.s.boss!.v.hard = 1; g.run(5.1); assert.equal(g.s.boss!.v.hard, 0);
 });
 test("water makes it blink", () => { const g = fight(); g.until("idle"); g.run(0.6, WATER); assert.ok(g.s.boss!.v.blink > 0); });
-test("three cracks beat it, stage 2 fakes once, stage 3 has one rock", () => {
-  const g = fight(); g.lure(); g.shoot("wheel");
-  g.until("sign", 20); const ev = g.run(0.02); assert.equal(g.s.boss!.v.fake, 1, `${ev.length}`); g.until("fake", 4); g.s.rocket.safe = 9; g.lure(); g.shoot("wheel");
+test("three cracks beat it, stage 3 fakes once and has one rock", () => {
+  const g = fight(); g.lure(); g.shoot("wheel"); g.until("sign", 20); assert.equal(g.s.boss!.v.fake, 0); g.lure(); g.shoot("wheel");
+  g.until("sign", 20); g.run(0.02); assert.equal(g.s.boss!.v.fake, 1); g.until("fake", 4); g.s.rocket.safe = 9;
   assert.equal(g.s.boss!.stage, 2); g.run(4); g.s.hearts = 4; assert.ok(g.s.things.filter((t) => t.skin === 1 && t.kind === "land").length <= 1);
   g.lure(); g.shoot("wheel"); g.run(1.5); assert.equal(g.s.phase, "bossOut"); g.run(5.1); assert.equal(g.s.phase, "presents");
 });
-test("who hides behind the rock gets it on the nose", () => {
-  const g = fight(); g.until("attack"); const { tx, ty } = g.s.boss!.v;
-  g.float(tx, ty); moveTo(g.w, tx, ty); g.s.rocket.safe = 0; assert.ok(has(g.run(0.6), "hurt"));
+test("hiding behind a rock is safe in stage 1. Later the rock shakes first, and then it is pushed", () => {
+  for (const stage of [0, 1]) {
+    const g = fight(); g.s.boss!.stage = stage; g.until("sign"); g.run(0.6); const { tx, ty } = g.s.boss!.v; let shook = 0;
+    const ev = g.run(5, () => { if (!["sign", "attack"].includes(g.s.boss!.act)) return IDLE; g.float(tx, ty); moveTo(g.w, tx, ty); if (g.s.things.some((t) => t.warn)) shook += 1 / 60; return IDLE; }, () => g.s.boss!.act === "open");
+    assert.equal(g.s.boss!.act, "open"); assert.equal(has(ev, "hurt"), stage > 0); assert.ok(stage ? shook >= 1 : shook === 0, `stage ${stage}: ${shook} s`);
+  }
+});
+test("a miss skids off to the side and never comes near the camera", () => {
+  const g = fight(); g.until("sign"); g.run(0.7); const x = g.s.boss!.v.tx; let near = -99;
+  g.run(8, () => { for (const t of g.s.things) if (t.kind === "land") t.pos = [t.pos[0], 40, t.pos[2]]; moveTo(g.w, x > 0 ? x - 6 : x + 6, 0); near = Math.max(near, g.s.boss!.pos[2]); return IDLE; }, () => g.s.boss!.act === "back");
+  assert.ok(near < -5, `it came to z = ${near}`); assert.ok(Math.abs(g.s.boss!.pos[0] - x) > 2);
+});
+test("an open egg pulls every shot, from anywhere", () => {
+  const g = fight(); g.lure(); g.s.slots = [{ kind: "wheel", left: 3 }, null]; g.s.rocket.safe = 9; moveTo(g.w, g.s.boss!.pos[0] > 0 ? -8 : 8, -4); g.run(0.05);
+  assert.ok(g.s.open); assert.equal(g.s.right, 0); assert.ok(has(g.run(1.6, press({ slots: [true, false, false] })), "bossHit"));
+});
+test("with two hearts left, a heart drifts by and can be tapped", () => {
+  const g = fight(); g.s.hearts = 2; g.run(3, () => { g.s.rocket.safe = 9; return IDLE; }); const heart = g.s.things.find((t) => t.kind === "heart")!; assert.ok(heart);
+  g.s.rocket.safe = 9; g.run(1 / 60, press({ tap: heart.pos })); assert.equal(g.s.goal!.kind, "thing"); assert.ok(has(g.run(3, () => { g.s.rocket.safe = 9; return IDLE; }), "heal")); assert.equal(g.s.hearts, 3);
+});
+test("after two missed openings the clue comes once", () => {
+  const g = fight(); g.lure(); g.run(9, () => { g.s.rocket.safe = 9; return IDLE; }, () => g.s.boss!.act === "idle"); assert.ok(!g.s.clue); g.lure(); g.run(9, IDLE, () => !!g.s.clue); assert.ok(g.s.clue);
 });
 test("a shot piece of land becomes a rock that holds", () => {
   const g = fight(); g.until("idle"); g.s.slots = [{ kind: "land", left: 3 }, null]; const n = g.s.things.length; g.run(0.5, press({ slots: [true, false, false] })); assert.equal(g.s.things.length, n + 1);

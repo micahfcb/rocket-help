@@ -1,4 +1,7 @@
-/** Who plays. Numbers describe a person, never a rule of the game. */
+/**
+ * Who plays. Numbers describe a person, never a rule of the game.
+ * The beginner and the sloppy finger were made slower after a real small child had played: the first ones were too good.
+ */
 export type Skill = {
   /** Seconds until it reacts to something new. */
   late: number;
@@ -21,10 +24,16 @@ export type Skill = {
   plans: boolean;
   /** Knows by itself that the horns must meet a rock. Others see it only after the first times. */
   lures: number;
+  /** How fast it learns that: this much more of the signs after each sign. 0.12 when it is not given. */
+  learns?: number;
+  /** Only taps things and lets go. */
+  taps?: boolean;
 };
 export const SKILLS = {
-  beginner: { late: 0.8, wrong: 0.3, hand: 1.3, dodge: 0.5, stubborn: 1.4, waste: 0.35, uses: 0.6, sees: 1.1, dreams: 0.22, plans: false, lures: 0.2 },
-  weak: { late: 0.65, wrong: 0.24, hand: 1.5, dodge: 0.6, stubborn: 1, waste: 0.25, uses: 0.7, sees: 1.2, dreams: 0.14, plans: false, lures: 0.35 },
+  beginner: { late: 1, wrong: 0.3, hand: 1.2, dodge: 0.4, stubborn: 1.4, waste: 0.35, uses: 0.5, sees: 1.1, dreams: 0.28, plans: false, lures: 0.1, learns: 0.05 },
+  // One finger, aims beside things, lets go often: a small child with a mouse.
+  sloppy: { late: 1, wrong: 0.35, hand: 1, dodge: 0.35, stubborn: 1.6, waste: 0.3, uses: 0.5, sees: 1.1, dreams: 0.3, plans: false, lures: 0.1, learns: 0.05, taps: true },
+  weak: { late: 0.65, wrong: 0.24, hand: 1.5, dodge: 0.6, stubborn: 1, waste: 0.25, uses: 0.7, sees: 1.2, dreams: 0.14, plans: false, lures: 0.35, learns: 0.08 },
   average: { late: 0.45, wrong: 0.15, hand: 2, dodge: 0.8, stubborn: 0.6, waste: 0.1, uses: 0.85, sees: 1.4, dreams: 0.07, plans: false, lures: 0.6 },
   strong: { late: 0.28, wrong: 0.07, hand: 2.6, dodge: 0.95, stubborn: 0.3, waste: 0, uses: 0.95, sees: 1.6, dreams: 0, plans: false, lures: 0.9 },
   shooter: { late: 0.28, wrong: 0.07, hand: 2.6, dodge: 0.9, stubborn: 0.6, waste: 0.5, uses: 0.9, sees: 1.6, dreams: 0, plans: false, lures: 0 },

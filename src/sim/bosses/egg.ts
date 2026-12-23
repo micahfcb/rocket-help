@@ -22,20 +22,30 @@ import { addThing, drop, hurt, type World } from "../world.ts";
 import { act, type BossRules } from "./boss.ts";
 
 const HOME_Z = -14, ROCK_Z = -2.5;
+/** The rocks float low: from the camera they stand under the face of the egg, and still cover a rocket behind them. */
+const ROCK_Y = -3.2, OVER = 2.9;
 const LOCK = 0.5; // it still follows the rocket for this part of the sign
 const CHARGE = 0.55;
 const ANGRY_MISSES = 3, ANGRY_AFTER = 110, ANGRY_LOCK = 0.6; // seconds before the charge at which an angry egg chooses the place
 /** Per stage: the pause before a sign, the sign, how long the horns stick, and how many rocks float here. */
 const STAGES = [
   { idle: 1.7, sign: 1.9, open: 4, rocks: 2 },
-  { idle: 1.4, sign: 1.8, open: 3.8, rocks: 2 },
-  { idle: 1.4, sign: 1.8, open: 3.8, rocks: 1 },
+  { idle: 1.2, sign: 1.5, open: 3, rocks: 2 },
+  { idle: 1, sign: 1.1, open: 2.4, rocks: 1 },
 ];
 const COOKED = 5;
+/** The horns reach this far in front of its middle. So it stops here, and never comes into the eye of the camera. */
+const STOP_Z = -3;
+/** Halfway it sees whether somebody is still there. If not, it skids off to the side. */
+const LOOK_Z = -9;
+/** A skid ends in the open space over the rocks, so that nothing hides the face. */
+const SKID_Y = 2.4, SKID_X = 7;
+/** The rock shakes for this long before the push. */
+const WARN = 1.6;
 const PUSH = 0.75, PUSH_LESS = 0.3; // the pushed rock reaches this far around itself, and less after each of two losses
 
 type Rock = { id: number; home: V3; age: number; firm: boolean };
-type Own = { rocks: Rock[]; next: number; from: V3; faked: boolean; misses: number; age: number; done: boolean };
+type Own = { rocks: Rock[]; next: number; from: V3; faked: boolean; misses: number; age: number; done: boolean; /** The side to which it skids after a miss. */ skid: number };
 const own = (w: World) => w.own.egg as Own;
 
 const rockThing = (w: World, r: Rock) => w.s.things.find((t) => t.id === r.id)!;
@@ -61,8 +71,8 @@ export const egg: BossRules = {
   signActs: ["sign"],
 
   start(w) {
-    w.own.egg = { rocks: [], next: 0, from: [0, 1, HOME_Z], faked: false, misses: 0, age: 0, done: false } satisfies Own;
-    addRock(w, -5, -1.8); addRock(w, 5, -1.4);
+    w.own.egg = { rocks: [], next: 0, from: [0, 1, HOME_Z], faked: false, misses: 0, age: 0, done: false, skid: 1 } satisfies Own;
+    addRock(w, -5, ROCK_Y); addRock(w, 5, ROCK_Y + 0.1);
     return { id: "egg", pos: [0, 9, HOME_Z - 8], nose: [0, 0, 1], act: "idle", t: 0, len: 1, stage: 0, v: { hard: 0, blink: 0, wrong: 0, fake: 0, angry: 0, locked: 0, tx: 0, ty: 0, stuck: 0 } };
   },
 
@@ -94,13 +104,14 @@ export const egg: BossRules = {
     b.v.angry = o.misses >= ANGRY_MISSES || o.age > ANGRY_AFTER ? 1 : 0;
     supply(w, st.rocks);
     rocks(w);
+    warn(w, b, o);
 
     switch (b.act) {
       case "idle":
         b.v.locked = 0;
         sway(b, r.pos, 2.2);
         if (b.t >= b.len) {
-          b.v.fake = b.stage === 1 && !o.faked ? 1 : 0;
+          b.v.fake = b.stage === 2 && !o.faked ? 1 : 0;
           act(b, "sign", st.sign + w.tune.signMore);
           w.events.push({ e: "bossSign", what: b.v.fake ? "fake" : "charge" });
         }
@@ -136,7 +147,7 @@ export const egg: BossRules = {
         }
         break;
       case "miss":
-        b.pos = [b.pos[0], b.pos[1], b.pos[2] + STEP * 3 * (1 - b.t / b.len)];
+        b.pos = [clamp(b.pos[0] + o.skid * STEP * 15 * (1 - b.t / b.len), -SKID_X, SKID_X), b.pos[1] + (SKID_Y - b.pos[1]) * ease(6, STEP), b.pos[2] - STEP * 4];
         if (b.t >= b.len) { o.from = b.pos; act(b, "back", 1.3); }
         break;
       case "back":
@@ -190,7 +201,7 @@ export const egg: BossRules = {
 };
 
 function sway(b: BossState, to: V3, speed: number) {
-  b.pos = [toward(b.pos[0], clamp(to[0] * 0.75, -6, 6), speed * STEP), b.pos[1] + (0.8 + to[1] * 0.25 - b.pos[1]) * ease(2, STEP), b.pos[2]];
+  b.pos = [toward(b.pos[0], clamp(to[0] * 0.75, -6, 6), speed * STEP), b.pos[1] + (1.5 + to[1] * 0.12 - b.pos[1]) * ease(2, STEP), b.pos[2]];
   b.nose = norm([to[0] - b.pos[0], to[1] - b.pos[1], -b.pos[2]]);
 }
 /** The horns go down into the rock, and the round back of the shell is up where the rocket can hit it. */
@@ -206,9 +217,20 @@ function home(b: BossState, from: V3, k: number) {
   b.nose = [0, 0, 1];
 }
 
+/** The rock that a charge at this place runs into. A place over a rock counts too: the horns dip into it. */
+const catches = (t: { pos: V3; r: number }, x: number, y: number) => Math.abs(x - t.pos[0]) <= t.r + 0.9 && y - t.pos[1] <= t.r + OVER && t.pos[1] - y <= t.r + 1.5;
+
 function charge(w: World, b: BossState, o: Own, open: number) {
-  const to: V3 = [b.v.tx, b.v.ty, 1.5], r = w.s.rocket, before = b.pos[2], push = PUSH - PUSH_LESS * Math.min(2, w.s.setup.losses);
+  const block = o.rocks.map((x) => rockThing(w, x)).find((t) => catches(t, b.v.tx, b.v.ty));
+  const to: V3 = [b.v.tx, block ? Math.min(b.v.ty, block.pos[1] + block.r + 1.4) : b.v.ty, STOP_Z], r = w.s.rocket, before = b.pos[2], push = PUSH - PUSH_LESS * Math.min(2, w.s.setup.losses);
   ram(b, o.from, to, b.t / b.len);
+  const there = Math.abs(to[0] - r.pos[0]) < 2.3 && Math.abs(b.v.ty - r.pos[1]) < 2.8;
+  if (b.pos[2] > LOOK_Z && !there && !block) {
+    // Nobody and nothing is there: away from the rocket, or to the side with more room.
+    o.skid = Math.sign(to[0] - r.pos[0]) || (to[0] > 0 ? -1 : 1);
+    act(b, "miss", 0.9); o.misses++;
+    return;
+  }
   // Does a rock float in its way?
   for (const rock of o.rocks) {
     const t = rockThing(w, rock);
@@ -219,11 +241,21 @@ function charge(w: World, b: BossState, o: Own, open: number) {
     b.pos = stuckAt(t.pos);
     w.events.push({ e: "bossOpen" });
     // The push: whoever still hides behind the rock gets it on the nose. A rock of the player's own holds.
-    if (!rock.firm && Math.abs(r.pos[0] - t.pos[0]) < t.r + push && Math.abs(r.pos[1] - t.pos[1]) < t.r + push) hurt(w, "land", "boss");
+    // Not in the first stage: there the rock is a safe place.
+    if (!rock.firm && b.stage > 0 && Math.abs(r.pos[0] - t.pos[0]) < t.r + push && Math.abs(r.pos[1] - t.pos[1]) < t.r + push) hurt(w, "land", "boss");
     return;
   }
-  if (b.pos[2] > -1.5 && Math.abs(b.pos[0] - r.pos[0]) < 2.3 && Math.abs(b.pos[1] - r.pos[1]) < 2.8) hurt(w, "horns", "boss");
-  if (b.t >= b.len) { act(b, "miss", 0.8); o.misses++; }
+  if (b.pos[2] > STOP_Z - 0.6 && Math.abs(b.pos[0] - r.pos[0]) < 2.3 && Math.abs(b.pos[1] - r.pos[1]) < 2.8) hurt(w, "horns", "boss");
+  if (b.t >= b.len) { o.skid = Math.sign(to[0] - r.pos[0]) || 1; act(b, "miss", 0.9); o.misses++; }
+}
+
+/** Before the push of a charge, the rock that will catch it shakes. */
+function warn(w: World, b: BossState, o: Own) {
+  const left = b.act === "sign" && b.v.locked && !b.v.fake ? b.len - b.t + CHARGE * 0.75 : b.act === "attack" ? CHARGE * 0.75 - b.t : 9;
+  for (const rock of o.rocks) {
+    const t = rockThing(w, rock), hit = b.stage > 0 && !rock.firm && catches(t, b.v.tx, b.v.ty);
+    t.warn = hit && left < WARN ? clamp(1 - left / WARN, 0.02, 1) : 0;
+  }
 }
 
 function release(w: World, b: BossState, o: Own) {
@@ -252,5 +284,5 @@ function supply(w: World, most: number) {
   o.next = 1.6;
   // On the side that has none. With only one rock: on the side where the rocket is not.
   const side = floating.length ? -Math.sign(floating[0].home[0]) : w.s.rocket.pos[0] > 0 ? -1 : 1;
-  addRock(w, side * w.rnd.range(4.2, ARENA_X - 3), w.rnd.range(-2.2, -0.9));
+  addRock(w, side * w.rnd.range(4.2, ARENA_X - 3), ROCK_Y + w.rnd.range(-0.1, 0.1));
 }

@@ -5,7 +5,7 @@ import type { Burn } from "./fires.ts";
 import type { PlaceRules } from "./places.ts";
 import type { Rnd } from "./rng.ts";
 import { createRnd } from "./rng.ts";
-import { REFILL_TIME, REFILL_WAIT, SAFE_TIME, SHOTS, SHOT_GAP, tune, type Tune } from "./tuning.ts";
+import { HELD_FULL, REFILL_HELD, REFILL_TIME, REFILL_WAIT, SAFE_TIME, SHOTS, SHOT_GAP, tune, type Tune } from "./tuning.ts";
 import { clamp01, toward } from "./math.ts";
 
 export type PhaseRules = {
@@ -26,7 +26,6 @@ export type World = {
   /** Phase data that the picture does not need. Each phase file owns its own part. */
   own: Record<string, unknown>;
   slotAge: number[];
-  dryFor: number;
   waitRefill: number;
   shotWait: number;
   held: [boolean, boolean, boolean];
@@ -34,10 +33,20 @@ export type World = {
   next: Phase | null;
   /** What the outside fires are up to, by their id. See fires.ts. */
   burns: Map<number, Burn>;
+  /** The mark lies on something that flame melts, and not on a fire. */
+  aimSpot: boolean;
+  /** Seconds until a fire that got water may grow again, by its id. */
+  calm: Map<number, number>;
+  /** The button is held on an empty tank, and the tank fills slowly. */
+  dry: boolean;
+  /** Seconds in the phase "planet" with an empty tank. */
+  dryTime: number;
+  /** Seconds that `state.why` stays. */
+  whyFor: number;
 };
 
 export function createWorld(setup: LevelSetup, rules: PlaceRules): World {
-  const t = tune(setup);
+  const t = tune(setup, rules.gentle);
   const s: LevelState = {
     setup, phase: "launch", t: 0, time: 0,
     rocket: { pos: [0, 0, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 0, bank: 0, safe: 0, gunk: 0 },
@@ -51,7 +60,7 @@ export function createWorld(setup: LevelSetup, rules: PlaceRules): World {
   };
   return {
     s, rules, tune: t, rnd: createRnd(setup.seed), events: [], own: {}, slotAge: [0, 0, 0],
-    dryFor: 0, waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(),
+    waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(), aimSpot: false, calm: new Map(), dry: false, dryTime: 0, whyFor: 0,
   };
 }
 
@@ -98,20 +107,23 @@ export const holds = (w: World, kind: Found) => w.s.slots.some((x) => x?.kind ==
 
 /**
  * The tank and the pump. Returns the strength of the water, 0 to 1.
- * Held on empty it only drips, and it does not refill. `source` is a lake, a pool or ice under the rocket.
+ * Held on empty it only drips, and fills slowly: after a while it sprays again by itself. `source` is a lake, a pool or ice under the rocket.
  */
 export function pump(w: World, input: Input, source: boolean): number {
   const s = w.s, was = s.tank;
   if (input.water) {
     w.waitRefill = REFILL_WAIT;
-    s.tank = Math.max(0, s.tank - STEP / w.tune.tankTime);
-    if (was > 0 && s.tank === 0) w.events.push({ e: "empty" });
-    w.dryFor = s.tank === 0 ? w.dryFor + STEP : 0;
+    if (!w.dry) s.tank = Math.max(0, s.tank - STEP / w.tune.tankTime);
+    if (was > 0 && s.tank === 0) { w.events.push({ e: "empty" }); w.dry = true; }
+    if (w.dry) {
+      s.tank = Math.min(1, s.tank + STEP / REFILL_HELD);
+      if (s.tank >= HELD_FULL) w.dry = false;
+    }
     // The last tenth runs out softly, so that the ear and the eye notice it.
-    s.jet.pressure = toward(s.jet.pressure, s.tank === 0 ? 0.12 : Math.min(1, 0.35 + s.tank * 6.5), STEP * 8);
-    return s.tank === 0 ? 0 : s.jet.pressure;
+    s.jet.pressure = toward(s.jet.pressure, w.dry || s.tank === 0 ? 0.12 : Math.min(1, 0.35 + s.tank * 6.5), STEP * 8);
+    return w.dry || s.tank === 0 ? 0 : s.jet.pressure;
   }
-  w.dryFor = 0;
+  w.dry = false;
   s.jet.pressure = toward(s.jet.pressure, 0, STEP * 8);
   w.waitRefill -= STEP;
   if (s.tank < 1 && (source || w.waitRefill <= 0)) {

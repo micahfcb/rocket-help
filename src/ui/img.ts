@@ -20,4 +20,4 @@ export function preload(names: string[]): Promise<unknown> {
 }
 
 export const PLAY_PICTURES = ["water", "water-glass", "water-fire", "fire", "slot", "small-glass", "slot-fire", "pipe3", "launch", "launch-cap",
-  "knob", "heart-on", "heart-off", "gauge", "gauge-fire", "strip", "flame-strip", "flame", "flame-off", "glove", "caustic", "wheel", "star", "ornament", "land"];
+  "knob", "heart-on", "heart-off", "gauge", "gauge-fire", "strip", "flame-strip", "flame", "flame-off", "glove", "pointer", "heart-big", "heart-boss", "gold", "caustic", "wheel", "star", "ornament", "land"];

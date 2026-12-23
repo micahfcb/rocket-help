@@ -47,13 +47,28 @@ Two things always come from the state: which fire is wet, and what the water lan
 
 Outside, these sounds get quieter with the distance: about a fifth is left behind the planet.
 
+## Good and bad must never sound alike
+
+| Moment | Sound |
+|---|---|
+| the rocket is hurt | a dull dent and a whistle that falls. Everything else steps back for half a second |
+| the last heart | two soft knocks every 3 s, silent while the boss gives a sign |
+| the boss is hurt | a crack, a chime that climbs with each stage, a silly groan |
+| water on a fire | the hiss follows how fast the fire shrinks |
+| fire on a fire | `whoomp`, at most once in 0.7 s |
+| the button of an empty tank | `gurgle`, then drips |
+| a weapon is caught | its own material and its own little tune |
+| nothing burns outside | the cave breathes, louder near it and when the nose points there |
+
+`director.talk()` lowers the music by 6 dB. `index.ts` calls it while `speechSynthesis` speaks, so the screens need no code for it.
+
 ## Listen and measure
 
 - `sound.html` plays every sound, every state of the music, and small scenes with the real game code.
 - `node --test tests/audio-sounds.test.ts` checks the recipes. `TABLE=1` in front prints the numbers.
 - `node --test tests/audio-music.test.ts` checks the scores and the player.
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
-- In the console of `sound.html`: `await lab.files()`, `lab.moments()`, `lab.tunes()`, `lab.session()`, `lab.cues()`, `lab.cost()`.
+- In the console of `sound.html`: `await lab.files()`, `lab.moments()`, `lab.tunes()`, `lab.session()`, `lab.cues()`, `lab.feels()`, `lab.cost()`.
 - `lab.cost()` gives the worst frame of several runs. One run alone says more about the computer than about the game. `lab/drawn.ts` stands in for the picture there.
 - Numbers do not find ugly. Ask a person to listen on the real tablet.
 

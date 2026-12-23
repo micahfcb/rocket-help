@@ -1,4 +1,4 @@
-import { band, between, crackle, fade, gain, geo, high, hit, level, lin, loop, low, mix, noise, patter, put, room, sat, sine, snap, swell, wander, type Rng, type Sig } from "./dsp.ts";
+import { band, between, crackle, fade, gain, geo, high, hit, level, lift, lin, loop, low, mix, noise, patter, put, room, sat, sine, snap, swell, wander, type Rng, type Sig } from "./dsp.ts";
 import type { Recipe } from "./recipe.ts";
 
 /** The breath of a flame: slow licking and fast flutter on a warm band of noise. */
@@ -37,6 +37,18 @@ export const fire: Recipe[] = [
         [sat(gain(band(p, geo([0, 260], [0.15, 950], [s, 330]), 0.8), (t) => swell(0.12, 0.12, 1.15)(t) * (1 + 0.4 * f(t))), 2), 2.4],
         [gain(band(p, geo([0, 1200], [0.18, 3100], [s, 1200]), 0.8), swell(0.13, 0.05, 0.8)), 1.2],
         [crackle(s, r, 22, 0.8), 0.5]), 0.002, 0.25);
+    },
+  },
+  {
+    // Fire on fire: a deep "whoomp" that swallows the air, and then a wide bloom.
+    name: "whoomp", lufs: -13,
+    make(r) {
+      const s = 1.5, p = noise(s, r, "pink"), f = wander(r, 11, s);
+      const x = mix(s,
+        [sat(sine(s, geo([0, 150], [0.1, 330], [0.55, 105]), swell(0.07, 0.08, 0.7)), 4), 1],
+        [sat(gain(low(p, geo([0, 300], [0.14, 1300], [s, 260]), 1.1), (t) => swell(0.09, 0.1, 1.2)(t) * (1 + 0.35 * f(t))), 2.5), 1.7],
+        [gain(band(p, geo([0, 500], [0.16, 1500], [s, 500]), 0.8), swell(0.1, 0.05, 0.9)), 1.3], [crackle(s, r, 16, 1), 0.35]);
+      return fade(lift(x, 1.8, 0.75), 0.003, 0.3);
     },
   },
   {

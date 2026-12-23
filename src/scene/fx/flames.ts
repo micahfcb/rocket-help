@@ -25,7 +25,7 @@ export type Flame = {
   wet: number;
   /** 0 to 1: brighter and fuller. */
   flare: number;
-  /** One of PAINT. Rainbow: 2 + hue (0 to 0.99). */
+  /** One of PAINT. Rainbow: 2 + hue (0 to 0.99). Fire: up to 0.45 more turns it from orange to red. */
   paint: number;
   opacity: number;
   /** Width at the root and at the tip, as parts of the width. */
@@ -60,6 +60,8 @@ void main() {
     float fed = smoothstep(.1, .8, a3.w);
     edge = mix(vec3(.50, .022, .004), vec3(1.1, .10, .008), fed); body = mix(vec3(1.75, .22, .010), vec3(2.7, .52, .02), fed);
     hot = mix(vec3(3.3, .95, .06), vec3(4.2, 1.5, .13), fed); core = mix(vec3(4.8, 2.9, .80), vec3(5.2, 3.2, .85), fed);
+    float cold = paint / .45;   // a beaten fire is red
+    edge = mix(edge, vec3(.22, .006, .004), cold); body = mix(body, vec3(1.05, .045, .012), cold); hot = mix(hot, vec3(2.1, .2, .03), cold); core = mix(core, vec3(3., .8, .16), cold);
   }
   else if (paint < 1.5) { edge = vec3(1.1, .16, .03); body = vec3(2.6, .75, .12); hot = vec3(3.6, 2.6, 1.5); core = vec3(3.4, 4.6, 6.4); }
   else {

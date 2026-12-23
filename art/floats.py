@@ -322,10 +322,10 @@ def surfaces():
     ring = s.mul(s.ramp(s.math("ABSOLUTE", s.sub(q, .10)), .014, .010), s.ramp(s.math("ABSOLUTE", x), .2, .24)); s.finish(s.mix(ring, s.mix(s.big(stripe, disc), s.color, "#f8ecd2"), "#2b5fd0"), s.rough)
     mats.steel("carrim", "#c9ced6", .28, (3, 3, 3)); mats.leather("carleather", "#7a4a2c", scale=.5); g = mats.Surface("carglass", glass=1.0); g.finish("#a8d8ea", .06)
     s = mats.Surface("ice", glass=1.0); v = s.cells(3.2, "DISTANCE_TO_EDGE"); crack = s.ramp(v, .035, .0); cloud = s.noise(2.4, 5, warp=.8); e = s.edge(.05); c = s.mix(s.ramp(cloud, .32, .68), "#4aa8dc", "#c4efff"); c = s.mix(s.mul(crack, .7), c, "#ffffff"); c = s.mix(e, c, "#ffffff"); s.finish(c, s.add(.08, s.mul(s.ramp(cloud, .5, .75), .22)), s.add(cloud, s.mul(crack, .6)), .4, .02)
-    s = mats.Surface("eggshell"); x, z = s.axis(0), s.axis(2); inside = s.ramp(s.normal(1), .1, -.1); pore = s.cells(46, random=1.0); sp = s.ramp(s.noise(16, 4), .62, .70); c = s.mix(s.noise(3, 4), "#ead2ac", "#f8ead0"); c = s.mix(s.mul(sp, .5), c, "#c49a72")
-    # Tyre prints: two rows of slanted blocks, the same as on the wheel.
-    ang = .5; u = s.add(s.mul(x, math.cos(ang)), s.mul(z, math.sin(ang))); w = s.sub(s.mul(z, math.cos(ang)), s.mul(x, math.sin(ang))); aw = s.math("ABSOLUTE", w); block = s.ramp(s.math("SINE", s.mul(s.add(u, s.mul(aw, .55)), 38)), -.15, .25); row = s.mul(s.ramp(aw, .165, .150), s.ramp(aw, .015, .030)); wearn = s.ramp(s.noise(7, 5), .30, .50); pr = s.mul(s.mul(block, row), wearn)
-    c = s.mix(s.mul(pr, .85), c, "#4a3b3c"); c = s.mix(inside, c, "#fff8ea"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .5), c, "#8a6a58"); s.finish(c, s.add(.42, s.mul(pr, .3)), s.sub(s.ramp(pore, 0, .35), s.mul(pr, .6)), .3, .006)
+    s = mats.Surface("eggshell"); x, z = s.axis(0), s.axis(2); inside = s.ramp(s.normal(1), .1, -.1); pore = s.cells(46, random=1.0); sp = s.ramp(s.noise(16, 4), .62, .70); c = s.mix(s.noise(3, 4), "#c2a47c", "#d6bd94"); c = s.mix(s.mul(sp, .5), c, "#a07850")
+    # Tyre prints: two rows of slanted blocks like on the wheel, but larger, so that they can be read on a small tablet.
+    ang = .5; u = s.add(s.mul(x, math.cos(ang)), s.mul(z, math.sin(ang))); w = s.sub(s.mul(z, math.cos(ang)), s.mul(x, math.sin(ang))); aw = s.math("ABSOLUTE", w); block = s.ramp(s.math("SINE", s.mul(s.add(u, s.mul(aw, .55)), 19)), -.45, -.20); row = s.mul(s.ramp(aw, .345, .325), s.ramp(aw, .028, .046)); wearn = s.ramp(s.noise(6, 5), .20, .36); pr = s.mul(s.mul(block, row), wearn)
+    c = s.mix(s.mul(s.ramp(aw, .37, .34), .30), c, "#6a5248"); c = s.mix(s.mul(pr, .96), c, "#241c22"); c = s.mix(inside, c, "#ead8ba"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .5), c, "#8a6a58"); s.finish(c, s.add(.42, s.mul(pr, .3)), s.sub(s.ramp(pore, 0, .35), s.mul(pr, .6)), .3, .006)
     mats.plain("sugar", "#fff8f2", .22, vary=.06)
 
 

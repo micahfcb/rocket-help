@@ -21,6 +21,8 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `fires.ts` | How each outside fire behaves: creep, leap, group |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
+| `goal.ts`, `targets.ts` | Pointing: what a tap means, and how the rocket flies there by itself |
+| `tell.ts` | What the screen may say: the part, how long nothing happened, the clue |
 | `hints.ts` | When the hand shows a control |
 | `players/` | Scripted players for the balance |
 
@@ -32,6 +34,17 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 - **Next phase:** only through `go(w, phase)`. It starts after the step.
 - **Data that the picture does not need** goes into `w.own.<name>`, and only the file that made it uses it.
 - **Lists must shrink again.** What leaves the view is dropped. `tests/sim-levels.test.ts` watches this.
+
+## Pointing
+
+One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the input:
+
+- `at` is the held point. The rocket flies to it, brakes in time, and stays there.
+- `tap` is a thing or a place. It becomes `state.goal`, and the rocket flies there by itself. A new tap, a held point or a key ends it.
+- A tap 56 px beside a thing still counts. The smoke of a fire and of the cave counts too.
+- `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
+
+`PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first planet has it.
 
 ## Add a place
 
@@ -54,8 +67,8 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 |---|---|---|
 | none | Stands still and grows. Size 5 takes a whole tank | Hold the jet, refill at the lake |
 | `creep` with `to`, `speed` | Moves to a place, for example a house. Water holds it back | Go there first |
-| `leap` with `to` | At half size it draws breath for 1.9 s and leaps once. A spark burns at the landing place first | Follow it, wait there, or put out the spark: then it stays |
-| `group` with `count`, `spread`, `again` | Small flames in a ring, never over size 2. A neighbour lights one again after `again` seconds | Come with a full tank and sweep |
+| `leap` with `to` | At half size it draws breath for 2.8 s and leaps once. A spark burns at the landing place first | Follow it, wait there, or put out the spark: then it stays |
+| `group` with `count`, `spread`, `again` | Small flames in a ring, never over size 2. A neighbour lights one again after `again` seconds, and never with 0 | Come with a full tank and sweep |
 
 - Every number of the ways that is not in the place is in `tuning.ts`. The code is `fires.ts`.
 - **Limits of the picture:** 12 entries in `state.fires`, and the spark is one of them. 4 entries in `PlaceDef.fires` leave a burnt patch.
@@ -78,6 +91,8 @@ A fork is two or three rocks in the middle, with something different on each sid
 
 ## Add a boss
 
+From the camera, no rock may cover the face in any act. `tests/point.test.ts` shows how to test it.
+
 The frame moves the rocket in the plane z = 0, flies the shots, and lets the needed thing drift by every 12 s when the player has none. The boss file fills `BossRules`:
 
 - `start` gives its state. List the acts and the numbers in `v` in the comment at the top of the file: picture and sound read them there.
@@ -90,7 +105,7 @@ The frame moves the rocket in the plane z = 0, flies the shots, and lets the nee
 
 What a fight must keep:
 
-- Every attack has a sign of 1.7 s or more, `bossSign` tells it. Add `w.tune.signMore` to signs and `w.tune.openMore` to openings.
+- Every attack has a sign, on the first planet 1.8 s or more, `bossSign` tells it. Add `w.tune.signMore` to signs and `w.tune.openMore` to openings.
 - A shot outside the opening never counts. So pressing all buttons loses.
 - The rocket must never need a weapon that is not there: the drift brings it.
 - Three stages. Each one adds one idea.
@@ -104,10 +119,11 @@ A scripted player for a new trick goes into `boss()` in `players/players.ts`.
 
 | Player | Goal |
 |---|---|
-| none, masher, tapper, collector | under 5%, also with help |
-| beginner | wins about 55% at the first try, 70% at the second, 75% at the third. Keeps all houses in 15 to 40% |
-| weak | 65 to 80% |
-| average | over 90% |
+| none, masher, tapper, collector | under 10%, also with help |
+| sloppy: misses by 60 px, reacts after 0.6 s | 70% or more |
+| beginner | 80 to 85% at the first try |
+| weak | 92% or more |
+| average | over 95% |
 | planner | earns clearly more than shooter, who takes the first fire in sight |
 
 `node tests/lab/steer-lab.ts` compares ways to steer.

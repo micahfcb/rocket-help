@@ -1,20 +1,5 @@
-import type { Dir, PlaceDef } from "../contract.ts";
-
-/** Longitude and latitude in degrees. 0, 0 faces the arriving rocket (+z), 90 latitude is the top. */
-const at = (lon: number, lat: number): Dir => {
-  const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180;
-  return [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)];
-};
-
-/**
- * Trees stand in groves with calm meadow between them. Each grove: middle, size in degrees, number, largest scale.
- * The spots follow a sunflower pattern, so a grove is dense in the middle and loose at its edge.
- */
-const grove = (lon: number, lat: number, spread: number, count: number, big: number) =>
-  Array.from({ length: count }, (_, i) => {
-    const r = spread * Math.sqrt((i + 0.4) / count), a = i * 2.4 + lon;
-    return { dir: at(lon + (r * Math.cos(a)) / Math.cos((lat * Math.PI) / 180), lat + r * Math.sin(a)), scale: big * (1 - 0.42 * Math.sqrt(i / count) - 0.1 * (i % 2)) };
-  });
+import type { PlaceDef } from "../contract.ts";
+import { at, grove } from "./spots.ts";
 
 /** Planet 1. Pink meadows, a village in front, one tall hill with the cave on the far side. */
 export const pink: PlaceDef = {
@@ -34,14 +19,14 @@ export const pink: PlaceDef = {
   houses: [
     { dir: at(-4, 27), turn: 0.4, skin: 0 }, { dir: at(12, 30), turn: -0.5, skin: 1 },
     { dir: at(22, 18), turn: 1.2, skin: 2 }, { dir: at(-10, 13), turn: 2.4, skin: 1 },
-    { dir: at(7, 8), turn: 3.0, skin: 0 }, { dir: at(66, 22), turn: 0.2, skin: 2 },
+    { dir: at(7, 8), turn: 3.0, skin: 0 }, { dir: at(-138, -12), turn: 0.2, skin: 2 }, // a lonely one behind the western hill, beside the small flames,
   ],
   kids: [
     { dir: at(2, 21) }, { dir: at(6, 20) }, { dir: at(-3, 18) }, { dir: at(14, 22) }, { dir: at(-22, 9) },
-    { dir: at(-24, 6) }, { dir: at(60, 17) }, { dir: at(140, 30) }, { dir: at(-60, 30) }, { dir: at(18, 6) },
+    { dir: at(-24, 6) }, { dir: at(-146, -8) }, { dir: at(140, 30) }, { dir: at(-60, 30) }, { dir: at(18, 6) },
   ],
   trees: [
-    ...grove(-2, 45, 9, 8, 1.2), // the wood behind the village
+    ...grove(-23, 48, 8, 5, 1.2), ...grove(22, 50, 5, 3, 1.1), // the wood behind the village, with a gap for the fire
     ...grove(47, 36, 5, 4, 1.1), // behind the fire at the village
     ...grove(-47, 26, 4, 3, 0.95), // between the first meadow and the hill
     ...grove(46, 3, 6, 5, 1.2), // the wood below the village
@@ -54,11 +39,12 @@ export const pink: PlaceDef = {
   // Each asks for another plan. The ways are explained in src/sim/README.md.
   fires: [
     { dir: at(-31, 23), size: 5 }, // on the meadow by the lake, ahead on arrival: big and calm. Hold the jet, refill at the lake
-    { dir: at(40, 26), size: 3, way: { kind: "creep", to: at(26, 22), speed: 0.3 } }, // it creeps to the village: go there first
+    { dir: at(0, 47), size: 3, way: { kind: "creep", to: at(4, 34), speed: 0.3 } }, // it creeps out of the wood to the village, in the middle of the first view: go there first
     { dir: at(112, 34), size: 3, way: { kind: "leap", to: at(130, 22) } }, // behind the eastern hill: it leaps toward the cave
-    { dir: at(-120, -16), size: 1.6, way: { kind: "group", count: 3, spread: 2.3, again: 3.2 } }, // behind the western hill: sweep them
+    { dir: at(-120, -16), size: 1.8, way: { kind: "group", count: 3, spread: 2.3, again: 0 } }, // behind the western hill: three small ones, beside the lonely house
   ],
   opening: { dir: at(178, 14), kind: "cave" },
   inside: { length: 46, caveR: 13, fires: [{ pos: [0, -5.5, -60], size: 5 }], pools: [[-7.5, -5.4, -54]] },
   arrive: { dir: at(-5, 3), heading: at(-5, 93) },
+  party: { dir: at(-20, -14), heading: at(-20, 76) }, // south of the village: five houses and seven children in the picture
 };

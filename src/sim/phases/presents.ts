@@ -2,18 +2,21 @@
 import type { Power, V3 } from "../../contract.ts";
 import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { surfaceRadius } from "../ground.ts";
-import { clamp01, dist, norm, rotate, scale, tangent, toward } from "../math.ts";
+import { angle, clamp01, cross, dist, ease, norm, rotate, scale, smooth, tangent, toward, turn } from "../math.ts";
 import { GIVE_R, PARTY_TIME, PRESENT_TIME } from "../tuning.ts";
 import { addThing, drop, go, pump, type PhaseRules, type World } from "../world.ts";
+import { reached } from "./globe.ts";
 import { along, createOrbit, gather, lead, moveOrbit, showOrbit, type Orbit } from "./orbit.ts";
 
 const GIVE_GAP = 0.28;
 const LEAD_AFTER = 1.2, LEAD_FROM = 9; // seconds, metres
-type Party = { orbit: Orbit; wait: number; end: number; /** Seconds without a find or a gift. */ quiet: number; homes: Map<number, { dir: V3; age: number }> };
+/** Seconds of the flight home, and how high it goes over the hills. */
+const HOME_TIME = 2.5, HOME_HIGH = 5;
+type Party = { orbit: Orbit; from: { dir: V3; view: V3 } | null; wait: number; end: number; /** Seconds without a find or a gift. */ quiet: number; homes: Map<number, { dir: V3; age: number }> };
 
 export const presents: PhaseRules = {
   enter(w) {
-    const s = w.s, def = w.rules.def, p: Party = { orbit: createOrbit(w), wait: 0, end: -1, quiet: 0, homes: new Map() };
+    const s = w.s, def = w.rules.def, p: Party = { orbit: createOrbit(w), from: null, wait: 0, end: -1, quiet: 0, homes: new Map() };
     w.own.party = p;
     s.things = []; s.fires = [];
     showOrbit(w, p.orbit);
@@ -28,8 +31,9 @@ export const presents: PhaseRules = {
   },
   step(w, input) {
     const s = w.s, p = w.own.party as Party, def = w.rules.def, o = p.orbit;
-    moveOrbit(w, o, input, 1);
+    if (p.end < 0) moveOrbit(w, o, input, 1); else flyHome(w, p);
     pump(w, input, true);
+    reached(w, o);
     p.wait -= STEP; p.quiet += STEP;
     if (gather(w)) p.quiet = 0;
     for (const t of s.things) {
@@ -69,6 +73,23 @@ export const presents: PhaseRules = {
   },
 };
 
+/** The planet is saved: the rocket flies home by itself and hovers over the village, so that everybody sees who is glad. */
+function flyHome(w: World, p: Party) {
+  const o = p.orbit, to = w.rules.def.party ?? w.rules.def.arrive, goal = norm(to.dir);
+  if (!p.from) { p.from = { dir: o.dir, view: o.f.view }; w.s.goal = null; }
+  const far = angle(p.from.dir, goal), t = Math.min(1, p.end / HOME_TIME), k = smooth(t), was = o.dir;
+  o.dir = far < 1e-3 ? goal : norm(rotate(p.from.dir, norm(cross(p.from.dir, tangent(goal, p.from.dir))), far * k));
+  // First along the way, then it turns to the village.
+  const way = tangent(goal, o.dir), home = tangent(to.heading, o.dir), view = tangent(p.from.view, o.dir);
+  o.f.view = norm(rotate(view, o.dir, turn(view, home, o.dir) * k));
+  const nose = rotate(home, o.dir, 0.5), fly = t < 1 && far * GLOBE_R > 3 ? way : nose;
+  o.f.nose = norm(rotate(o.f.nose, o.dir, turn(tangent(o.f.nose, o.dir), t < 0.8 ? fly : nose, o.dir) * ease(6, STEP)));
+  o.f.vel = scale(way, (angle(was, o.dir) * GLOBE_R) / STEP); o.f.bank *= 0.95;
+  const high = surfaceRadius(w.rules.def, o.dir) + HOVER + HOME_HIGH * Math.sin(Math.PI * k) * Math.min(1, (far * GLOBE_R) / 12);
+  o.height += (high - o.height) * ease(8, STEP);
+  showOrbit(w, o);
+}
+
 /** Sprinkles lead to what is next: a child when there is something to give, else a present. The far side is dark and wide. */
 function guide(w: World, p: Party) {
   const { held } = w.s.presents, given = w.s.kidsGiven!;
@@ -91,7 +112,8 @@ export const gift: PhaseRules = {
 export const won: PhaseRules = { step: hover };
 function hover(w: World) {
   const p = w.own.party as Party | undefined;
-  if (p) moveOrbit(w, p.orbit, { dx: 0, dy: 0, water: false, fire: false, slots: [false, false, false], launch: false }, 1);
+  if (p?.from) flyHome(w, p);
+  else if (p) moveOrbit(w, p.orbit, { dx: 0, dy: 0, water: false, fire: false, slots: [false, false, false], launch: false }, 1);
 }
 
 /** A short funny tumble. The screens show what hit the rocket, and start the level again. */
@@ -102,8 +124,8 @@ export const lost: PhaseRules = {
     const axis = norm([r.up[1] * r.nose[2] - r.up[2] * r.nose[1], r.up[2] * r.nose[0] - r.up[0] * r.nose[2], r.up[0] * r.nose[1] - r.up[1] * r.nose[0]]);
     const spin = 9 * (1 - k) * STEP;
     r.nose = norm(rotate(r.nose, axis, spin)); r.up = norm(rotate(r.up, axis, spin));
-    const h = Math.sin(k * Math.PI) * 2.2;
-    r.pos = [t.pos[0] + t.up[0] * h, t.pos[1] + t.up[1] * h, t.pos[2] + t.up[2] * h];
+    const h = Math.sin(k * Math.PI) * 2.2, off = w.s.boss ? k * 4 : 0; // in a boss fight: toward the camera, clear of the boss
+    r.pos = [t.pos[0] + t.up[0] * h, t.pos[1] + t.up[1] * h, t.pos[2] + t.up[2] * h + off];
     r.speed = toward(r.speed, 0, STEP * 10); r.bank = 0;
   },
 };

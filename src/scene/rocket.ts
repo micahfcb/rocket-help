@@ -1,21 +1,44 @@
 /** The hero: poses the rocket model, its warm window, and its shadow on the ground. */
-import { Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
-import type { LevelState, RocketId } from "../contract.ts";
+import { Group, Matrix4, Quaternion, Vector3, Vector4, type Material, type Mesh, type Object3D } from "three";
+import type { Jet, LevelState, RocketId } from "../contract.ts";
 import { groundUniforms } from "./globe/ground.ts";
-import { poseRocket, thing } from "./kit.ts";
+import { changed, poseRocket, thing } from "./kit.ts";
+import type { Finish } from "./shade.ts";
 
 /** How far the nose is lifted when flying along the ground, in radians. It shows the engine and the legs. */
 export const LIFT = 0.3;
 
-export type Hero = { group: Group; /** Middle of the engine ring, and backward. */ engine: Vector3; back: Vector3; nose: Vector3; pose(state: LevelState, flat: boolean, time: number, calm: boolean): void; use(id: RocketId): void };
+/** Where the dents come, one per lost heart, on the sides that the player sees: place on the body, and size. */
+const DENTS: [number, number, number, number][] = [[0.3, 0.2, 0.32, 0.44], [-0.34, -0.16, 0.26, 0.4], [0.24, -0.36, -0.3, 0.42], [-0.2, 0.46, 0.24, 0.32]];
+const dents = { value: DENTS.map(() => new Vector4(0, 0, 0, 0)) };
+/** Dents are pressed into the metal and black with soot. */
+const beaten: NonNullable<Finish["extra"]> = {
+  name: "dents",
+  change(s) {
+    s.uniforms.uDent = dents;
+    s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec4 uDent[4]; varying float vDent;\nvoid main() {").replace("#include <begin_vertex>", `#include <begin_vertex>
+      vDent = 0.; for (int i = 0; i < 4; i++) { float r = uDent[i].w; if (r > .01) { float k = smoothstep(r, r * .15, distance(position, uDent[i].xyz)); vDent = max(vDent, k); transformed -= vec3(position.x, 0., position.z) * .52 * k; } }`);
+    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vDent;\nvoid main() {").replace("float lamp = vFlag.y;", "float lamp = vFlag.y * (1. - vDent); diffuseColor.rgb *= mix(vec3(1.), vec3(.07, .06, .07), smoothstep(.12, .8, vDent + (tex.g - .5) * .25));");
+  },
+};
+
+/** The turns after a hit: seconds, and turns around the long axis. */
+const REEL = 0.95, TURNS = 2;
+
+const drawn: Jet = { on: false, pressure: 1, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water" };
+export type Hero = { /** A hit: it reels, and smokes for some seconds. `smoke` 0 to 1 is how much right now. */ hit(): void; smoke: number; /** The jet, but from the drawn nose. */ jet(jet: Jet): Jet; group: Group; /** Middle of the engine ring, and backward. */ engine: Vector3; back: Vector3; nose: Vector3; pose(state: LevelState, flat: boolean, time: number, calm: boolean): void; use(id: RocketId): void };
 
 export function createHero(): Hero {
   const group = new Group(); group.name = "hero";
   const nose = new Vector3(), up = new Vector3(), side = new Vector3(), m = new Matrix4(), roll = new Quaternion(), Y = new Vector3(0, 1, 0);
-  let body: Object3D | null = null, fold = 0, tank = 1, before = 0;
+  let body: Object3D | null = null, fold = 0, tank = 1, before = 0, reel = 9, ill = 0; const skins: Material[] = [], over = new Quaternion(), Z = new Vector3(0, 0, 1);
   const hero: Hero = {
+    hit() { reel = 0; ill = 1; }, smoke: 0,
+    jet(jet) { const p = group.position, k = 0.985 * group.scale.x, n = hero.nose; drawn.from[0] = p.x + n.x * k; drawn.from[1] = p.y + n.y * k; drawn.from[2] = p.z + n.z * k; return Object.assign(drawn, jet, { from: drawn.from }); },
     group, engine: new Vector3(), back: new Vector3(), nose: new Vector3(),
-    use(id) { if (body) group.remove(body); body = thing(`rocket${id}`); group.add(body); },
+    use(id) { if (body) group.remove(body); body = thing(`rocket${id}`); group.add(body);
+      for (const m of skins) m.dispose(); skins.length = 0; const skin = changed(`rocket${id}`, beaten); if (skin) { skins.push(skin); body.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).material = skin; }); }
+    },
     pose(state, flat, time, calm) {
       const r = state.rocket;
       nose.set(...r.nose); up.set(...r.up);
@@ -27,10 +50,15 @@ export function createHero(): Hero {
       const dt = Math.min(0.1, Math.max(0, time - before)); before = time;
       fold += ((state.phase === "launch" ? 0 : flat ? 0.45 : 1) - fold) * (1 - Math.exp(-3 * dt)); tank += (state.tank - tank) * (1 - Math.exp(-8 * dt));
       if (body) poseRocket(body, fold, tank);
+      // Lost hearts show on the metal.
+      const lost = Math.max(0, state.maxHearts - state.hearts); dents.value.forEach((d, i) => { const want = i < Math.min(lost, 4) ? DENTS[i][3] : 0; d.set(DENTS[i][0], DENTS[i][1], DENTS[i][2], d.w + (want - d.w) * (1 - Math.exp(-14 * dt))); });
+      // A hit throws it around: two turns and a nod that die out.
+      reel += dt; if (reel < REEL) { const k = 1 - (1 - reel / REEL) ** 2.4, sway = Math.sin(reel * 15) * (1 - reel / REEL); if (calm) group.quaternion.multiply(over.setFromAxisAngle(Z, sway * 0.25)); else group.quaternion.multiply(over.setFromAxisAngle(Y, k * TURNS * 6.2832)).multiply(roll.setFromAxisAngle(Z, sway * 0.75)); }
+      ill = Math.max(0, ill - dt / 1.8); hero.smoke = Math.max(ill, state.hearts === 1 && state.phase !== "won" && state.phase !== "gift" ? 0.22 : 0);
       // It never hangs still.
       if (!calm && state.phase !== "launch") group.position.addScaledVector(flat ? up : side, Math.sin(time * 1.9) * 0.07);
-      group.visible = r.safe <= 0 || Math.sin(time * 26) > -0.35 || calm;
-      hero.nose.copy(nose); hero.back.copy(nose).negate(); hero.engine.copy(group.position).addScaledVector(nose, -0.72);
+      group.visible = r.safe <= 0 || reel < REEL || Math.sin(time * 26) > -0.35 || calm;
+      hero.nose.copy(nose); hero.back.copy(nose).negate(); hero.engine.copy(group.position).addScaledVector(nose, -0.72 * group.scale.x);
       const [a, b] = groundUniforms.uBall.value, g = group.position;
       a.set(g.x - nose.x * 0.35, g.y - nose.y * 0.35, g.z - nose.z * 0.35, 0.52); b.set(g.x + nose.x * 0.35, g.y + nose.y * 0.35, g.z + nose.z * 0.35, 0.36);
     },

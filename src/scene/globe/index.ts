@@ -5,6 +5,8 @@ import { has, many } from "../kit.ts";
 import { look } from "../shade.ts";
 import { createBurns } from "./burns.ts";
 import { createChildren } from "./children.ts";
+import { createColumns } from "./columns.ts";
+import { createLandmarks, landmarksOf } from "./landmarks.ts";
 import { createGarlands } from "./garlands.ts";
 import { createLakes, groundMaterial } from "./ground.ts";
 import { propsOf, randomFrom, scatter, type Prop } from "./layout.ts";
@@ -25,7 +27,8 @@ export type Globe = {
   /** The light of the way in. */
   glow: Vector3;
   faces: BufferGeometry[];
-  update(state: LevelState, camera: Camera, dt: number): void;
+  /** `call` 0 to 1: the way in calls the player. */
+  update(state: LevelState, camera: Camera, dt: number, call: number, calm: boolean): void;
   setTier(tier: Tier): void;
   dispose(): void;
 };
@@ -44,14 +47,16 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   const faces = globeFaces(place, CUTS[tier], SUN_AXIS, SUN_RISE); await pause();
   const small = scatter(place, GREEN[tier]); await pause();
   const props = propsOf(place), drawn = { lamps: has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] };
-  const painted = paintGlobe(renderer, place, faces, small, drawn, pointed, SUN_AXIS, SUN_RISE, PICTURE[tier]); await pause();
+  // The painter lays a soft shade under each landmark, as under a tree.
+  const marks = landmarksOf(place), shaded = { ...place, trees: [...place.trees, ...marks.map((l) => ({ dir: l.dir, scale: l.room * 0.42 }))] };
+  const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), SUN_AXIS, SUN_RISE, PICTURE[tier]); await pause();
 
   const material = groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
   group.add(...sides);
   const lakes = createLakes(place, sky.map, sky.turn); group.add(lakes);
   const garlands = createGarlands(place); group.add(garlands.group);
   const air = createAir(); group.add(air);
-  const mouth = createMouth(place); group.add(mouth.group);
+  const mouth = createMouth(place); group.add(mouth.group, mouth.arrow);
   const sectors = createSectors(), plants = createPlants(place, small, sectors); group.add(plants.group); await pause();
 
   const c = new Color();
@@ -66,7 +71,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   };
   const all = place.trees.map((_, i) => i);
   for (const k of [0, 1, 2]) {
-    const picked = all.filter((i) => kind(i) === k), far = has(`tree${k}far`), edge = !far ? 1e9 : tier === "low" ? 0 : FAR_TREES;
+    const picked = all.filter((i) => kind(i) === k), far = has(`tree${k}far`), edge = !far ? 1e9 : tier === "low" ? 13 : FAR_TREES;
     if (edge > 0) plant(`tree${k}`, picked, 0, edge); if (far) plant(`tree${k}far`, picked, edge);
   }
 
@@ -88,16 +93,16 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   const houseAt = place.houses.map((h) => stand(place, { ...h, scale: 1 }, 0.08).clone());
 
   const children = createChildren(place); group.add(children.group);
-  const burns = createBurns(place);
+  const burns = createBurns(place), columns = createColumns(place); group.add(columns.mesh, createLandmarks(place, marks));
 
   return {
     group, painted, faces, glow: mouth.glow,
-    update(state, camera, dt) {
-      sectors.update(camera); mouth.update(state.opening);
+    update(state, camera, dt, call, calm) {
+      sectors.update(camera); mouth.update(state.opening, call, camera.position, calm);
       look.uAxis.value.set(...SUN_AXIS); look.uRise.value = SUN_RISE;
       const eye = camera.position;
       sides.forEach((s) => { s.visible = s.geometry.boundingSphere!.center.dot(eye) > -GLOBE_R * eye.length() * 0.42; });
-      burns(state); children.update(state, dt);
+      burns(state); children.update(state, dt, eye); columns.update(state, dt);
       for (const home of homes.values()) {
         const lost = home.houses.filter((h) => state.housesLost.includes(h)).length;
         home.houses.forEach((h, i) => {
@@ -111,6 +116,6 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
       }
     },
     setTier(t) { sectors.thin(plants.loose, GREEN[t] / GREEN[tier]); },
-    dispose() { children.dispose(); garlands.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
+    dispose() { children.dispose(); columns.dispose(); garlands.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
   };
 }

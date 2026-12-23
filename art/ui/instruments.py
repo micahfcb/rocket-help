@@ -120,6 +120,22 @@ def knob(folder):
     passes(folder, "knob", fire=False)
 
 
+def pointer(folder):
+    """The sign that shows the way to a fire: an enamel plate with one tip. The page turns it around the middle of its disc."""
+    start(360)
+    def drop(r, tip, soft):
+        # A circle, and the two lines from it that meet in a rounded tip.
+        a = math.degrees(math.acos((r - soft) / (tip - soft)))
+        return [p[:2] for p in arc(r, 90 + a, 450 - a, steps=120) + arc(soft, 90 - a, 90 + a, steps=20, center=(0, tip - soft))]
+    plate("back", drop(.77, 1.16, .07), .08, steel((.72, .74, .77), .24, False), .03)
+    plate("red", drop(.715, 1.075, .05), .10, enamel(RED, .55, .26, 2), .035, z=.04)
+    lathe("rim", [(.555, .05), (.565, .17), (.60, .20), (.645, .17), (.655, .05)], enamel(CREAM, .5, .28, 2.4), r=.02)
+    lathe("disc", [(0, .135), (.57, .145)], enamel((.016, .028, .075), .3, .34, 2), r=.01)
+    screw(0, .86, .115, .05, steel((.75, .76, .78), .25, False), .6)
+    camera(2.4)
+    passes(folder, "pointer", fire=False)
+
+
 def lamp(folder):
     """The one main action of a screen: the round window of the rocket with the light on behind it."""
     start(640)
@@ -193,34 +209,54 @@ def heart_shape(s, n=120):
     return [(x * s, y * s) for x, y in pts]
 
 
-def hearts(folder):
-    def seat():
-        plate("rim", heart_shape(1.0), .10, steel(rough=.24, turned=False), .045, holes=[heart_shape(.80)[::-1]])
-        plate("bed", heart_shape(.86), .02, rubber((.012, .014, .028)), .001, z=-.07)
-    start(200)
-    seat()
-    camera(2.3)
-    passes(folder, "heart-off", fire=False)
-    start(200)
-    seat()
-    m = enamel((.62, .022, .035), .0, .16, 2)
-    # A cushion: thick in the middle, like a poured drop of enamel.
-    pts = heart_shape(.80, 120)
+def cushion(color, size=.80, high=.30):
+    """A heart that is thick in the middle, like a poured drop of enamel."""
+    pts = heart_shape(size, 120)
     verts, faces, rings = [], [], 14
     for j in range(rings):
         k = 1 - j / rings
-        z = .30 * math.sqrt(1 - k ** 2.6)
+        z = high * math.sqrt(1 - k ** 2.6)
         verts += [(x * k, y * k + (1 - k) * .02, z) for x, y in pts]
-    verts.append((0, .02, .30))
+    verts.append((0, .02, high))
     for j in range(rings - 1):
         for i in range(120):
             q = (i + 1) % 120
             faces.append((j * 120 + i, j * 120 + q, (j + 1) * 120 + q, (j + 1) * 120 + i))
     for i in range(120):
         faces.append(((rings - 1) * 120 + i, (rings - 1) * 120 + (i + 1) % 120, len(verts) - 1))
-    link("cushion", verts, faces, m)
+    return link("cushion", verts, faces, enamel(color, .0, .16, 2))
+
+
+def hearts(folder):
+    def seat():
+        plate("rim", heart_shape(1.0), .10, steel(rough=.24, turned=False), .045, holes=[heart_shape(.80)[::-1]])
+        plate("bed", heart_shape(.86), .02, rubber((.012, .014, .028)), .001, z=-.07)
+    # The player's hearts are red. The boss has violet ones, so that nobody mixes them up.
+    for name, color in (("heart-off", None), ("heart-on", (.62, .022, .035)), ("heart-boss", (.30, .030, .62))):
+        start(200)
+        seat()
+        if color:
+            cushion(color)
+        camera(2.3)
+        passes(folder, name, fire=False)
+
+
+def hit(folder):
+    """The big heart that breaks in the middle of the screen, and the gold star of a hit on the boss."""
+    start(560)
+    cushion((.68, .018, .028), .98, .42)
     camera(2.3)
-    passes(folder, "heart-on", fire=False)
+    passes(folder, "heart-big", fire=False)
+    start(260)
+    star = [((1 if i % 2 == 0 else .50) * math.sin(math.pi * i / 5), (1 if i % 2 == 0 else .50) * math.cos(math.pi * i / 5)) for i in range(10)]
+    verts = [(x, y, 0) for x, y in star] + [(0, 0, .42), (0, 0, -.1)]
+    faces = [(i, 10, (i + 1) % 10) for i in range(10)] + [(i, (i + 1) % 10, 11) for i in range(10)]
+    ob = link("star", verts, faces, enamel((.92, .52, .03), .0, .2, 2), smooth=False)
+    m = ob.modifiers.new("b", "BEVEL")
+    m.width, m.segments, m.limit_method = .07, 4, "NONE"
+    apply(ob, m)
+    camera(2.3)
+    passes(folder, "gold", fire=False)
 
 
 def gauge(folder):
@@ -287,8 +323,8 @@ def switch(folder):
         render(folder, "switch-on" if on else "switch-off")
 
 
-PARTS = {"water": water, "fire": fire, "slot": slot, "pipe": pipe, "launch": launch, "knob": knob, "lamp": lamp,
-         "hearts": hearts, "gauge": gauge, "plates": plates, "port": port, "switch": switch, "signs": signs}
+PARTS = {"water": water, "fire": fire, "slot": slot, "pipe": pipe, "launch": launch, "knob": knob, "pointer": pointer, "lamp": lamp,
+         "hearts": hearts, "hit": hit, "gauge": gauge, "plates": plates, "port": port, "switch": switch, "signs": signs}
 
 if __name__ == "__main__":
     folder, names = args()

@@ -36,23 +36,23 @@ const hump = (t: number, a: number, b: number) => (t <= a || t >= b ? 0 : Math.s
 /** A shake that dies away. */
 const ring = (t: number, speed: number, fade: number) => (t < 0 ? 0 : Math.sin(t * speed) * Math.exp(-t * fade));
 
-const PROUD = shape({ browL: 0.01, browR: 0.09, angL: 0.16, angR: 0.06, lidL: 0.42, lidR: 0.32, low: 0.25, jaw: -0.05, cornerL: 0, cornerR: 0.07, lip: 0, wide: 0, cheek: 0.02 });
-const CROSS = shape({ browL: -0.1, browR: -0.09, angL: 0.42, angR: 0.42, lidL: 0.36, lidR: 0.36, low: 0.5, jaw: -0.05, cornerL: -0.09, cornerR: -0.09, lip: 0.07, wide: 0.05, cheek: 0.05 });
-const ROAR = shape({ browL: -0.09, browR: -0.09, angL: 0.5, angR: 0.5, lidL: 0.18, lidR: 0.18, low: 0.35, jaw: 0.34, cornerL: 0, cornerR: 0, lip: 0.12, wide: 0.02, cheek: 0.08 });
+const PROUD = shape({ browL: 0.01, browR: 0.09, angL: 0.16, angR: 0.06, lidL: 0.33, lidR: 0.25, low: 0.25, jaw: -0.05, cornerL: 0, cornerR: 0.07, lip: 0, wide: 0, cheek: 0.02 });
+const CROSS = shape({ browL: -0.1, browR: -0.09, angL: 0.42, angR: 0.42, lidL: 0.28, lidR: 0.28, low: 0.5, jaw: -0.05, cornerL: -0.09, cornerR: -0.09, lip: 0.07, wide: 0.05, cheek: 0.05 });
+const ROAR = shape({ browL: -0.09, browR: -0.09, angL: 0.5, angR: 0.5, lidL: 0.14, lidR: 0.14, low: 0.35, jaw: 0.34, cornerL: 0, cornerR: 0, lip: 0.12, wide: 0.02, cheek: 0.08 });
 const SHOCK = shape({ browL: 0.17, browR: 0.2, angL: -0.3, angR: -0.3, lidL: 0, lidR: 0, low: 0, jaw: 0.26, cornerL: -0.06, cornerR: -0.06, lip: 0.02, wide: -0.14, cheek: 0 });
-const SHAME = shape({ browL: 0.1, browR: 0.12, angL: -0.5, angR: -0.5, lidL: 0.26, lidR: 0.26, low: 0.5, jaw: -0.05, cornerL: -0.13, cornerR: -0.13, lip: -0.03, wide: -0.14, cheek: 0.05, blush: 1 });
+const SHAME = shape({ browL: 0.1, browR: 0.12, angL: -0.5, angR: -0.5, lidL: 0.2, lidR: 0.2, low: 0.5, jaw: -0.05, cornerL: -0.13, cornerR: -0.13, lip: -0.03, wide: -0.14, cheek: 0.05, blush: 1 });
 const STRAIN = shape({ browL: -0.08, browR: -0.08, angL: 0.15, angR: 0.15, lidL: 0.92, lidR: 0.92, low: 1, jaw: -0.05, cornerL: 0.02, cornerR: 0.02, lip: 0.1, wide: 0.13, cheek: 0.1, blush: 0.75 });
-const GRIN = shape({ browL: -0.03, browR: 0.17, angL: 0.4, angR: 0.12, lidL: 0.5, lidR: 0.3, low: 0.6, jaw: -0.04, cornerL: 0.2, cornerR: 0.24, lip: 0.08, wide: 0.13, cheek: 0.12 });
+const GRIN = shape({ browL: -0.03, browR: 0.17, angL: 0.4, angR: 0.12, lidL: 0.39, lidR: 0.23, low: 0.6, jaw: -0.04, cornerL: 0.2, cornerR: 0.24, lip: 0.08, wide: 0.13, cheek: 0.12 });
 const OUCH = shape({ browL: 0.06, browR: 0.06, angL: -0.4, angR: -0.4, lidL: 1, lidR: 1, low: 1, jaw: 0.3, cornerL: -0.04, cornerR: -0.04, lip: 0.1, wide: 0.1, cheek: 0.12 });
-const SAD = shape({ browL: 0.08, browR: 0.1, angL: -0.45, angR: -0.45, lidL: 0.3, lidR: 0.3, low: 0.1, jaw: -0.04, cornerL: -0.12, cornerR: -0.12, lip: -0.02, wide: -0.08 });
+const SAD = shape({ browL: 0.08, browR: 0.1, angL: -0.45, angR: -0.45, lidL: 0.23, lidR: 0.23, low: 0.1, jaw: -0.04, cornerL: -0.12, cornerR: -0.12, lip: -0.02, wide: -0.08 });
 const SQUEEZE = shape({ lidL: 1, lidR: 1, low: 1, browL: -0.09, browR: -0.09, angL: 0.1, angR: 0.1, cheek: 0.12, lip: 0.05, wide: 0.06 });
-const SMUG = shape({ browL: 0.1, browR: 0.16, angL: 0.05, angR: -0.05, lidL: 0.6, lidR: 0.55, low: 0.3, jaw: -0.05, cornerL: 0.13, cornerR: 0.16, lip: 0.03, wide: 0.08, cheek: 0.1 });
+const SMUG = shape({ browL: 0.1, browR: 0.16, angL: 0.05, angR: -0.05, lidL: 0.47, lidR: 0.43, low: 0.3, jaw: -0.05, cornerL: 0.13, cornerR: 0.16, lip: 0.03, wide: 0.08, cheek: 0.1 });
 
 const LOW = 0.66; // how far it lowers its head to charge
 export const STUCK = 2.45, ROUND_ABOUT = 2.8; // upside down, horns in the grass, face to the player
 
 /** What a pose needs to know besides the act. */
-export type Cue = { t: number; len: number; clock: number; stage: number; fake: boolean; angry: boolean; /** Counts the pauses, so that each has its own little act. */ turn: number; /** The first pause after a hit. */ worry: boolean };
+export type Cue = { t: number; len: number; clock: number; stage: number; fake: boolean; angry: boolean; /** Counts the pauses, so that each has its own little act. */ turn: number; /** The first pause after a hit. */ worry: boolean; /** The side to which it moves: -1 or 1. */ way: number; };
 
 function idle(p: Pose, c: Cue): void {
   const { t, clock } = c;
@@ -130,10 +130,12 @@ function hurt(p: Pose, c: Cue): void {
   const look = ramp(t, 0.6, 0.75); p.eyeY = 0.5 * look; p.eyeX = (c.stage === 2 ? 0.35 : -0.35) * look; use(p, SAD, last ? 0 : ramp(t, 0.85, 1.05)); p.gap1 = (c.stage === 1 ? 0.3 : 0.1) * Math.exp(-t * 5) * (0.6 + 0.4 * Math.cos(t * 24)); p.gap2 = (c.stage >= 2 ? 0.3 : 0) * Math.exp(-t * 5) * (0.6 + 0.4 * Math.cos(t * 24));
 }
 
+/** It misses: it brakes with its whole belly and slides past sideways, eyes wide, while its horns want to go on. `way` is -1 or 1. */
 function miss(p: Pose, c: Cue): void {
-  // It brakes too late: thrown back upright, horns still going, eyes wide.
-  const { t } = c, up = over(t, 0, 0.3, 2.2); p.pitch = (LOW + 0.62) * (1 - up) - 0.62 * up + 0.45 * ramp(t, 0.45, 0.8); p.tall = 1 + 0.12 * hump(t, 0, 0.35) - 0.1 * hump(t, 0.3, 0.7); p.hornFwd = 0.5 * Math.exp(-t * 4) * Math.cos(t * 13); p.roll = 0.42 * ring(t, 11, 2.2); p.bendX = 0.4 * ring(t - 0.05, 11, 2.2); p.hornIn = -0.4 * up; p.heat = 1 - ramp(t, 0, 0.3);
-  p.z = -0.4 * up; use(p, SHOCK); p.gaze = 0; p.eyeX = 0.5 * Math.sin(t * 11); p.shake = 0.3 * Math.exp(-t * 4);
+  const { t, way } = c, k = clamp(t / Math.max(0.3, c.len)), lean = over(t, 0, 0.22, 1.6) * (1 - ramp(k, 0.8, 1)), wob = ring(t, 15, 2.4);
+  p.face = 0.3; p.spin = -0.62 * way * lean; p.roll = 0.42 * way * lean + 0.12 * wob; p.pitch = 0.3 * (1 - lean) - 0.12 * lean; p.bendX = -0.5 * way * lean + 0.2 * wob; p.bendZ = -0.1;
+  p.tall = 1 - 0.1 * lean + 0.04 * wob; p.fat = 0.06 * lean; p.hornFwd = 0.35 * Math.exp(-t * 5) - 0.5 * lean; p.hornIn = -0.1 * lean; p.hornL = 0.2 * wob - (way < 0 ? 0.95 * lean : 0); p.hornR = 0.2 * wob - (way > 0 ? 0.95 * lean : 0); // the upper horn flops down p.heat = 1 - ramp(t, 0, 0.25);
+  use(p, SHOCK); p.browL = p.browR = 0.2; p.jaw = 0.24 + 0.05 * Math.sin(t * 34); p.gaze = 0.8; p.eyeX = 0.3 * way; p.shake = 0.4 * lean;
 }
 
 function back(p: Pose, c: Cue): void {
@@ -149,10 +151,11 @@ function fake(p: Pose, c: Cue): void {
   p.tall = 1 + 0.06 * ha - 0.03; p.fat = 0.05 * (1 - ha); p.jaw = 0.2 * ha; p.browL = 0.1 * ha; p.y = 0.15 * ha; p.gaze = 1;
 }
 
-export const HATCH = { hush: 0.8, top: 1.12, peek: 1.3, apart: 2.05, sneeze: 3.15, off: 3.75 };
+/** The chick is near and large from `apart` + 0.35 to `off`: it looks at the player, sneezes, waves, and is gone. */
+export const HATCH = { hush: 0.8, top: 1.12, peek: 1.28, apart: 1.75, sneeze: 2.85, wave: 3.25, off: 4.3 };
 function out(p: Pose, c: Cue): void {
   // Everything stands still. Its eyes go to one side and to the other. Then it knows.
-  const { t } = c, quake = ramp(t, 0.5, HATCH.top); p.face = 1; p.pitch = -0.05; p.gaze = 0; use(p, SHOCK, 0.7); p.jaw = -0.03; p.wide = -0.12; p.eyeX = 0.5 * ramp(t, 0.18, 0.26) - 1.0 * ramp(t, 0.42, 0.5) + 0.5 * ramp(t, 0.66, 0.72); p.eyeY = 0.45 * ramp(t, 0.66, 0.74);
+  const { t } = c, quake = ramp(t, 0.42, HATCH.top); p.face = 1; p.pitch = -0.05; p.gaze = 0; use(p, SHOCK, 0.7); p.jaw = -0.03; p.wide = -0.12; p.eyeX = 0.4 * ramp(t, 0.12, 0.2) - 0.8 * ramp(t, 0.34, 0.42) + 0.4 * ramp(t, 0.55, 0.61); p.eyeY = 0.4 * ramp(t, 0.55, 0.62);
   p.shake = 1.1 * quake; p.tall = 1 - 0.05 * quake; p.fat = 0.07 * quake; p.gap1 = 0.12 * quake; p.gap2 = 0.12 * quake; use(p, SQUEEZE, ramp(t, HATCH.top - 0.06, HATCH.top));
 }
 

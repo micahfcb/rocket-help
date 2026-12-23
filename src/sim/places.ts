@@ -1,11 +1,13 @@
 /**
- * The register of finished places. Only what is listed here can be reached: the map, the picture and the tests ask
- * `finished()`. To add a place, write its files and add one line. See README.md.
+ * The register of places. `PLACES` holds all that are written: the rules, the balance table and the tests can play them.
+ * `OPEN` holds the published ones: only they can be reached on the map. See README.md.
  */
 import type { Found, PlaceDef, PlaceId, Power } from "../contract.ts";
 import type { BossRules } from "./bosses/boss.ts";
 import type { Beat } from "./phases/climb-plan.ts";
 import type { HideRules } from "./hiding.ts";
+import type { Gentle } from "./tuning.ts";
+import { iceRules } from "./places/ice.ts";
 import { pinkRules } from "./places/pink.ts";
 
 export type PlaceRules = {
@@ -19,6 +21,8 @@ export type PlaceRules = {
   /** Seconds until a fire grows by one size. */
   growEvery: number;
   hiding: HideRules;
+  /** More hearts, water and time than the normal numbers in tuning.ts. */
+  gentle?: Gentle;
   /** Powers in the order in which this place likes to offer them. The first two that the player does not have. */
   offers: Power[];
 };
@@ -28,10 +32,17 @@ export const ORDER: PlaceId[] = ["pink", "ice", "belly", "gift", "houses", "p6",
 
 const PLACES: Partial<Record<PlaceId, PlaceRules>> = {
   pink: pinkRules,
+  ice: iceRules,
 };
 
-export const finished = (): PlaceId[] => ORDER.filter((id) => PLACES[id]);
-export const isFinished = (id: PlaceId) => PLACES[id] !== undefined;
+/** Published. To publish a place, add it here when its picture and its sound are ready too. */
+const OPEN = new Set<PlaceId>(["pink"]);
+
+export const finished = (): PlaceId[] => ORDER.filter((id) => OPEN.has(id) && PLACES[id]);
+/** All places that have rules, also the ones that are not published. */
+export const written = (): PlaceId[] => ORDER.filter((id) => PLACES[id]);
+/** Opens a written place that is not published. Only the development server calls it (App.tsx, ?place=). */
+export function openForTests(id: PlaceId) { if (PLACES[id]) OPEN.add(id); }
 export function placeRules(id: PlaceId): PlaceRules {
   const p = PLACES[id];
   if (!p) throw new Error(`The place "${id}" is not finished`);

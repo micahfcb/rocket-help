@@ -1,0 +1,133 @@
+// Pointing, with the real camera and the real ray: a sloppy finger taps the picture 60 pixels beside a thing, and the rocket goes there.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Input, LevelState, V3 } from "../src/contract.ts";
+import { STEP } from "../src/contract.ts";
+import { createPointer } from "../src/game/pointer.ts";
+import { createEye, spaceOf, type SpaceName } from "../src/scene/camera.ts";
+import { createPick } from "../src/scene/pick.ts";
+import { surfacePoint } from "../src/sim/ground.ts";
+import { dist } from "../src/sim/math.ts";
+import { createRnd } from "../src/sim/rng.ts";
+import { Vector3 } from "three";
+import { at, has, press } from "./help/sim.ts";
+import { PRESENT_TIME } from "../src/sim/tuning.ts";
+
+const W = 1280, H = 800;
+function screen(from: Parameters<typeof at>[0], seed = 7) {
+  const g = at(from, {}, seed), s = g.s, def = g.w.rules.def, eye = createEye(), pick = createPick(), v = new Vector3(); let space: SpaceName = "climb";
+  eye.camera.aspect = W / H;
+  const look = () => { space = spaceOf(s.phase, space); eye.place(s, def, STEP, false); eye.camera.updateMatrixWorld(); };
+  const scene = { pick: (x: number, y: number, reach?: number) => (reach ? pick.thing(x, y, reach, eye.camera, space, s, def) : null) ?? pick.at(x, y, eye.camera, space, s, def) };
+  const project = (p: V3): [number, number] | null => { v.set(...p).project(eye.camera); return v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1 ? null : [v.x / 2 + 0.5, 0.5 - v.y / 2]; };
+  const pointer = createPointer({ ...scene, project }, s), all: ReturnType<typeof g.level.step> = [];
+  const step = (finger: Parameters<typeof pointer>[1], more: Partial<Input> = {}) => { look(); const ev = g.level.step(pointer(press(more), finger, true)); all.push(...ev); return ev; };
+  /** Where a place is on the screen, in pixels. */
+  const px = (p: V3, up = 0): [number, number] | null => { look(); const l = Math.hypot(...p); v.set(p[0], p[1], p[2]); if (space === "globe") v.multiplyScalar(1 + up / l); else v.y += up; v.project(eye.camera); return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? [(v.x / 2 + 0.5) * W, (0.5 - v.y / 2) * H] : null; };
+  const tap = (x: number, y: number) => { step({ x, y, moved: 0, down: true, pressed: true, tapped: false }); for (let i = 0; i < 6; i++) step({ x, y, moved: 3, down: true, pressed: false, tapped: false }); step({ x, y, moved: 3, down: false, pressed: false, tapped: true }); step(null); };
+  const wait = (seconds: number, stop: () => boolean = () => false, more: Partial<Input> = {}) => { for (let i = 0; i < seconds * 60; i++) { if (stop()) return i / 60; step(null, more); } return stop() ? seconds : Infinity; };
+  return { ...g, step, px, tap, wait, all, under: (x: number, y: number) => { look(); return scene.pick(x / W, y / H); } };
+}
+const nearest = (s: LevelState) => Math.min(...s.fires.filter((f) => f.size > 0).map((f) => dist(f.pos, s.rocket.pos)));
+
+test("tap a fire, a little beside it: the rocket is there in under 4 s, and water puts it out", () => {
+  let most = 0, tries = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = screen("arrive", seed), rnd = createRnd(seed); g.wait(4, () => g.s.phase === "planet"); g.wait(0.6);
+    const seen = g.s.fires.map((f) => ({ f, at: g.px(f.pos, f.size * 0.5) })).filter((x) => x.at); assert.ok(seen.length, "a fire is in the first view");
+    const { f, at: [x, y] } = seen[seed % seen.length] as { f: LevelState["fires"][number]; at: [number, number] }, a = rnd.range(0, 6.3), off = rnd.range(0, 60);
+    g.tap(x + Math.cos(a) * off, y + Math.sin(a) * off); tries++;
+    if (g.s.goal?.kind !== "fire") { g.tap(x, y); }
+    const goal = g.s.goal!; assert.equal(goal.kind, "fire", `seed ${seed}`);
+    const mine = g.s.fires.find((q) => q.id === goal.id)!;
+    const took = g.wait(6, () => dist(mine.pos, g.s.rocket.pos) < 8.4); most = Math.max(most, took);
+    g.s.tank = 1; assert.ok(g.wait(9, () => mine.size === 0, { water: true }) < 9, `seed ${seed}: size ${mine.size}`); assert.ok(f);
+  }
+  assert.ok(most < 4, `the slowest took ${most} s`);
+});
+
+test("tap the cave when nothing burns outside: the rocket is in it in under 5 s, also with a bad aim", () => {
+  let most = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = screen("arrive", seed), rnd = createRnd(seed); g.wait(4, () => g.s.phase === "planet");
+    // The rocket has just put out the last fire, somewhere near the cave.
+    const o = (g.w.own.globe as { orbit: { dir: V3 } }).orbit, to = g.w.rules.def.fires[2].dir; o.dir = [...to];
+    for (const f of g.s.fires) f.size = 0; g.wait(2);
+    const spot = g.px(g.s.opening!.pos, 1); assert.ok(spot, "the view has turned to the cave");
+    const a = rnd.range(0, 6.3); g.tap(spot[0] + Math.cos(a) * 45, spot[1] + Math.sin(a) * 45); most = Math.max(most, g.wait(7, () => g.s.phase === "enter" || g.s.phase === "inside"));
+  }
+  assert.ok(most < 5, `the slowest took ${most} s`);
+});
+
+test("tap the cave while something burns: it flies there and says why it stays shut", () => {
+  const g = screen("arrive"); g.wait(4, () => g.s.phase === "planet"); g.level.step(press({ tap: g.s.opening!.pos })); assert.equal(g.s.goal!.kind, "cave"); assert.equal(g.s.why, "fires"); g.wait(3); assert.equal(g.s.why, null); assert.equal(g.s.phase, "planet");
+});
+
+test("hold: the rocket goes under the finger and stops there without going past it", () => {
+  const g = screen("arrive"); g.wait(4, () => g.s.phase === "planet"); for (const f of g.s.fires) f.size = 0; g.wait(2);
+  const goal = g.s.rocket.pos.map((x) => x) as V3; void goal;
+  const x = 760, y = 330; let gone = 0; const from = g.s.rocket.pos; for (let i = 0; i < 40; i++) g.step({ x, y, moved: 0, down: true, pressed: i === 0, tapped: false }); gone = dist(from, g.s.rocket.pos); assert.ok(gone > 3, `it flew ${gone} m`);
+  g.wait(1); const stop = g.s.rocket.pos; g.wait(1); assert.ok(dist(stop, g.s.rocket.pos) < 0.1, "it stays after letting go");
+});
+test("hold: a resting finger, also at the side, brings the rocket over the place that it points at", () => {
+  for (const [x, y] of [[640, 300], [900, 420], [1100, 480], [330, 420], [200, 520], [980, 330]] as const) {
+    const g = screen("arrive"); g.wait(4, () => g.s.phase === "planet"); for (const f of g.s.fires) f.size = 0; g.wait(2);
+    const p = g.under(x, y)!, off = () => { const r = g.s.rocket.pos; return Math.acos(Math.min(1, (r[0] * p[0] + r[1] * p[1] + r[2] * p[2]) / Math.hypot(...r) / Math.hypot(...p))) * 16; }, from = off(); let least = 99;
+    for (let i = 0; i < 180; i++) { g.step({ x, y, moved: 0, down: true, pressed: false, tapped: false }); least = Math.min(least, off()); } assert.ok(least < Math.max(1.6, from * 0.25), `finger ${x},${y}: ${least.toFixed(1)} m beside it`);
+  }
+});
+test("tap on plain ground: it flies there, stops, and does not overshoot", () => {
+  const g = screen("arrive"); g.wait(4, () => g.s.phase === "planet"); for (const f of g.s.fires) f.size = 0; g.s.rocket.pos; g.wait(2);
+  const p = surfacePoint(g.w.rules.def, g.w.rules.def.kids[0].dir); g.level.step(press({ tap: p })); let least = 99, last = 99, back = 0;
+  g.wait(5, () => { const d = Math.acos(Math.min(1, (g.s.rocket.pos[0] * p[0] + g.s.rocket.pos[1] * p[1] + g.s.rocket.pos[2] * p[2]) / Math.hypot(...g.s.rocket.pos) / Math.hypot(...p))) * 16; least = Math.min(least, d); back = Math.max(back, d - least); last = d; return false; });
+  assert.ok(last < 0.9, `${last} m away`); assert.ok(back < 0.4, `overshoot ${back} m`); assert.equal(g.s.goal, null);
+});
+
+test("fight and climb: the rocket comes to the finger within half a second, and to a tapped thing", () => {
+  const g = screen("boss"); g.s.rocket.safe = 99; for (const [x, y] of [[400, 300], [800, 500], [640, 420]] as const) {
+    for (let i = 0; i < 45; i++) g.step({ x, y, moved: 99, down: true, pressed: false, tapped: false });
+    const at = g.px(g.s.rocket.pos); if (Math.abs(g.s.rocket.pos[0]) < 8.9 && Math.abs(g.s.rocket.pos[1]) < 4.9) assert.ok(at && Math.hypot(at[0] - x, at[1] - (y - 72)) < 30, `finger ${x},${y}, rocket ${at}`);
+  }
+  const c = screen("climb"); assert.ok(c.wait(8, () => c.s.things.some((t) => t.kind === "wheel" && t.pos[1] - c.s.rocket.pos[1] < 16 && t.pos[1] > c.s.rocket.pos[1] + 9)) < 8);
+  const spot = c.px(c.s.things.find((t) => t.kind === "wheel")!.pos)!; c.tap(...spot); c.wait(3); assert.ok(c.s.slots.some((q) => q?.kind === "wheel"), "the tapped wheel is caught");
+});
+
+test("flames are a soft wall: a finger held on a fire never burns the rocket", () => {
+  const g = screen("arrive"); g.wait(4, () => g.s.phase === "planet"); const f = g.s.fires[0]; f.size = 5;
+  let least = 99; for (let i = 0; i < 420; i++) { g.level.step(press({ touch: true, at: f.pos })); least = Math.min(least, nearest(g.s)); } assert.ok(least > 4, `${least}`); assert.ok(!has(g.all, "hurt")); assert.equal(g.s.hearts, 5);
+});
+
+test("the party: the rocket flies home by itself, and the village is in the picture", () => {
+  const g = screen("presents"); g.s.t = PRESENT_TIME - 0.1; g.wait(8, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift");
+  for (let i = 0; i < 5; i++) { g.wait(1.5); const def = g.w.rules.def, houses = def.houses.filter((h) => g.px(surfacePoint(def, h.dir), 0.8)).length, kids = def.kids.filter((k) => g.px(surfacePoint(def, k.dir), 0.5)).length; assert.ok(houses >= 4 && kids >= 5, `${houses} houses, ${kids} children`); }
+});
+
+test("the egg's face is clear of the rocks in every sign and after every miss, for both hands, and under 35% of the height", () => {
+  for (const side of ["right", "left"] as const) for (const aspect of [1.6, 1.33, 2.1]) for (const px of [-8, -5, -2, 0, 3, 5, 8]) for (const py of [-4, -1, 3]) {
+    const g = at("boss"), s = g.s, eye = createEye(), v = new Vector3(); eye.camera.aspect = aspect; eye.setSide(side); s.rocket.safe = 999;
+    const spot = (x: number, y: number, z: number) => { v.set(x, y, z).project(eye.camera); return [v.x * aspect, v.y] as const; };
+    const clear = (what: string) => {
+      eye.place(s, g.w.rules.def, STEP, false); eye.camera.updateMatrixWorld();
+      const [x, y, z] = s.boss!.pos, mid = spot(x, y, z), top = spot(x, y + 2.5, z + 1), low = spot(x, y - 2.5, z + 1), tall = (top[1] - low[1]) / 2;
+      assert.ok(tall < 0.35, `${what}: ${(tall * 100).toFixed(0)}% of the height`);
+      // The face is the middle of the shell: from the brow to the chin.
+      const half = spot(x + 1.5, y, z + 1.5)[0] - mid[0], chin = spot(x, y - 1.7, z + 1.5)[1], brow = spot(x, y + 1, z + 1.5)[1];
+      for (const t of s.things) {
+        if (t.kind !== "land" || t.skin !== 1) continue;
+        const c = spot(...t.pos), r = spot(t.pos[0] + t.r, t.pos[1], t.pos[2])[0] - c[0], dx = Math.max(0, Math.abs(c[0] - mid[0]) - half), dy = Math.max(0, chin - c[1], c[1] - brow);
+        assert.ok(Math.hypot(dx, dy) > r * 0.95, `${what}, ${side}, rocket ${px},${py}: a rock covers the face`);
+      }
+    };
+    let signs = 0, misses = 0;
+    for (let i = 0; i < 60 * 25 && misses < 2; i++) {
+      const b = s.boss!, dodge = b.act === "attack" || (b.act === "sign" && b.v.locked);
+      // It stands here until the place is chosen, and then flees upward or sideways, so that the charge misses.
+      const x = dodge ? (b.v.tx > 0 ? b.v.tx - 6 : b.v.tx + 6) : px, y = py; if (dodge) for (const t of s.things) if (t.kind === "land" && Math.abs(t.pos[0] - b.v.tx) < 3.2) b.v.ty = 4;
+      const was = b.act, len = b.len; g.level.step(press({ touch: true, at: [x, y, 0] })); s.hearts = 5; s.rocket.safe = 9;
+      if (s.boss!.act === "sign" && s.boss!.t > 0.4) { clear("sign"); signs++; }
+      if (was === "miss" && s.boss!.act === "miss" && s.boss!.t > len - 0.35) clear("miss");
+      if (was === "miss" && s.boss!.act !== "miss") misses++;
+    }
+    assert.ok(signs > 30 && misses > 0, `${px},${py}: ${signs} signs, ${misses} misses`);
+  }
+});

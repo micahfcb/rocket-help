@@ -5,6 +5,7 @@ import {
 } from "three";
 import { ARENA_X, GLOBE_R, type LevelState, type PlaceDef, type SceneApi, type V3 } from "../../contract.ts";
 import { createEye, spaceOf, type SpaceName } from "../../scene/camera.ts";
+import { createPick } from "../../scene/pick.ts";
 import { CAVE_FLOOR, TUNNEL_R, caveZ, tunnelCentre } from "../../sim/cave.ts";
 import { groundHeight, overLake, surfacePoint } from "../../sim/ground.ts";
 import { LAND_BIG } from "../../sim/phases/climb-plan.ts";
@@ -46,7 +47,7 @@ export function createPlainScene(canvas: HTMLCanvasElement): SceneApi {
     o.visible = true; if (p instanceof Vector3) o.position.copy(p); else o.position.set(...p); o.scale.set(...s);
     if (up) o.quaternion.setFromUnitVectors(Y, v.set(...up)); return o;
   };
-  let place: PlaceDef = placeRules("pink").def, space: SpaceName = "climb", time = 0;
+  let place: PlaceDef = placeRules("pink").def, space: SpaceName = "climb", time = 0, last: LevelState | null = null; const finger = createPick();
 
   const build = (def: PlaceDef) => {
     place = def; for (const g of Object.values(worlds)) g.clear();
@@ -74,7 +75,7 @@ export function createPlainScene(canvas: HTMLCanvasElement): SceneApi {
   return {
     async prepare(setup, progress) { build(placeRules(setup.place).def); progress?.(1); },
     render(prev, now, alpha, dt) {
-      time += dt; const s = now, next = spaceOf(s.phase, space); if (next !== space) { space = next; eye.cut(); }
+      time += dt; last = now; const s = now, next = spaceOf(s.phase, space); if (next !== space) { space = next; eye.cut(); }
       for (const [k, g] of Object.entries(worlds)) g.visible = k === space;
       scene.fog = space === "inside" ? new Fog("#0a0a12", 8, 46) : null; (scene.background as Color).set(space === "inside" ? "#0a0a12" : s.party > 0 ? "#6a90b8" : "#20242e");
       const cut = prev.phase !== s.phase, mixV = (a: V3, b: V3) => (cut ? v.set(...b) : v.set(...a).lerp(u.set(...b), alpha)), r = s.rocket;
@@ -89,6 +90,7 @@ export function createPlainScene(canvas: HTMLCanvasElement): SceneApi {
         show("fire", cone, "fire", v.set(...f.pos).addScaledVector(u.set(...n), tall / 2), [0.4 + f.size * 0.3, tall, 0.4 + f.size * 0.3], n);
         if (f.wet > 0.1 || f.miss > 0.3) for (let i = 0; i < 4; i++) { const k = (time * 1.4 + i / 4) % 1; show("steam", ball, "mark", v.set(...f.pos).addScaledVector(u.set(...n), 0.5 + k * 5 + (f.miss > 0.3 ? 2 : 0)), Array(3).fill((f.miss > 0.3 ? 0.15 : 0.5) * (1.2 - k)) as V3); }
       }
+      if (s.goal) show("goal", ring, "aim", s.goal.pos, [1.5, 1.5, 1.5]);
       const op = space === "globe" ? s.opening : null;
       smoke.forEach((o, i) => { o.visible = !!op && op.smoke > 0.05; if (op) { const k = (time * 0.35 + i / 7) % 1; o.position.set(...op.pos).addScaledVector(u.set(...op.normal), 1 + k * 13 * op.smoke); o.scale.setScalar((0.5 + k * 1.4) * op.smoke); } });
       for (const t of s.things) {
@@ -122,6 +124,7 @@ export function createPlainScene(canvas: HTMLCanvasElement): SceneApi {
     },
     event(ev) { if (ev.e === "hurt") eye.kick(0.5, 1); if (ev.e === "bossHit") eye.kick(1, 0.7); },
     project(p) { v.set(...p).project(eye.camera); return v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1 ? null : [v.x / 2 + 0.5, 0.5 - v.y / 2]; },
+    pick(x, y, reach) { return (reach && last ? finger.thing(x, y, reach, eye.camera, space, last, place) : null) ?? finger.at(x, y, eye.camera, space, last, place); },
     resize(w, h, ratio) { renderer.setPixelRatio(Math.min(ratio, 2)); renderer.setSize(w, h, false); eye.camera.aspect = w / h; eye.camera.updateProjectionMatrix(); },
     setTier() {}, setCalm() {}, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: 0, programs: 0 }), dispose() { renderer.dispose(); },
   };

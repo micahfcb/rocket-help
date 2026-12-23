@@ -54,7 +54,11 @@ export type Learned = Partial<Record<Hint, boolean>>;
 // ------------------------------------------------------------ play
 
 /** Held controls. The HUD changes this object in place. The loop only reads it. */
-export type Buttons = { water: boolean; fire: boolean; slots: [boolean, boolean, boolean]; launch: boolean };
+export type Buttons = {
+  water: boolean; fire: boolean; slots: [boolean, boolean, boolean]; launch: boolean;
+  /** The sign at the edge was tapped: the thing that it shows. The controls send it once as `Input.tap` and set it back to null. */
+  tap?: V3 | null;
+};
 export const noButtons = (): Buttons => ({ water: false, fire: false, slots: [false, false, false], launch: false });
 
 export type HudHandle = {

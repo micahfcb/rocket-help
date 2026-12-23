@@ -3,6 +3,7 @@ import { STEP } from "../../contract.ts";
 import { pink } from "../../places/pink.ts";
 import { createLevel } from "../../sim/level.ts";
 import { createPlayer, type PlayerName } from "../../sim/players/players.ts";
+import { LEAP_SIGN, LEAP_TIME } from "../../sim/tuning.ts";
 import { clamp01 } from "../scale.ts";
 import { fireAt, lake, still } from "./state.ts";
 
@@ -52,21 +53,26 @@ function busy(): Scene {
   } };
 }
 
-/** A fire that announces itself: a leap to its spark, or a flame that its neighbour lights again. Times as in src/sim/tuning.ts. */
-function announce(way: "leap" | "group", water = false): Scene {
-  const s = still(), source = pink.fires.findIndex((f) => f.way?.kind === way), f: Fire = { ...fireAt(way === "leap" ? 1.5 : 1.6), source, breath: 0 }, other: Fire = { ...fireAt(way === "leap" ? 1 : 0, 1), id: 2, source };
-  s.fires = [f, other]; s.jet.to = [0, -4, 15.5]; s.jet.hit = [0, 0, 1];
-  let done = false;
-  return { seconds: 5.5, state: s, quiet: !water, step(t) {
+/** A fire that leaps to its spark. */
+function announce(water = false): Scene {
+  const s = still(), source = pink.fires.findIndex((f) => f.way?.kind === "leap"), f: Fire = { ...fireAt(1.5), source, breath: 0 }, spark: Fire = { ...fireAt(1, 1), id: 2, source };
+  s.fires = [f, spark]; s.jet.to = [0, -4, 15.5]; s.jet.hit = [0, 0, 1];
+  return { seconds: 3.6 + LEAP_SIGN, state: s, quiet: !water, step(t) {
     s.jet.on = water; s.jet.pressure = water ? 1 : 0;
-    const k = clamp01((t - 1) / 1.9); f.breath = k < 1 ? k * k * (3 - 2 * k) : 0;
-    if (way === "leap" && k === 1) f.pos = [0, 5 - 4 * clamp01((t - 2.9) / 0.75), 16];
-    if (done || t < (way === "leap" ? 3.65 : 2.9)) return [];
-    done = true;
-    if (way === "leap") s.fires = [f]; else other.size = 0.6;
-    return [{ e: "fireFed", id: way === "leap" ? 1 : 2, pos: f.pos }];
+    const k = clamp01((t - 1) / LEAP_SIGN), fly = clamp01((t - 1 - LEAP_SIGN) / LEAP_TIME);
+    f.breath = k < 1 ? k * k * (3 - 2 * k) : 0; f.pos = [0, 5 - 4 * fly, 16];
+    if (fly < 1 || s.fires.length === 1) return [];
+    s.fires = [f];
+    return [{ e: "fireFed", id: 1, pos: f.pos }];
   } };
 }
+
+/** One event at 1 s, in the fight or at the fires, with the music and the engine around it. */
+function once(e: Ev, change: (s: LevelState) => void = () => {}, seconds = 4): Scene {
+  const s = still(); s.opening = null; change(s);
+  return { seconds, state: s, step: (t) => (t >= 1 && t < 1 + STEP ? [e] : []) };
+}
+const fight = (s: LevelState) => { s.phase = "boss"; s.boss = { id: "egg", pos: [0, 0, -9], nose: [0, 0, 1], act: "open", t: 0, len: 5, stage: 0, v: {} }; };
 
 /** A real level by the real rules, with a scripted player. */
 export function level(name: PlayerName = "average", seed = 3, seconds = 200): Scene {
@@ -80,7 +86,13 @@ export function level(name: PlayerName = "average", seed = 3, seconds = 200): Sc
 export const SCENES: Record<string, () => Scene> = {
   "water on the root": () => spray("root", 7.5), "water on the tips": () => spray("tips", 5), "water on ground": () => spray("ground", 4.5), "water on a lake": () => spray("lake", 4.5),
   "a big fire": () => spray("none", 5), "tank runs dry, then fills": tank, "busiest moment": busy,
-  "a fire leaps": () => announce("leap"), "a fire leaps, with water and music": () => announce("leap", true), "a flame is lit again": () => announce("group"),
+  "a fire leaps": () => announce(), "a fire leaps, with water and music": () => announce(true), 
+  "the rocket is hurt": () => once({ e: "hurt", by: "horns", pos: [0, 0, 0] }, fight), "the boss is hurt": () => once({ e: "bossHit", tool: "wheel", stage: 1, pos: [0, 0, 0] }, fight), "the fight alone": () => once({ e: "refill", full: false }, fight),
+  "the last heart": () => once({ e: "refill", full: false }, (s) => { fight(s); s.hearts = 1; }, 8),
+  "catch a wheel": () => once({ e: "pickup", kind: "wheel", pos: [0, 0, 0] }), "catch a star": () => once({ e: "pickup", kind: "star", pos: [0, 0, 0] }), "catch an ornament": () => once({ e: "pickup", kind: "ornament", pos: [0, 0, 0] }), "catch land": () => once({ e: "pickup", kind: "land", pos: [0, 0, 0] }),
+  "tap a fire": () => once({ e: "goal", kind: "fire", pos: [0, 0, 0] }), "catch a heart": () => once({ e: "heal", pos: [0, 0, 0] }), "fire on fire": () => once({ e: "fireFed", id: 1, pos: [0, 0, 0] }, (s) => { s.fires = [fireAt(3)]; s.jet.on = true; s.jet.kind = "fire"; s.jet.pressure = 1; }),
+  "the cave calls": () => once({ e: "refill", full: false }, (s) => { s.opening = { pos: [0, 12, 11], normal: [0, 0.7, 0.7], smoke: 1, open: 1 }; }, 9),
+  "no cave": () => once({ e: "refill", full: false }, () => {}, 9),
   "a level that is lost": () => level("masher", 2, 150),
   "whole level, by a scripted player": () => level(),
 };

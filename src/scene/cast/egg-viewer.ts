@@ -36,9 +36,11 @@ function placeOf(act: string, t: number, len: number): V3 {
   const k = Math.min(1, t / len);
   if (act === "attack") return mix(HOME, STUCK, k); if (act === "open") return STUCK; if (act === "hurt") return [STUCK[0], STUCK[1] + 1.5 * k, Math.max(-14, STUCK[2] - 14 * t)];
   if (act === "back") { const s = k * k * (3 - 2 * k), p = mix([STUCK[0], STUCK[1] + 1, -10], HOME, s); p[1] += Math.sin(s * Math.PI) * 4; return p; }
-  if (act === "miss") return [0, -0.5, 1.5 + 1.2 * k]; if (act === "fake") return [HOME[0], HOME[1], HOME[2] + 4.5 * Math.sin(Math.PI * k)]; if (act === "out") return [0, 0.5, -9]; return HOME;
+  if (act === "miss") { const s = 1 - (1 - k) * (1 - k); return [STUCK[0] + 6 * s, STUCK[1], -4 - 3 * s]; } if (act === "fake") return [HOME[0], HOME[1], HOME[2] + 4.5 * Math.sin(Math.PI * k)]; if (act === "out") return [0, 0.5, -9]; return HOME;
 }
 const calls = { n: 0, tris: 0 };
+/** The same view as the boss fight in src/scene/camera.ts, without the shift for the buttons. */
+function gameEye(r: V3, aspect: number): void { const t = Math.tan((13 * Math.PI) / 180), back = Math.min(48, Math.max(12.5 / (t * aspect), 7.2 / t)); camera.fov = 26; camera.aspect = aspect; camera.updateProjectionMatrix(); camera.position.set(r[0] * 0.125, r[1] * 0.2 + 3.4, back); camera.lookAt(r[0] * 0.125, r[1] * 0.16 + 0.5, -7); }
 
 /** Plays the act from its start, with a little of the act before it, and stops at `t`. */
 function run(egg: EggActor, c: Cell): void {
@@ -54,7 +56,7 @@ async function sheet(o: Sheet): Promise<string> {
   const W = Math.round(w / cw), H = Math.round(h / ch); picture.resize(W, H, 1); setMood(o.mood ?? "boss"); look.uGlobe.value = 0; look.uParty.value.w = 0; const shadow = o.look === "shadow"; if (shadow) scene.add(white); space.group.visible = !shadow; 
   for (const [i, c] of o.cells.entries()) {
     const egg = createEgg(); scene.add(egg.root); run(egg, c); const view = c.view ?? "game";
-    if (view === "game") { camera.fov = 47; const r = c.rocket ?? [-1.5, -1, 0]; camera.position.set(r[0] * 0.62, r[1] * 0.5 + 2.1, 10.6); camera.aspect = W / H; camera.updateProjectionMatrix(); camera.lookAt(r[0] * 0.34, r[1] * 0.3 + 0.9, -9); }
+    if (view === "game") { gameEye(c.rocket ?? [-1.5, -1, 0], W / H); }
     else { const a = ((view.turn ?? 0) * Math.PI) / 180, b = ((view.tilt ?? 0) * Math.PI) / 180, lens = view.lens ?? 30, body = egg.root.children[0].position, at = new Vector3(...(view.at ?? [0, 0.2, 0])).add(body), d = (view.span ?? 7.6) / 2 / Math.tan((lens * Math.PI) / 360); camera.fov = lens; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(d).add(at); camera.lookAt(at); }
     if (shadow) { white.position.copy(camera.position).add(new Vector3(0, 0, -120).applyQuaternion(camera.quaternion)); white.quaternion.copy(camera.quaternion); lightsOff(); rock.visible = false; }
     picture.draw(scene, camera); picture.draw(scene, camera); calls.n = picture.renderer.info.render.calls; calls.tris = picture.renderer.info.render.triangles;
@@ -74,7 +76,7 @@ Object.assign(window, { sheet, strip, calls, ready: true }); label.textContent =
 if (query.has("live")) {
   const egg = createEgg(); scene.add(egg.root); setMood("boss"); picture.resize(innerWidth, innerHeight, devicePixelRatio);
   const acts: [string, number, number][] = [["idle", 1.7, 0], ["sign", 1.9, 0], ["attack", 0.55, 0], ["open", 4, 0], ["hurt", 1.2, 1], ["back", 0.7, 1], ["idle", 1.4, 1], ["sign", 1.8, 1], ["attack", 0.55, 1], ["open", 3.8, 1], ["hurt", 1.2, 2], ["back", 0.7, 2], ["idle", 1.4, 2], ["sign", 1.8, 2], ["attack", 0.55, 2], ["open", 2, 2], ["hurt", 1.2, 3], ["out", 5, 3]];
-  let i = 0, t = 0, old = performance.now(); camera.position.set(0, 2, 10.6); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); camera.lookAt(0, 0.8, -9);
+  let i = 0, t = 0, old = performance.now(); gameEye([0, 0, 0], innerWidth / innerHeight);
   const loop = (time: number) => { const dt = Math.min(0.05, (time - old) / 1000); old = time; t += dt; if (t > acts[i][1]) { t = 0; i = (i + 1) % acts.length; } const [act, len, stage] = acts[i]; rock.visible = act === "open" || act === "attack"; rock.position.set(...ROCK); look.uTime.value += dt; egg.pose({ id: "egg", pos: placeOf(act, t, len), nose: [0, 0, 1], act, t, len, stage, v: {} }, dt, [-1, -1, 0]); picture.draw(scene, camera); requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
 }

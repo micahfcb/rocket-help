@@ -1,4 +1,6 @@
 /** Sound files. One file holds many sounds, and its index (banks/*.ts) says where each one lies. */
+import { asset } from "../asset.ts";
+
 export type Sound = {
   /** Start and length in seconds, for each near-identical version. */
   takes: [number, number][];
@@ -23,7 +25,7 @@ async function read(url: string): Promise<AudioBuffer> {
 
 /** Opus first. AAC for browsers that cannot read it. */
 export async function load(bank: Bank): Promise<Loaded> {
-  const url = (type: string) => new URL(`audio/${bank.file}.${type}`, document.baseURI).href;
+  const url = (type: string) => new URL(asset(`audio/${bank.file}.${type}`), document.baseURI).href;
   const buffer = await read(url("webm")).catch(() => read(url("m4a")));
   // Codecs add a little silence in front, and each browser cuts it differently. The click shows by how much.
   const head = buffer.getChannelData(0).subarray(0, Math.round((bank.mark + 0.09) * RATE));

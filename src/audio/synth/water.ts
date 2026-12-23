@@ -185,13 +185,13 @@ export const water: Recipe[] = [
     },
   },
   {
-    // A fire goes out: it swallows, breathes out, and the last embers tick.
-    name: "fireOut", takes: 2, lufs: -16.5,
+    // A fire goes out: a long, satisfied "pshhh" that sinks, and the last embers tick.
+    name: "fireOut", takes: 2, lufs: -15,
     make(r) {
       const s = 1.9, n = noise(s, r), p = noise(s, r, "pink");
       const x = mix(s,
         [sat(sine(s, geo([0, 500], [0.16, 200]), hit(0.004, 0.3)), 3), 0.45],
-        [gain(band(n, geo([0, 1800], [0.1, 5200], [s, 2300]), 0.6), hit(0.012, 2)), 2],
+        [gain(band(n, geo([0, 1800], [0.07, 5600], [0.5, 4300], [s, 1700]), 0.6), (t) => swell(0.03, 0.16, 1.45)(t) ** 1.5), 2.6],
         // the sigh: breath through a mouth that closes from "ha" to "oo"
         [gain(band(p, geo([0.1, 1150], [0.5, 900], [1.5, 380]), 4), swell(0.32, 0.12, 0.95)), 5],
         [gain(band(p, geo([0.1, 2500], [1.5, 1500]), 5), swell(0.32, 0.1, 0.8)), 1.8],

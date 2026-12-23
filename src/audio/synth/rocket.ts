@@ -70,14 +70,24 @@ export const rocket: Recipe[] = [
     },
   },
   {
-    // A heart is lost: metal crunch, loose parts, and a falling "wah-oh". Clear, not cruel.
-    name: "hurt", lufs: -15,
+    // "Ouch": a dull dent in the hull, and a whistle that falls away. Nothing else in the game falls like this, and nothing in it is bright.
+    name: "hurt", lufs: -12.5,
     make(r) {
-      const s = 1.15, x = mix(s,
-        [gain(high(noise(s, r), 1800), hit(0.0005, 0.05)), 0.8], [sat(sine(s, geo([0, 520], [0.12, 190]), hit(0.002, 0.3)), 3.5), 0.6], [gain(band(noise(s, r), geo([0, 1400], [0.3, 600]), 1), hit(0.001, 0.35)), 1.4],
-        [gain(low(saw(s, geo([0, 466], [0.18, 440], [0.24, 349], [0.7, 311])), 1500, 1.5), lin([0.04, 0], [0.08, 1], [0.2, 0.6], [0.25, 1], [0.7, 0])), 0.32]);
-      for (let k = 0; k < 7; k++) put(x, enamel(r, between(r, 700, 1900), 0.07), 0.1 + k * between(r, 0.05, 0.1), 0.24 - k * 0.025);
-      return fade(room(x, 0.12, 0.7, 0.5, 3500, 0.12), 0, 0.15);
+      const s = 1.05, wob = (t: number) => 1 + 0.02 * Math.sin(2 * Math.PI * 9 * t), fall = geo([0, 1500], [0.12, 1420], [0.95, 390]);
+      const g = lin([0.1, 0], [0.16, 1], [0.5, 0.8], [0.95, 0]);
+      const x = mix(s,
+        [sat(sine(s, geo([0, 420], [0.07, 215], [0.3, 190]), hit(0.002, 0.42)), 3.5), 0.95], [low(gain(noise(s, r), hit(0.0006, 0.07)), 1100), 1.2],
+        [low(enamel(r, 285, 0.3), 1500), 0.8],
+        [sine(s, (t) => fall(t) * wob(t), g), 0.34], [sine(s, (t) => 2 * fall(t) * wob(t), g), 0.06], [gain(band(noise(s, r), fall, 9), g), 0.5]);
+      return fade(room(x, 0.1, 0.6, 0.4, 2800, 0.1), 0, 0.12);
+    },
+  },
+  {
+    // The last heart: two soft warm knocks, like a heart that is calm. It reminds, and never hurries.
+    name: "lastHeart", lufs: -21, note: 64,
+    make: (r) => {
+      const s = 0.95, knock = (n: number) => mix(0.5, [sine(0.5, n, hit(0.018, 0.42)), 1], [sine(0.5, 2 * n, hit(0.014, 0.3)), 0.95], [sine(0.5, 3 * n, hit(0.01, 0.18)), 0.35], [low(gain(noise(0.5, r), hit(0.006, 0.03)), 900), 0.25]);
+      return fade(room(mix(s, [knock(329.6), 1], [knock(277.2), 0.75, 0.32]), 0.18, 0.8, 0.6, 2200, 0.1), 0.004, 0.2);
     },
   },
   {
