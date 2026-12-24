@@ -36,6 +36,8 @@ export type Fx = Omit<FxApi, "fires" | "smoke"> & {
   rainbow(pos: V3): void;
   /** The hidden fire burns blue in its middle. */
   setBlue(on: boolean): void;
+  /** Wet spots dry at once. In the mirror ball the fire moves over the floor, and they would lie behind it as a black trail. */
+  setDry(on: boolean): void;
   /** Optional: laser, gunk, rainbow fire. Other shots are models. */
   shots(list: readonly Shot[]): void;
   /** Optional: dust that rolls over the ground at the start. Call in each frame while the engine blows on the ground. */
@@ -271,6 +273,7 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
       const b = front.start(CELL.bow, p[0], p[1], p[2]); b.size = 3.8; b.from = 0.5; b.life = 0.9; b.glow = 1; b.r = b.g = b.b = 1; b.opacity = 0.7; b.drag = 1; front.add(emit.now);
     },
     setBlue(on) { fires.blue = on; },
+    setDry(on) { water.dries = on ? 0.35 : 7; },
     setSmoke(color) { copy(emit.smoke, color); },
     setCalm(on) { emit.calm = on; applyTier(); },
     clear() { front.clear(); behind.clear(); solids.clear(); fires.clear(); water.clear(); thrower.on = 0; engine.shown = 0; },

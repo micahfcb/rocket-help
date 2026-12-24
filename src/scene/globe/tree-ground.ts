@@ -57,24 +57,23 @@ export function treeGroundMaterial(painted: Painted, tier: Tier): ShaderMaterial
   });
 }
 
-/** Melted snow in a bowl: dark, still water with the night in it, and the gold of a candle that burns below. One mesh for all. */
-export function createBowls(place: PlaceDef): Group {
-  const group = new Group(), parts = place.lakes.map((l) => lakeShape(place, l)); if (!parts.length) return group; const shape = mergeGeometries(parts)!; for (const g of parts) g.dispose(); shape.computeBoundingSphere();
-  const m = new Mesh(shape, new ShaderMaterial({
-    uniforms: { ...look, ...groundUniforms, ...treeLampLook }, transparent: true, depthWrite: false, dithering: true,
-    vertexShader: `${SHADE} ${TREE_LAMPS} attribute float aDepth; ${VARY} varying float vDepth; void main() { vDepth = aDepth; ${PLACE} }`,
+/** Melted snow in a bowl: bright, clear, moving water. `flat`: in the room of the mirror ball, where up is up. Else on the globe. It needs `aDepth`: 0 at the edge, more in the middle. */
+export function bowlWater(flat = false): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: look, transparent: true, depthWrite: false, dithering: true,
+    vertexShader: `${SHADE} attribute float aDepth; varying vec3 vW, vSun, vSunC; varying float vParty, vDepth; void main() { vDepth = aDepth; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; ${flat ? "vSun = uSun; vParty = 0.; vSunC = uSunColor;" : "vSun = sunAt(vW); vParty = partyAt(vW); vSunC = sunColorAt(vW, vParty);"} gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
       #include <dithering_pars_fragment>
-      ${SHADE} ${GROUND_LIGHT} ${NIGHT} ${VARY} varying float vDepth;
+      ${SHADE} ${NIGHT} varying vec3 vW, vSun, vSunC; varying float vParty, vDepth;
       void main() {
-        vec3 u = normalize(vW), view = normalize(cameraPosition - vW), sun = normalize(vSun), e = normalize(cross(vec3(.31, .85, .42), u)), g = cross(u, e); vec2 q = vec2(dot(vW, e), dot(vW, g));
-        vec4 a = texture2D(uNoise, q * .14 + uTime * vec2(.008, .005)), b = texture2D(uNoise, q * .31 - uTime * vec2(.007, .010)); vec2 wave = vec2(a.r + b.g, a.g + b.r) - 1.; vec3 n = normalize(u + (e * wave.x + g * wave.y) * .12);
+        vec3 u = ${flat ? "vec3(0., 1., 0.)" : "normalize(vW)"}, view = normalize(cameraPosition - vW), sun = normalize(vSun), e = normalize(cross(vec3(.31, .85, .42), u)), g = cross(u, e); vec2 q = vec2(dot(vW, e), dot(vW, g))${flat ? " * 1.5" : ""};
+        vec4 a = texture2D(uNoise, q * .14 + uTime * vec2(.013, .008)), b = texture2D(uNoise, q * .31 - uTime * vec2(.012, .017)); vec2 wave = vec2(a.r + b.g, a.g + b.r) - 1.; vec3 n = normalize(u + (e * wave.x + g * wave.y) * .12);
         // The same clear blue as the water of the rocket, so everybody sees what this is. It glows from below, because a candle keeps it warm.
         float deep = smoothstep(.05, .75, vDepth), glow = 1. - .30 * vParty; vec3 body = mix(vec3(.30, .92, 1.15), vec3(.030, .34, .74), deep) * .62, c = body * (.40 + vSunC * .16 + skyLight(u, u, vParty) * .5) * glow + spotLight(vW, n) * vec3(.10, .14, .14);
-        // Bright lines swim in it, as on the floor of a pool. In the middle rings run out, where drops fall.
-        float net = abs(a.g + b.r - 1.) + abs(a.r + b.b - 1.) * .5, lines = smoothstep(.10, .0, net); c += vec3(.38, 1.05, 1.15) * lines * (.22 + .35 * (1. - deep)); c += vec3(1.0, .52, .16) * deep * smoothstep(.50, .85, b.g * .6 + a.r * .5) * .28;
-        float ring = fract(vDepth * 2.2 + uTime * .28), rings = smoothstep(.10, .0, abs(ring - .5)) * deep * smoothstep(1.5, .6, vDepth); c += vec3(.40, .80, .95) * rings * .22;
+        // Bright lines swim in it, as on the floor of a pool. From the middle rings run out, where drops fall.
+        float net = abs(a.g + b.r - 1.) + abs(a.r + b.b - 1.) * .5, lines = smoothstep(.13, .0, net); c += vec3(.38, 1.05, 1.15) * lines * (.42 + .30 * (1. - deep));
+        float ring = fract(vDepth * 2.2 + uTime * .42), rings = smoothstep(.13, .0, abs(ring - .5)) * smoothstep(.12, .3, vDepth); c += vec3(.45, .95, 1.10) * rings * .42;
         vec3 r = reflect(-view, n); r += u * max(.04 - dot(r, u), 0.); float up1 = clamp(dot(r, u), 0., 1.), fres = .06 + .45 * pow(1. - max(dot(n, view), 0.), 3.); vec3 sky = nightSky(asin(up1) * .8, vParty) * 1.5 + vec3(.05, .16, .30);
         vec3 i = floor(r * 26.), o = fract(r * 26.) - .5; sky += vec3(1.2, 1.1, 1.) * step(.86, shHash(i)) * smoothstep(.22, .05, length(o)); c = mix(c, sky, fres);
         c += vSunC * pow(max(dot(r, sun), 0.), 160.) * .7; float line = smoothstep(.0, .03, vDepth) * smoothstep(.16, .06, vDepth); c += vec3(.75, 1.05, 1.15) * line * (.45 + .45 * b.g);
@@ -83,5 +82,10 @@ export function createBowls(place: PlaceDef): Group {
         #include <colorspace_fragment>
         #include <dithering_fragment>
       }`,
-  })); m.renderOrder = 1; m.name = "bowls"; group.add(m); return group;
+  });
+}
+/** All bowls outside in one mesh. */
+export function createBowls(place: PlaceDef): Group {
+  const group = new Group(), parts = place.lakes.map((l) => lakeShape(place, l)); if (!parts.length) return group; const shape = mergeGeometries(parts)!; for (const g of parts) g.dispose(); shape.computeBoundingSphere();
+  const m = new Mesh(shape, bowlWater()); m.renderOrder = 1; m.name = "bowls"; group.add(m); return group;
 }

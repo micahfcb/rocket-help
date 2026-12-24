@@ -27,6 +27,7 @@ import { chimneyOf, surfacePoint, windowOf } from "../../sim/ground.ts";
 import { lampOf } from "../../sim/beam.ts";
 import { STAR } from "../../sim/bosses/light.ts";
 import { lidOf } from "../../sim/lids.ts";
+import { MIRROR_HIGH } from "../../sim/mirrors.ts";
 import { add, cross, norm, scale } from "../../sim/math.ts";
 import { nearRoad, roadAt } from "../../sim/track.ts";
 
@@ -1426,6 +1427,116 @@ RECIPES["store-race"] = {
     const hero = point(0.16, 0.68, 6.2); rocketAt(s, hero, toward(hero, 0.75, 0.65, -0.1), toward(hero, 0, 0.1, 1)); jetTo(s, add(f.pos, g.ahead, -1), "water"); s.jet.hit = f.normal; return s;
   },
 };
+// ------------------------------------------------------------ the same steps on the pink tree
+const pinkTree = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: tree, ...recipe, hide: ["children", "guide", "dust", "arrow", "sprinkles", "garland", ...(recipe.hide ?? [])] });
+/** Outside, nothing burns yet. `signs` over 0: ball `hot` has the last fire, and one sign after the other tells it. */
+function onTree(s: LevelState, hot = 0, signs = 0) {
+  const o = tree.opening, pos = surfacePoint(tree, o.dir); s.opening = { pos, normal: norm(o.dir), smoke: signs ? 1 : 0, open: 0 };
+  s.mirrors = tree.mirrors!.map((m) => { const p = surfacePoint(tree, m.dir); return { pos: add(p, norm(p), MIRROR_HIGH), wash: 0, rest: 0, on: 0 }; });
+  s.lids = { hot, at: null, tell: [0.4, 0.55, 0.8, 1][signs], signs, all: tree.comb!.lids.map((_, i) => ({ open: 0, soft: 0, steam: 0, wet: 0, who: i % 3 })) };
+}
+/** The real fire has smoke. Beside it the glass ball shows a flame without. */
+const realFire: Recipe = pinkTree({
+  seconds: 2.6, hide: ["rings", "decals"],
+  make() {
+    const s = blank(), g = ground(29.5, -5, 40), d = tree.fires[0].dir; children([]); onTree(s); s.fires = [{ ...fire(lonOf(d), latOf(d), 4.4), source: 0 }]; s.mirrors![0].on = 1; s.rocket.pos = AWAY;
+    view.eye = g.at(-0.9, 4.4, -13.6); view.at = g.at(-1, 2.4, 0); view.up = g.up; view.fov = 42; return s;
+  },
+});
+/** Water on the real fire. */
+const treeSpray = (size: number, wet: number, seconds: number): Recipe => pinkTree({
+  seconds, hide: ["rings", "decals"],
+  make() {
+    const s = blank(), d = tree.fires[0].dir, g = ground(lonOf(d), latOf(d), 215); children([]); onTree(s); const f = { ...fire(lonOf(d), latOf(d), size, wet), source: 0 }; s.fires = [f];
+    view.eye = g.at(-1.4, 4.4, -10.5); view.at = g.at(-1.1, 1.9, 0); view.up = g.up; view.fov = 42;
+    const hero = point(0.22, 0.6, 7.2); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.2), toward(hero, 0, 0.1, 1)); jetTo(s, add(f.pos, g.up, 0.5), "water"); s.jet.hit = f.normal; return s;
+  },
+});
+/** The five balls at the foot of the top. */
+const fiveBalls = (part: "all" | "one" | "steam" | "fire"): Recipe => pinkTree({
+  seconds: part === "all" || part === "one" ? 3 : 1.2, hide: ["rings", "decals"],
+  make() {
+    const s = blank(), hot = part === "one" ? 2 : part === "all" ? 0 : 1, one = lidOf(tree, hot), up = norm(tree.opening.dir), middle = lidOf(tree, 2), side = cross(up, middle.out); children([]); onTree(s, hot, part === "one" ? 2 : 1); s.rocket.pos = AWAY; const ball = s.lids!.all[hot];
+    if (part === "all") { view.eye = add(add(add(middle.pos, middle.out, 9), up, -0.4), side, -3.6); view.at = add(add(middle.pos, up, 1.8), side, -3.6); view.fov = 48; }
+    else { view.eye = add(add(add(one.pos, one.out, part === "one" ? 8.6 : 7.6), up, 1.3), side, part === "one" ? 0 : -1.6); view.at = add(add(one.pos, up, part === "one" ? 0.7 : 0.4), side, part === "one" ? 0 : -0.7); view.fov = 44; }
+    view.up = up;
+    if (part === "steam" || part === "fire") {
+      s.lids!.at = hot; ball.wet = 1; ball.steam = part === "steam" ? 1 : 0; ball.soft = part === "fire" ? 0.5 : 0;
+      const hero = point(0.2, 0.68, 5); rocketAt(s, hero, toward(hero, 0.7, 0.62, -0.5), toward(hero, 0, 0.15, 1)); jetTo(s, one.pos, part === "fire" ? "fire" : "water");
+    }
+    return s;
+  },
+  ...(part === "steam" && { then: (s: LevelState) => { const one = lidOf(tree, 1); for (const k of [0, 1]) scene.event({ e: "steam", lid: 1, hot: true, pos: add(add(one.pos, one.out, 1.4), norm(one.pos), 0.6 + k) }, s); } }),
+});
+/** In the last ball: the real flame has smoke, and the two others stand behind glass. */
+const ballRoom: Recipe = pinkTree({
+  seconds: 2.6, hide: ["rings", "decals"],
+  make() {
+    const s = blank(), [left, front, right] = tree.inside.hall!.places; s.phase = "inside"; children([]); s.rocket.pos = [9, 2, -40]; s.opening = null; s.lids = undefined;
+    s.fires = [{ id: 0, pos: left, normal: [0, 1, 0], size: 5, wet: 0, miss: 0, source: 0 }]; s.mirrors = [front, right].map((p) => ({ pos: add(p, [0, 1, 0], MIRROR_HIGH), wash: 0, rest: 0, on: 1 })); s.hall = { turn: 0, open: 0 };
+    view.eye = [-1.6, -1.8, -43.4]; view.at = [-3, -3, -56]; view.up = [0, 1, 0]; view.fov = 50; return s;
+  },
+});
+/** The duel with the glove. */
+const greet = (part: "cut" | "stuck" | "palm" | "hit" | "wash"): Recipe => pinkTree({
+  seconds: part === "hit" ? 0.35 : 0.8, hide: ["halos", "decals", "places", "aura", ...(part === "stuck" ? ["target"] : [])],
+  make() {
+    const s = blank(); s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4; onTree(s); s.lids = undefined;
+    const act = { cut: ["signs", 0.4, 2.8], stuck: ["open", 0.6, 4.5], palm: ["open", 0.5, 3], hit: ["hurt", 0.35, 2.2], wash: ["open", 0.8, 3] }[part] as [string, number, number];
+    s.boss = { id: "glove", pos: [0, -4.9, -7], nose: [0, 0, 1], act: act[0] as never, t: act[1], len: act[2], stage: 1, v: { ...HAND, a: 3, sign: 3, ax: 40, react: part === "hit" ? 5 : 0, locked: part === "cut" ? 1 : 0, stuck: part === "stuck" ? 1 : 0, fill: part === "wash" ? 0.5 : 0 } };
+    view.eye = [-1.7, 1.4, 10.4]; view.at = [-2.5, -0.8, -7]; view.up = [0, 1, 0]; view.fov = 44;
+    const hero = point(0.25, 0.72, 10.4); rocketAt(s, hero, toward(hero, 0.62, 0.75, -0.4), toward(hero, 0, 0.2, 1));
+    if (part === "cut") put("land0", 0.4, 0.36, 7.6, 0.78, [0.15, -0.6, 1]);
+    if (part === "palm") put("star", 0.36, 0.52, 7.4, 0.95, [0.1, 0.1, 1]);
+    if (part === "wash") jetTo(s, [0, -1, -6.2], "water");
+    return s;
+  },
+  ...(part === "hit" && { then: (s: LevelState) => scene.event({ e: "bossHit", tool: "star", stage: 1, pos: [0, -1, -5.6] }, s) }),
+});
+const HAND = { sign: 1, a: 1, b: 2, real: 0, side: 0, ax: 0, wrong: 0, react: 0, locked: 0, fill: 0, part: 0, wet: 0, stuck: 0 };
+/** The glove alone. After a loss it is the fist. */
+const hand = (fist: boolean): Recipe => ({ ...pinkTree({
+  seconds: 0.6, only: ["glove boss"], hide: ["glove effects"],
+  make() {
+    const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40]; onTree(s); s.lids = undefined;
+    s.boss = { id: "glove", pos: [0, 0, 0], nose: [0, 0, 1], act: fist ? "sign" : "open", t: 0.8, len: fist ? 6 : 9, stage: 0, v: { ...HAND } };
+    const x = fist ? -1.4 : -0.9, y = fist ? 3.9 : 4.8; view.eye = [x, y + 0.5, 26]; view.at = [x, y, 0]; view.up = [0, 1, 0]; view.fov = fist ? 21 : 26; return s;
+  },
+}), size: [900, 900] });
+Object.assign(RECIPES, {
+  "tree-do-real": realFire, "tree-do-hall": ballRoom, "tree-try-spray": treeSpray(4.2, 0, 0.9), "tree-try-spray-low": treeSpray(1.2, 1, 1.8),
+  "tree-do-ball": fiveBalls("all"), "tree-do-cave": fiveBalls("one"), "tree-do-ball-test": fiveBalls("steam"), "tree-do-ball-wax": fiveBalls("fire"),
+  "tree-try-scissors": greet("cut"), "tree-try-scissors-low": greet("stuck"), "tree-try-palm": greet("palm"), "tree-try-palm-low": greet("hit"), "tree-do-rinse": greet("wash"),
+  "boss-glove": hand(false), "loss-glove": hand(true),
+  "tree-do-twins": { ...sky((s) => {
+    const hero = point(0.5, 0.82, 9); rocketAt(s, hero, toward(hero, -0.1, 0.98, -0.1), toward(hero, 0, 0.3, 1));
+    s.things = [{ ...float("mirrorball", point(0.3, 0.45, 13), 1.2), lit: 0, alert: 1 }, { ...float("mirrorball", point(0.72, 0.45, 13), 1.2), lit: 0, alert: 0 }];
+  }), on: tree, seconds: 2.4, hide: ["halos", "arrow"] },
+  "tree-do-climb": { ...sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("star", 0.66, 0.27, 7, 1, [-0.2, -0.2, 1]); put("ornament0", 0.87, 0.58, 8.6, 0.8, [-0.3, 0.1, 1]); put("wheel", 0.24, 0.17, 9, 0.7, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "star", pos: point(0.64, 0.3, 7.6) }, s)), on: tree },
+  "tree-try-lake": pinkTree({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), d = tree.lakes[1].dir, g = ground(lonOf(d), latOf(d), 20); children([]); onTree(s);
+      view.eye = g.at(0, 4.4, -8.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 40;
+      const hero = point(0.5, 0.36, 8), low = g.at(-0.3, -0.2, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+});
+/** The last party: the star shines, and all bosses dance around it. */
+const treeParty = (wide: boolean): Recipe => ({
+  size: wide ? [1600, 900] : [720, 720], on: tree, seconds: 4, hide: ["guide", "arrow", "dust", "rings", ...(wide ? [] : ["children"])],
+  make() {
+    const s = blank(), p = tree.party!, up = norm(p.dir), pos = surfacePoint(tree, up), way = norm(add(p.heading, up, -(p.heading[0] * up[0] + p.heading[1] * up[1] + p.heading[2] * up[2]))); children([]); props.clear(); onTree(s); s.lids = undefined;
+    s.phase = "presents"; s.party = 1; s.star = true; s.opening!.open = 1; s.goals = { saved: true, noHouseLost: true, allPresents: true }; s.friends = { shown: 11, joke: -1, ready: true }; s.tank = 1;
+    view.eye = add(add(pos, up, wide ? 6 : 6.4), way, wide ? -5 : -3); if (wide) view.eye = add(view.eye, cross(way, up), -1.4); view.at = add(add(pos, up, wide ? 0.4 : -0.6), way, 11); view.up = up; view.fov = wide ? 44 : 52;
+    const hero = point(wide ? 0.16 : 0.2, wide ? 0.3 : 0.24, 8); rocketAt(s, hero, toward(hero, 0.45, 0.88, 0), toward(hero, 0, 0.2, 1)); return s;
+  },
+});
+RECIPES["tree-do-give"] = treeParty(false); RECIPES["store-tree"] = treeParty(true);
 /** The real race planet: the road around the ball, the looping with its garage, the village and the cars. */
 const RACE_SIDE: [number, number] = [14, -4], RACE_FIRES: [number, number, number][] = [[0, 0, 19], [0, 0, 19], [-6, -44, 7], [66, 20, 8]], /** Metres on the road. The first two burn. */ RACE_CARS = [5.5, 25.5, 16.8];
 for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`race-${mode}`] = {
@@ -1440,7 +1551,7 @@ for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`race-${mode}`
 
 /** The real pink tree: its top with the star stands up from the round crown. The star is dark until the planet is saved. */
 for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`tree-${mode}`] = {
-  size: [900, 900], seconds: mode === "burning" ? 2 : 4, only: ["globe", "fx", "props"], hide: ["arrow", "far sky", "children", "tree air", "sprinkles", "tree party", "dance floor"], on: tree, gain: { dark: 3.4, burning: 1.45, saved: 1.3 }[mode], night: mode === "dark" ? 0.6 : 1,
+  size: [900, 900], seconds: mode === "burning" ? 2 : 4, only: ["globe", "fx", "props"], hide: ["arrow", "far sky", "children", "tree air", "sprinkles", "tree party", "dance floor"], place: "tree map", on: tree, gain: { dark: 3.4, burning: 1.45, saved: 1.3 }[mode], night: mode === "dark" ? 0.6 : 1,
   make() {
     const s = blank(), top = norm(tree.opening.dir); children([]); s.rocket.pos = AWAY; /* Nearer than elsewhere, or its lamps are too far away to shine. */ view.eye = add(scale(at(8, -50), 50), top, 7.9); view.at = scale(top, 7.9); view.up = top; view.fov = (2 * Math.atan(28.2 / 50) * 180) / Math.PI;
     s.opening = null; if (mode === "burning") s.fires = [fire(20, -4, 9), fire(-34, -34, 8), fire(30, -58, 7), fire(-46, 0, 7)].map((f, i) => ({ ...f, source: i % 3 }));
@@ -1467,9 +1578,11 @@ function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanv
 
 /** Builds the world again, so that nothing is left from the last picture. */
 let built = "";
+/** On the map the last planet has no hills: from the side they would make corners, and the crown must look round. */
+const treeBumps = tree.bumps;
 async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   // Small pictures need larger houses and trees than the game.
-  grow.by = place in LOOKS ? 1.7 : larger; grow.not = larger > 1 ? ["slab0", "slab1", "slab2", "slab0far", "slab1far", "slab2far", "drift0", "combhill", "lid", "lidhot", "drip", "driphot", "beefly", "beefar"] : []; dress(place); built = place; home = on;
+  grow.by = place in LOOKS ? 1.7 : larger; grow.not = larger > 1 ? ["slab0", "slab1", "slab2", "slab0far", "slab1far", "slab2far", "drift0", "combhill", "lid", "lidhot", "drip", "driphot", "beefly", "beefar"] : []; dress(place); built = place; home = on; Object.assign(tree, { bumps: place === "tree map" ? [] : treeBumps });
   await scene.prepare(blank().setup, (k) => { note.textContent = `Loading ${Math.round(k * 100)} %`; });
   // The windows and lamps are lit, as in the evening. The hill of cells has its own light: more would hide the dark lid.
   if (on !== honey) world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });

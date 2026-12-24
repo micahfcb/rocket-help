@@ -36,13 +36,13 @@ const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0"), AMBER = new Color(
 /** Strength of the halos where the game is: strongest in the deep sky. */
 export type Place = "climb" | "globe" | "inside" | "boss";
 const GLOW: Record<Place, number> = { climb: 0.95, globe: 0.3, inside: 0.7, boss: 0.7 };
-const SWEET_MOST = 90, OTHERS = new Set<string>(["lamp", "honeydrop", "buoy", "parasol", "puffball", "sprout", "signal"]);
+const SWEET_MOST = 90, OTHERS = new Set<string>(["lamp", "honeydrop", "buoy", "parasol", "puffball", "sprout", "signal", "mirrorball"]);
 
 /** A ball of lake water, for as long as the pack has no model of it. */
 let ball: Mesh | null = null;
 const waterBall = () => (ball ??= new Mesh(new SphereGeometry(1, 28, 18), finish(new MeshStandardMaterial({ color: "#38b4ea", roughness: 0.06, emissive: "#0a4a78", emissiveIntensity: 0.7 }), { extra: ROLES.catch }))).clone();
 
-export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean; town?: boolean; honey?: boolean; sea?: boolean; fall?: boolean; farm?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
+export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean; town?: boolean; honey?: boolean; sea?: boolean; fall?: boolean; farm?: boolean; tree?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
 
 export function createFloaters(): Floaters {
   const group = new Group(); group.name = "floaters";
@@ -54,12 +54,14 @@ export function createFloaters(): Floaters {
   const lean = (x: number, y: number, z: number, eye: Camera) => { const c = eye.position, l = Math.hypot(x, y, z) || 1, d = Math.hypot(c.x - x, c.y - y, c.z - z) || 1; return p.set(x / l + (0.9 * (c.x - x)) / d, y / l + (0.9 * (c.y - y)) / d, z / l + (0.9 * (c.z - z)) / d).normalize(); };
   const cinders: Object3D[] = [], tone = new Color();
   const monsters = new Map<Object3D, Monster>(), snappers = new Map<Object3D, Snapper>(), lumps = new Map<Object3D, WaxLump>();
+  /** On the way to the pink tree soft lumps of snow fly instead of rocks. */
+  let snowy = false; const lump = (skin: number) => { const o = new Group(), x = thing(`snow${skin % 2}`); x.position.y = -0.35; o.add(x); return o; };
   const take = (kind: string, skin: number) => {
     const name = nameOf(kind, skin), n = used.get(name) ?? 0; used.set(name, n + 1);
     let pool = pools.get(name); if (!pool) { pool = []; pools.set(name, pool); }
     if (!pool[n]) {
-      if (kind === "monster" && has(name)) { const x = createMonster(); pool[n] = x.root; monsters.set(x.root, x); } else if (kind === "snapper") { const x = createSnapper(); pool[n] = x.root; snappers.set(x.root, x); } else if (kind === "waxlump") { const x = createWaxLump(); pool[n] = x.root; lumps.set(x.root, x); } else pool[n] = kind === "heart" ? createHeart() : kind === "feather" ? painted(name) : kind === "drop" && !has("drop") ? waterBall() : thing(name);
-      const role = roleOf(kind, skin); if (role && kind !== "monster" && kind !== "heart") dress(name, pool[n], role); group.add(pool[n]); }
+      if (kind === "monster" && has(name)) { const x = createMonster(); pool[n] = x.root; monsters.set(x.root, x); } else if (kind === "snapper") { const x = createSnapper(); pool[n] = x.root; snappers.set(x.root, x); } else if (kind === "waxlump") { const x = createWaxLump(); pool[n] = x.root; lumps.set(x.root, x); } else pool[n] = kind === "heart" ? createHeart() : kind === "feather" ? painted(name) : kind === "drop" && !has("drop") ? waterBall() : kind === "land" && snowy ? lump(skin) : thing(name);
+      const role = roleOf(kind, skin); if (role && kind !== "monster" && kind !== "heart") dress(kind === "land" && snowy ? `snow${skin % 2}` : name, pool[n], role); group.add(pool[n]); }
     pool[n].visible = true; return pool[n];
   };
   /** One copy with a colour of its own. */
@@ -72,10 +74,10 @@ export function createFloaters(): Floaters {
   const empty = () => { monsters.clear(); snappers.clear(); for (const x of lumps.values()) x.dispose(); lumps.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0; };
   return {
     group, empty,
-    fill({ cold, dry, wet, town, honey, sea, fall, farm } = {}) {
-      empty();
+    fill({ cold, dry, wet, town, honey, sea, fall, farm, tree } = {}) {
+      empty(); snowy = !!tree && has("snow0");
       for (let i = 0; i < 3; i++) { const o = thing("land2"); dress("land2", o, "dodge"); o.scale.setScalar(0.85); o.visible = false; cinders.push(o); group.add(o); }
-      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : town ? READY_ORANGE : honey ? READY_HONEY : sea || fall || farm ? READY_SEA : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
+      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : town ? READY_ORANGE : honey ? READY_HONEY : sea || fall || farm || tree ? READY_SEA : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
     },
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];

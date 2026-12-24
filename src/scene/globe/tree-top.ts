@@ -34,7 +34,7 @@ export function createTop(place: PlaceDef, crown: Crown, tier: Tier): TreeTop {
   const balls = Array.from({ length: n }, (_, i) => ballAt(place, i)), at = balls.map((b) => new Vector3().setFromMatrixPosition(b)), out = balls.map((b) => new Vector3().setFromMatrixColumn(b, 2));
   const glass = createMirrors(outside.length + n, tier); group.add(glass.mesh); outside.forEach((d, i) => glass.put(i, drawnPoint(place, d.dir, MIRROR_UP), GLASS_R)); at.forEach((b, i) => glass.put(outside.length + i, b, BALL_R));
   // Every lamp of every branch is one point. A candle has its flame.
-  const lamps = [...crown.strings, ...lampsOf([...crown.branches, ...crown.pieces], tier === "low" ? 2 : 1), ...crown.bits.filter((b) => !b.kind).flatMap((b) => { p.set(0, FLAME, 0).applyMatrix4(b.at); return [p.x, p.y, p.z, p.x, p.y, p.z]; })];
+  const lamps = [...crown.strings, ...lampsOf([...crown.branches, ...crown.pieces.filter((x) => x.name !== "trunk")], tier === "low" ? 2 : 1), ...lampsOf(crown.pieces.filter((x) => x.name === "trunk")), ...crown.bits.filter((b) => !b.kind).flatMap((b) => { p.set(0, FLAME, 0).applyMatrix4(b.at); return [p.x, p.y, p.z]; })];
   const lights = createTreeLights(lamps, tier); group.add(lights.points);
   const drops = new InstancedMesh(new SphereGeometry(0.15, 10, 8).scale(1, 1.45, 1), finish(new MeshLambertMaterial({ color: "#9ad8ff", emissive: "#1f6fa8" }), { rim: 0.9 }), DROPS); drops.frustumCulled = false; drops.visible = false; drops.name = "drops"; group.add(drops);
   // Sign 3: the snow under the real ball melts. A wet place with rings in it grows there, and the fire above shines on it.

@@ -54,7 +54,7 @@ const PLACES: Partial<Record<PlaceId, PlaceRules>> = {
 };
 
 /** Published. To publish a place, add it here when its picture and its sound are ready too. */
-const OPEN = new Set<PlaceId>(["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race"]);
+const OPEN = new Set<PlaceId>(["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree"]);
 
 export const finished = (): PlaceId[] => ORDER.filter((id) => OPEN.has(id) && PLACES[id]);
 /** All places that have rules, also the ones that are not published. */

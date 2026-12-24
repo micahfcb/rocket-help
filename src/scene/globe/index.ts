@@ -55,7 +55,7 @@ import { createSprinkles, createTreeAir } from "./tree-air.ts";
 import { createGarland } from "./tree-garland.ts";
 import { createBowls, treeGroundMaterial } from "./tree-ground.ts";
 import { treeLand } from "./tree-land.ts";
-import { bitShape, bowlRim, shadedBranch } from "./tree-props.ts";
+import { ornaments, shadedBranch } from "./tree-props.ts";
 import { createTreeParty } from "./tree-party.ts";
 import { createTop, type TreeTop } from "./tree-top.ts";
 import { createRocks } from "./race-rocks.ts";
@@ -157,8 +157,9 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
       const list = crown.branches.filter((b) => b.name === name), shape = far && has(`${name}far`) ? `${name}far` : name, deep = shadedBranch(shape); if (deep) extra.push(deep);
       for (const p of many(shape, list.length)) { if (deep) p.material = deep; p.name = far ? "branches far" : "branches"; list.forEach((b, i) => p.setMatrixAt(i, b.at)); group.add(p); sectors.add(p, list.map((b) => b.dir), 0.95, far ? edge : 0, far ? 1e9 : edge); }
     }
-    for (const k of [0, 1]) { const one = bitShape(k, tier === "low"), list = crown.bits.filter((b) => b.kind === k), p = new InstancedMesh(one.geometry, one.material, list.length); p.name = k ? "glass balls" : "candles"; list.forEach((b, i) => p.setMatrixAt(i, b.at)); group.add(p); sectors.add(p, list.map((b) => b.dir), 1.5, 0, tier === "low" ? 23 : 34); }
-    const rims = new InstancedMesh(bowlRim(place.lakes[0].angle * GLOBE_R + 0.12), bitShape(0).material, place.lakes.length); rims.name = "bowl rims"; place.lakes.forEach((l, i) => rims.setMatrixAt(i, stand(place, { dir: l.dir, scale: 1, turn: 0 }))); rims.frustumCulled = false; group.add(rims);
+    const balls = ornaments(tier === "low"), loose = crown.bits.filter((b) => b.kind), candles = crown.bits.filter((b) => !b.kind), far = tier === "low" ? 23 : 34, put = (p: InstancedMesh, name: string, list: { at: Matrix4; dir: Dir }[], tall: number, to: number) => { p.name = name; list.forEach((b, i) => p.setMatrixAt(i, b.at)); group.add(p); sectors.add(p, list.map((b) => b.dir), tall, 0, to); };
+    put(new InstancedMesh(balls.geometry, balls.material, loose.length), "glass balls", loose, 1.5, far); for (const p of many("candle", candles.length)) put(p, "candles", candles, 1.5, far);
+    for (const p of many("meltbowl", crown.bowls.length)) put(p, "bowls of snow", crown.bowls, 2.6, 1e9);
   }
   const all = farm || race || tree ? [] : place.trees.map((_, i) => i);
   for (const k of trees.keys()) {
@@ -174,7 +175,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   for (const s of garden?.swaying ?? []) if (has(s.name)) for (const p of many(s.name, s.at.length)) { s.at.forEach((m, i) => p.setMatrixAt(i, m)); group.add(p); sectors.add(p, s.dirs, s.tall); }
 
   const homes = new Map<number, { parts: InstancedMesh[]; burnt: InstancedMesh[]; houses: number[] }>(), gone = new Matrix4().makeScale(0, 0, 0);
-  if (!race) place.houses.forEach((h, i) => { const s = homes.get(h.skin) ?? { parts: [], burnt: [], houses: [] }; s.houses.push(i); homes.set(h.skin, s); });
+  if (!race) place.houses.forEach((h, i) => { const skin = style.skins?.[i] ?? h.skin, s = homes.get(skin) ?? { parts: [], burnt: [], houses: [] }; s.houses.push(i); homes.set(skin, s); });
   // The clouds in the honey on the roofs slide with the eye. The frame for that comes from the smooth normal here, not from the triangle, or every flat face shows.
   const poured: Material | null = honey && has("hive0") ? changed("hive0", { name: "smooth honey", change(s) { s.fragmentShader = s.fragmentShader.replace("along = toEye * tbn", "smoothE = normalize(cross(vec3(.31, .85, .42), wN)), along = vec3(dot(smoothE, wV), dot(cross(wN, smoothE), wV), dot(wN, wV))").replace("honeyThrough(honeyDepth(diffuseColor.rgb))", "honeyThrough(honeyDepth(diffuseColor.rgb) * .68)"); } }) : null; // and thinner honey, or the roofs look like chocolate
   for (const [skin, home] of homes) {

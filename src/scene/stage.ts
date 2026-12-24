@@ -155,6 +155,7 @@ function build(stage: string): LevelState {
     if (place.opening.kind === "lid") s.things.push({ ...float("waxlump", [-2.6, y + 6, 1.5], 1.3), alert: Number(query.get("soft") ?? 0) }, float("waxlump", [3.0, y + 5.4, 1], 1.3, 1));
     if (place === sea) { const lit = Number(query.get("lit") ?? 1); s.things.push(Object.assign(float("buoy", [-3.2, y + 9, 0.5], 1.2), { lit: 0 }), float("wheel", [-3.4, y + 9.6, -0.4], 0.9), Object.assign(float("buoy", [4.4, y + 13, 0], 1.2), { lit }), { ...float("parasol", [1.2, y + 14, 0.5], 1), alert: 1 }, { ...float("parasol", [-6.4, y + 17, 0], 1), alert: 0 }, { ...float("parasol", [7.6, y + 9, 0], 1), alert: 0.5 }); }
     if (place === autumn) { s.streams = [{ id: 900, from: [-2.4, y - 14, 0], to: [4.6, y + 44, 0], wide: 2.4, in: Number(query.get("in") ?? 0) }, { id: 901, from: [7, y + 24, 0], to: [-4, y + 82, 0], wide: 2.4, in: 0 }]; s.things.push({ ...float("puffball", [-4.6, y + 7, 0.6], 1.2), alert: Number(query.get("alert") ?? 0.2) }, { ...float("puffball", [6.4, y + 8, 0], 1.2), alert: 0.9 }); }
+    if (place === tree) for (const i of [0, 1, 2]) s.things.push({ ...float("mirrorball", [(i - 1) * 4.6, y + 9, 0], 1.2), alert: i === Number(query.get("real") ?? 2) ? 1 : 0, lit: 0 });
     if (place === orange) s.things.push(float("apple", [-3.2, y + 3.5, 1.5], 0.8), float("landbite", [3.4, y + 5, 1], 1.3), { ...float("snapper", [0.2, y + 8, 0], 1.3), alert: Number(query.get("open") ?? 0.9) });
     return s;
   }
@@ -171,6 +172,15 @@ function build(stage: string): LevelState {
     const n = (k: string, d: number) => Number(query.get(k) ?? d), s = blank("inside"), Z = caveZ(place), a = n("side", 0), far = n("far", 7.5), free = n("free", 0); s.rocket.pos = [Math.sin(a) * far, CAVE_FLOOR + CAVE_HOVER + n("up", 0), Z + Math.cos(a) * far]; s.rocket.nose = s.rocket.view = [-Math.sin(a), 0, -Math.cos(a)]; s.rocket.up = [0, 1, 0];
     s.mill = { turn: n("turn", 0.4), speed: n("speed", 0), face: n("face", a), gap: 1, free }; if (free) { s.phase = "exit"; return s; }
     s.fires = place.inside.fires.map((f, i) => ({ id: 10 + i, pos: f.pos, normal: [0, 1, 0], size: f.size, wet: 0.4, miss: 0 })); if (query.get("jet") !== null) s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[0].pos, hit: [0, 1, 0], kind: "water" };
+    return s;
+  }
+  if (stage === "inside" && place === tree) {
+    // Inside the mirror ball. turn=0..1: the wall turns. wash, rest: water on the left mirror. at=exit&open=0..1: the flower.
+    const n = (k: string, d: number) => Number(query.get(k) ?? d), s = blank("inside"), Z = caveZ(place), real = n("real", 1), spots = place.inside.hall!.places, at = (i: number, y: number): V3 => { const a = Math.atan2(spots[i][0], Z - spots[i][2]) + n("turn", 0) * 0.663, far = Math.hypot(spots[i][0], spots[i][2] - Z); return [Math.sin(a) * far, y, Z - Math.cos(a) * far]; };
+    s.rocket.pos = [n("x", 0), CAVE_FLOOR + CAVE_HOVER + n("up", 0), Z + n("z", 5)]; s.rocket.nose = s.rocket.view = norm([n("side", 0), 0, -1]); s.rocket.up = [0, 1, 0]; s.hall = { turn: n("turn", 0), open: n("open", 0) };
+    s.mirrors = [0, 1, 2].filter((i) => i !== real).map((i, k) => ({ pos: at(i, CAVE_FLOOR + 1.2), wash: k ? 0 : n("wash", 0), rest: k ? 0 : n("rest", 0), on: 1 }));
+    if (query.get("at") === "exit") { s.phase = "exit"; s.t = n("open", 0) * 1.2 + 0.5; s.rocket.nose = [0, 1, 0]; s.rocket.up = [0, 0, 1]; for (const m of s.mirrors) m.on = 0; return s; }
+    s.fires = [{ id: 10, pos: at(real, CAVE_FLOOR), normal: [0, 1, 0], size: n("size", place.inside.fires[0].size), wet: 0, miss: 0 }]; if (query.get("jet") !== null) s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[0].pos, hit: [0, 1, 0], kind: "water" };
     return s;
   }
   if (stage === "inside") {

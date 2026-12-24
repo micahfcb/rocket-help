@@ -84,14 +84,14 @@ const CARDS = {
   twice: { show: "do-signal", line: "It is slow now! Once more!", words: "Once more!", tap: [.5, .3], seconds: 4 },
   gift: { show: "do-cave", line: "It is open! Tap the light. Fly in!", words: "Fly in!", tap: [.5, .5], seconds: 2.4 },
   // Where mirrors show a fire too. Only the real one has smoke. The last fire is in one of five glass balls, and in there the same once more.
-  twins: { show: "do-twins", line: "Only one is real! Tap the one with smoke!", words: "Find the smoke!", tap: [.35, .68], seconds: 3.4 },
-  mirror: { show: "do-real", line: "One is only a mirror! The real fire has smoke!", words: "Find the smoke!", tap: [.35, .68], seconds: 4 },
+  twins: { show: "do-twins", line: "Only one is real! Tap the one with smoke!", words: "Find the smoke!", tap: [.3, .5], seconds: 3.4 },
+  mirror: { show: "do-real", line: "One is only a mirror! The real fire has smoke!", words: "Find the smoke!", tap: [.35, .7], seconds: 4 },
   garland: { show: "try-spray", line: "The fire runs along the lights! Spray it!", words: "Put out the fires!", tap: [.3, .62], seconds: 3 },
-  ball: { show: "do-ball", line: "The fire is in one ball! Which one has smoke?", words: "Find the smoke!", tap: [.35, .68], seconds: 3.6 },
+  ball: { show: "do-ball", line: "The fire is in one ball! Which one has smoke?", words: "Find the smoke!", tap: [.34, .72], seconds: 3.6 },
   ballTest: { show: "do-ball-test", line: "Spray it! The real one makes steam!", words: "Does it steam?", key: "water", seconds: 3 },
   ballWax: { show: "do-ball-wax", line: "Open the ball with fire!", words: "Open it!", key: "fire", seconds: 3 },
-  hall: { show: "do-real", line: "Three fires! Only one has smoke. Spray it!", words: "Find the smoke!", tap: [.35, .68], seconds: 3.6 },
-  turned: { show: "do-real", line: "They moved! Look again! Where is the smoke?", words: "Look again!", tap: [.35, .68], seconds: 3.4 },
+  hall: { show: "do-hall", or: "do-real", line: "Three fires! Only one has smoke. Spray it!", words: "Find the smoke!", tap: [.26, .6], seconds: 3.6 },
+  turned: { show: "do-hall", or: "do-real", line: "They moved! Look again! Where is the smoke?", words: "Look again!", tap: [.26, .6], seconds: 3.4 },
 } satisfies Record<string, Card>;
 
 /** The layers of the giant present, a line that smokes, and the two searches: as soon as it is done, the picture is wrong and makes room for the next. */
@@ -307,6 +307,12 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
   /** What lies in the button that the rules name. */ let right: Found | undefined;
   /** Seconds since a card that comes each time was closed. */ let rest = 9, signs = 0, stage = 0, act = "", /** The button that is down. */ held: "water" | "fire" = "water";
 
+  /** Long words are wider than the picture. Near the edge of the screen they move inward: they begin and end where the gauge at the top begins. */
+  function fit() {
+    const text = box.querySelector<HTMLElement>("b")!, gauge = root.querySelector<HTMLElement>(".gauge")!, edge = gauge.getBoundingClientRect().left - root.getBoundingClientRect().left + gauge.offsetWidth / 12, half = text.offsetWidth / 2, middle = el.offsetLeft + box.offsetLeft + box.offsetWidth / 2;
+    text.style.marginLeft = el.classList.contains("at-low") ? "" : `${Math.round(Math.max(0, edge + half - middle) - Math.max(0, middle + half + edge - root.offsetWidth))}px`;
+  }
+
   function open(b: Card, calm: boolean, voice: boolean) {
     run?.cancel(); run = null; now = b;
     box.dataset.show = b.show;
@@ -328,8 +334,10 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     if (b.tap) { hand.style.left = `${11.6 + b.tap[0] * 76.8}%`; hand.style.top = `${11.6 + b.tap[1] * 76.8}%`; }
     el.classList.toggle("on", true);
     left = b.seconds;
+    fit();
     if (!calm) el.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1.06)", opacity: 1, offset: .6 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "ease-out" });
-    if (voice) speak(b.line, 4000, () => left > 0 && now === b);
+    // The sign of the glove has said it already, at its first moment.
+    if (voice && b !== FIGHTS.glove!.bare) speak(b.line, 4000, () => left > 0 && now === b);
   }
 
   /** It flies to its place in the row at the top, so that the row explains itself. */
@@ -397,14 +405,14 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
       const aside = () => { put = side; moved = false; for (const q of ["left", "right", "low"]) el.classList.toggle(`at-${q}`, side === q); };
       if (left <= 0 && !run) aside();
       // The view still turns while the picture stands, and the traffic light must not end up under it.
-      else if (left > 0 && s.cars && s.phase === "planet" && side !== put && !moved) { aside(); moved = true; if (!calm) el.animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); }
+      else if (left > 0 && s.cars && s.phase === "planet" && side !== put && !moved) { aside(); fit(); moved = true; if (!calm) el.animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); }
       if (b && playing) {
         // A new step waits until the picture before it has been read. A boss does not wait.
         if (b.always ? left <= 0 && (b !== now || rest > (b === FIGHTS[boss]?.letGo ? .3 : 4)) : !told.has(b) && !b.later && (left <= 0 || s.boss || old)) { told.add(b); run?.cancel(); aside(); open(b, calm, voice); }
         // Two chances went by: explain the fight once more, from the start.
         else if (s.clue && !clue) { const fight = FIGHTS[boss]; if (fight) { told.delete(fight.open); if (fight.rinse) told.delete(fight.rinse); } if (b !== fight?.open && b !== fight?.rinse) open(b, calm, voice); }
         else if (left <= 0 && idle >= STUCK && !spoke && SEARCH.has(b)) { spoke = true; run?.cancel(); aside(); open(b, calm, voice); }
-        else if (left <= 0 && idle >= STUCK && !spoke) { spoke = true; if (voice) speak(b.line, 4000, () => step === b); }
+        else if (left <= 0 && idle >= STUCK && !spoke) { spoke = true; if (voice && s.boss?.act !== "hit") speak(b.line, 4000, () => step === b && act !== "hit"); }
         else if (left <= 0 && idle >= again && !s.boss) { again += EVERY; run?.cancel(); aside(); open(b, calm, voice); }
       }
       // Between two bites there is nothing to do: the pictures come with the next chance.

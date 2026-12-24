@@ -543,6 +543,8 @@ function createHud(live: { current: HudProps }) {
     if (s.phase === "planet" || s.phase === "inside") {
       // On a low phone the hill of lids fills the middle, and only the free side has room.
       if (low && s.lids && s.part === "cave" && s.phase === "planet") return null;
+      // Three flames side by side, and only one is real: the picture may cover a false one, but never that one.
+      if (s.hall && s.phase === "inside") { const f = s.fires.find((x) => x.size > .02), q = f && live.current.project?.(f.pos), free = q && q[0] < .5 ? "right" : "left"; return !q ? null : !low ? free : free === hand ? "low" : null; }
       // The five balls fill the middle and both sides are narrow: the picture stands away from the ball that smokes.
       if (s.lids?.signs !== undefined && s.part === "cave" && s.phase === "planet") { const q = live.current.project?.(lidPlaces()[s.lids.hot]!); return q ? (q[0] < .5 ? "right" : "left") : null; }
       // The rocket comes over the side of the deck, where the picture would be.
@@ -1059,7 +1061,7 @@ function createHud(live: { current: HudProps }) {
       case "surface": brief.again(); if (live.current.settings.effects && (s.phase === "inside" || inView(ev.pos, s, seenAt))) speak("There it is! Spray it!", 1500); break;
       case "pop": if (s.phase === "climb" && live.current.settings.effects) speak("Pop! Catch it!", 1500); break;
       case "harvest": if (live.current.settings.effects) speak("Wow! Up you go!", 1500); break;
-      case "bossSign": if (s.boss?.id === "glove" && live.current.settings.effects) { const say = s.phase === "bossIntro" ? "Look! A fist comes down!" : ev.what === "fist" ? "Fist! Move!" : ev.what === "flat" ? "Flat hand! Move!" : ev.what === "scissors" ? "Scissors! Move!" : ""; if (say && !brief.on) speak(say, 1500); }
+      case "bossSign": if (s.boss?.id === "glove" && live.current.settings.effects) { const say = s.phase === "bossIntro" ? "Look! A fist comes down!" : /* Who holds a rock hears the line of its picture. */ ev.what === "scissors" && s.slots.some((x) => x?.kind === "land") ? "" : ev.what === "fist" ? "Fist! Fly to the gold!" : ev.what === "flat" ? "Flat hand! Fly to the gold!" : ev.what === "scissors" ? "Scissors! Fly to the gold!" : ""; if (say) speak(say, 1500); }
         if (s.boss?.id === "light" && s.phase === "bossIntro" && live.current.settings.effects) speak("Yellow! Hands off!", 1500); if (s.boss?.id === "pot" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! It cooks on a fire!", 1500); break;
       case "bossOpen": if (s.boss?.id === "glove" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! Its hand is open!", 1500);
         if (s.boss?.id === "light" && s.phase === "bossIntro" && live.current.settings.effects) speak("Green! Go!", 1500); if (s.boss?.id === "boot" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! The boot is open!", 1500, () => s.phase === "bossIntro"); if (s.boss?.id === "clock" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! A door in its back!", 1500); break;

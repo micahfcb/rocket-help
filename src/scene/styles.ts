@@ -30,7 +30,7 @@ export type Style = {
   /** Its room inside has its own pack, and that one takes turns with the pack of the globe: only one of them lies on the graphics card. */
   room?: { inside: string[]; outside: string[] };
   /** Kinds of trees. The third is a pointed one. `far` is added for the rough shape. */
-  trees: string[]; house(skin: number): string;
+  trees: string[]; house(skin: number): string; /** Looks of the houses in their order, where the place itself does not say it well. */ skins?: number[];
   moods: Record<MoodName, Mood>;
   /** The sun runs around this axis, so that no village lies in the night. Its height over the horizon as a tangent. */
   sun: { axis: Dir; rise: number };
@@ -67,8 +67,10 @@ const GLASSHALL = ["hallwall0", "hallwall1", "hallcolumn", "hallpetal", "hangpot
 /** Cars, tanker, lights and the gate are put together with racers.ts. */
 const RACE = ["looping", "pit", "pit-gate", "garage0", "bow", "signal", "signal-red", "signal-green", "signal-hand", "car", "racewheel", "carno0", "carno1", "carno2", "racer", "racer-arm", "tanker", "tanker-lid", "garage1", "stand", "racerfar", "racerock0", "racerock1", "racerock2", "flags", "cactus", "pump", "mechanic", "cone", "tyres", "racebridge", "loopingfar", "pitfar", "garage0far", "garage1far", "standfar", "carfar", "tankerfar"];
 /** The pink fir. Names that are not baked yet have a stand-in. */
-const TREE = ["branch0", "branch1", "branch2", "branch0far", "branch1far", "branch2far", "top", "topstar", "home0", "home1", "home2", "mirror", "ball", "cap", "garlandlamp"];
-export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN, FARM, GLASSHALL, RACE, TREE];
+const TREE = ["branch0", "branch1", "branch2", "branch0far", "branch1far", "branch2far", "top", "topstar", "home0", "home1", "home2", "mirror", "ball", "cap", "garlandlamp", "trunk", "meltbowl", "candle", "snow0", "snow1"];
+/** Inside the mirror ball. */
+const TREEIN = ["tile", "petal", "glassbowl"];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN, FARM, GLASSHALL, RACE, TREE, TREEIN];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -162,7 +164,7 @@ const DUSTY: Style = {
 };
 /** Deep night. A pale moon stands low at the left, in front of the arriving rocket: the backs of the branches have a silver edge, their other side is deep blue, and all warm light comes from lamps and fires. */
 const STARRY: Style = {
-  cold: false, tree: true, soot: [0.090, 0.078, 0.110], models: [...TREE, ...FLOATS], trees: [], house: (skin) => `home${skin}`, moods: TREE_MOODS, sun: { axis: [-0.50, -0.64, -0.58], rise: 0.62 },
+  cold: false, tree: true, soot: [0.090, 0.078, 0.110], models: [...TREE, ...TREEIN, ...FLOATS], room: { inside: TREEIN, outside: [] }, trees: [], house: (skin) => `home${skin}`, /* the gold ones stand far from every fire */ skins: [2, 1, 0, 2, 0, 1], moods: TREE_MOODS, sun: { axis: [-0.50, -0.64, -0.58], rise: 0.62 },
   sky: { deep: "#050822", cool: "#2a3a9a", ice: "#ffe0b0", violet: "#5a4ab8", rose: "#e080a8" },
   ground: { climb: "#4a2a5a", globe: "#6a2a5a", inside: "#4a4a6a", boss: "#5a2a50" }, light: { climb: "#ffd0a0", globe: "#ffd0a0", inside: "#ffd0a0", boss: "#ffd0a0" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1.2, color: "#ff9ac8", light: [-0.5, 0.6, -0.1], dim: 0.6 },

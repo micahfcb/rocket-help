@@ -264,7 +264,9 @@
 .finale svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .finale path { fill: none; stroke: #ffe28a; stroke-width: calc(var(--u) * 1.5); vector-effect: non-scaling-stroke; stroke-linecap: round; filter: drop-shadow(0 0 calc(var(--u) * .9) #ffab2e); }
 .world-of { position: absolute; width: calc(var(--u) * 19); aspect-ratio: 1; translate: -50% -50%; display: grid; place-items: center; filter: brightness(.34) saturate(.4); transition: filter .35s; }
-.world-of.last { width: calc(var(--u) * 33); }
+.world-of.last { width: calc(var(--u) * 36); }
+/* The tree has a star of its own. */
+.world-of.last .gleam { display: none; }
 .world-of img { position: relative; width: 104%; max-width: none; height: auto; }
 .world-of .aura { position: absolute; inset: -34%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 226, 150, .75) 48%, rgba(255, 190, 90, .22) 74%, transparent); opacity: 0; transition: opacity .4s; }
 .world-of .gleam { scale: 0; transition: scale .5s var(--settle); }

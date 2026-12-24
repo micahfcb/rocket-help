@@ -99,6 +99,8 @@ export function createFriends(): Friends {
     const b = new Bone(), id = n.slice(0, n.indexOf(".")) as FriendId, w = own[FRIENDS.indexOf(id)], up = parent ? bones[names.get(parent)!] : w.seat, i = bones.length, base = parent ? f.head.bones[names.get(parent)!][1] : [0, 0, 0];
     b.name = n; names.set(n, i); b.position.set(p[0] - base[0], p[1] - base[1], p[2] - base[2]); b.rotation.order = "YZX"; rest.push(b.position.clone()); up.add(b); bones.push(b); inverses.push(new Matrix4().makeTranslation(-p[0], -p[1], -p[2])); w.at.set(n.slice(id.length + 1), w.list.length * N); w.list.push(i);
   }
+  // The file has the word of the fight, S O B S. As friends they read B O S S: the first S and the B change places.
+  { const S = rest[names.get("letters.S")!], B = rest[names.get("letters.B")!], x = S.x; S.x = B.x; B.x = x; }
   for (const w of own) mesh.add(w.seat);
   mesh.bind(new Skeleton(bones, inverses), new Matrix4()); const word = (n: string) => f.head.bones[names.get(`letters.${n}`)!][1][0]; setWord(word("B") - word("S"));
 

@@ -314,6 +314,8 @@ export function createEye(): Eye {
       }
       // The roof opens: the eye goes low to the way in and looks up, so that the petals, the blue sky, the fountain and the rain of vegetables are in one picture.
       else if (place.inside.heap && st.phase === "exit") { const z = caveZ(place), k = MathUtils.smootherstep(st.t, 0.1, 1.5), up1 = Math.max(0, p.y - (CAVE_FLOOR + 3.8)); want.eye.lerp(u.set(p.x * 0.3 + 1.2, CAVE_FLOOR + 1.5, z + 11.7), k); want.at.lerp(u.set(p.x * 0.5, CAVE_FLOOR + 5.6 + Math.min(up1, 12) * 0.55, z - 3), k); want.fov = MathUtils.lerp(want.fov, 66, k); }
+      // The ball opens like a flower: the eye stands low at the way in and looks up, past the rocket, at petals, stars and the top of the tree.
+      else if (place.inside.hall && st.phase === "exit") { const z = caveZ(place), k = MathUtils.smootherstep(st.t, 0.1, 1.3), up1 = Math.max(0, p.y - (CAVE_FLOOR + 3.8)); want.eye.lerp(u.set(p.x * 0.5 + 1.4, CAVE_FLOOR + 1.5, Math.min(z + 11.2, p.z + 12)), k); want.at.lerp(u.set(p.x * 0.7 - 0.6, CAVE_FLOOR + 6.4 + Math.min(up1, 14) * 0.6, z - 4), k); want.fov = MathUtils.lerp(want.fov, 66, k); }
       else if (place.inside.heap) { /* placed above */ }
       else if (cave && climbing < 0.98) {
         const off = () => { s.copy(want.at).sub(want.eye); u0.copy(p).sub(want.eye); return s.angleTo(u0); }, free = Math.min(Math.max(0.3, off()), 0.3 + 1.2 * Math.abs(aside) + 0.4 * closer);

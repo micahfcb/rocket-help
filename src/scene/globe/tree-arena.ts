@@ -18,7 +18,7 @@ import type { Arena } from "./honey-arena.ts";
 import { randomFrom } from "./layout.ts";
 import { box, put, sewBits, type Bit, type SeaPiece } from "./sea-props.ts";
 import { seaSet } from "./sea-real.ts";
-import { bitShape, FLAME, shadedBranch } from "./tree-props.ts";
+import { FLAME, ornaments, shadedBranch } from "./tree-props.ts";
 import { NIGHT } from "./tree-air.ts";
 
 /** The ground under the glove, see run/notes/glove.md. */
@@ -132,7 +132,7 @@ function sky(low: boolean, glow: { value: number }): Mesh<PlaneGeometry, ShaderM
 }
 
 /** All lamps of the arena in one draw call. `aWay`: how far up the tree the lamp is, 0 to 1. Those off the tree have -1 and are always on. */
-function lampPoints(at: number[], way: number[], tier: Tier, ring: { value: number }, on: { value: number }): Points<BufferGeometry, ShaderMaterial> {
+export function lampPoints(at: number[], way: number[], tier: Tier, ring: { value: number }, on: { value: number }): Points<BufferGeometry, ShaderMaterial> {
   const low = tier === "low", g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(at), 3)); g.setAttribute("aWay", new BufferAttribute(new Float32Array(way), 1));
   const m = new Points(g, new ShaderMaterial({
     uniforms: { ...look, uRing: ring, uOn: on }, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
@@ -188,14 +188,15 @@ export function createTreeArena(tier: Tier, glove: GloveActor): Arena & { star: 
   const props = seaSet(pieces, "homes"); props.group.traverse((o: Object3D) => { o.frustumCulled = false; }); group.add(props.group);
   const glass = createMirrors(cradles.length, tier); group.add(glass.mesh); cradles.forEach(([x, z, s], i) => { glass.put(i, new Vector3(x, SNOW + 1.42 * s, z), 1.2 * s); glass.set(i, 0); });
   const small: InstancedMesh[] = [], spots = [[[-9.6, -17.5, 1.7], [-13.4, -10.8, 1.5], [9.9, -18.5, 1.7], [15.2, -11.2, 1.5], [-20.5, -15, 1.8], [21.5, -16, 1.8], [-6.4, -21, 1.6], [6.6, -21.4, 1.6]], [[-18.2, -11.6, 1.9], [18.8, -12.2, 1.9], [-9, -23, 2.2], [10.5, -24, 2.3], [24, -24, 2.6], [-24, -24, 2.6]]] as const;
-  for (const k of [0, 1] as const) { const { geometry, material } = bitShape(k, low), c = copies(geometry, material, spots[k].map(([x, z, s]) => at(x, z, s, x))); c.name = k ? "glass balls" : "candles"; group.add(c); small.push(c); if (!k) for (const [x, z, s] of spots[0]) lamp(x, SNOW + FLAME * s, z, -1); }
+  { const { geometry, material } = ornaments(low), c = copies(geometry, material, spots[1].map(([x, z, s]) => at(x, z, s, x))); c.name = "glass balls"; group.add(c); small.push(c); }
+  for (const c of many("candle", spots[0].length)) { spots[0].forEach(([x, z, s], i) => c.setMatrixAt(i, at(x, z, s, x))); c.name = "candles"; c.frustumCulled = false; group.add(c); drawn.push(c); } for (const [x, z, s] of spots[0]) lamp(x, SNOW + FLAME * s, z, -1);
   const posts = sewBits([{ bits: sticks([-17.2, 17.2], 0, 8.4), at: at(0, -13, 1) }]); posts.frustumCulled = false; group.add(posts);
   const points = lampPoints(lamps, way, tier, ring, on); group.add(points);
 
   // Children watch from behind the posts. At the end they come to the glove.
   const SIZE = 1.9, seats = [[-10.9, -12.2], [-8.1, -14.6], [8.6, -14.8], [11.3, -12.6], [-13.8, -17.2], [14.6, -18.0]] as const, kids = createKids(seats.map(([x, z], i) => ({ matrix: at(x, z, SIZE, Math.atan2(-x, 14)), body: (i % 2) as 0 | 1, color: i % 3 }))); group.add(kids.root);
   // The rock between the fingers.
-  const rock = has("land0") ? thing("land0") : null, tips: Object3D[] = []; if (rock) { rock.visible = false; rock.scale.setScalar(1.25); group.add(rock); } for (const n of ["f1_1", "f2_1"]) { const o = glove.root.getObjectByName(n); if (o) tips.push(o); }
+  const lump = has("snow0") ? "snow0" : "land0", rock = has(lump) ? thing(lump) : null, tips: Object3D[] = []; if (rock) { rock.visible = false; rock.scale.setScalar(1.25); group.add(rock); } for (const n of ["f1_1", "f2_1"]) { const o = glove.root.getObjectByName(n); if (o) tips.push(o); }
 
   let act = "", was = false, starAt = 0; const v = new Vector3(), w = new Vector3();
   const glide = (now: number, want: number, speed: number, dt: number) => now + (want - now) * (1 - Math.exp(-speed * dt));

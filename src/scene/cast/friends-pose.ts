@@ -11,7 +11,7 @@ export type FriendId = (typeof FRIENDS)[number];
 /** Length of each joke in seconds, and the moment that a sound belongs to. */
 export const JOKES: Record<FriendId, { len: number; hit: number; what: string }> = {
   egg: { len: 3.4, hit: 1.5, what: "It lowers its horns and charges like a bull, trips, rolls over, and sits there dizzy." },
-  letters: { len: 5.0, hit: 1.5, what: "S and B swap places with a big jump. Now it says BOSS. They look proud, then they laugh and jump back." },
+  letters: { len: 5.0, hit: 1.5, what: "S and B jump over each other and back. It still says BOSS. They look proud, then they laugh, and jump with a whole turn." },
   unicorn: { len: 3.6, hit: 1.9, what: "A slow and very elegant turn with open wings, a bow, and a wink with glitter." },
   hose: { len: 3.6, hit: 1.5, what: "It spits a fountain straight up, looks after it, and gets it on its own head." },
   teeth: { len: 3.4, hit: 1.1, what: "The key winds up, the teeth chatter off in a circle, and then the jaw falls open and stays there. Snap." },
@@ -125,9 +125,9 @@ export const ACTS: Record<FriendId, (j: Joints, t: number, k: Tune) => void> = {
     j.lids(0.30 * low + 0.10, 0).look(0.55 * sin(t * 9) * sit, 0.4 * cos(t * 9) * sit - 0.2 * low).glad(hold(t, 2.75, 2.9, 3.3, 3.4)); if (scrape > 0.5) out("puff", "footR", 26 * dt, 0, 0, -0.05, 0.9, 0.5); if (t > 2.06 && t - dt <= 2.06) out("star", "head", 5, 0, 0.5, 0, 1.3, 1.6);
   },
   letters(j, t, { e, b, dt, throw: out }) {
-    // The S stands at the far left, the B is third. The width of the way is known from the model.
-    const over1 = ramp(t, 0.55, 1.3), over2 = ramp(t, 3.55, 4.3), at = over1 - over2, high = hump(t, 0.55, 1.3) + hump(t, 3.55, 4.3), wind = hump(t, 0.2, 0.62) + hump(t, 3.2, 3.62), land = hump(t, 1.28, 1.6) + hump(t, 4.28, 4.6), proud = hold(t, 1.6, 1.9, 2.7, 2.9), laugh = hold(t, 2.7, 2.9, 3.3, 3.5) + ramp(t, 4.5, 4.7) * (1 - ramp(t, 4.8, 5));
-    j.m("S", WORD * at, 1.05 * high * (0.6 + 0.4 * e), 0.55 * high).m("B", -WORD * at, 0.35 * high, -0.45 * high).r("S", 0, 0, -0.35 * high * (over2 > 0 ? -1 : 1)).r("B", 0, 0, 0.30 * high * (over2 > 0 ? -1 : 1)); for (const n of ["S", "B"]) j.tall(n, 1 - 0.18 * wind - 0.16 * land + 0.10 * high);
+    // The B stands at the far left, the S is third. The width of the way is known from the model. In the air they cross, and they always land as BOSS.
+    const at = hump(t, 0.45, 1.3), turn = ramp(t, 3.55, 4.3) * PI * 2, high = hump(t, 0.55, 1.3) + hump(t, 3.55, 4.3), wind = hump(t, 0.2, 0.62) + hump(t, 3.2, 3.62), land = hump(t, 1.28, 1.6) + hump(t, 4.28, 4.6), proud = hold(t, 1.6, 1.9, 2.7, 2.9), laugh = hold(t, 2.7, 2.9, 3.3, 3.5) + ramp(t, 4.5, 4.7) * (1 - ramp(t, 4.8, 5));
+    j.m("S", -WORD * at, 1.05 * high * (0.6 + 0.4 * e), 0.55 * high).m("B", WORD * at, 0.35 * high, -0.45 * high).r("S", 0, 0, 0.35 * at - turn).r("B", 0, 0, -0.30 * at + turn); for (const n of ["S", "B"]) j.tall(n, 1 - 0.18 * wind - 0.16 * land + 0.10 * high);
     for (const n of ["S", "O", "B", "Z"]) j.tall(n, 1 + 0.10 * proud).r(n + "1", -0.16 * proud - 0.2 * laugh, 0, 0.08 * sin(b * PI * 4) * laugh * e); j.m("O", 0, 0.12 * hump(t, 1.0, 1.3), 0).tall("O", 1 - 0.12 * high); j.look(0.4 * high, 0.2 * proud).lids(0.16 + 0.26 * proud, 0).glad(laugh); j.f.a = 0.3 + 1.2 * proud; j.f.b = 0.3 + 1.2 * proud;
     if (laugh > 0.6) for (const n of ["eyeR1", "eyeL1"]) out("drop", n, 9 * dt, 0, 0, 0.25, 1.4, 1.8); if (t > 1.3 && t - dt <= 1.3) { out("puff", "S", 5, 0, 0, 0.2, 1.2, 0.4); out("puff", "B", 5, 0, 0, 0.2, 1.2, 0.4); }
   },

@@ -74,14 +74,15 @@ vec3 kidPoint(vec3 v, float part, Pose p, float solid) {
 }
 `;
 
-export function createKids(places: KidPlace[], hat?: KidHat): Kids {
+/** `warm`: a rim of warm light, for a night with lamps all around. It goes when the party light comes. */
+export function createKids(places: KidPlace[], hat?: KidHat, warm = 0): Kids {
   const root = new Group(); root.name = "kids";
   const at = places.map(() => ({ mesh: 0, index: 0 })), from = new Float32Array(places.length), to = new Float32Array(places.length);
   const blend = new Float32Array(places.length).fill(1), wait = new Float32Array(places.length), next = new Float32Array(places.length).fill(-1);
   const meshes = ([0, 1] as const).map((body) => {
     const name = `kid${body}`, own = places.map((p, i) => ({ p, i })).filter((q) => q.p.body === body);
     const poses: Change = {
-      name: "kid",
+      name: warm ? "kid lamplight" : "kid",
       change(s) {
         s.uniforms.uTime = look.uTime;
         s.uniforms.uArm = { value: body === 0 ? 0.15 : 0.2 };
@@ -99,6 +100,10 @@ export function createKids(places: KidPlace[], hat?: KidHat): Kids {
           diffuseColor.rgb *= vFlag.z > .5 ? vec3(1.) : vColor.rgb;
           if (vFlag.z > .5 && vFlag.z < .9) diffuseColor.rgb = mix(diffuseColor.rgb, vScarf.rgb * min(diffuseColor.r * 1.4, 1.), vScarf.a * (1. - .8 * smoothstep(.40, .62, diffuseColor.b / max(diffuseColor.r, .01))));`)
           .replace("void main() {", "varying vec4 vScarf;\nvoid main() {");
+        if (warm) s.fragmentShader = s.fragmentShader.replace("gl_FragColor.rgb = shadeFinish(gl_FragColor.rgb, vW);", `{
+          float edge = 1. - abs(dot(normal, normalize(vViewPosition))), lamps = ${warm.toFixed(2)} * (1. - partyAt(vW)); gl_FragColor.rgb += lamps * (vec3(1.25, .66, .24) * edge * edge * (.45 + .55 * clamp(dot(wN, wUp) * .7 + .5, 0., 1.)) + diffuseColor.rgb * vec3(.34, .24, .20));
+        }
+        gl_FragColor.rgb = shadeFinish(gl_FragColor.rgb, vW);`);
       },
     };
     const material = changedMaterial(name, poses), geometry = geometryOf(name).clone();

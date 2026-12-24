@@ -307,7 +307,12 @@ export const TREE_MOODS: Record<MoodName, Mood> = {
     rim: "#c8a8ff", rimPower: 1.0, haze: "#1c1a58", hazePower: 0.34, hazeSun: "#5a4aa0", hazeSunPower: 0.28, fog: [0.018, 14, 0.52],
     shade: "#e6e6ff", light: "#fff4ec", grade: [1.12, 1.12, 0.36, 1.08], nebula: "#b090ff", nebulaPower: 0.6, dust: 0.5, dustColor: "#ffe0c0", glow: 0.22,
   },
-  inside: { ...MOODS.inside },
+  // The ball: dusk under a dark ceiling, so that the one warm light on the floor is the real fire.
+  inside: {
+    sun: "#b8b0ff", sunPower: 0, sunFrom: [0, 1, 0.2], sky: "#4a50d0", skyPower: 0.60, bounce: "#8a3a7a", bouncePower: 0.55,
+    rim: "#b8a0ff", rimPower: 1.0, haze: "#2a1c58", hazePower: 0.55, hazeSun: "#4a2a68", hazeSunPower: 0.5, fog: [0.018, 12, 0.45],
+    shade: "#e6e6ff", light: "#fff2e2", grade: [1.14, 1.10, 0.40, 1.10], nebula: "#000000", nebulaPower: 0, dust: 0.7, dustColor: "#ffd0a0", glow: 0.22,
+  },
   boss: {
     sun: "#ffe2cc", sunPower: 2.6, sunFrom: [-0.62, 0.46, 0.42], sky: "#4060f0", skyPower: 0.80, bounce: "#ff60a8", bouncePower: 0.30,
     rim: "#ff9ed0", rimPower: 2.0, haze: "#3a2468", hazePower: 0.5, hazeSun: "#a05a9a", hazeSunPower: 0.4, fog: [0.016, 34, 0.6],

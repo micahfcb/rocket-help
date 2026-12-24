@@ -43,7 +43,7 @@ export const ROLES: Record<Role, NonNullable<Finish["extra"]>> = {
 const made = new Map<string, Material>();
 /** Gives a copy of a model the look of its role. Stand-ins keep their own material. */
 export function dress(name: string, o: Object3D, role: Role): void {
-  const key = role; let m = made.get(key);
+  const key = name.startsWith("snow") ? `${role} snow` : role; let m = made.get(key); // the snow is in another pack, with other pictures
   if (!m) { const x = changed(name, ROLES[role]); if (!x) return; made.set(key, m = x); }
   o.traverse((x) => { if ((x as Mesh).isMesh) (x as Mesh).material = m!; });
 }

@@ -23,6 +23,7 @@ export class Water {
   /** 0 to 1: how hard the water lands on ground. For the sound. */
   lands = 0;
   private spray = 0; private hit = 0; private pass = 0; private drip = 0; private ring = 0;
+  /** Seconds until a wet spot is dry. */ dries = 7;
   private readonly spots: Spot[] = Array.from({ length: SPOTS }, () => ({ pos: [0, 0, 0], n: [0, 1, 0], size: 0, wet: 0, seed: 0 }));
   private readonly rings = Array.from({ length: 4 }, () => ({ pos: [0, 0, 0] as V3, n: [0, 1, 0] as V3, age: 9 }));
   private readonly p: V3 = [0, 0, 0];
@@ -84,7 +85,7 @@ export class Water {
 
     for (const s of this.spots) {
       if (s.wet <= 0.01) continue;
-      s.wet = Math.max(0, s.wet - dt / 7);
+      s.wet = Math.max(0, s.wet - dt / this.dries);
       this.decals.add(MARK.wet, s.pos[0], s.pos[1], s.pos[2], s.n[0], s.n[1], s.n[2], s.size, Math.min(1, s.wet * 1.8), 0, s.seed, now * 0.6);
     }
     for (const r of this.rings) { r.age += dt; const t = r.age / 0.5; if (t < 1) this.decals.add(MARK.ripple, r.pos[0], r.pos[1], r.pos[2], r.n[0], r.n[1], r.n[2], 0.25 + 0.95 * (1 - (1 - t) ** 3), 0.24 * (1 - t), 0.2 * (1 - t) + 0.05, r.age * 0.1 + 0.3); }

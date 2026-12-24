@@ -38,7 +38,8 @@ export function createBallRoom(tier: Tier): BallRoom {
       vec3 toEye = normalize(cameraPosition - vW), /* The form, not the picture: a packed picture shows its blocks in a mirror. */ n0 = transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix), n = normalize(n0 + (vec3(vTile.x, vTile.y, fract(vTile.x * 7.)) - .5) * .30), r = reflect(-toEye, n);
       vec3 room = mix(vec3(.10, .055, .17), vec3(.22, .24, .46), smoothstep(-.35, .75, r.y)); room = mix(room, vec3(.60, .68, .98), smoothstep(.10, .0, abs(r.y - .30 - .25 * r.x)) * .55);
       float flash = max(dot(r, normalize(vec3(sin(vTile.x * 6.28), .35 + vTile.y, cos(vTile.x * 6.28)))), 0.); flash *= flash; flash *= flash; flash *= flash; flash *= flash; room += vec3(1.1, 1.15, 1.4) * flash * flash;
-      vec3 warm = spotLight(vW, n); room += min(warm, vec3(1.6)) * .22;
+      // Dark ceiling: only the lamps and a breath of the fire reach it. Down at the wall the silver holds the color of the fire.
+      room *= mix(.95, .30, smoothstep(1., 11., vW.y + 5.5)); vec3 warm = spotLight(vW, n), kept = min(warm, vec3(2.2)); room = room * (1. + kept * .5) + kept * (.24 + .22 * vTile.y);
       float on = smoothstep(0., .22, uTiles * 1.4 - vTile.z * .055 - vTile.y * .10); vec3 hue = vTile.x < .5 ? vec3(1.25, .82, .36) : vTile.x < .78 ? vec3(1.2, .48, .78) : vec3(1.0, 1.05, 1.3); float heart = max(0., 1. - .62 * dot(vSeat, vSeat)); room = mix(room, hue * (.34 + 1.15 * heart) * (.85 + .15 * sin(uTime * (2. + 3. * vTile.y) + vTile.x * 40.)) + room * .6, on);
       totalEmissiveRadiance += room * (.35 + .65 * diffuseColor.b); diffuseColor.rgb *= .30;
       #ifdef STANDARD
@@ -56,7 +57,7 @@ export function createBallRoom(tier: Tier): BallRoom {
       float far = length(vFloor), at = far / 1.7, ring = floor(at), many = max(1., floor(6.2832 * (ring + .5))), turn = (atan(vFloor.y, vFloor.x) / 6.2832 + .5) * many, wide = fwidth(at) + .012; vec2 q = vec2(.5 - abs(fract(turn) - .5), .5 - abs(fract(at) - .5));
       float joint = 1. - smoothstep(0., wide, min(q.y, ring < 1. ? 1. : q.x * 6.2832 * at / many) - .012), tone = shHash(vec3(ring, floor(turn), 3.));
       diffuseColor.rgb = mix(vec3(.105, .080, .21), vec3(.17, .135, .32), tone); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .30, .14), joint * .55);`)
-      .replace("#include <emissivemap_fragment>", `{ vec3 eye = normalize(cameraPosition - vW); float f = 1. - max(eye.y, 0.); totalEmissiveRadiance += (mix(vec3(.030, .026, .07), vec3(.20, .21, .42), f * f * f) + vec3(.34, .20, .16) * uTiles) * (.75 + .5 * tone); }`);
+      .replace("#include <emissivemap_fragment>", `{ vec3 eye = normalize(cameraPosition - vW); float f = 1. - max(eye.y, 0.); /* Polished: the fire lies on it as a long warm shine toward the eye. */ vec3 shine = spotLight(vW, normalize(reflect(-eye, vec3(0., 1., 0.)) + vec3(0., .35, 0.))); totalEmissiveRadiance += (mix(vec3(.018, .014, .05), vec3(.13, .12, .30), f * f * f) + vec3(.34, .20, .16) * uTiles + min(shine, vec3(2.)) * vec3(.30, .22, .20) * (.35 + f)) * (.75 + .5 * tone); }`);
   } } });
   const floor = new Mesh(new CircleGeometry(BALLROOM.foot + 0.2, tier === "low" ? 40 : 60).rotateX(-Math.PI / 2), stone); floor.name = "ball floor"; group.add(floor);
   const p = new Matrix4(), m = new Matrix4(); let was = [-1, 0];
