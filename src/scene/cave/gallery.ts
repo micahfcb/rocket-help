@@ -44,7 +44,7 @@ function floorOf(edge: number, hub: Vector3, long: number, front: number, u: { u
   return new Mesh(new RingGeometry(SLOT[1], edge, 72, 3).rotateX(-Math.PI / 2).translate(hub.x, CAVE_FLOOR, hub.z), m);
 }
 
-/** What is built of wood and stone and never moves. Origin in the middle on the floor. */
+/** Stand-in for the model `gallery`: what is built of wood and stone and never moves. Origin in the middle on the floor. */
 function works(edge: number, low: boolean): Bit[] {
   const out: Bit[] = [], n = 28, rail = edge - 0.22, foot = LANDING, t = new Matrix4();
   // The tower: it goes down through the slot into the mist, and carries the cap.
@@ -77,7 +77,7 @@ export async function createGallery(_renderer: WebGLRenderer, place: PlaceDef, t
   const air = createOpenFall(GALLERY_SUN, 0.05, low), mist = createMistSea(MIST, Z, GALLERY_SUN); group.add(air, mist); await pause();
   const turnU = { uFace: { value: new Vector3(0, 0, 1) }, uTurn: { value: 0 } }, floor = floorOf(R, new Vector3(0, CAVE_FLOOR + def.hub, Z), def.long, def.front + 0.15, turnU); floor.frustumCulled = false; group.add(floor);
   // Barrel, sacks and crates.
-  const loose: { bits: Bit[]; at: Matrix4 }[] = [{ bits: works(R, low), at: base }], pieces: SeaPiece[] = [], pools = place.inside.pools, at = (r: number, a: number, s = 1, turn = a, y = 0) => new Matrix4().compose(new Vector3(Math.sin(a) * r, CAVE_FLOOR + y, Z + Math.cos(a) * r), new Quaternion().setFromAxisAngle(Y, turn), new Vector3(s, s, s));
+  const real = has("gallery"), loose: { bits: Bit[]; at: Matrix4 }[] = real ? [] : [{ bits: works(R, low), at: base }], pieces: SeaPiece[] = real ? [{ name: "gallery", at: base }] : [], pools = place.inside.pools, at = (r: number, a: number, s = 1, turn = a, y = 0) => new Matrix4().compose(new Vector3(Math.sin(a) * r, CAVE_FLOOR + y, Z + Math.cos(a) * r), new Quaternion().setFromAxisAngle(Y, turn), new Vector3(s, s, s));
   for (const p of pools) { const m = new Matrix4().makeScale(1.35, 1.35, 1.35).setPosition(p[0], CAVE_FLOOR, p[2]); if (has("barrel")) pieces.push({ name: "barrel", at: m }); else loose.push({ bits: barrel(), at: m }); loose.push({ bits: [{ shape: put(new CylinderGeometry(0.21, 0.16, 0.36, 12), 0, 0.18, 0), color: "#5a7a86" }], at: new Matrix4().setPosition(p[0] + 1.7, CAVE_FLOOR, p[2] + 0.9) }); }
   for (const [r, a, s] of [[12.0, 1.0, 1], [12.2, 1.09, 1.1], [11.3, 1.06, 0.95], [12.1, 3.95, 1.1], [11.7, 4.04, 0.9], [12.1, 5.55, 1]]) loose.push({ bits: sack(), at: at(r, a, s * 1.2, rnd() * 6) });
   for (const [r, a, s] of [[12.0, 1.2, 1.1], [12.1, 2.5, 1.2], [11.9, 5.42, 1.15], [12.0, 3.80, 1]]) loose.push({ bits: crate(), at: at(r, a, s) }); loose.push({ bits: crate(), at: at(12.05, 2.5, 0.8, 0.4, 0.74) });

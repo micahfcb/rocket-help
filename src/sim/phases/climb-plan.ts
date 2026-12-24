@@ -26,16 +26,21 @@ export type Beat =
   | { at: number; buoy: true; x: number; hides: Found }
   /** Autumn planet: a stream of leaves that carries the rocket from `x` to `to`. `brings` floats at its end, and sprinkles fly in it. */
   | { at: number; stream: true; x: number; to: number; brings: Found }
+  /** Vegetable planet: three balls of earth with a carrot each fly ahead side by side. The one at `x` (-1 left, 0, 1 right) wiggles and pops, and `brings` comes out. */
+  | { at: number; sprouts: true; x: number; brings: Found }
   /** A big piece of land that is in the way. */
   | { at: number; rock: true; x: number; z?: number };
 
 export type Planned = { y: number; kind: ThingKind; x: number; z: number; skin: number; r: number; /** Not a thing, but a fire that floats. */ ember?: true; rainbow?: true; stay?: true; /** What the fog around a buoy hides. */ hides?: Found; /** Not a thing, but a stream that ends at this x. */ stream?: number; /** The glass ball of a lamp: it can be taken only after the beam. The piece of a street for a shell: it cannot be taken. */ glass?: true };
 
 const SIZE: Record<ThingKind, number> = {
-  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2, feather: 0.9, drop: 1, lamp: 1.1, apple: 0.7, landbite: 1.3, snapper: 1.6, waxlump: 1.5, honeydrop: 0.8, buoy: 1.2, parasol: 1.3, puffball: 1.2,
+  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2, feather: 0.9, drop: 1, lamp: 1.1, apple: 0.7, landbite: 1.3, snapper: 1.6, waxlump: 1.5, honeydrop: 0.8, buoy: 1.2, parasol: 1.3, puffball: 1.2, sprout: 1.2,
 };
 export const BIG_LAND_R = 2.1;
 export const sizeOf = (kind: ThingKind, skin = 0) => (kind === "land" && skin === LAND_BIG ? BIG_LAND_R : SIZE[kind]);
+
+/** Metres between two balls of earth. */
+const SPROUT_X = 4.4;
 
 /** Turns the beats into things. The seed mirrors the whole climb and moves everything a little. */
 export function planClimb(beats: Beat[], rnd: Rnd): Planned[] {
@@ -55,6 +60,7 @@ export function planClimb(beats: Beat[], rnd: Rnd): Planned[] {
     else if ("snap" in b) { put(b.at, "snapper", b.x, 0, 0, 0); put(b.at + 0.01, "landbite", -b.x * 0.9, 0, 0, 0); out[out.length - 1].glass = true; }
     else if ("lumps" in b) for (const skin of [0, 1]) { put(b.at + skin * 0.01, "waxlump", skin ? -b.x : b.x, 0, skin, 0.2); out[out.length - 1].stay = true; }
     else if ("buoy" in b) { put(b.at, "buoy", b.x, 0, 0, 0.3); Object.assign(out[out.length - 1], { stay: true, hides: b.hides } satisfies Partial<Planned>); }
+    else if ("sprouts" in b) for (const side of [-1, 0, 1]) { put(b.at + (side + 1) * 0.01, "sprout", side * SPROUT_X, 0, side + 1, 0); Object.assign(out[out.length - 1], { stay: true, ...(side === b.x && { hides: b.brings }) } satisfies Partial<Planned>); }
     else if ("stream" in b) {
       const y = b.at * CLIMB_SPEED, x = flip * b.x, to = flip * b.to, way = { from: [x, 0, 0] as [number, number, number], to: [to, STREAM_LONG, 0] as [number, number, number] };
       out.push({ y, kind: "sprinkle", x, z: 0, skin: 0, r: 0, stream: to });

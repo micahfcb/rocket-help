@@ -40,6 +40,8 @@ type PackDef = {
   honey?: boolean;
   /** The tint of a copy works only where the flag w is about 0.15 (painted walls, curtains), and the lamp light painted on the walls shines. */
   paint?: boolean;
+  /** The tint of a copy works only on gray paint where the flag w is about 0.15: cars and helmets. Stripes and rust keep their color. */
+  tint?: boolean;
   /** The flag z marks ice: a deep core that changes with the view, see `ICE`. */
   ice?: boolean;
   /** Light that comes from everywhere, as in moonlit fog: how much of its own color a surface keeps in the shade (red, green, blue). */
@@ -52,6 +54,8 @@ type PackDef = {
   panes?: boolean;
   /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
   light?: boolean;
+  /** On low these are drawn with the shape of `<name>far` at every distance: fewer cut-out sheets one behind the other. */
+  lowFar?: string[];
   /** Its pictures can leave the graphics card and come back while playing (`restModels`, `wakeModels`). "asleep": they come only when they are called. */
   swaps?: "awake" | "asleep";
 };
@@ -121,12 +125,18 @@ export const PACKS: Record<string, PackDef> = {
   autumn: {
     names: ["mill", "millfar", "mill-cap", "mill-sail", "gallery", "barrel", "mush0", "mush1", "mush2", "mush0burned", "mush1burned", "mush2burned", "mush0far", "mush1far", "mush2far",
       "tall0", "tall1", "tall2", "tall0far", "tall1far", "tall2far", "pile0", "pile1", "pile2", "plank", "lantern", "rake", "basket", "kite", "hedgehog", "snail", "puffball"],
-    look: { rim: 0.35, snow: 0, thin: 0.45 }, glow: [1.5, 2.6], village: true, fill: [0.20, 0.16, 0.13], hole: true, cut: true, light: true, swaps: "awake",
+    look: { rim: 0.35, snow: 0, thin: 0.45 }, glow: [1.5, 2.6], village: true, fill: [0.20, 0.16, 0.13], hole: true, cut: true, light: true, swaps: "awake", lowFar: ["tall0", "tall1", "tall2"],
   },
   /** The vegetable garden at noon. `carrot` sits in `hole`: both have the same origin. */
   farm: {
-    names: ["greenhouse", "pumpkin0", "cabbage0", "hole", "mole", "carrot"],
+    names: ["greenhouse", "greenhousefar", "pumpkin0", "pumpkin1", "pumpkin2", "pumpkin0far", "pumpkin1far", "pumpkin2far", "cabbage0", "cabbage0far", "cabbage1", "corn", "cornfar", "beans", "beansfar",
+      "hole", "carrot", "mole", "hump", "heap", "rainbarrel", "sprout", "bed", "scarecrow", "can", "wheelbarrow", "gardenfence"],
     look: { rim: 0.35, snow: 0, thin: 0.55 }, glow: [1.5, 2.6], village: true, fill: [0.10, 0.12, 0.13], hole: true, cut: true, panes: true, light: true, swaps: "awake",
+  },
+  /** The race planet. Put cars, tanker, lights and the gate together with racers.ts. */
+  race: {
+    names: ["looping", "pit", "pit-gate", "garage0", "bow", "signal", "signal-red", "signal-green", "signal-hand", "car", "racewheel", "carno0", "carno1", "carno2", "racer", "racer-arm", "tanker", "tanker-lid"],
+    look: { rim: 0.35, snow: 0 }, glow: [1.5, 2.6], village: true, tint: true, fill: [0.13, 0.12, 0.12], hole: true, cut: true, light: true, swaps: "awake",
   },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
   attic: {
@@ -286,6 +296,7 @@ async function loadPack(pack: string, tier: Tier): Promise<void> {
   ]);
   color.colorSpace = SRGBColorSpace;
   readMeshes(data, pack);
+  if (tier === "low") for (const n of def.lowFar ?? []) { const far = meshes.get(`${n}far`); if (far) { meshes.get(n)?.geometry.dispose(); meshes.set(n, far); } }
   sources.set(pack, { tier, color, relief });
   materials.set(pack, makeMaterial(pack));
 }
@@ -369,7 +380,7 @@ function makeMaterial(pack: string, more?: Change): Material {
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""}${def.hole ? " hole" : ""}${def.cut ? " cut" : ""}${def.panes ? " panes" : ""} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""}${def.hole ? " hole" : ""}${def.cut ? " cut" : ""}${def.panes ? " panes" : ""}${def.tint ? " tint" : ""} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -383,6 +394,10 @@ function makeMaterial(pack: string, more?: Change): Material {
             diffuseColor.rgb *= 1. - .75 * lamp;`);
         if (def.village) livingVillage(s, !!def.breath);
         if (def.paint) painted(s);
+        if (def.tint) s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", `
+          #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+            diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, step(.1, vFlag.w) * step(vFlag.w, .25) * (1. - smoothstep(.28, .45, (tex.r - tex.b) / max(tex.r, .004))));
+          #endif`);
         if (def.fill) s.fragmentShader = s.fragmentShader.replace("diffuseColor.rgb *= 1. - .75 * lamp;", `diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += diffuseColor.rgb * vec3(${def.fill.map((x) => x.toFixed(3)).join(", ")});`)
           // Round lamps are bright in the middle and darker at the rim. Windows (glow 1) stay flat.
           .replace("(lamp * mix(uGlow.x", "(lamp * (lamp > .5 && lamp < .95 ? mix(.30, 1.45, pow(max(dot(normal, normalize(vViewPosition)), 0.), 1.6)) : 1.) * mix(uGlow.x");

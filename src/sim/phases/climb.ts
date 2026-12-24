@@ -19,6 +19,8 @@ const LAMP_AHEAD = 13, GLASS_AHEAD = 7, UNDER = 1.3, LAMP_TIME = 4.2, LAMP_BACK 
 /** The hungry shell flies this far ahead and snaps once in SNAP. The land floats in at the end of SNAP_TIME, and both stay a while. */
 const SNAP_AHEAD = 10, SNAP = 1.1, SNAP_TIME = 4.4, SNAP_REST = 1.8;
 const LUMP_STAY = 9;
+/** The three balls of earth fly ahead for so long. The carrot begins to wiggle after SPROUT_WAIT, and pops after SPROUT_SHAKE more. Who is nearer to its side than UNDER_IT gets sprinkles too. */
+const SPROUT_STAY = 5.4, SPROUT_WAIT = 0.8, SPROUT_SHAKE = 3.2, UNDER_IT = 2.4;
 /** A buoy flies ahead for so long, or until this long after its light. This much water lights it. */
 const BUOY_STAY = 8, LIT_STAY = 1.8, LIGHTS = 0.4;
 const ICE_STAY = 7; // seconds that the first chunk of ice flies ahead
@@ -57,7 +59,7 @@ export const launch: PhaseRules = {
   },
 };
 
-type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number; /** Seconds beside a rocket with full slots, and where it floats then. */ beside: number; x: number; /** A chunk of ice that flies ahead: seconds left. */ stay: number; /** A buoy: what its fog hides. A thing that came out of the fog: it floats to the rocket. */ hides?: Found; comes?: boolean };
+type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number; /** Seconds beside a rocket with full slots, and where it floats then. */ beside: number; x: number; /** A chunk of ice that flies ahead: seconds left. */ stay: number; /** A buoy: what its fog hides. A thing that came out of the fog: it floats to the rocket. */ hides?: Found; comes?: boolean; /** It does not hurry. */ late?: boolean };
 type Climb = { plan: Planned[]; start: number; length: number; across: Across; slow: number; move: Map<number, Motion>; embers: Map<number, { base: V3; near: number }> };
 
 export const climb: PhaseRules = {
@@ -105,7 +107,7 @@ function appear(w: World) {
     const t = addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin);
     float(w, c, t);
     if (p.kind === "buoy") t.lit = 0;
-    if (p.stay) c.move.get(t.id)!.stay = p.kind === "waxlump" ? LUMP_STAY : p.kind === "buoy" ? BUOY_STAY : ICE_STAY;
+    if (p.stay) c.move.get(t.id)!.stay = p.kind === "waxlump" ? LUMP_STAY : p.kind === "buoy" ? BUOY_STAY : p.kind === "sprout" ? SPROUT_STAY : ICE_STAY;
     if (p.hides) c.move.get(t.id)!.hides = p.hides;
     if (p.kind === "lamp" || (p.glass && p.kind === "ornament")) Object.assign(c.move.get(t.id)!, { stay: LAMP_TIME + LAMP_BACK, x: t.pos[0] } satisfies Partial<Motion>);
     if (p.kind === "snapper" || (p.glass && p.kind === "landbite")) c.move.get(t.id)!.stay = SNAP_TIME + SNAP_REST;
@@ -161,6 +163,7 @@ function meet(w: World, c: Climb, t: Thing) {
   } else if (t.kind === "snapper" || (t.kind === "landbite" && m.stay > 0)) {
     if (dy < SNAP_AHEAD + 1) { m.stay -= STEP; m.vel = [0, m.stay > 0 ? r.speed + (SNAP_AHEAD - dy) * 1.5 : r.speed + 12, 0]; }
     if (t.kind === "snapper") snap(w, c, t, m);
+  } else if (t.kind === "sprout") { if (dy < EMBER_AHEAD + 1) sprout(w, c, t, m, dy);
   } else if (m.stay > 0 && dy < EMBER_AHEAD + 1) {
     m.stay -= STEP; s.tip = m.stay > 0 ? (t.kind === "waxlump" ? "wax" : t.kind !== "buoy" ? "melt" : t.lit! < 1 ? "beam" : null) : null;
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 22, 0];
@@ -173,7 +176,7 @@ function meet(w: World, c: Climb, t: Thing) {
     if (t.alert === 1 && !m.gone) { m.gone = true; m.vel = [Math.sign(m.base[0] || 1) * 5, 9, 0]; w.events.push({ e: "puff", pos: t.pos }); }
     if (m.gone) { t.alert = Math.max(0, t.alert - STEP * 2); m.vel = [m.vel[0] * 0.985, m.vel[1] * 0.985, 0]; }
   }
-  if (m.comes && !full(w, t.kind as Found)) m.vel = [(r.pos[0] - m.base[0]) * 2.5, m.age < 0.6 ? r.speed : r.speed * 0.55, (r.pos[2] - m.base[2]) * 2.5];
+  if (m.comes && !full(w, t.kind as Found)) m.vel = [(r.pos[0] - m.base[0]) * (m.late ? 0.8 : 2.5), m.age < 0.6 ? r.speed : r.speed * 0.55, (r.pos[2] - m.base[2]) * 2.5];
   if (t.kind === "waxlump" && t.steam) t.steam = Math.max(0, t.steam - STEP * 0.5);
   if (t.kind === "monster" && !m.gone) {
     const side = Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]);
@@ -204,6 +207,22 @@ function meet(w: World, c: Climb, t: Thing) {
       m.vel = [Math.sign(t.pos[0] - r.pos[0] || 1) * 5, 4, 0]; m.wait = 1.5;
     }
   }
+}
+
+/** The clue for the carrots: one of three wiggles, and it pops. Something good was under it. The two others stay shut. */
+function sprout(w: World, c: Climb, t: Thing, m: Motion, dy: number) {
+  const s = w.s, r = s.rocket, on = SPROUT_STAY - m.stay;
+  m.stay -= STEP;
+  m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 16, 0];
+  if (!m.hides || t.lit) return;
+  if (t.alert === 0 && on > SPROUT_WAIT) w.events.push({ e: "wiggle", hole: -1, pos: t.pos });
+  t.alert = clamp01((on - SPROUT_WAIT) / SPROUT_SHAKE);
+  s.tip = t.alert > 0 && t.alert < 1 ? "sprout" : null;
+  if (t.alert < 1) return;
+  t.lit = 1; w.events.push({ e: "pop", hole: -1, pos: t.pos });
+  const under = Math.abs(t.pos[0] - r.pos[0]) < UNDER_IT, gift = addThing(w, m.hides, [t.pos[0], t.pos[1] - 1.5, t.pos[2]], sizeOf(m.hides)); float(w, c, gift);
+  Object.assign(c.move.get(gift.id)!, { comes: true, late: !under } satisfies Partial<Motion>);
+  if (under) spill(w, c, t.pos, 7);
 }
 
 /** The buoy is lit, by a tap or by water: the fog around it melts, and what it hid floats to the rocket. */

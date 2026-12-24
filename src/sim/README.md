@@ -12,7 +12,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `world.ts` | What all phases share: hearts, tank, slots, events |
 | `phases/climb.ts`, `climb-plan.ts` | Launch and climb, and the format of the beats |
 | `phases/globe.ts`, `orbit.ts` | The burning planet: fires, houses, heat, the way in |
-| `phases/inside.ts`, `deck.ts`, `mill.ts` | Tunnel and cave with the hidden fire, the deck of the ferry, and the gallery of the windmill |
+| `phases/inside.ts`, `deck.ts`, `mill.ts`, `heap.ts` | Tunnel and cave with the hidden fire, the deck of the ferry, the gallery of the windmill, and the heap in the greenhouse |
 | `phases/boss.ts` | The frame of every fight: rocket, shots, water, things that drift by |
 | `phases/presents.ts` | Presents, party, the choice of a power, and the lost level |
 | `bosses/` | `boss.ts` says what a boss provides. One file for each boss |
@@ -21,6 +21,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `fires.ts` | How each outside fire behaves: creep, leap, group, sway |
 | `beam.ts` | The lighthouse and the fog on the sea planet |
 | `wind.ts`, `streams.ts` | The wind and the piles of leaves on the autumn planet, and the streams on its climb |
+| `dig.ts` | The fires that dive on the vegetable planet, the humps, and the holes with the giant carrots |
 | `breath.ts` | The breath of the animal on the red planet: `state.breath`, and how strong water is |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
@@ -48,7 +49,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - A tap 56 px beside a thing still counts. The smoke of a fire and of the cave counts too.
 - `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
 
-- **Nobody steers and nothing is near:** after 1.2 s the rocket and the view turn to the next fire, and sprinkles lead there. When nothing burns outside, they turn to the place of the hidden fire. This holds on every planet (`farAway` and `leadOn` in `phases/globe.ts`). A hand on the screen, water or flame always wins.
+- **Nobody steers and nothing is near:** after 1.2 s the rocket and the view turn to the next fire, and sprinkles lead there. On the sea with a dark lamp they turn to the lighthouse. When nothing burns outside, they turn to the place of the hidden fire. This holds on every planet (`farAway` and `leadOn` in `phases/globe.ts`). A hand on the screen, water or flame always wins.
 - `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
 - `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend`, `nozzle`, `window`, `jam`, `tooth`, `lid`, `test`, `wax`, `aside` or `door`. A rule sets it only until the trick has worked. In a boss fight the picture comes back at the next sign after a lost heart, after two attacks without an opening, or after two openings without a hit (`remind` in `phases/boss.ts`, `forget` in the boss file). A picture never begins while a place is locked (`warns`). Who holds water that spoils the opening also gets the hint `refill` (let go).
 - `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow. Flame on a fire makes the water button glow.
@@ -99,7 +100,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - **The way:** when the place in the light is far away, sprinkles lead there.
 - **Water everywhere:** `overSea` is true where the ground lies under `LAKE_LEVEL`. There the tank is full as soon as the button is up, and a held button empties it at 45% of the speed.
 - **The ferry** (`phases/deck.ts`): the phase `inside` without a tunnel. Three waves of fires come out of the chimney (`inside.deck`). After each wave the deck breathes, and the rocket turns to the chimney. At the end the eye opens, and the fountain lifts the rocket.
-- **The umbrella** (`bosses/umbrella.ts`): land or a glass ball in front of the rocket catches the tongue for a long time. Who only flies aside gets a short opening. Water on its inside counts, and what is done stays done. Water or flame that is held while the mark stands still makes the tongue slippery, so holding everything never wins.
+- **The umbrella** (`bosses/umbrella.ts`): land or a glass ball in front of the rocket catches the tongue for a long time. Who only flies aside gets a short opening. Water on its inside counts, and what is done stays done. From the third opening of a stage on it is ticklish: a part is done at once. Water or flame that is held while the mark stands still makes the tongue slippery, so holding everything never wins.
 
 ## Autumn
 
@@ -112,6 +113,16 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - **The gallery** (`phases/mill.ts`): the phase `inside` without a tunnel. Four sails turn before the fire on the cap, always on the side of the rocket. Water passes between them. Water on a sail makes the mill faster, and the gaps shorter. A held button works, but slower.
 - **Streams** (`streams.ts`): a rocket that lets go is carried to something good. A push to the side frees it at once.
 - **The boot** (`bosses/boot.ts`): a star or a glass ball in the breath makes the sneeze go backward, and the sole is open for a long time. Who only leaves the wind, or hides behind land, gets a short opening. One mouthful for stage 1, two for the others. Water or flame that is held while it breathes in makes it wipe its nose, so holding everything never wins.
+
+## The vegetable planet
+
+- **The dive** (`dig.ts`): at half size a fire draws in its flames for 0.8 s and dives. A hump runs 9 m to one of its three giant carrots in 3.6 s. The carrot at its end wiggles, early for the fire that dives once, and after 30 % of the way for the others, because their hump turns only at 42 %.
+- **Water in that hole** ends the fire at once. 0.5 s fills a hole, and the water sinks away in 6 s. Without water the fire comes out there, a little bigger.
+- **Held water finds the hump, never the right carrot.** It makes the hump slow and the fire small. So a held button wins too, but later. A change of the numbers must keep that order.
+- **What nobody can see waits:** a hump farther than 17 m from the rocket stops before the last part of its way.
+- **The way into the greenhouse:** the rocket flies around the house (`GLASS_R`) to `opening.gate`, and goes in through the doors from there, whatever the side it came from.
+- **The greenhouse** (`phases/heap.ts`): the phase `inside` without a tunnel, and nothing hurts there. The fire looks out of one of three holes for 3.2 s, and runs to the next one for 2.6 s. Water in the right hole takes a third. Water on the fire works at 35 %.
+- **The pot** (`bosses/pot.ts`): the fire under its belly is free while its hat flies, and 1.4 s after that. 0.65 s of water make it cold, and its hat falls off. Then anything in the soup is a mouthful. Water that is held 0.55 s in the sign makes it cover its fire in that toss, so holding everything never wins.
 
 ## Add a place
 
@@ -137,6 +148,7 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 | `leap` with `to` | At half size it draws breath for 2.8 s and leaps once. A spark burns at the landing place first | Stay on it: then it goes out before the leap. Or put out the spark: then it stays |
 | `boat` with `to`, `time` | The fire drives to `to` and back, `time` seconds each way. Water on it holds the boat | Follow it |
 | `group` with `count`, `spread`, `again` | Small flames in a ring, never over size 2. A neighbour lights one again after `again` seconds, and never with 0 | Come with a full tank and sweep |
+| `dive` with `times` | At half size it dives and runs under the earth to one of its three holes (`PlaceDef.holes`). The carrot there wiggles | Be there first with water |
 | `sway` with `to` | The breath of the sleeping animal pushes it to and fro. Water holds it | Watch the breath |
 
 - Every number of the ways that is not in the place is in `tuning.ts`. The code is `fires.ts`.
@@ -157,6 +169,8 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 ```
 
 `{ at: 6.4, buoy: true, x: -2.4, hides: "ornament" }` is a dark buoy in the fog that flies ahead for 8 s. A tap, water or flame lights it, and what it hides floats to the rocket.
+
+`{ at: 5, sprouts: true, x: 1, brings: "star" }` is three balls of earth with a carrot each. The one at `x` (-1, 0, 1) wiggles and pops, and `brings` comes out.
 
 A fork is two or three rocks in the middle, with something different on each side. Leave a gap of at least 5 m on one side of every rock. `{ at: 9.4, ember: true, x: -2.6 }` is a burning lump: an entry in `state.fires` with `adrift`. It flies ahead for 6 s, and 0.8 s of water put it out. `stay: true` on an `icechunk` lets it fly ahead for 7 s: the lesson for flame. `rainbow: true` on an ember leaves a feather: the clue for the unicorn.
 

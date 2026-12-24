@@ -65,6 +65,15 @@ export const mill: HideRules = {
   hill: (w) => ({ dir: w.rules.def.wind!.mill.dir, r: MILL_R }),
 };
 
+/** So near to the middle of the greenhouse, a finger means the greenhouse. The rocket flies around it to the gate, and waits so near to the gate for the doors. */
+const GLASS_R = 5.2;
+export const DOORS_R = 1.5;
+/** The last fire sits in the compost heap of the greenhouse. Its doors open when nothing burns outside. */
+export const greenhouse: HideRules = {
+  ...cave,
+  hill: (w) => ({ dir: w.rules.def.opening.dir, r: GLASS_R }),
+};
+
 /** Metres from the gate at which somebody waits for the mouth. */
 export const GATE_R = 2.6;
 /** The mouth of the sleeping animal. It opens with each breath in, a little while something burns outside, and then wide. Who waits before it gets a quick breath. */

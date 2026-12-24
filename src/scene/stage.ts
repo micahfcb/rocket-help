@@ -7,6 +7,7 @@ import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, 
 import type { Fire, Input, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
 import { GLOBE_R, HOVER } from "../contract.ts";
 import { autumn } from "../places/autumn.ts";
+import { farm } from "../places/farm.ts";
 import { green } from "../places/green.ts";
 import { honey } from "../places/honey.ts";
 import { ice } from "../places/ice.ts";
@@ -15,6 +16,7 @@ import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
 import { sea } from "../places/sea.ts";
 import { CAVE_FLOOR, caveZ, CAVE_HOVER, shaftOf } from "../sim/cave.ts";
+import { digAt } from "../sim/dig.ts";
 import { chimneyOf, groundNormal, LOOK_AWAY, surfacePoint, surfaceRadius, windowOf } from "../sim/ground.ts";
 import { add, cross, norm, rotate, scale, tangent } from "../sim/math.ts";
 import { GLOBE_VIEW } from "./camera.ts";
@@ -25,9 +27,11 @@ import { createPlayer, type Player, type PlayerName } from "../sim/players/playe
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = ({ ice, red, green, orange, honey, sea, autumn } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
+const place: PlaceDef = ({ ice, red, green, orange, honey, sea, autumn, farm } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
+// ?house=2,-30,-46 tries another place for one house.
+{ const h = (query.get("house") ?? "").split(",").map(Number); if (h.length === 3) { const [lon, lat] = [(h[1] * Math.PI) / 180, (h[2] * Math.PI) / 180]; place.houses[h[0]].dir = [Math.sin(lon) * Math.cos(lat), Math.sin(lat), Math.cos(lon) * Math.cos(lat)]; } }
 /** Where the smoke of the hero picture stands, in radians to the right of the view. */
 const SMOKE = Number(query.get("smoke") ?? 0.75);
 
@@ -77,6 +81,14 @@ function windMoment(s: LevelState) {
 /** Turns the wind, as the rules will do it. */
 const windTo = (s: LevelState, to: number, next = (to + 1) % 3, cap = 0) => { s.wind = { axis: place.wind!.axes[to], to, next, cap, left: 9, ask: 0 }; };
 
+/** Three fires and nine holes. `run` 0 to 1: the first fire runs to the hole `to`. `wet`: water in that hole. `quiet`: all is out, and the doors are open. */
+function digMoment(s: LevelState) {
+  const n = (k: string, d: number) => Number(query.get(k) ?? d), quiet = query.get("quiet") !== null; s.fires = place.fires.map((f, i) => ({ ...fireAt(i, quiet ? 0 : f.size), source: i })); s.holes = place.holes!.map(() => ({ wiggle: 0, wet: 0, open: 0 })); s.digs = []; s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: quiet ? 0.6 : 0, open: quiet ? 1 : 0 };
+  if (query.get("run") !== null) digTo(s, n("to", 1), n("run", 0.5), n("wet", 0));
+}
+/** Sends the fire of a hole on its way, as the rules will do it. */
+const digTo = (s: LevelState, to: number, p: number, wet = 0) => { const fire = place.holes![to].fire, from = place.fires[fire].dir, hole = place.holes![to].dir, by = norm(add(from, hole, 1)), d = { id: fire, from, by, to, p }, f = s.fires[fire], at = digAt(place, d, p); s.digs = [d]; f.pos = surfacePoint(place, at); f.normal = groundNormal(place, at); f.under = 1; f.size = 2.4; s.holes = s.holes!.map((h, i) => ({ ...h, wiggle: i === to && p > 0.08 ? Math.max(0.05, (p - 0.08) / 0.92) : 0, wet: i === to ? wet : 0 })); };
+
 /** Fires in the fog. `beam=0`: the light lies on this fire already. Without it the lamp only turns. */
 function seaMoment(s: LevelState) {
   s.fires = place.fires.map((f, i) => ({ ...fireAt(i, f.size), source: i, fog: 1 })); s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 0, open: 0 }; const b = query.get("beam"); if (b !== null) seaBeam(s, Number(b));
@@ -107,9 +119,9 @@ function build(stage: string): LevelState {
     } else if (stage === "hero" && place.opening.kind === "present") {
       // The first view: the village, and the giant present behind it.
       const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; s.fires = [fireAt(0, 2.6)];
-    } else if (stage === "hero" && (place === orange || place === honey || place === sea || place === autumn)) {
+    } else if (stage === "hero" && (place === orange || place === honey || place === sea || place === autumn || place === farm)) {
       // The first view: the market, and the town on its hill.
-      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else if (place === honey) combMoment(s); else if (place === autumn) windMoment(s); else seaMoment(s);
+      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else if (place === honey) combMoment(s); else if (place === autumn) windMoment(s); else if (place === farm) digMoment(s); else seaMoment(s);
     } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
@@ -189,6 +201,8 @@ const tool = {
   fly(i: number, back: number, turn: number, look = 0, high = HOVER) {
     over(state, place.fires[i].dir, back, turn, high); state.rocket.view = rotate(state.rocket.view!, state.rocket.up, look); state.jet.from = add(state.rocket.pos, state.rocket.nose, 1); state.jet.to = state.jet.aim = surfacePoint(place, place.fires[i].dir); state.jet.hit = place.fires[i].dir;
   },
+  /** Vegetable planet: a fire runs to the hole `to`. */
+  dig(to: number, p: number, wet = 0) { digTo(state, to, p, wet); },
   wind(to: number, next?: number, cap?: number) { windTo(state, to, next, cap); },
   /** Before the window of a house, as the rules put the rocket there. */
   peek(house: number, who = -1, open = 1) {

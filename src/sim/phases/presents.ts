@@ -24,8 +24,8 @@ export const presents: PhaseRules = {
     // Near every child floats one present, a short way off. So the way to a present leads to a child.
     def.kids.forEach((kid, i) => {
       const away = rotate(tangent(def.arrive.heading, kid.dir), kid.dir, w.rnd.range(-Math.PI, Math.PI));
-      const dir = norm(rotate(kid.dir, norm([kid.dir[1] * away[2] - kid.dir[2] * away[1], kid.dir[2] * away[0] - kid.dir[0] * away[2], kid.dir[0] * away[1] - kid.dir[1] * away[0]]), w.rnd.range(0.22, 0.42)));
-      const t = addThing(w, "present", scale(dir, airRadius(def, dir) + HOVER * 0.9), 0.8, i % 6);
+      const by = norm(rotate(kid.dir, norm([kid.dir[1] * away[2] - kid.dir[2] * away[1], kid.dir[2] * away[0] - kid.dir[0] * away[2], kid.dir[0] * away[1] - kid.dir[1] * away[0]]), w.rnd.range(0.22, 0.42)));
+      const dir = besideHill(w, by), t = addThing(w, "present", scale(dir, airRadius(def, dir) + HOVER * 0.9), 0.8, i % 6);
       p.homes.set(t.id, { dir, age: i });
     });
     s.presents = { held: 0, given: 0, total: def.kids.length };
@@ -77,6 +77,12 @@ export const presents: PhaseRules = {
     }
   },
 };
+
+/** No present floats over something large that the rocket flies around: nobody could reach it there. */
+function besideHill(w: World, dir: V3): V3 {
+  const hill = w.rules.hiding.hill?.(w), least = hill ? hill.r + 0.8 : 0;
+  return hill && along(dir, hill.dir) < least ? norm(rotate(hill.dir, norm(cross(hill.dir, tangent(dir, hill.dir))), least / GLOBE_R)) : dir;
+}
 
 /** The planet is saved: the rocket flies home by itself and hovers over the village, so that everybody sees who is glad. */
 function flyHome(w: World, p: Party) {

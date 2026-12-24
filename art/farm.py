@@ -343,7 +343,7 @@ def cab_sheet(a0, wide, phi0, phi1, off, curl, seed, ruffle=.07, lean_=0.0, R=CA
     return lambda s, t: Geo(fn(s, t), []).rot("y", a0).v
 
 
-def cab_leaf(st, F, mat="cabbage", dens=.55, cage=.13, veins=8, thick=.05, vein_w=1.0, light=True, k=1.0):
+def cab_leaf(st, F, mat="cabbage", dens=.55, cage=.13, veins=8, thick=.05, vein_w=1.0, light=True, k=1.0, vein="cabvein"):
     """Detailed: a thick sheet, blistered between its veins, with a pale rolled rim. Light: the leaf and its rim as two sheets, because the rim shows the other face."""
     edge = np.linspace(LIM, 1, 24); a = np.concatenate([-edge[::-1], np.linspace(-LIM, LIM, 92)[1:-1], edge]); b = np.concatenate([np.linspace(0, .90, 92)[:-1], np.linspace(.90, 1, 24)]); U, V = np.meshgrid(a, b, indexing="xy"); s, t = U.ravel(), V.ravel(); g = Geo(F(s, t), grid(len(a) - 1, len(b) - 1)); n = normals(g); mid = (len(b) // 2) * len(a) + len(a) // 2; c = np.array([0, CAB_Y * .6, 0]) * k; good = n[mid] @ (g.v[mid] - c) > 0; g = g if good else g.flip(); n = normals(g); e = disc(s, t)[2]
     row = (t * veins - np.abs(s) * 1.35) % 1; blister = np.sin(np.clip(row, 0, 1) * math.pi) ** .7 * smoothstep(.03, .2, np.abs(s)) * smoothstep(LIM, .62, e); zone = (e > LIM - .03).astype(int); split(st, Geo(g.v + n * ((.030 * blister + .012 * noise(g.v / k, 7, 3)) * k)[:, None], g.f), zone, (mat, mat), 80); split(st, Geo(g.v - n * thick * k, g.f).flip(), zone, (mat + "back", mat + "back"), 80)
@@ -353,9 +353,10 @@ def cab_leaf(st, F, mat="cabbage", dens=.55, cage=.13, veins=8, thick=.05, vein_
     for j in range(1, veins):
         for sd in (-1, 1):
             u = np.linspace(0, 1, 18); ss = sd * u * .76; tt = .05 + (j - .45) / veins + (u * .9 + .55 * u * u) * 1.3 / veins * .90
-            if tt[-1] < .89: vs_.append(sweep(F(ss, tt) + N(ss, tt) * .034 * k, np.linspace(.036, .006, 18) * w, 8))
-            for b_ in (.30, .48, .66, .82): i = int(b_ * 17); q_ = np.linspace(0, 1, 6); s2 = ss[i] + sd * q_ * .10; t2 = np.minimum(tt[i] + q_ * (.62 if b_ in (.30, .66) else -.30) / veins, .88); vs_.append(sweep(F(s2, t2) + N(s2, t2) * .036 * k, np.linspace(.015, .003, 6) * w, 6))
-    st.hi(join(*vs_), "cabvein"); q = np.random.RandomState(int(abs(F(np.zeros(1), np.zeros(1) + .5)[0, 0]) * 999)); m = 20; s3, t3 = q.uniform(-.7, .7, m), q.uniform(.35, .85, m); P, Q = F(s3, t3), N(s3, t3); st.hi(join(*[ball(r * k, 14, 8).scale(1, .75, 1).move(*(p + n_ * (.045 + r * .3) * k)) for p, n_, r in zip(P, Q, q.choice([.022, .030, .042, .055], m))]), "dew")
+            if tt[-1] >= .89: continue
+            vs_.append(sweep(F(ss, tt) + N(ss, tt) * .034 * k, np.linspace(.036, .006, 18) * w, 8))
+            for b_ in (.30, .48, .66, .82) if veins > 5 else (): i = int(b_ * 17); q_ = np.linspace(0, 1, 6); s2 = ss[i] + sd * q_ * .10; t2 = np.minimum(tt[i] + q_ * (.62 if b_ in (.30, .66) else -.30) / veins, .88); vs_.append(sweep(F(s2, t2) + N(s2, t2) * .036 * k, np.linspace(.015, .003, 6) * w, 6))
+    st.hi(join(*vs_), vein); q = np.random.RandomState(int(abs(F(np.zeros(1), np.zeros(1) + .5)[0, 0]) * 999)); m = 20; s3, t3 = q.uniform(-.7, .7, m), q.uniform(.35, .85, m); P, Q = F(s3, t3), N(s3, t3); st.hi(join(*[ball(r * k, 14, 8).scale(1, .75, 1).move(*(p + n_ * (.045 + r * .3) * k)) for p, n_, r in zip(P, Q, q.choice([.022, .030, .042, .055], m))]), "dew")
     if not light: return
     a, b = np.array([-1, -.90, -LIM, -.3, .3, LIM, .90, 1]), np.array([0, .3, .6, .90, .95, 1.0]); U, V = np.meshgrid(a, b, indexing="xy"); lo = Geo(F(U.ravel(), V.ravel()), grid(7, 5), []); lo = lo if good else lo.flip(); inner = lambda i: 2 <= i % 7 <= 4 and i // 7 <= 2
     st.lo(Geo(lo.v, [f for i, f in enumerate(lo.f) if inner(i)], [(0, 1)]), mat, cage=cage * k, dens=dens); st.lo(Geo(lo.v, [f[::-1] for i, f in enumerate(lo.f) if not inner(i)], [(18, 26), (21, 29)]), mat + "back", cage=.12 * k, dens=dens * .8)
@@ -394,7 +395,7 @@ def hole(st):
     st.both(mound, "earth", cage=.16, dens=.75, smooth=True); q = np.random.RandomState(6); crumbs = []
     for i in range(260): a, r = q.uniform(0, 360), 1.22 + 1.0 * q.uniform() ** .8; z = q.uniform(.02, .085); crumbs.append(clod(True, i % 9, z, polar(a, r, level(r) + z * .3)))
     st.hi(join(*crumbs), "earth"); first = count(st)
-    for i in range(4): at = polar(i * 15 - 22, (2.06, 1.72, 2.16, 1.92)[i], 0); at[1] = level(math.hypot(at[0], at[2])) + .03; g = clod(True, 20 + i, (.19, .13, .12, .16)[i], at); st.hi(g, "earth"); st.lo(clod(False, 20 + i, (.19, .13, .12, .16)[i], at), "earth", cage=.05, dens=.5, like=g)
+    for i in range(3): at = polar(i * 20 - 22, (1.84, 1.52, 1.96)[i], 0); at[1] = level(math.hypot(at[0], at[2])) - .01; g = clod(True, 20 + i, (.20, .15, .15)[i], at); st.hi(g, "earth"); st.lo(clod(False, 20 + i, (.20, .15, .15)[i], at, 22), "earth", cage=.05, dens=.5, like=g)
     repeat(st, first, [T(a) for a in (10, 71, 128, 190, 250, 311)])
     # The throat, black after half a metre.
     st.both(lambda d: (lambda g: push(g, fbm(g.v, 3, 3, 2) * .03) if d else g)(lathe([(HOLE_R * .93, .55), (HOLE_R * .86, .20), (HOLE_R * .78, -.30), (0, -.45)][::-1], HI(d, 120, 14)).flip()), "throat", cage=.05, dens=.5)
@@ -509,7 +510,7 @@ def surfaces_farm():
     # Leaves.
     leafy("vineleaf", "#3f9a34", "#7cc63e", "#1c6430", "#cfe88c", cut=True); leafy("bigleaf", "#3a9434", "#74c03c", "#1a5c2c", "#d4ec94", scale=.8); mats.Surface.all["bigleafrib"]; s = mats.Surface("leafback", sway=1); s.finish(s.mix(s.noise(3, 4), "#5a9a4c", "#94c46c"), .7)
     leafy("frond", "#3fa038", "#86d044", "#1a6a30", "#a8dc60", cut=True, scale=.5)
-    leafy("cabbage", "#b0d668", "#e2f2a8", "#6aa83c", "#f8fce0", scale=1.3, rough=.34, vein="#eef8c4", net_=.12); leafy("cabbagemid", "#4e9436", "#7cba4c", "#235c2a", "#d8ecac", scale=1.3, rough=.34, vein="#def0ac", net_=.13); leafy("cabbageout", "#1c5c38", "#3f863e", "#0c3626", "#bcdc94", scale=1.3, rough=.34, vein="#9ccc7c", net_=.16)
+    leafy("cabbage", "#b0d668", "#e2f2a8", "#6aa83c", "#f8fce0", scale=1.3, rough=.52, vein="#eef8c4", net_=.12); leafy("cabbagemid", "#4e9436", "#7cba4c", "#235c2a", "#d8ecac", scale=1.3, rough=.52, vein="#def0ac", net_=.13); leafy("cabbageout", "#1c5c38", "#3f863e", "#0c3626", "#bcdc94", scale=1.3, rough=.52, vein="#9ccc7c", net_=.16)
     for nm, a, b in (("cabbageback", "#c4e08c", "#e4f4b8"), ("cabbagemidback", "#a4d468", "#ccec94"), ("cabbageoutback", "#5ea458", "#94c878"), ("cabbageedge", "#d4ec98", "#f0f8c8"), ("cabbagemidedge", "#8cc452", "#b8e07c"), ("cabbageoutedge", "#4c9048", "#8cc068")): s = mats.Surface(nm, sway=1); c = s.mix(s.noise(2, 4), a, b); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.2)), .6), c, "#3a7a40"), .5)
     s = mats.Surface("cabvein", sway=1); y = s.axis(1); c = s.mix(s.noise(3, 3), "#dcedb0", "#f4fbd8"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .55), c, "#7cb054"), .35, s.noise(6, 3), .15, .006); s = mats.Surface("cabbagein"); s.finish(s.mix(s.noise(2, 3), "#4c8c34", "#7cb04c"), .6)
     s = mats.Surface("dew", sway=1); s.soft = 0; c = s.mix(s.ramp(s.normal(1), -.2, .9), "#7cc8a8", "#ffffff"); s.finish(c, .04)
@@ -554,4 +555,4 @@ if __name__ == "__main__":
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/farm-{what}{'-' + ONLY[0] if ONLY else ''}.png", V, clay=what == "clay", samples=20, size=700, light=1.6, sky="#4c86d8")
     if BAKE and not MESH: st.bake(tint=(.26, .22, .30), far=.3, ao_strength=.66)
-    if BAKE: st.write((60, 52), low=(40, 28))
+    if BAKE: st.write((60, 52), low=(30, 20))

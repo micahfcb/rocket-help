@@ -29,7 +29,7 @@ test("two attacks without an opening, two openings without a hit, or a lost hear
   for (const [place, tips] of [["ice", ["eyes"]], ["honey", ["aside"]], ["sea", ["stick", "aside"]], ["autumn", ["nose", "aside"]]] as const) {
     const g = at("boss", { place }), own = g.w.own[g.w.rules.boss.id] as { knows?: boolean; opened?: boolean }, learnt = () => { if (place === "ice") own.opened = true; else own.knows = true; };
     for (const [what, set] of [["missed", () => { arena(g.w).missed = 2; }], ["unused", () => { arena(g.w).unused = 2; }], ["hit", () => { arena(g.w).hit = true; }]] as const) {
-      g.run(12, () => { g.s.rocket.safe = 9; return press(); }, () => g.s.boss!.act === "idle"); learnt(); arena(g.w).missed = arena(g.w).unused = 0; arena(g.w).hit = false;
+      g.run(12, () => { g.s.rocket.safe = 9; return press(); }, () => g.s.boss!.act === "idle"); learnt(); if (place === "autumn") Object.assign(own, { first: false, full: 0 }); arena(g.w).missed = arena(g.w).unused = 0; arena(g.w).hit = false;
       set(); next(g, press()); assert.ok((tips as readonly string[]).includes(g.s.tip!), `${place}, ${what}: ${g.s.tip}`);
     }
     // Who knows the trick is left alone.

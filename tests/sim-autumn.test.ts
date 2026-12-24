@@ -8,7 +8,7 @@ import { flat, groundHeight } from "../src/sim/ground.ts";
 import { angle, cross, dist, norm, rotate, tangent } from "../src/sim/math.ts";
 import type { Orbit } from "../src/sim/phases/orbit.ts";
 import { GLOBE_R } from "../src/contract.ts";
-import { dangerAt, millTop, MILL_STOP, pilePos } from "../src/sim/wind.ts";
+import { dangerAt, markedPile, millTop, MILL_STOP, pilePos } from "../src/sim/wind.ts";
 import { FIRE, IDLE, SLOT, WATER, at, count, has, moveTo, press } from "./help/sim.ts";
 
 const PLACE = { place: "autumn" } as const;
@@ -108,6 +108,17 @@ test("a puffball sneezes and hurts nobody", () => {
   assert.ok(seen > 0); assert.ok(has(ev, "puff")); assert.equal(ev.filter((e) => e.e === "hurt" && e.by !== "rock").length, 0);
 });
 
+test("after one wet pile the picture of the leaves rests. It comes back when leaves smoke and the player does nothing for some seconds, and goes when they are wet", () => {
+  const g = planet(), i = danger(g), pos = pilePos(def, i); (g.w.own.wind as { knows: boolean }).knows = true; const hold = (more = IDLE) => () => { stand(g, pos, 6); g.s.heat = 0; g.s.piles = g.s.piles!.map((p, n) => (n === i && p.wet < 1 ? { ...p, smoke: Math.min(p.smoke, 0.6) } : p)); return more; };
+  g.run(6, hold(), () => g.s.piles![i].smoke > 0.05); g.s.idle = 0; g.run(3, hold()); assert.equal(g.s.tip, null); g.run(1.5, hold()); assert.equal(g.s.tip, "pile"); assert.equal(g.s.wants, "water");
+  g.run(2, hold(WATER), () => g.s.piles![i].wet === 1); g.run(0.1, hold()); assert.equal(g.s.tip, null);
+});
+test("at the mill the rocket turns first to leaves that smoke now, and then to the piles of the next wind", () => {
+  const g = planet(), now = danger(g), next = def.piles!.findIndex((p) => p.fire === def.piles![now].fire && p.way === g.s.wind!.next), o = g.w.own.wind as { marks: number }; stand(g, pilePos(def, next), 5);
+  g.s.piles = g.s.piles!.map((p, i) => ({ ...p, next: i === next ? 1 : 0, smoke: 0 })); o.marks = 1; g.s.goal = null; assert.deepEqual(markedPile(g.w, IDLE), pilePos(def, next));
+  g.s.piles = g.s.piles!.map((p, i) => ({ ...p, smoke: i === now ? 0.3 : 0 })); assert.deepEqual(markedPile(g.w, IDLE), pilePos(def, now));
+});
+
 // ------------------------------------------------------------ the boot
 
 const give = (g: G, ...kinds: Found[]) => { g.s.slots = g.s.slots.map((_, i) => (kinds[i] ? { kind: kinds[i], left: 3 } : null)); };
@@ -151,3 +162,7 @@ test("who has nothing for the nose sees a star or a glass ball drift in", () => 
 });
 test("after two sneezes that hit, the next one goes past", () => { const g = fight(); let hurt = 0; for (let i = 0; i < 2; i++) { g.s.hearts = 5; until(g, "sneeze"); hurt += count(until(g, "idle"), "hurt"); } assert.equal(hurt, 2); g.s.hearts = 5; assert.equal(count(until(g, "back"), "hurt"), 0); });
 test("the nose stays in the picture for every place of the rocket", () => { for (const x of [-9, 0, 9]) { const g = fight(); moveTo(g.w, x, 0); locked(g); const n = nostrilOf(g.s.boss!); assert.ok(Math.abs(n[0]) < 6 && n[2] < -4, `${n}`); } });
+test("the picture 'fly aside' is only there while the wind comes near the rocket. The first sneeze goes past, without it", () => {
+  const g = fight(); (g.w.own.boot as { first: boolean }).first = true; until(g, "sniff"); let shown = 0; const ev = g.run(4, () => { if (g.s.tip === "aside") shown++; return IDLE; }, () => g.s.boss!.act === "sneeze"); void ev; assert.equal(shown, 0);
+  const h = fight(); locked(h); assert.equal(h.s.tip, "aside"); aside(h); h.run(0.1); assert.equal(h.s.tip, null);
+});

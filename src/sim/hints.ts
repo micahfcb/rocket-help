@@ -20,7 +20,7 @@ export function giveHint(w: World, input: Input) {
   // The gentle planets help soon. Later, and after a loss, a hint waits until the player seems stuck.
   const patience = w.rules.gentle && s.setup.losses === 0 ? 0.5 : 5;
   // Held water spoils the fight, and the player does not see why: they hear it soon. But not while a place is locked.
-  const spoils = want === "refill" && s.phase === "boss" && (arena(w).lost || s.boss!.act === "idle") && (s.hint === want || !warns(w));
+  const spoils = want === "refill" && s.phase === "boss" && (arena(w).lost || !SLIPS.includes(s.boss!.id)) && (s.hint === want || !warns(w));
   s.hint = want && k.since >= (spoils || feeds(w, input) ? 0.5 : k.done[want] ? 9 : patience) ? want : null;
 }
 
@@ -55,7 +55,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       if (s.tip === "box") return holds(w, "wheel") ? null : "pickup";
       if (input.water && s.tank === 0) return "refill";
       if (feeds(w, input)) return "water";
-      if (s.tip === "beam" || s.tip === "mill" || s.tip === "pile" || s.tip === "gap") return null; // the picture of the lighthouse, the mill, the pile or the sails says it
+      if (s.tip === "beam" || s.tip === "mill" || s.tip === "pile" || s.tip === "gap" || s.tip === "hole") return null; // the picture of the lighthouse, the mill, the pile or the sails says it
       if (s.fires.some((f) => f.miss > 0.6)) return "root";
       if (s.jet.aimOn && !w.aimSpot && !input.water && s.tank > 0.2 && !(k.done.refill && s.tank < 0.9)) return "water";
       if (s.phase === "planet" && s.fires.every((f) => f.size === 0)) {
@@ -74,8 +74,13 @@ function wish(w: World, k: Know, input: Input): Hint | null {
         return s.tip === "stick" ? "slot" : null; // the picture of the mark says the rest
       }
       if (rules.id === "boot") {
-        if (b.act === "sniff" && (input.water || input.fire)) return "refill"; // it only wipes its nose: let go
+        if ((b.act === "sniff" || b.act === "hanky") && (input.water || input.fire)) return "refill"; // it only wipes its nose: let go
         return s.tip === "nose" || (s.tip === "sole" && s.slots.some((x) => x)) ? "slot" : s.tip === "sole" ? (input.water ? null : "water") : b.act === "sniff" && !k.done.dodge ? "dodge" : null;
+      }
+      if (rules.id === "pot") {
+        if ((b.act === "sign" || b.v.cover) && (input.water || input.fire)) return "refill"; // it sits down on its fire: let go
+        if (s.tip === "soup") return s.slots.some((x) => x) ? "slot" : input.water ? null : "water";
+        return s.tip === "under" ? (input.water ? null : "water") : b.act === "sign" && !k.done.dodge ? "dodge" : null;
       }
       if (rules.water && (s.tip === "meet" || b.act === rules.openAct)) return input.water ? null : "water";
       // It hides from the water, also from quick taps: let go of the button.

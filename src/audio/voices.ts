@@ -31,7 +31,10 @@ export type Play = {
   to?: AudioNode;
 };
 export type Voice = { name: string; rank: number; start: number; end: number; gain: GainNode; source: AudioBufferSourceNode; group: Group };
-type Bed = { sound: string; voice: Voice; filter: BiquadFilterNode; gain: number; rate: number; cut: number; idle: number };
+type Bed = { sound: string; voice: Voice; filter: BiquadFilterNode; gain: number; rate: number; cut: number; idle: number; panner: StereoPannerNode | null; pan: number };
+/** Never quite to one side: a tablet may lie with one loudspeaker on a blanket. */
+const side = (pan: number) => Math.max(-0.6, Math.min(0.6, pan));
+const pannerAt = (ctx: BaseAudioContext, pan: number) => { const s = ctx.createStereoPanner(); s.pan.value = side(pan); return s; };
 
 export class Voices {
   readonly list: Voice[] = [];
@@ -114,7 +117,7 @@ export class Voices {
     let tail: AudioNode = source;
     if (p.cut) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = p.cut; f.Q.value = 0.5; tail = tail.connect(f); }
     tail = tail.connect(gain);
-    if (p.pan) { const s = ctx.createStereoPanner(); s.pan.value = Math.max(-0.6, Math.min(0.6, p.pan)); tail = tail.connect(s); }
+    if (p.pan) { const s = pannerAt(ctx, p.pan); tail = tail.connect(s); }
     tail.connect(p.to ?? this.mixer.out[p.group]);
     const level = sound.gain * (p.gain ?? 1), natural = seconds / rate;
     const length = sound.loop ? p.length ?? 1 : Math.min(p.length ?? natural, natural);
@@ -144,8 +147,9 @@ export class Voices {
   /**
    * An endless sound that follows the game. Call it in every frame with the level that it should have now.
    * It starts when it is needed, and gives its voice back after a moment at zero.
+   * With `pan` from its first call on it can move from side to side.
    */
-  bed(name: string, group: Group, gain: number, rate = 1, cut = 16000, key = name) {
+  bed(name: string, group: Group, gain: number, rate = 1, cut = 16000, key = name, pan?: number) {
     const t = this.ctx.currentTime;
     let b = this.beds.get(key);
     if (b && b.voice.end < Infinity) { this.beds.delete(key); b = undefined; } // a danger sign took its voice
@@ -158,11 +162,13 @@ export class Voices {
       source.buffer = from.buffer; source.loop = true; source.loopStart = offset; source.loopEnd = offset + seconds; source.playbackRate.value = rate;
       filter.type = "lowpass"; filter.Q.value = 0.5; filter.frequency.value = cut;
       g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(gain * sound.gain, t, 0.025);
-      source.connect(filter).connect(g).connect(this.mixer.out[group]);
+      source.connect(filter).connect(g);
+      const panner = pan === undefined ? null : pannerAt(this.ctx, pan);
+      (panner ? g.connect(panner) : g).connect(this.mixer.out[group]);
       source.start(t, offset + Math.random() * seconds);
       const voice: Voice = { name: key, rank: 5, start: t, end: Infinity, gain: g, source, group };
       this.list.push(voice);
-      this.beds.set(key, { sound: name, voice, filter, gain, rate, cut, idle: 0 });
+      this.beds.set(key, { sound: name, voice, filter, gain, rate, cut, idle: 0, panner, pan: pan ?? 0 });
       return;
     }
     // Only real changes reach the sound engine: a new order in every frame would cost more than the sound.
@@ -171,6 +177,7 @@ export class Voices {
     }
     if (Math.abs(rate - b.rate) > 0.004) { b.voice.source.playbackRate.setTargetAtTime(rate, t, 0.05); b.rate = rate; }
     if (Math.abs(cut - b.cut) > 0.02 * b.cut) { b.filter.frequency.setTargetAtTime(cut, t, 0.05); b.cut = cut; }
+    if (b.panner && pan !== undefined && Math.abs(pan - b.pan) > 0.02) { b.panner.pan.setTargetAtTime(side(pan), t, 0.06); b.pan = pan; }
     if (gain > 0.005) b.idle = 0;
     else if (!b.idle) b.idle = t + 0.4;
     else if (t > b.idle) { this.cutOff(b.voice, t); this.beds.delete(key); }

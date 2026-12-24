@@ -1,13 +1,14 @@
 import type { LevelState, V3 } from "../../contract.ts";
 import { GLOBE_R } from "../../contract.ts";
 import { add, angle, norm, tangent, turn } from "../../sim/math.ts";
+import { isUnder } from "../../sim/dig.ts";
 
 /** Shows the way to the next thing to do when it is not in the picture: a fire, the cave, a present or a child without one. And to the lake when the tank is empty. */
-export type Way = { kind: "flame" | "smoke" | "drop" | "gift" | "kid" | "wheel" | "house" | "line" | "light" | "pile"; /** The thing itself, for a tap on the sign. */ target: V3; /** Where to steer, in radians: 0 is ahead, positive is to the right. */ bearing: number; /** The place itself, when it is in the picture. */ at?: [number, number] };
+export type Way = { kind: "flame" | "smoke" | "drop" | "gift" | "kid" | "wheel" | "house" | "line" | "light" | "pile" | "carrot"; /** The thing itself, for a tap on the sign. */ target: V3; /** Where to steer, in radians: 0 is ahead, positive is to the right. */ bearing: number; /** The place itself, when it is in the picture. */ at?: [number, number] };
 export type Edge = "top" | "right" | "bottom" | "left";
 
 /** Seconds without a goal in view before the sign comes. The view turns to the cave by itself first. */
-export const WAIT = { flame: 1, smoke: 2, drop: 0, gift: 1, kid: 0, wheel: .4, house: 1, line: 0, light: .5, pile: .5 };
+export const WAIT = { flame: 1, smoke: 2, drop: 0, gift: 1, kid: 0, wheel: .4, house: 1, line: 0, light: .5, pile: .5, /** The fire is there in some seconds. */ carrot: 0 };
 /** A fire farther away than this, in metres: the rules turn the rocket and the view to it by themselves when nobody steers. The sign waits so long, and says where only when that does not help. */
 const TURNS = 11, TURNING = 2.6;
 /** The search for the burning window or the hot lid: the player looks alone. The sign shows the right one after this many seconds of the search, after so many without a tap, or after so many wrong ones. Who has lost here before gets it soon. */
@@ -35,8 +36,8 @@ function goals(s: LevelState, kids: V3[]): { kind: Way["kind"]; list: Goal[] } |
   if (s.phase !== "planet") return null;
   const list: Goal[] = [];
   for (const f of s.fires) {
-    // In the fog a fire has no exact place. Only the light shows one.
-    if (f.size <= .02 || hidden(s, f)) continue;
+    // In the fog a fire has no exact place. Only the light shows one. In the earth nobody sees it: the carrot shows where it goes.
+    if (f.size <= .02 || hidden(s, f) || isUnder(f)) continue;
     const key = f.source ?? -1 - f.id, one = single(f.pos, key), same = list.find((g) => g.key === key);
     if (same) same.spots.push(...one.spots); else list.push(one);
   }
@@ -67,7 +68,7 @@ export function createWay() {
     /** The right window or lid has its sign: the hand may tap on it. */
     get told() { return told; },
     /** Null while nothing must be shown. `lakes` only while the tank is empty: then water comes first. `kids` are the places of all children. */
-    step(s: LevelState, dt: number, project: (p: V3) => [number, number] | null, lakes: V3[] | null = null, kids: V3[] = [], /** The middle of a washing line that smokes in view. */ line: V3 | null = null, /** The windows or lids that nobody has opened. */ places: V3[] = [], /** Where the fire is, when `state.opening` does not say it. */ hot: V3 | null = null, /** What comes before every fire: the lighthouse from the lamp down to its foot, the windmill, or the pile of leaves that is in danger. */ first: { kind: "light" | "pile"; spots: V3[] } | null = null): Way | null {
+    step(s: LevelState, dt: number, project: (p: V3) => [number, number] | null, lakes: V3[] | null = null, kids: V3[] = [], /** The middle of a washing line that smokes in view. */ line: V3 | null = null, /** The windows or lids that nobody has opened. */ places: V3[] = [], /** Where the fire is, when `state.opening` does not say it. */ hot: V3 | null = null, /** What comes before every fire: the lighthouse from the lamp down to its foot, the windmill, the pile of leaves that is in danger, or the carrot that wiggles. */ first: { kind: "light" | "pile" | "carrot"; spots: V3[] } | null = null): Way | null {
       const seek = hunt(s), hides = !!s.search || !!s.lids;
       if (!hides || s.phase !== "planet") { sought = wrong = calm = 0; told = false; }
       if (line) { kind = "line"; lost = 0; held = null; return { kind, target: line, bearing: 0, at: project(line)! }; }
@@ -88,7 +89,7 @@ export function createWay() {
       }
       // It is dark: the lighthouse comes before every fire. In view, the hand taps it.
       // The wind turns, or leaves begin to smoke: the same for the windmill and for the pile.
-      if (s.phase === "planet" && first?.spots.length && !(s.goal && s.goal.kind !== "spot")) {
+      if (s.phase === "planet" && first?.spots.length && (!s.goal || s.goal.kind === "spot" || (first.kind === "carrot" && s.goal.kind === "fire"))) { // the fire that was tapped is in the earth now
         const { spots } = first;
         if (spots.some((p) => inView(p, s, project))) { lost = 0; kind = first.kind; return null; }
         lost = kind === first.kind ? lost + dt : 0; kind = first.kind; held = null;

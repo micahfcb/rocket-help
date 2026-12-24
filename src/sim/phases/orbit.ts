@@ -5,6 +5,7 @@ import { REACH, burnRadius } from "../tuning.ts";
 import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fly.ts";
 import { byHand, fireAt, toOpen, stopBefore } from "../goal.ts";
 import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
+import { HOLE_STOP, digSpot } from "../dig.ts";
 import { PILE_STOP, pileSpot } from "../wind.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import { gateOf } from "../hiding.ts";
@@ -57,13 +58,13 @@ export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null 
   } else  if (ice && (!byHand(input) || (input.at && fireAt(w.s, input.at)))) { const gate = w.rules.hiding.wall?.(w) && w.rules.def.opening.gate; return gate ? { pos: scale(gate, GLOBE_R), stop: 0 } : { pos: ice, stop: REACH - 0.3 }; }
   const g = w.s.goal, gate = w.rules.def.opening.gate, way = w.s.opening;
   // The way in through a mouth, held or tapped: the rocket waits before it, and does not fly over the head.
-  const shut = w.rules.hiding.wall?.(w), waits = shut || w.rules.def.opening.kind === "mouth";
-  if (gate && way && waits && w.s.phase === "planet" && (input.at ? (shut ? along(norm(input.at), shut.dir) < shut.r : dist(input.at, way.pos) < MOUTH_R) : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };
+  const shut = w.rules.hiding.wall?.(w), glass = w.rules.def.opening.kind === "greenhouse" ? w.rules.hiding.hill!(w) : null, waits = shut || glass || w.rules.def.opening.kind === "mouth";
+  if (gate && way && waits && w.s.phase === "planet" && (input.at ? (shut ?? glass ? along(norm(input.at), (shut ?? glass)!.dir) < (shut ?? glass)!.r : dist(input.at, way.pos) < MOUTH_R) : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };
   // A house, tapped or under the finger: before its window.
   const stays = looksAt(w); if (stays >= 0 && !g) return { pos: before(w, stays), stop: 0 };
   const house = input.at ? houseAt(w, input.at) : g?.kind === "house" ? g.id! : g?.kind === "cave" && w.s.search ? w.s.search.house : -1;
   if (house >= 0 && w.s.phase === "planet" && (input.at || !byHand(input))) return { pos: before(w, house), stop: 0 };
-  if (input.at) { const f = fireAt(w.s, input.at); if (f) return { pos: f.pos, stop: REACH - 0.3 }; const pile = w.s.phase === "planet" && w.s.piles ? pileSpot(w, input) : null; return pile ? { pos: pile.pos, stop: PILE_STOP } : { pos: input.at, stop: 0 }; }
+  if (input.at) { const f = fireAt(w.s, input.at); if (f) return { pos: f.pos, stop: REACH - 0.3 }; const dug = (w.s.phase === "planet" || w.s.phase === "inside") && w.s.holes ? digSpot(w, input) : null; if (dug?.asked) return { pos: dug.pos, stop: HOLE_STOP }; const pile = w.s.phase === "planet" && w.s.piles ? pileSpot(w, input) : null; return pile ? { pos: pile.pos, stop: PILE_STOP } : { pos: input.at, stop: 0 }; }
   return g && !byHand(input) ? { pos: g.pos, stop: stopBefore(w, g) } : null;
 }
 /** Flames are a soft wall: the rocket slides around them. */

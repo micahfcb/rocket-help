@@ -11,6 +11,7 @@ export const HINT_LINES: Record<Exclude<Pointing, "sign">, string> = {
   lid: "Tap the hot one!", test: "Spray it!", wax: "Melt it with fire!", hatch: "Throw it in!", gears: "Spray inside!",
   light: "Tap the lighthouse!", buoy: "Tap the lamp!", stick: "Throw it now!", belly: "Spray its tummy!",
   pile: "Tap the leaves!", leaves: "Spray the leaves!", mill: "Tap the windmill!", gap: "Spray between the sails!", stream: "Fly into the leaves!", nose: "Throw it now!", sole: "Throw it in!", fill: "Fill the boot!",
+  carrot: "Tap that carrot!", soak: "Water that carrot!", sprout: "Fly under that carrot!", between: "Fly between the rings!", douse: "Spray its fire!", soup: "Throw it in!", stew: "Fill the pot!",
 };
 /** The way in is the mouth of a sleeping animal. */
 export const MOUTH_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in its tummy!", goIn: "Tap the mouth!" };
@@ -20,6 +21,8 @@ export const PRESENT_LINES: Partial<Record<Pointing, string>> = { smoke: "The fi
 export const BOAT_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is on the big boat!", goIn: "Tap the boat!" };
 /** The last fire is on top of the windmill. */
 export const MILL_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is on the windmill!", goIn: "Tap the windmill!" };
+/** The last fire is in the greenhouse. */
+export const GLASS_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in the glass house!", goIn: "Tap the glass house!" };
 /** Who looks out of the wrong window: a cat, somebody in the bath, a baker. And -1: the fire is there. */
 export const WHO_LINES: Record<number, string> = { [-1]: "There it is!", 0: "Meow! No fire here!", 1: "Hey! I am in the bath!", 2: "Hello! No fire here!" };
 /** Behind a wrong lid lives a bee. And -1: the fire is there. */

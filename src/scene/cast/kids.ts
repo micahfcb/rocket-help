@@ -2,7 +2,7 @@
  * The children of the planets. All children of one body are drawn in one order: the shader moves arms, ears and body.
  * Origin between the feet, front +z, 0.62 m tall (0.83 with ears).
  */
-import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4 } from "three";
+import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, type BufferGeometry, type Material } from "three";
 import { changedMaterial, geometryOf, type Change } from "../models.ts";
 import { look } from "../shade.ts";
 
@@ -18,6 +18,8 @@ export const SCARVES = ["#c9304a", "#1c93a6", "#7446c4"];
 
 /** `hat`: a rain hat made of leaves, for the green planet. Load the model `leafhat` first. It costs one more drawing order per body. */
 export type KidPlace = { matrix: Matrix4; body: 0 | 1; color: number; scarf?: string; hat?: boolean };
+/** Another hat than the model `leafhat`. The shape needs the flag `aFlag`, all zero. */
+export type KidHat = { shape: BufferGeometry; material(poses: Change): Material };
 export type Kids = {
   root: Group;
   /** Starts an act after `delay` seconds. It blends from the last one. */
@@ -72,7 +74,7 @@ vec3 kidPoint(vec3 v, float part, Pose p, float solid) {
 }
 `;
 
-export function createKids(places: KidPlace[]): Kids {
+export function createKids(places: KidPlace[], hat?: KidHat): Kids {
   const root = new Group(); root.name = "kids";
   const at = places.map(() => ({ mesh: 0, index: 0 })), from = new Float32Array(places.length), to = new Float32Array(places.length);
   const blend = new Float32Array(places.length).fill(1), wait = new Float32Array(places.length), next = new Float32Array(places.length).fill(-1);
@@ -114,8 +116,8 @@ export function createKids(places: KidPlace[]): Kids {
     // The hats share the poses of the children, so they bow and hop with the head.
     let hats: InstancedMesh | null = null;
     if (own.some(({ p }) => p.hat)) {
-      const shape = geometryOf("leafhat").clone(); shape.setAttribute("aKid", kid); shape.setAttribute("aScarf", scarf);
-      hats = new InstancedMesh(shape, changedMaterial("leafhat", poses), own.length); c.set("#ffffff");
+      const shape = (hat ? hat.shape : geometryOf("leafhat")).clone(); shape.setAttribute("aKid", kid); shape.setAttribute("aScarf", scarf);
+      hats = new InstancedMesh(shape, hat ? hat.material(poses) : changedMaterial("leafhat", poses), own.length); c.set("#ffffff");
       own.forEach(({ p }, n) => { hats!.setMatrixAt(n, p.hat ? p.matrix : NO_HAT); hats!.setColorAt(n, c); });
       hats.boundingSphere = mesh.boundingSphere; root.add(hats);
     }

@@ -174,6 +174,33 @@ export const HONEY_MOODS: Record<MoodName, Mood> = {
   },
 };
 
+/** The vegetable planet: clear white noon light, blue sky light, a little green from below. Climb, hall and arena are first guesses. */
+export const FARM_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, sky: "#78b8f0", nebula: "#c0e0ff" },
+  climb2: { ...MOODS.climb2, sky: "#70a8e8", bounce: "#3a6a5a", rim: "#d0e8ff", haze: "#2a5a90", hazeSun: "#4a80a8", nebula: "#c8e8ff", dustColor: "#d8f0c0" },
+  climb3: { ...MOODS.climb3, sun: "#ffe8c0", sky: "#80c0f0", skyPower: 1.5, bounce: "#4a7a40", rim: "#e0f0ff", haze: "#4a80b0", hazeSun: "#a0c0c0", nebula: "#d8f0ff", dustColor: "#e8f0a0" },
+  globe: {
+    sun: "#fff2d8", sunPower: 4.3, sunFrom: [-0.42, 0.80, 0.44], sky: "#6cb0f4", skyPower: 0.92, bounce: "#7c9a4c", bouncePower: 0.42,
+    rim: "#e8f4ff", rimPower: 1.2, haze: "#7ab4e4", hazePower: 0.62, hazeSun: "#b8dcf4", hazeSunPower: 0.7, fog: [0.010, 16, 0.34],
+    shade: "#e6eeff", light: "#fffaf0", grade: [1.12, 1.08, 0.18, 1.04], nebula: "#d0e8ff", nebulaPower: 0.3, dust: 0.4, dustColor: "#fff4c8", glow: 0.10,
+  },
+  inside: {
+    sun: "#fff2d8", sunPower: 3.4, sunFrom: [-0.42, 0.80, 0.44], sky: "#8cc4f0", skyPower: 1.0, bounce: "#7c9a4c", bouncePower: 0.55,
+    rim: "#e8f4ff", rimPower: 1.0, haze: "#8cbc90", hazePower: 0.5, hazeSun: "#e0ecb0", hazeSunPower: 0.7, fog: [0.020, 14, 0.5],
+    shade: "#e6f4f0", light: "#fffaf0", grade: [1.08, 1.08, 0.24, 1.04], nebula: "#000000", nebulaPower: 0, dust: 0.6, dustColor: "#fff4c8", glow: 0.12,
+  },
+  boss: {
+    sun: "#fff2d8", sunPower: 4.3, sunFrom: [-0.5, 0.72, 0.48], sky: "#7cb8f4", skyPower: 1.0, bounce: "#7c9a4c", bouncePower: 0.5,
+    rim: "#e8f4ff", rimPower: 1.4, haze: "#7ab4e4", hazePower: 0.6, hazeSun: "#b8dcf4", hazeSunPower: 0.7, fog: [0.012, 24, 0.5],
+    shade: "#e6eeff", light: "#fffaf0", grade: [1.08, 1.08, 0.24, 1.04], nebula: "#d0e8ff", nebulaPower: 0.6, dust: 0.6, dustColor: "#fff4c8", glow: 0.12,
+  },
+  party: {
+    sun: "#ffe4b0", sunPower: 4.5, sunFrom: [-0.42, 0.80, 0.44], sky: "#90c0f4", skyPower: 1.0, bounce: "#9a9a5c", bouncePower: 0.5,
+    rim: "#fff0d0", rimPower: 1.3, haze: "#90c0e4", hazePower: 0.6, hazeSun: "#f0e0b8", hazeSunPower: 0.7, fog: [0.010, 16, 0.34],
+    shade: "#ecf0ff", light: "#fff8e8", grade: [1.12, 1.08, 0.2, 1.06], nebula: "#ffe8c0", nebulaPower: 0.5, dust: 1, dustColor: "#ffe8a0", glow: 0.15,
+  },
+};
+
 /** The autumn planet: a low pale gold sun behind the trees, and cool blue-green in every shade, so that fire has no rival. */
 export const AUTUMN_MOODS: Record<MoodName, Mood> = {
   climb: { ...MOODS.climb, sky: "#78b8d8", nebula: "#ffc890" },

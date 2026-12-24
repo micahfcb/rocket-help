@@ -33,6 +33,8 @@ const SNEEZE = 1.3, PLUG = 1.5, HANKY = 3, HURT = 2.4, ANGRY = 2.4;
 const LIES = 0.4, RISES = 0.8;
 /** The first sneeze goes this far beside the rocket. The place never leaves the picture. */
 const FIRST = 4.8, EDGE = 8;
+/** The picture "fly aside" is for a sneeze that comes to the rocket, until the rocket is out of the wind by so many metres. */
+const NEARLY = 0.6;
 /** After this many sneezes that hit the rocket, the next one goes past it. */
 const FULL = 2;
 /** Seconds of held water or flame until it takes the handkerchief, and how fast that is forgotten. Before the sign it gets only half wet. A wet nose holds nothing: a thing slips out of it from SLIPS on. */
@@ -57,6 +59,8 @@ type Own = {
   /** The side to which it turned the last time. */ facing: number; /** Land in front of the rocket: its id, and seconds until it drifts off. */ rock: number; left: number;
 };
 const own = (w: World) => w.own.boot as Own;
+/** The first sneeze, and the one after two hits, goes beside the rocket. */
+const goesPast = (o: Own) => o.first || o.full >= FULL;
 const stageOf = (b: BossState) => STAGES[Math.min(2, b.stage)];
 /** The boot turns to a place at `x` in the plane of the rocket when `v.tx` is this. */
 const turnTo = (x: number) => (x * (-HOME[2] - HEEL)) / -HOME[2];
@@ -117,7 +121,7 @@ export const boot: BossRules = {
     const held = input.water || input.fire;
     o.wet = held && b.act === "sniff" ? Math.min(1, o.wet + STEP / TICKLES) : held && b.act === "idle" ? Math.max(o.wet - STEP * FORGETS, Math.min(HALF, o.wet + STEP / TICKLES)) : Math.max(0, o.wet - STEP * FORGETS);
     const thing = s.slots.some((x) => x?.kind === "star" || x?.kind === "ornament");
-    s.tip = b.act === "back" ? "sole" : b.act === "sniff" && !o.knows ? (thing ? "nose" : "aside") : null;
+    s.tip = b.act === "back" ? "sole" : b.act === "sniff" && !o.knows ? (thing ? "nose" : (v.locked ? inWind(b, r.pos) > -NEARLY : !goesPast(o)) ? "aside" : null) : null;
 
     switch (b.act) {
       case "idle":
@@ -127,7 +131,7 @@ export const boot: BossRules = {
         break;
       case "sniff":
         if (b.t < b.len * AIM) {
-          const past = o.first || o.full >= FULL ? (r.pos[0] > 0 ? -FIRST : FIRST) : 0, k = ease(7, STEP);
+          const past = goesPast(o) ? (r.pos[0] > 0 ? -FIRST : FIRST) : 0, k = ease(7, STEP);
           v.tx += (turnTo(clamp(r.pos[0] + past, -EDGE, EDGE)) - v.tx) * k; v.ty += (r.pos[1] - b.pos[1] - v.ty) * k;
         }
         v.locked = b.t >= b.len * AIM ? 1 : 0;

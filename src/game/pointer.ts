@@ -28,6 +28,10 @@ const LID_R = 0.9, LID_PX = 40;
 const TOWER_PX = 46, TOWER_STEPS = 9;
 /** A pile of leaves is this wide, in metres, and a finger on it gets at least so many pixels. */
 const PILE_R = 1.2, PILE_PX = 26;
+/** The middle of a giant carrot with its leaves stands this high over its hole. */
+const CARROT = 0.9;
+/** A fire that runs under the earth has no flame to point at. */
+const burns = (f: LevelState["fires"][number]) => f.size > 0 && (f.under ?? 0) <= 0.5;
 /** Who slides this far away from the thing steers by hand again. */
 const LEAVE_PX = 48;
 /** In the climb and in the fight the rocket flies this part of the height above the finger, so that the finger does not hide it. */
@@ -91,15 +95,15 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
     return found ? lamp : null;
   };
 
-  /** Autumn planet: a finger on a pile means the pile, also close beside a high fire. A flame that is nearer to the finger comes first. */
+  /** Autumn planet: a finger on a pile means the pile, also close beside a high fire. Vegetable planet: the same for a giant carrot, outside and in the greenhouse. A flame that is nearer to the finger comes first. */
   const pile = (x: number, y: number, w: number, h: number): V3 | null => {
-    if (!state.piles || state.phase !== "planet") return null;
+    if (!(state.piles && state.phase === "planet") && !(state.holes && (state.phase === "planet" || state.phase === "inside"))) return null;
     let found: V3 | null = null, least = 1e9;
-    for (const t of targetsOf(state)) if (t.kind === "pile" && overHorizon(state, t.pos)) {
-      const up = norm(t.pos), at = scene.project(add(t.pos, up, 0.5)), top = scene.project(add(t.pos, up, 0.5 + PILE_R)); if (!at || !top) continue;
+    for (const t of targetsOf(state)) if ((t.kind === "pile" || t.kind === "hole") && (state.phase === "inside" || overHorizon(state, t.kind === "hole" ? add(t.pos, norm(t.pos), 2 * CARROT) : t.pos))) {
+      const up: V3 = state.phase === "inside" ? [0, 1, 0] : norm(t.pos), low = t.kind === "hole" ? CARROT : 0.5, at = scene.project(add(t.pos, up, low)), top = scene.project(add(t.pos, up, low + PILE_R)); if (!at || !top) continue;
       const d = Math.hypot(at[0] * w - x, at[1] * h - y); if (d < Math.max(PILE_PX, Math.hypot((at[0] - top[0]) * w, (at[1] - top[1]) * h)) && d < least) { least = d; found = t.pos; }
     }
-    if (found) for (const f of state.fires) if (f.size > 0) for (const m of FLAME) { const at = scene.project(add(f.pos, f.normal, m * (0.5 + f.size * 0.3))); if (at && Math.hypot(at[0] * w - x, at[1] * h - y) < least) return null; }
+    if (found) for (const f of state.fires) if (burns(f)) for (const m of FLAME) { const at = scene.project(add(f.pos, f.normal, m * (0.5 + f.size * 0.3))); if (at && Math.hypot(at[0] * w - x, at[1] * h - y) < least) return null; }
     return found;
   };
 
@@ -110,7 +114,7 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
   const flame = (x: number, y: number, w: number, h: number): V3 | null => {
     if (state.phase !== "planet" && state.phase !== "inside") return null;
     let found: V3 | null = null, least = Math.min(FLAME_PX, h * TOUCH_MOST);
-    for (const f of state.fires) if (f.size > 0) for (const m of FLAME) {
+    for (const f of state.fires) if (burns(f)) for (const m of FLAME) {
       const up = m * (0.5 + f.size * 0.3), spot = add(f.pos, f.normal, up), at = state.phase === "inside" || overHorizon(state, spot) ? scene.project(spot) : null, d = at ? Math.hypot(at[0] * w - x, at[1] * h - y) : 1e9;
       if (d < least) { least = d; found = f.pos; }
     }

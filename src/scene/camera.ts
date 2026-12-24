@@ -216,6 +216,10 @@ export function createEye(): Eye {
         // Through the torn lid into the light: the eye comes straight behind the rocket, from a little above.
         const o = st.opening, k = MathUtils.smoothstep(st.t, 0.1, 1.75); s.set(...o.pos); u.copy(s).normalize(); v.set(...o.normal).normalize();
         want.eye.copy(s).addScaledVector(v, MathUtils.lerp(10.5, 3.0, k * k)).addScaledVector(u, MathUtils.lerp(2.6, 0.15, k)); want.at.copy(s).addScaledVector(v, -3); want.up.copy(u).addScaledVector(v, -u.dot(v) * 0.98).normalize(); want.fov = MathUtils.lerp(46, 60, k);
+      } else if (st.phase === "enter" && place.opening.kind === "greenhouse" && st.opening) {
+        // Between the open doors: the eye stands on the path before them, and follows the rocket in.
+        const o = st.opening, k = MathUtils.smoothstep(st.t, 0.1, 1.75); s.set(...o.pos); u.copy(s).normalize(); v.set(...o.normal).addScaledVector(u, -u.dot(v)).normalize();
+        want.eye.copy(s).addScaledVector(v, MathUtils.lerp(14, 6.6, k * k)).addScaledVector(u, MathUtils.lerp(4.6, 0.9, k)); want.at.copy(s).addScaledVector(v, 2).addScaledVector(u, MathUtils.lerp(2.0, 0.3, k)); want.up.copy(u); want.fov = MathUtils.lerp(48, 56, k);
       } else if (st.phase === "enter" && place.opening.kind === "window" && st.search) {
         const k = MathUtils.smoothstep(st.t, 0.65, 1.75); before1(place, st.search.house, 1, k * k);
       } else if (st.phase === "gift" || st.phase === "won") {
@@ -322,8 +326,8 @@ export function createEye(): Eye {
       clock += dt;
       if (st.phase !== phase) {
         const next = spaceOf(st.phase, space);
-        // Into the mouth it is a cut: a flight around the big head would go through it.
-        if (next !== space || !phase || (st.phase === "enter" && place.opening.kind === "mouth")) fresh = true; else blend = 1;
+        // Into the mouth and into the greenhouse it is a cut: a flight around them would go through them.
+        if (next !== space || !phase || (st.phase === "enter" && (place.opening.kind === "mouth" || place.opening.kind === "greenhouse"))) fresh = true; else blend = 1;
         space = next; phase = st.phase;
       }
       aim(st, place, dt);

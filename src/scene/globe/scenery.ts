@@ -33,8 +33,8 @@ export function createScenery(pieces: Piece[], cut: number | Vector3[], name = "
   };
   sets.forEach((set, part) => {
     if (!set.length) return; const near = sew(set.map((p) => ({ ...p, shape: p.name })), part);
-    // The lighthouse is the landmark of the first view: it keeps its rail and its windows.
-    const light = (p: Piece) => p.name !== "lighthouse" && shapes.has(`${p.name}far`), simpler = rough > 0 && set.some(light), far = simpler ? sew(set.map((p) => ({ ...p, shape: light(p) ? `${p.name}far` : p.name })), part).mesh : null; if (far) far.visible = false;
+    // The lighthouse and the windmill are the landmarks of the first view: they keep their rails and windows.
+    const light = (p: Piece) => p.name !== "lighthouse" && p.name !== "mill" && shapes.has(`${p.name}far`), simpler = rough > 0 && set.some(light), far = simpler ? sew(set.map((p) => ({ ...p, shape: light(p) ? `${p.name}far` : p.name })), part).mesh : null; if (far) far.visible = false;
     dirs.push({ mesh: near.mesh, far, middle: parts[part], edge: near.edge, over: Math.acos((GLOBE_R - 0.4) / Math.max(GLOBE_R, near.top)) });
   });
   return {

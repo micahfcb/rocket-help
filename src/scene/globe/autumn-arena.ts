@@ -12,6 +12,7 @@ import { createDrift } from "./autumn-open.ts";
 import { LAND_AT } from "./autumn-sizes.ts";
 import type { Arena } from "./honey-arena.ts";
 import { randomFrom } from "./layout.ts";
+import { leafCrown } from "./leaf-crown.ts";
 import type { SeaPiece } from "./sea-props.ts";
 import { seaSet } from "./sea-real.ts";
 import { seaHero } from "../hero-hole.ts";
@@ -76,15 +77,15 @@ export function createWoodArena(tier: Tier): Arena {
   const rows = low ? [[-34, 9], [-46, 10]] : [[-33, 11], [-41, 12], [-52, 15]]; for (const [z, n] of rows) for (let i = 0; i < n; i++) { const x = (((i + 0.2 + 0.6 * rnd()) / n) * 2 - 1) * (30 - z * 0.25); if (Math.abs(x) < (z > -40 ? 11 : z > -50 ? 7.5 : 3)) continue; tree(x, z + rnd() * 5, 2.0 + rnd() * 0.8); }
   const crowns: InstancedMesh[] = []; for (const far of [false, true]) for (let k = 0; k < 3; k++) { const list = trees.filter((t) => t.far === far && t.kind === k), name = far && (has(`tall${k}far`) || !has(`tall${k}`)) ? `tall${k}far` : `tall${k}`; if (list.length) for (const p of many(name, list.length)) { list.forEach((t, i) => p.setMatrixAt(i, t.at)); p.frustumCulled = false; group.add(p); crowns.push(p); } }
   // Houses with warm windows, piles where the children hide, lanterns, and the mill on its hill far behind.
-  const pieces: SeaPiece[] = [], put = (name: string, m: Matrix4) => pieces.push({ name: has(name) || !/^mush/.test(name) || !has("mush1") ? name : "mush1", at: m });
-  put("mush0", at(-10.8, -27, 1.9, 0.5)); put("mush1", at(11.6, -30, 1.9, -0.5)); put("mush2", at(-19.5, -36, 1.9, 0.6)); put("mush0", at(22, -37, 1.9, -0.6));
+  const pieces: SeaPiece[] = [], put = (name: string, m: Matrix4, far = false) => pieces.push({ name: far && has(`${name}far`) ? `${name}far` : name, at: m });
+  put("mush0", at(-10.8, -27, 1.9, 0.5)); put("mush1", at(11.6, -30, 1.9, -0.5), low); put("mush2", at(-19.5, -36, 1.9, 0.6), true); put("mush0", at(22, -37, 1.9, -0.6), true);
   const hides = [[-10.6, -15.5, 1.45], [10.9, -16.5, 1.45], [16.5, -23, 1.5], [-15.6, -21, 1.4]] as const; for (const [x, z, s] of hides) put("pile0", at(x, z, s, x)); put("lantern", at(-8.4, -14.2, 1.9, 0.4)); put("lantern", at(8.7, -15.2, 1.9, 2.8)); put("rake", at(-12.9, -14.0, 1.7, 0.8)); put("rake", at(13.0, -15.6, 1.7, -0.9));
   const hill = at(24, -84, 3.6, -0.45, 1.2); put("mill", hill); const cap = hill.clone().multiply(new Matrix4().makeTranslation(0, LAND_AT.cap, 0)); put("mill-cap", cap); const props = seaSet(pieces, "wood"); group.add(props.group);
   const sails = many("mill-sail", 4), axle = cap.clone().multiply(new Matrix4().makeTranslation(0, LAND_AT.axle, LAND_AT.front + 0.12)); for (const s of sails) { s.frustumCulled = false; group.add(s); }
 
   const drift = createDrift(tier, new Vector3(0, 1.4, -14), new Vector3(64, 14, 34), new Vector3(3.0, -0.25, 0.2), 1.35); group.add(drift.mesh);
   // Children: two behind each near pile.
-  const SIZE = 1.9, seats = [[-9.6, -17.4], [-12.2, -17.2], [9.9, -18.4], [12.5, -18.2]] as const, kids = createKids(seats.map(([x, z], i) => ({ matrix: at(x, z, SIZE, Math.atan2(-x, 14)), body: (i % 2) as 0 | 1, color: i % 3 }))); group.add(kids.root);
+  const SIZE = 1.9, seats = [[-9.6, -17.4], [-12.2, -17.2], [9.9, -18.4], [12.5, -18.2]] as const, kids = createKids(seats.map(([x, z], i) => ({ matrix: at(x, z, SIZE, Math.atan2(-x, 14)), body: (i % 2) as 0 | 1, color: i % 3, hat: i !== 1 })), leafCrown()); group.add(kids.root);
   const mist = look.uMist.value, was = [look.uMistColor.value.clone(), look.uMistMoon.value.clone()], cool = new Color(0.150, 0.250, 0.235), warm = new Color(0.62, 0.35, 0.17), m = new Matrix4(); let act = "";
   return {
     group,

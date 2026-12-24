@@ -30,7 +30,7 @@ const STATE: NonNullable<Finish["extra"]> = { name: "autumn pile", change(s) {
 } };
 
 /** After a visit to the mill: a ring of cool light on the ground around each pile that comes next, a soft column over it, and rings of wind that climb in it. Pale blue, the only cool light of this planet. */
-function createMarks(place: PlaceDef): { mesh: InstancedMesh; aOn: InstancedBufferAttribute } {
+function createMarks(place: PlaceDef, /** Low adds its light straight to the picture, so it takes less. */ low: boolean): { mesh: InstancedMesh; aOn: InstancedBufferAttribute } {
   const defs = pilesOf(place), at: number[] = [], q: number[] = [], index: number[] = [], quad = (corners: number[][], kind: number) => { const k = at.length / 3; corners.forEach((c, i) => { at.push(...c); q.push(i === 1 || i === 2 ? 1 : -1, i > 1 ? 1 : 0, kind); }); index.push(k, k + 1, k + 2, k, k + 2, k + 3); }, R = 2.6;
   quad([[-R, 0.12, R], [R, 0.12, R], [R, 0.12, -R], [-R, 0.12, -R]], 0); quad([[-1, 0, 0], [1, 0, 0], [1, 5.4, 0], [-1, 5.4, 0]], 1);
   const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(at), 3)); g.setAttribute("aQ", new BufferAttribute(new Float32Array(q), 3)); g.setIndex(index); const aOn = new InstancedBufferAttribute(new Float32Array(defs.length), 1); g.setAttribute("aOn", aOn);
@@ -44,15 +44,15 @@ function createMarks(place: PlaceDef): { mesh: InstancedMesh; aOn: InstancedBuff
       ${SHADE} varying vec3 vQ; varying float vOn;
       void main() { float a; vec3 cool = vec3(.42, .95, 1.10);
         if (vQ.z < .5) { vec2 p = vec2(vQ.x, vQ.y * 2. - 1.); float r = length(p), turn = atan(p.y, p.x), beat = .5 + .5 * sin(uTime * 4.); a = smoothstep(.07, .02, abs(r - .74 - .05 * beat)) * (.75 + .25 * sin(turn * 3. - uTime * 3.)) * 1.5 + smoothstep(.95, .55, r) * smoothstep(.2, .7, r) * .35; }
-        else { float x = vQ.x, y = vQ.y, wall = pow(abs(x), 3.) * .6 + .22, climb = fract(y * 2.2 - uTime * .55 + .10 * (1. - x * x)); a = (wall * .55 + smoothstep(.16, .04, abs(climb - .5)) * .75 * sqrt(max(1. - x * x, 0.))) * smoothstep(1., .82, abs(x)) * smoothstep(1., .25, y) * smoothstep(.0, .06, y); }
-        a *= vOn; if (a < .005) discard; gl_FragColor = vec4(shadeGrade(cool * a), 1.);
+        else { float x = vQ.x, y = vQ.y, round = max(1. - x * x, 0.), climb = fract(y * 2.2 - uTime * .55 + .10 * round); a = (.26 + smoothstep(.30, .0, abs(climb - .5)) * .42) * round * round * smoothstep(.9, .15, y) * smoothstep(.0, .12, y); }
+        a *= vOn; if (a < .005) discard; gl_FragColor = vec4(shadeGrade(cool * a * ${low ? ".30" : "1."}), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   }), defs.length); defs.forEach((d, i) => mesh.setMatrixAt(i, stand(place, { dir: d.dir, scale: 1, turn: 0 }, 0))); mesh.frustumCulled = false; mesh.renderOrder = 18; mesh.name = "next piles"; mesh.visible = false; return { mesh, aOn };
 }
 
-export function createPiles(place: PlaceDef): { group: Group; update(state: LevelState): void; dispose(): void } {
+export function createPiles(place: PlaceDef, low = false): { group: Group; update(state: LevelState): void; dispose(): void } {
   const group = new Group(), defs = pilesOf(place), real = has("pile0"), kinds = real ? ["pile0", "pile1", "pile2"].filter(has) : ["pile0"], own: { mesh: InstancedMesh; of: number[]; aPile: InstancedBufferAttribute }[] = []; group.name = "piles";
   let paint: Material | null = null;
   kinds.forEach((name, k) => {
@@ -60,7 +60,7 @@ export function createPiles(place: PlaceDef): { group: Group; update(state: Leve
     const mesh = one ? new InstancedMesh(one.geometry, paint!, of.length) : many(name, of.length)[0]; mesh.material = paint!; const aPile = new InstancedBufferAttribute(new Float32Array(of.length * 4), 4); mesh.geometry.setAttribute("aPile", aPile); mesh.frustumCulled = false;
     of.forEach((i, n) => mesh.setMatrixAt(n, stand(place, { dir: defs[i].dir, scale: 1 + 0.10 * ((i * 0.37) % 1), turn: i * 2.4 }, 0.02))); group.add(mesh); own.push({ mesh, of, aPile });
   });
-  const marks = createMarks(place); group.add(marks.mesh);
+  const marks = createMarks(place, low); group.add(marks.mesh);
   // Who has a wet pile gets a guest: a hedgehog climbs on it and sleeps there. So everybody sees that the pile is safe.
   const guests = many("hedgehog", defs.length), up = defs.map((d) => new Vector3(...d.dir)), seat = defs.map((d, i) => new Matrix4().copy(stand(place, { dir: d.dir, scale: 1, turn: i * 2.4 + 1 }, 0))), asleep = new Float32Array(defs.length), m = new Matrix4(), s1 = new Vector3(); for (const g of guests) { g.frustumCulled = false; g.visible = false; group.add(g); }
   return {

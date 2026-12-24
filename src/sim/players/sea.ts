@@ -41,12 +41,15 @@ export function trickUmbrella(m: Mind, s: LevelState, i: Input): boolean {
     dragTo(h, s, i, m.dodge.x, r.pos[1], 30);
     return true;
   }
-  if (b.act === "lick") { if (m.dodge?.on && m.dodge.x) dragTo(h, s, i, m.dodge.x, r.pos[1], 30); return true; }
+  if (b.act === "lick") {
+    if (b.t < 2 * STEP) m.trick = rnd() < Math.min(1, k.uses + PICTURE);
+    if (m.dodge?.on && m.dodge.x) dragTo(h, s, i, m.dodge.x, r.pos[1], 30);
+    return true;
+  }
   if (b.act === "stuck" || b.act === "tickled") {
-    if (b.act === "stuck" && b.t < 2 * STEP && b.v.tickle === 0) m.uses = rnd() < Math.min(1, k.uses + PICTURE);
     if (!noticed(m, s, "act") && b.act === "stuck") return true;
     letGo(h);
-    if (m.uses) i.water = true;
+    if (m.trick) i.water = true;
     return true;
   }
   if (b.act === "idle" || b.act === "shield") { if (rnd() < k.waste * STEP * 4) i.water = true; }

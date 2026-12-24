@@ -27,7 +27,7 @@ export const hidePicture = (place: PlaceId): string => (has(`${place}-hide`) ? `
 export const housePicture = (place: PlaceId): string => img(has(`${place}-house`) ? `${place}-house` : "house");
 
 /** What to try after a loss, in order. An action is a picture of the rocket doing it, made with the game's own scene. */
-const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut", "breath", "meet", "horn", "bend", "nozzle", "jam", "tooth", "line", "aside", "door", "light", "stick", "belly", "wash", "back", "pile", "gap", "nose", "sole"] as const;
+const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut", "breath", "meet", "horn", "bend", "nozzle", "jam", "tooth", "line", "aside", "door", "light", "stick", "belly", "wash", "back", "pile", "gap", "nose", "sole", "carrot", "rings", "under"] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Try = Found | "water" | Action;
 export const isAction = (t: Try): t is Action => (ACTIONS as readonly string[]).includes(t);
@@ -40,12 +40,13 @@ export const TRY: Partial<Record<BossId, Try[]>> & { heat: Try[]; dry: Try[] } =
   clock: ["aside", "door"],
   umbrella: ["stick", "belly"],
   boot: ["nose", "sole"],
+  pot: ["rings", "under"],
   heat: ["spray"],
   dry: ["lake", "spray"],
 };
 
-/** The planet got too hot. Where an animal breathes, the picture shows when water works best. Where fire jumps along washing lines, how to stop it. In the fog, the light comes first. On the deck and on the windmill the fire blows, and whoever is near gets burned. In the wind the leaves come first. */
-export const heatTries = (place: PlaceId, inside = false): Try[] => (place === "sea" ? (inside ? ["back", "wash"] : ["light", "spray"]) : place === "autumn" ? (inside ? ["back", "gap"] : ["pile", "spray"]) : place === "red" ? ["breath"] : place === "orange" ? ["spray", "line"] : TRY.heat);
+/** The planet got too hot. Where an animal breathes, the picture shows when water works best. Where fire jumps along washing lines, how to stop it. In the fog, the light comes first. On the deck and on the windmill the fire blows, and whoever is near gets burned. In the wind the leaves come first. Where the fire dives, the carrot tells where it goes. */
+export const heatTries = (place: PlaceId, inside = false): Try[] => (place === "sea" ? (inside ? ["back", "wash"] : ["light", "spray"]) : place === "autumn" ? (inside ? ["back", "gap"] : ["pile", "spray"]) : place === "farm" ? ["spray", "carrot"] : place === "red" ? ["breath"] : place === "orange" ? ["spray", "line"] : TRY.heat);
 /** The same as the pictures, spoken: first this, then that. */
 const LOSS_LINES: Partial<Record<BossId, string>> = {
   egg: "Hide behind a rock. Then throw the wheel!", letters: "Spray its eyes. Then throw the stars!", unicorn: "Spray the rainbow fire. Then spray the horn!",
@@ -53,10 +54,11 @@ const LOSS_LINES: Partial<Record<BossId, string>> = {
   clock: "It stomped on you! Fly away from the shadow. Then throw something in the open door!",
   umbrella: "It licked you! Throw a rock at its tongue. Then spray its tummy!",
   boot: "It sneezed on you! Throw a star in its nose. Then throw something in the boot!",
+  pot: "A dumpling hit you! Fly between the rings. Then spray its fire!",
 };
 export const lossLine = (to: "boss" | "heat", boss: BossId, place: PlaceId, dry?: boolean, inside = false): string =>
-  to === "boss" ? LOSS_LINES[boss] ?? "Try again!" : place === "autumn" && (inside || !dry) ? (inside ? "Ouch! The fire blows. Stay back! Then spray between the sails!" : "Too hot! Wet the leaves. Then spray the fire!") : place === "sea" ? (inside ? "Ouch! The fire blows. Stay back! Then spray it!" : dry ? "Let go of the button. The sea fills your tank. Then spray!" : "Too hot! Tap the lighthouse. Then spray the fire!") : dry ? "Get water at the lake. Then spray the fires!" : place === "red" ? "Too hot! Let go. Then splash!" : place === "orange" ? "Too hot! Spray the fires. And spray the clothes!" : "Too hot! Spray the fires!";
-const DOES = new Set<Action>(["give", "breath", "line", "light", "wash", "back", "pile", "gap"]);
+  to === "boss" ? LOSS_LINES[boss] ?? "Try again!" : place === "autumn" && (inside || !dry) ? (inside ? "Ouch! The fire blows. Stay back! Then spray between the sails!" : "Too hot! Wet the leaves. Then spray the fire!") : place === "sea" ? (inside ? "Ouch! The fire blows. Stay back! Then spray it!" : dry ? "Let go of the button. The sea fills your tank. Then spray!" : "Too hot! Tap the lighthouse. Then spray the fire!") : dry ? "Get water at the lake. Then spray the fires!" : place === "farm" ? "Too hot! Spray the fire. Then water the carrot that wiggles!" : place === "red" ? "Too hot! Let go. Then splash!" : place === "orange" ? "Too hot! Spray the fires. And spray the clothes!" : "Too hot! Spray the fires!";
+const DOES = new Set<Action>(["give", "breath", "line", "light", "wash", "back", "pile", "gap", "carrot"]);
 /** The name of the picture of an action. A second one with "-low" at the end makes it a film. */
 export const actionPicture = (of: Action, place: PlaceId): string => stepPicture(DOES.has(of) ? `do-${of}` : `try-${of}`, place);
 

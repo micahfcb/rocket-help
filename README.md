@@ -4,7 +4,7 @@ Fly a little rocket to a burning planet, spray out the fires, outsmart the boss,
 
 Play it at https://micahfcb.github.io/rocket-help/. It is made for a tablet or a phone held sideways, and it also works with a mouse and a keyboard.
 
-The first seven planets are finished. More planets are coming, one at a time.
+The first eight planets are finished. More planets are coming, one at a time.
 
 ## Files
 

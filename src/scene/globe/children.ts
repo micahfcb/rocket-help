@@ -6,6 +6,7 @@ import { createKids, HUG_Y, HUG_Z, SCARVES, type KidAct, type Kids } from "../ca
 import { has, many } from "../kit.ts";
 import { finish, look } from "../shade.ts";
 import { drawnPoint } from "./shape.ts";
+import { leafCrown } from "./leaf-crown.ts";
 import type { Square } from "./square.ts";
 
 const NEAR_FIRE = 5.5, SEES_FIRE = 15, SEES_ROCKET = 15, TURN = 5;
@@ -21,7 +22,7 @@ export function createChildren(place: PlaceDef, square: Square | null = null): {
   const m = new Matrix4(), q = new Quaternion(), side = new Vector3(), to = new Vector3(), p = new Vector3(), one = new Vector3(), gone = new Matrix4().makeScale(0, 0, 0), c = new Color();
   const matrix = (i: number) => m.compose(at[i], q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i])), one.setScalar(SIZE));
   const turn = (i: number) => q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i]));
-  const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3, ...(cold ? { scarf: SCARVES[i % 3] } : {}), ...(has("leafhat") ? { hat: i % 4 !== 3 } : {}) }))); group.add(kids.root);
+  const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3, ...(cold ? { scarf: SCARVES[i % 3] } : {}), ...(has("leafhat") || place.wind ? { hat: i % 4 !== 3 } : {}) })), place.wind ? leafCrown() : undefined); group.add(kids.root);
   const boxes: InstancedMesh[] = many("present0", place.kids.length); for (const b of boxes) { b.frustumCulled = false; group.add(b); place.kids.forEach((_, i) => { b.setMatrixAt(i, gone); b.setColorAt(i, c.set(WRAPS[i % WRAPS.length])); }); }
   // Sea planet: who has no ground under the feet floats in a rubber ring.
   const swim = place.sea ? place.kids.flatMap((k, i) => (groundHeight(place, k.dir) < LAKE_LEVEL - 0.1 ? [i] : [])) : [], rings = swim.length ? new InstancedMesh(new TorusGeometry(0.40, 0.145, 8, 24).rotateX(Math.PI / 2), finish(new MeshLambertMaterial({ color: "#ffffff" }), { rim: 0.4 }), swim.length) : null; if (rings) { rings.frustumCulled = false; swim.forEach((_, n) => rings.setColorAt(n, c.set(n % 2 ? "#ffc02e" : "#f2542d"))); group.add(rings); }

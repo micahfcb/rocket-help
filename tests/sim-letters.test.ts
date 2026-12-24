@@ -10,7 +10,7 @@ test("the blade hits exactly at the time that the sound knows", () => {
   g.run(20, IDLE, () => { if (g.s.boss!.act === "slash" && g.s.rocket.safe > 1.45 && hit < 0) hit = g.s.boss!.t; return hit >= 0; });
   assert.ok(Math.abs(hit - SLASH_HIT) < 0.02, `${hit}`);
 });
-for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn"] as const) test(`${place}: the clock of the boss runs clean from the reveal to the exit`, () => {
+for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm"] as const) test(`${place}: the clock of the boss runs clean from the reveal to the exit`, () => {
   const g = at("bossIntro", { place }), seen: string[] = []; let was = "";
   const look = () => { const b = g.s.boss; if (b) { assert.ok(b.t <= b.len + 0.05 && b.t < 12, `${b.act}: ${b.t} of ${b.len} in ${g.s.phase}`); const key = `${g.s.phase} ${b.act}`; if (key !== was) { seen.push(key); assert.ok(b.t < 0.05, `${key} starts at ${b.t}`); was = key; } } return false; };
   g.run(12, IDLE, () => look() || g.s.phase === "boss"); g.run(0.1, IDLE, look); assert.equal(g.s.boss!.act, "idle");

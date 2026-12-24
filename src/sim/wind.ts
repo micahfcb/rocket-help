@@ -40,13 +40,15 @@ const REACH_PILE = 9, POINTS = 0.25;
 const SMALL = 3.4, MOST = 4.2;
 /** The picture of the mill comes with the first signs, until somebody has been there. */
 const SHOWN = 2;
+/** So many seconds without anything useful, and the picture of the leaves comes back. */
+const QUIET = 4;
 
-type Own = { /** Seconds since the wind turned. */ turned: number; signs: number; /** The rocket has been at the mill since the wind turned, and ever. */ asked: boolean; been: boolean; /** Somebody has made a pile safe, and none has burnt since. */ knows: boolean; /** The first pile is wet or burnt, or the wind has turned. */ later: boolean; /** The pile that a held button means, -1 without water, -2 none. */ held: number; /** Seconds since the marks came. */ marks: number };
+type Own = { /** Seconds since the wind turned. */ turned: number; signs: number; /** The rocket has been at the mill since the wind turned, and ever. */ asked: boolean; been: boolean; /** Somebody has made a pile safe, and none has burnt since. */ knows: boolean; /** The first pile is wet or burnt, or the wind has turned. */ later: boolean; /** The pile that a held button means, -1 without water, -2 none. */ held: number; /** Seconds since the marks came. */ marks: number; /** Leaves smoke and the player does nothing: the picture is back until no leaves smoke here. */ again: boolean };
 const own = (w: World) => w.own.wind as Own;
 
 export function startWind(w: World) {
   const def = w.rules.def.wind!, n = def.axes.length, to = Math.floor(w.rnd() * n), next = (to + 1 + Math.floor(w.rnd() * (n - 1))) % n;
-  w.own.wind = { turned: LEAVES, signs: 0, asked: false, been: false, knows: false, later: false, held: -1, marks: 0 } satisfies Own;
+  w.own.wind = { turned: LEAVES, signs: 0, asked: false, been: false, knows: false, later: false, held: -1, marks: 0, again: false } satisfies Own;
   w.s.wind = { axis: def.axes[to], to, next, cap: 0, left: def.first, ask: 0 };
   w.s.piles = w.rules.def.piles!.map(() => ({ smoke: 0, wet: 0, burnt: false, next: 0 }));
 }
@@ -80,11 +82,13 @@ export function pileSpot(w: World, input: Input): Spot | null {
   return smoking.d < REACH_PILE ? { pos: pilePos(def, smoking.n), r: NEAR, any: true } : null;
 }
 
-/** At the mill, while nobody steers or sprays: the marked pile that is nearest. The rocket turns to it for a moment. */
+/** Leaves that smoke so near that the player can see them. */
+const smokesHere = (w: World, i: number) => w.s.piles![i].smoke > 0 && open(w, i) && flat(w.s.rocket.pos, pilePos(w.rules.def, i)) < SEES;
+/** At the mill, while nobody steers or sprays: the nearest pile that smokes now, and else the nearest one with a mark. The rocket turns to it for a moment. */
 export function markedPile(w: World, input: Input): V3 | null {
   const s = w.s, o = w.own.wind as Own | undefined, def = w.rules.def;
   if (!o || o.marks <= 0 || o.marks > LOOKS || s.goal || input.touch || input.water || input.fire) return null;
-  const all = s.piles!.map((p, i) => ({ pos: pilePos(def, i), on: p.next > 0 })).filter((p) => p.on).map((p) => ({ ...p, d: flat(s.rocket.pos, p.pos) })).sort((a, b) => a.d - b.d);
+  const all = s.piles!.map((p, i) => ({ pos: pilePos(def, i), now: smokesHere(w, i), on: p.next > 0 })).filter((p) => p.on || p.now).map((p) => ({ ...p, d: flat(s.rocket.pos, p.pos) })).sort((a, b) => Number(b.now) - Number(a.now) || a.d - b.d);
   return all[0]?.pos ?? null;
 }
 
@@ -145,9 +149,10 @@ function blow(w: World, o: Own, burns: boolean) {
 
 /** One picture at a time: the mill while its cap swings for the first times, and else the pile that smokes near the rocket. */
 function tipNow(w: World, o: Own, burns: boolean): World["s"]["tip"] {
-  const s = w.s, def = w.rules.def;
+  const s = w.s, def = w.rules.def, smokes = s.piles!.some((_, i) => smokesHere(w, i));
+  o.again = smokes && (o.again || (s.idle ?? 0) > QUIET);
   if (!burns) return null;
   if (s.wind!.left <= def.wind!.sign && o.signs <= SHOWN && !o.been) return "mill";
-  if (!o.knows && s.piles!.some((p, i) => p.smoke > 0 && open(w, i) && flat(s.rocket.pos, pilePos(def, i)) < SEES)) return "pile";
+  if (smokes && (!o.knows || o.again)) return "pile";
   return null;
 }

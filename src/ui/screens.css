@@ -129,6 +129,10 @@
 .of-umbrella .culprit { left: 0; top: -1%; width: 100%; animation: none; }
 .of-umbrella .tumble { width: 30%; left: 56%; top: 52%; animation: licked 1.7s ease-in-out infinite; }
 @keyframes licked { 0%, 100% { transform: rotate(24deg); } 50% { transform: rotate(48deg) translateY(-7%); } }
+/* The sneeze blows the rocket away. */
+.of-boot .culprit { left: -12%; top: 1%; width: 104%; animation: none; }
+.of-boot .tumble { width: 27%; left: 66%; top: 34%; animation: sneezed 1.5s ease-in-out infinite; }
+@keyframes sneezed { 0%, 100% { transform: rotate(62deg); } 50% { transform: translate(10%, -9%) rotate(84deg); } }
 .loss .words { position: absolute; left: calc(var(--safe-l) + var(--u) * 65); top: calc(var(--safe-t) + var(--u) * 7); font-size: calc(var(--u) * 8.4); animation: rise .35s .08s var(--ease-out) backwards; }
 .stage.wide .loss .words { top: calc(var(--safe-t) + var(--u) * 3.5); }
 .try { position: absolute; left: calc(var(--safe-l) + var(--u) * 65); top: calc(var(--safe-t) + var(--u) * 21); display: flex; align-items: center; animation: rise .35s .16s var(--ease-out) backwards; }

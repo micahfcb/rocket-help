@@ -3,6 +3,7 @@ import { BoxGeometry, BufferGeometry, CylinderGeometry, IcosahedronGeometry, Lat
 import { finish } from "./shade.ts";
 import { leafyBall, stoneShape } from "./globe/plants.ts";
 import { AUTUMN_SHAPES, autumnStandIn } from "./globe/autumn-props.ts";
+import { FARM_SHAPES, farmStandIn } from "./globe/farm-props.ts";
 import { SEA_SHAPES, seaPaint, sewProps } from "./globe/sea-props.ts";
 
 type Part = { shape: BufferGeometry; material: Material };
@@ -46,6 +47,7 @@ const make: Record<string, () => Part[]> = {
   racecar: () => [{ shape: new BoxGeometry(1.1, 0.5, 2.4), material: shiny("#f0b21a", 0.3) }],
 };
 export function standIn(full: string): Part[] {
+  if (FARM_SHAPES[full]) { let own = cache.get(full); if (!own) { const m = farmStandIn(full); cache.set(full, own = [{ shape: m.geometry, material: m.material as Material }]); } return own; }
   if (AUTUMN_SHAPES[full]) { let own = cache.get(full); if (!own) { const m = autumnStandIn(full); cache.set(full, own = [{ shape: m.geometry, material: m.material as Material }]); } return own; }
   if (SEA_SHAPES[full]) { let own = cache.get(full); if (!own) cache.set(full, own = [{ shape: sewProps([{ name: full, at: new Matrix4() }]).geometry, material: seaPaint() }]); return own; }
   const name = full.startsWith("rocket") ? "rocket5" : full.replace(/burned$/, "").replace(/\d+$/, "");

@@ -67,6 +67,8 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 | umbrella | The danger has four parts in one order: zip, a long lick around the lips, **ting** when the place is chosen, a tremble. Then the tongue slaps. `sign` is `null`, because `live` plays the parts from the length of the act. It pulls and snaps back while the tongue sticks. It laughs only while it is tickled, higher and higher, and small notes count the quarters. |
 | autumn | Two sounds carry the planet. **`capCreak`**: the cap of the mill swings 5 s before the wind turns. It is heard everywhere, in the group "danger". **`pileSmoke`**: a pile begins to smoke. Within 17 m it is a danger call, with a higher one at 60 % of the smoke. Farther away it is almost silent. Piles that start in one moment make one call. The wind is one long note, and each of the three winds has its own. A wet pile always gets the same happy notes. In the gallery each sail is loudest when it covers the fire (`PASS`). |
 | boot | "Haa, haaa, HAAA, iiii, TSCHI": three breaths, each higher and louder, and a held one. The third breath comes before the place is chosen. `sign` is `null`, because `live` plays them from the length of the act. A plug or a handkerchief stops the danger at once. The puffballs of the climb use the same sounds, small and high. |
+| farm | **`carrotShake`** is the sound that carries the planet: hollow, quick, and the only wood here. It comes from the side where the carrot is (`sideOf` asks the camera), without a pause until the carrot pops, faster and higher. Everything is quiet before the first shake, from the moment on in which the fire is under the ground. `digRun` rumbles while a fire runs, moves with the hump, and gets slow and heavy under water. A hole fills with glugs, and two bells say that it can drown the fire (`READY`). `drownJet` with a banjo run is only for the trap. `yoohoo` means "over here!" and is never sad. |
+| pot | The hat rattles faster and faster, and **ting** at 62 % says that the rings stand still. The ting is in the recording, so it moves with the length of the act. Three plops come from the side where they land. While the fire under it is free, one hears it burn, and water makes a kettle sing higher until it is out. The soup boils only while the pot is open. |
 
 `bosses/letters.ts` keeps a copy of two rules, because an import of the rules would run in a circle. A test compares them.
 
@@ -92,7 +94,7 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-sounds.test.ts` checks the recipes. `TABLE=1` in front prints the numbers.
 - `node --test tests/audio-music.test.ts` checks the scores and the player.
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
-- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange, honey, sea and autumn, also after losses, and checks that warnings come early enough.
+- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange, honey, sea, autumn and farm, also after losses, and checks that warnings come early enough.
 - `node --test tests/audio-later.test.ts` checks that bosses name only sounds they have, and that every planet and boss sounds different in its first three seconds.
 - `lab.breath()` measures how far the count and the breath in stand over everything else on red.
 - `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them.
@@ -129,5 +131,6 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 | honey, clock | 117 / 123 | when honey starts |
 | sea, umbrella | 138 / 146 | when sea starts |
 | autumn, boot | 103 / 110 | when autumn starts |
+| farm, pot | 110 / 118 | when farm starts |
 
-In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey, 24 on sea, 23 on autumn. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.
+In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey, 24 on sea, 23 on autumn and farm. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.

@@ -28,6 +28,7 @@ export class Breaths {
     for (const f of s.fires) {
       if (f.breath === undefined) continue;
       const way = wayOf(f);
+      if (way === "dive") continue; // it is scared, and announces nothing. The vegetable planet has its own sound for it
       if (way !== "group") { this.follow(`f${f.id}`, f.breath, way === "leap" ? near(s, f) : 1, way ? LEAP_SIGN : BLOW_SIGN, () => this.leaps(s, f, way)); continue; }
       // The flames of a group take turns to breathe. For the ear it is one breath.
       if (s.fires.find((x) => x.source === f.source && x.breath !== undefined) !== f) continue;

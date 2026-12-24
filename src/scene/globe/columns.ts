@@ -79,10 +79,10 @@ export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: Leve
     update(state, dt) {
       const flying = state.phase === "planet" || state.phase === "arrive" || state.phase === "enter"; let n = 0;
       columns.forEach((c, i) => {
-        let want = 0;
+        let want = 0, under = false;
         if (i < place.fires.length) {
-          let best = 0; for (const f of state.fires) if ((f.source ?? state.fires.indexOf(f)) === i && f.size > best) { best = f.size; c.at.set(f.pos[0], f.pos[1], f.pos[2]); }
-          want = best > 0.1 ? 1 : 0; if (best > 0) c.size += (Math.min(best, 5) - c.size) * (c.on < 0.02 ? 1 : 1 - Math.exp(-2 * dt));
+          let best = 0; for (const f of state.fires) if ((f.source ?? state.fires.indexOf(f)) === i && f.size > best) { best = f.size; c.at.set(f.pos[0], f.pos[1], f.pos[2]); if ((f.under ?? 0) > 0.5) under = true; }
+          want = best > 0.1 ? 1 : 0; if (under) { const p = state.rocket.pos; want = 0.6 * Math.min(1, Math.max(0, (Math.hypot(p[0] - c.at.x, p[1] - c.at.y, p[2] - c.at.z) - 20) / 6)); } if (best > 0) c.size += (Math.min(best, 5) - c.size) * (c.on < 0.02 ? 1 : 1 - Math.exp(-2 * dt));
         } else if (i > place.fires.length && place.wind) { // Autumn: the pile that smokes, first a thread, then a column. A burning one is a fire of its own.
           const of = i - place.fires.length - 1; let most = 0; state.piles?.forEach((p, k) => { if (place.piles![k].fire === of && !p.burnt && p.wet < 1 && p.smoke > most) { most = p.smoke; const u = place.piles![k].dir, r = surfaceRadius(place, u) + 0.75; c.at.set(u[0] * r, u[1] * r, u[2] * r); } }); want = most > 0.02 ? 0.35 + 0.6 * most : 0; if (most > 0) c.size = -5.6 + 3.2 * most;
         } else if (i > place.fires.length) { // A thin thread of smoke out of the hot lid, when somebody has looked for a while, and the steam after the test with water.

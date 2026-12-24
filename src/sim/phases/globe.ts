@@ -3,10 +3,11 @@ import type { Found, Input, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
 import { lampOf, startBeam, stepBeam } from "../beam.ts";
 import { ASK_R, markedPile, pileSpot, startWind, stepWind } from "../wind.ts";
+import { digSpot, startHoles, stepDigs } from "../dig.ts";
 import { lightFires, runs, stepFires, wetLines, wetRibbon } from "../fires.ts";
 import { lean, settle } from "../fly.ts";
 import { byHand } from "../goal.ts";
-import { GATE_R, gateOf } from "../hiding.ts";
+import { DOORS_R, GATE_R, gateOf } from "../hiding.ts";
 import { facesHill, lidOf, onLids } from "../lids.ts";
 import { facesTown, faceTown } from "../search.ts";
 import { backHeight, groundNormal, overLake, overSea, surfacePoint, windowOf } from "../ground.ts";
@@ -52,6 +53,7 @@ export const arrive: PhaseRules = {
     if (def.sleeper) s.breath = 0;
     if (def.sea) startBeam(w);
     if (def.wind) startWind(w);
+    if (def.holes) startHoles(w, def.holes.length);
     s.geysers = def.geysers?.map(() => 0);
     place(w, 0);
   },
@@ -75,7 +77,8 @@ export const planet: PhaseRules = {
     w.rules.hiding.aim?.(w, input);
     moveOrbit(w, o, input, easeOff(w, ground));
     w.drain = overSea(w.rules.def, o.dir, SHORE) ? SEA_DRAIN : 1;
-    const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), s.piles ? pileSpot(w, input) : w.rules.hiding.spot?.(w));
+    const dug = s.digs ? digSpot(w, input, ground) : null;
+    const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), s.digs ? dug : s.piles ? pileSpot(w, input) : w.rules.hiding.spot?.(w));
     w.drain = 1;
     // Before the mouth the nose looks into it.
     const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
@@ -93,6 +96,7 @@ export const planet: PhaseRules = {
     stepFires(w);
     if (s.beam) stepBeam(w);
     if (s.wind) stepWind(w, touch);
+    if (s.digs) stepDigs(w, touch, dug);
     if (touch?.tool === "water" && s.ribbons) wetRibbon(w, touch.at);
     if (touch?.tool === "water" && s.lines) wetLines(w, touch.at);
     for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
@@ -104,7 +108,7 @@ export const planet: PhaseRules = {
     turnToWay(w, g, input);
     if (way && !s.lids) drawIn(w, o, way, input);
     op.smoke += ((w.rules.hiding.smoke?.(w) ?? (s.fires.every((f) => f.size === 0) ? 1 : 0.35)) - op.smoke) * ease(1.5, STEP);
-    if (open >= 1 && (gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : s.lids ? along(o.dir, gateOf(w)!) < LID_IN : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
+    if (open >= 1 && (w.rules.def.opening.kind === "greenhouse" ? along(o.dir, norm(way!)) < DOORS_R : gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : s.lids ? along(o.dir, gateOf(w)!) < LID_IN : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
     toys(w, g, input);
     trail(w, g);
   },
@@ -117,7 +121,7 @@ export function reached(w: World, o: Orbit) {
   if (g?.kind === "cave" && onLids(w) && along(o.dir, gateOf(w)!) < 0.7) { s.goal = null; return; }
   // At the mill: the marks are there.
   if (g?.kind === "mill" && along(o.dir, norm(g.pos)) < ASK_R - 0.3) { s.goal = null; return; }
-  if (!g || g.kind === "fire" || g.kind === "pile" || g.kind === "mill" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
+  if (!g || g.kind === "fire" || g.kind === "pile" || g.kind === "hole" || g.kind === "mill" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
   if ((g.kind !== "lake" && g.kind !== "geyser") || s.tank > 0.98) s.goal = null;
 }
 
@@ -256,6 +260,8 @@ function toys(w: World, g: Globe, input: Input) {
 export const enter: PhaseRules = {
   step(w, input) {
     const s = w.s, r = s.rocket, op = s.opening!, k = ease(3.5, STEP);
+    // The doors of the greenhouse are open: it flies in along the ground.
+    if (w.rules.def.inside.heap) { const into = tangent(norm(op.pos), norm(r.pos)); r.pos = mix(r.pos, op.pos, k); r.up = norm(r.pos); r.nose = tangent(norm(mix(r.nose, into, k)), r.up); return leaveGlobe(w, input); }
     // It sinks to the ferry, and the fog closes around it. Or it rises to the top of the mill.
     if (w.rules.def.inside.deck || w.rules.def.inside.mill) { r.pos = mix(r.pos, add(op.pos, op.normal, 2.6), k); return leaveGlobe(w, input); }
     r.pos = mix(r.pos, gateOf(w) ? add(op.pos, op.normal, -2.5) : op.pos, k);

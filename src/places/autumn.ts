@@ -29,7 +29,7 @@ export const autumn: PlaceDef = {
   lakes: [{ dir: at(-29, -28), angle: 0.16 }, { dir: at(76, -8), angle: 0.17 }, { dir: at(178, 14), angle: 0.17 }],
   houses: [
     { dir: at(3, 21), turn: -0.15, skin: 0 }, // beside a pile, at the foot of the hill
-    { dir: at(17, -39), turn: -0.4, skin: 1 }, { dir: at(-12, -42), turn: 0.15, skin: 2 }, { dir: at(-38, -8), turn: 0.5, skin: 0 }, { dir: at(2, -50), turn: -0.1, skin: 1 },
+    { dir: at(17, -39), turn: -0.4, skin: 1 }, { dir: at(-29, -45), turn: 0.15, skin: 2 }, { dir: at(-38, -8), turn: 0.5, skin: 0 }, { dir: at(2, -50), turn: -0.1, skin: 1 },
     { dir: at(114, -10), turn: -0.6, skin: 2 }, { dir: at(-160, 24), turn: 0.4, skin: 0 }, { dir: at(152, -22), turn: 0.2, skin: 1 },
   ],
   kids: [

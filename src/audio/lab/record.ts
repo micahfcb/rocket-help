@@ -34,7 +34,7 @@ export async function record(scene: Scene | null, seconds: number, drive?: Drive
   if (mute.length) {
     const { play, bed } = d.voices;
     d.voices.play = (n, p) => (mute.includes(n) && p.group === "boss" ? null : play.call(d.voices, n, p));
-    d.voices.bed = (n, g, k, r, c, key = n) => bed.call(d.voices, n, g, mute.includes(key) && g === "boss" ? 0 : k, r, c, key);
+    d.voices.bed = (n, g, k, r, c, key = n, pan) => bed.call(d.voices, n, g, mute.includes(key) && g === "boss" ? 0 : k, r, c, key, pan);
   }
   d.place = setOf(id).place; d.boss = setOf(id).boss;
   const rest = mono(3);

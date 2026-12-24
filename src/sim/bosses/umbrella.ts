@@ -35,6 +35,8 @@ const FULL = 2;
 const HOP = 0.9, SHIELD = 2.2, HURT = 2.4, ANGRY = 2.4;
 /** What one thrown thing in its folds is worth, of a whole stage. Flame tickles this much slower than water. Without water it stops laughing after CALM. */
 const BURNS = 0.7, THING = 0.4, CALM = 0.35;
+/** After this many openings of a stage it is ticklish: each further one begins with so much of the stage, up to MOST. The last bit is always water. */
+const TRIES = 2, EASIER = 0.3, MOST = 0.8;
 /** Seconds of water at the tongue until it is all wet, and how fast it dries. Half wet is slippery. Quick taps wet it too. */
 const SLIPS = 0.55, DRIES = 0.25;
 /** A thing that hangs in front of the rocket waits this long for the tongue. */
@@ -44,9 +46,9 @@ const HANGS = -2.5, WATER = 0.2;
 
 /** Seconds. `open`: a thing holds the tongue, `short`: the water holds it. `tickle`: so much water on its inside. What is done stays done, so stage 3 is work for two openings, or for one and a thrown thing. */
 const STAGES = [
-  { idle: 1.8, sign: 2.7, licks: 1, open: 5.2, short: 2.4, tickle: 2.2 },
-  { idle: 1.4, sign: 2.4, licks: 2, open: 5, short: 2.2, tickle: 3 },
-  { idle: 1.1, sign: 2.1, licks: 2, open: 4.6, short: 2.2, tickle: 5.4 },
+  { idle: 1.8, sign: 2.7, licks: 1, open: 5.2, short: 2.7, tickle: 2.1 },
+  { idle: 1.4, sign: 2.4, licks: 2, open: 5, short: 2.7, tickle: 2.9 },
+  { idle: 1.1, sign: 2.1, licks: 2, open: 4.6, short: 2.7, tickle: 4.9 },
 ];
 
 type Own = {
@@ -54,7 +56,7 @@ type Own = {
   /** What hangs in front of the rocket: the id of the thing, and seconds until it drifts off. */ bait: number; left: number;
   /** 0 to 1: how slippery the tongue is. */ wet: number;
   /** Seconds that are left of the opening, and since the last water on its inside. */ open: number; dry: number;
-  /** The player has had an opening in this stage. */ knows: boolean;
+  /** The player has had an opening in this stage. */ knows: boolean; /** Openings in this stage. */ tries: number;
 };
 const own = (w: World) => w.own.umbrella as Own;
 const isOpen = (b: BossState) => b.act === "stuck" || b.act === "tickled";
@@ -73,7 +75,7 @@ export const umbrella: BossRules = {
   water: true,
 
   start(w) {
-    w.own.umbrella = { done: false, first: true, licks: 0, down: false, sticks: false, full: 0, bait: 0, left: 0, wet: 0, open: 0, dry: 0, knows: false } satisfies Own;
+    w.own.umbrella = { done: false, first: true, licks: 0, down: false, sticks: false, full: 0, bait: 0, left: 0, wet: 0, open: 0, dry: 0, knows: false, tries: 0 } satisfies Own;
     return { id: "umbrella", pos: HOME, nose: [0, 0, 1], act: "intro", t: 0, len: 3.2, stage: 0, v: { tx: 0, ty: 3.7, tz: 7, locked: 0, what: 0, react: 0, wrong: 0, tickle: 0 } };
   },
 
@@ -125,6 +127,7 @@ export const umbrella: BossRules = {
         } else if (o.sticks && b.t >= b.len * STICKS) {
           o.open = (v.what ? st.open : st.short) + w.tune.openMore; o.dry = 0; o.full = 0; o.licks = 0; o.knows = true;
           act(b, "stuck", o.open); w.events.push({ e: "stick", what: v.what, pos: spot(b) }, { e: "bossOpen" });
+          if (++o.tries > TRIES && v.tickle < MOST) tickle(w, Math.min(EASIER, MOST - v.tickle));
         } else if (b.t >= b.len) rest(b, o.licks > 0 ? HOP : st.idle);
         break;
       case "stuck": case "tickled":
@@ -243,6 +246,6 @@ function lose(w: World) { const bait = baitOf(w); if (bait) drop(w, bait); own(w
 
 /** It laughs until something gives way: a rib, the cloth, and at last it turns inside out. */
 function strike(b: BossState, o: Own) {
-  b.stage++; o.done = b.stage >= 3; o.knows = false; o.licks = 0; o.wet = 0; b.v.tickle = 0; b.v.locked = 0;
+  b.stage++; o.done = b.stage >= 3; o.knows = false; o.tries = 0; o.licks = 0; o.wet = 0; b.v.tickle = 0; b.v.locked = 0;
   act(b, "hurt", HURT);
 }

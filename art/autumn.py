@@ -13,7 +13,7 @@ import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sea
 from sea import *
-from village import _fine, _flat, _beam, stamp
+from village import _fine, _flat, _beam, stamp, grow
 
 CAP_Y, GAL, GAL_R, AXLE, FRONT = 5.9, 4.42, 2.55, .72, 1.62           # the numbers of src/scene/globe/autumn-sizes.ts
 SAIL, SAIL_W, TREE = 3.4, 1.25, 5.6
@@ -89,16 +89,16 @@ def tall(st, k, far_=False):
         n = HI(d, 200, 3 if far_ else 6); y = np.linspace(-.25, top, n); y = y if d else y[0] + (y - y[0]) ** 1.0; r = .035 + .105 * (1 - np.maximum(y, 0) / top) ** .9 + .10 * np.exp(-np.maximum(y + .1, 0) / .16); g = sweep(np.array([tall_at(k, v) for v in y]), r, HI(d, 40, 3 if far_ else 5), up=(1, 0, 0), caps=False)
         if d: a = (np.arange(len(g.v)) % 40) / 40 * TAU; c = np.stack([np.cos(a) * 1.3, g.v[:, 1] * (.9 if k else 2.6), np.sin(a) * 1.3], 1); g = push(g, noise(c, 2.4, k) * (.012 if k == 0 else .022) + noise(c, 6, k + 5) * .007)
         return g
-    st.both(stem, bark, cage=.05, dens=.45 if far_ else .62)
+    st.both(stem, bark, cage=.11 if far_ else .05, dens=.45 if far_ else .62)
     clouds = [(np.array([x * 1.0, y, z]) * f + tall_at(k, y * f) * [1, 0, 1], r * f * 1.10) for x, y, z, r in CROWNS[k]]
     for i, (c, r) in enumerate(clouds[:-1]):
         if far_: break
         y0 = c[1] - .55 * f - .1 * i * f; a = tall_at(k, y0); g = lambda d: sweep(spline([a, (a + c) / 2 + [0, -.05, 0], c + [0, .05, 0]], HI(d, 20, 2)), np.linspace(.045, .018, HI(d, 20, 2)), HI(d, 14, 3), caps=False); st.both(g, bark, cage=.03, dens=.5)
     first = count(st); places = []
     if far_:
-        sprig(st, mat, 300 + k, 32, .46, gap=.20, dens=.26, mid=False)
+        sprig(st, mat, 300 + k, 46, .60, gap=.155, b=.12, dens=.30, mid=False)
         for i, (c, r) in enumerate(clouds):
-            for j in range(2): places.append((frame((0, 0, 0), polar(i * 70 + 90 * j + 20, 1, .15))[0] * r * 1.28, c))
+            for j in range(2): places.append((frame((0, 0, 0), polar(i * 70 + 90 * j + 20, 1, .15))[0] * r * 1.38, c))
     else:
         sprig(st, mat, 200 + k, 21, .50, gap=.24, b=.06, dens=.56, loose=.30)
         for i, (c, r) in enumerate(clouds):
@@ -119,12 +119,12 @@ def pile(st, k):
     """A heap that somebody raked together: soft, a little lopsided, all in one clear light gold. Single large leaves lie on it in every direction. It must read from 25 m."""
     q = np.random.RandomState(90 + k); R, H, w0 = 1.09, (1.47, 1.40, 1.52)[k], k * 2.1 + .7; top = np.array([math.sin(w0), 0, math.cos(w0)]) * (.17, .22, .13)[k]
     def at(a, t):
-        a, t = np.asarray(a, float), np.asarray(t, float); lob = 1 + .055 * np.sin(a - w0 + 2.6) + .045 * np.sin(a * 2 + k * 2 + .5) + .025 * np.sin(a * 3 + k); r = R * lob * (np.maximum(0, np.cos(t * math.pi / 2)) ** 1.0 + .14 * np.exp(-np.abs(t) / .13) * (1 - np.clip(t, 0, 1)) - .035 * np.sin(np.clip(t, 0, 1) * 9 + a * 2 + k)  * np.sin(np.clip(t, 0, 1) * math.pi)); y = H * np.maximum(0, np.sin(t * math.pi / 2)) ** 1.22 * (1 + .045 * np.sin(a + w0 * 2) * np.sin(np.clip(t, 0, 1) * math.pi)); e = np.clip(t, 0, 1) ** 1.4; return np.stack([np.sin(a) * r + top[0] * e, y, np.cos(a) * r + top[2] * e], -1)
+        a, t = np.asarray(a, float), np.asarray(t, float); lob = 1 + .055 * np.sin(a - w0 + 2.6) + .045 * np.sin(a * 2 + k * 2 + .5) + .025 * np.sin(a * 3 + k); r = R * lob * (np.maximum(0, np.cos(t * math.pi / 2)) ** 1.0 + .14 * np.exp(-np.abs(t) / .13) * (1 - np.clip(t, 0, 1)) - .035 * np.sin(np.clip(t, 0, 1) * 9 + a * 2 + k)  * np.sin(np.clip(t, 0, 1) * math.pi)); y = H * np.maximum(0, np.sin(t * math.pi / 2)) ** 1.12 * (1 + .045 * np.sin(a + w0 * 2) * np.sin(np.clip(t, 0, 1) * math.pi)); e = np.clip(t, 0, 1) ** 1.4; return np.stack([np.sin(a) * r + top[0] * e, y, np.cos(a) * r + top[2] * e], -1)
     def out(a, t): e = 1e-3; t = np.clip(t, .004, .985); n = np.cross(at(a + e, t) - at(a - e, t), at(a, t + e) - at(a, t - e)); return n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
     def body(n, ts, size=1.0): g = lathe([(1, -1)] + [(1, t) for t in ts[:-1]] + [(0, 1)], n); a, t = np.arctan2(g.v[:, 0], g.v[:, 2]), g.v[:, 1]; p = at(a, np.maximum(t, 0)) * size; under = t < -.5; p[under] = p[under] * [1.05, 0, 1.05] + [0, -.16, 0]; return Geo(p, g.f, g.seams)
-    st.hi(body(80, np.linspace(0, 1, 30), .94), "pileleaf"); st.lo(body(14, (0, .19, .40, .62, .83, 1)), "pileleaf", cage=.30, dens=.78, like=body(80, np.linspace(0, 1, 30)))
-    n = 520; t = np.arcsin(np.clip((np.arange(n) + .5) / n * 1.05 - .05, -.05, 1)) / (math.pi / 2); a = np.arange(n) * 2.39996 + q.uniform(-.3, .3, n); P, N = at(a, t), out(a, t); down = at(a, np.maximum(t - .02, 0)) - at(a, np.minimum(t + .02, 1)); down /= np.linalg.norm(down, axis=1)[:, None]
-    side = np.cross(down, N); w = q.normal(size=n) * 1.5; Y = down * np.cos(w)[:, None] + side * np.sin(w)[:, None]; Nn = N + down * -.16 + q.normal(size=(n, 3)) * .13; s = q.uniform(.40, .60, n); scatter(st, "pileleaf", P + N * q.uniform(-.03, .06, n)[:, None] - Y * s[:, None] * .4, Y, Nn, s, ("beech", "maple", "oak"), seed=5 + k)
+    st.hi(body(80, np.linspace(0, 1, 30), .94), "pileleaf"); st.lo(body(14, (0, .19, .40, .62, .83, 1)), "pileleaf", cage=.36, dens=.78, like=body(80, np.linspace(0, 1, 30)))
+    n = 330; t = np.arcsin(np.clip((np.arange(n) + .5) / n * 1.05 - .05, -.05, 1)) / (math.pi / 2); a = np.arange(n) * 2.39996 + q.uniform(-.3, .3, n); P, N = at(a, t), out(a, t); down = at(a, np.maximum(t - .02, 0)) - at(a, np.minimum(t + .02, 1)); down /= np.linalg.norm(down, axis=1)[:, None]
+    side = np.cross(down, N); w = q.normal(size=n) * 1.5; Y = down * np.cos(w)[:, None] + side * np.sin(w)[:, None]; Nn = N + down * -.10 + q.normal(size=(n, 3)) * .06; s = q.uniform(.46, .66, n); scatter(st, "pileleaf", P + N * (q.permutation(n) / n * .16 - .06)[:, None] - Y * s[:, None] * .4, Y, Nn, s, ("beech", "maple", "oak"), seed=5 + k)
     # Loose ones break the outline, and some lie on the grass.
     for j, kind in enumerate(("maple", "oak", "beech")):
         pl = []
@@ -301,7 +301,7 @@ def rim_lo(outline, width, out, inn):
     """A frame for few triangles: its outside and its front. The inner side is only in the relief."""
     g = frame_ring(outline, width, out, inn, False); n = len(outline); return Geo(g.v[:3 * n], g.f[:2 * n], g.seams[:n] + [(0, n), (n, 2 * n)])
 def round_window(st, r=.20):
-    rr = lambda q, n: [(math.cos(a) * q, math.sin(a) * q) for a in np.arange(n) / n * TAU]; st.hi(prism(rr(r, 32), .02).move(0, 0, .0), "pane"); st.lo(Geo([(x, y, .02) for x, y in rr(r, 7)], [tuple(range(7))], [(0, 1)]), "pane", cage=.06, dens=1.5); st.both(lambda d: frame_ring(rr(r, 40), .065, .085, -.06, True, .014) if d else rim_lo(rr(r, 7), .065, .085, -.03), "beam", cage=.04, dens=1.0); st.hi(join(bevel(box(.025, r * 2, .035), .005, 2), bevel(box(r * 2, .025, .035), .005, 2)).move(0, 0, .015), "beam")
+    rr = lambda q, n: [(math.cos(a) * q, math.sin(a) * q) for a in np.arange(n) / n * TAU]; st.hi(prism(rr(r, 32), .02).move(0, 0, .0), "pane"); st.lo(Geo([(x, y, .02) for x, y in rr(r * 1.24, 7)], [tuple(range(7))], [(0, 1)]), "pane", cage=.10, dens=1.35); st.both(lambda d: frame_ring(rr(r, 40), .065, .085, -.06, True, .014) if d else rim_lo(rr(r, 7), .065, .085, -.03), "beam", cage=.04, dens=1.0); st.hi(join(bevel(box(.025, r * 2, .035), .005, 2), bevel(box(r * 2, .025, .035), .005, 2)).move(0, 0, .015), "beam")
 
 
 def rings(profile, counts):
@@ -336,7 +336,7 @@ def shroom_body(st, M, hatmat, stemmat, gillmat, warts=26, wart=.12, wartmat="wa
         g = lathe(sm(M.stem, d), HI(d, 260, 11))
         if d: a = np.arctan2(g.v[:, 0], g.v[:, 2]); c = np.stack([np.cos(a) * 2, g.v[:, 1] * .5, np.sin(a) * 2], 1); g = push(g, noise(c, 5, M.seed) * .014 + noise(c, 12, M.seed + 1) * .006 + fbm(g.v, 1.6, 2, M.seed) * .03)
         return g
-    st.both(stem, stemmat, cage=.08, dens=.80, smooth=True)
+    st.both(stem, stemmat, cage=.13, dens=.80, smooth=True)
     def under(d):
         g = lathe(sm(M.gill, d, 60), 720) if d else rings([M.gill[0], M.gill[-1]], (12, 24))
         if d and ribs: a = np.arctan2(g.v[:, 0], g.v[:, 2]); r = np.hypot(g.v[:, 0], g.v[:, 2]); g = Geo(g.v - np.outer(.050 * np.abs(np.sin(a * ribs)) ** .7 * smoothstep(M.gill[0][0], M.gill[0][0] + .2, r) * smoothstep(M.gill[-1][0], M.gill[-1][0] - .06, r), [0, 1, 0]), g.f, g.seams)
@@ -354,7 +354,7 @@ def round_door(st, M, mat, r=.42, y=.50, deg=0):
     A = M.on(deg, y, .03); rr = lambda q, n: [(math.cos(a) * q, math.sin(a) * q) for a in np.arange(n) / n * TAU - math.pi / 2]; pl = []
     for i in range(5): x0, x1 = -r + .4 * r * i + .005, -r + .4 * r * (i + 1) - .005; c = lambda x: math.sqrt(max(0, r * r - x * x)); xs = np.linspace(x0, x1, 7); pl.append(bevel(prism([(x, -c(x)) for x in xs] + [(x, c(x)) for x in xs[::-1]], .05), .008, 2, 50).move(0, 0, .02 + .006 * (i % 2)))
     st.hi(moved(join(*pl), A), mat); st.hi(moved(join(*[bevel(box(r * 1.5, .05, .02), .006, 2).move(-.05, s * r * .55, .055) for s in (-1, 1)], ball(.036, 18, 10).move(r * .68, -.02, .08), loop([(math.cos(a) * .115, math.sin(a) * .115 + .05, .055) for a in np.arange(30) / 30 * TAU], .020, 10)), A), "brass"); st.hi(moved(prism(rr(.11, 24), .02).move(0, .05, .045), A), "pane")
-    st.lo(moved(Geo([(x, y_, .045) for x, y_ in rr(r, 9)], [tuple(range(9))], [(0, 1)]), A), mat, cage=.07, dens=1.25); st.lo(moved(Geo([(x, y_ + .05, .066) for x, y_ in rr(.11, 6)], [tuple(range(6))], [(0, 1)]), A), "pane", cage=.05, dens=1.3); st.both(lambda d: moved(frame_ring(rr(r, 48), .105, .125, -.12, True, .02) if d else rim_lo(rr(r, 9), .105, .125, -.08), A), "beam", cage=.04, dens=.9)
+    st.lo(moved(Geo([(x, y_, .045) for x, y_ in rr(r * 1.13, 9)], [tuple(range(9))], [(0, 1)]), A), mat, cage=.14, dens=1.2); st.lo(moved(Geo([(x, y_ + .05, .066) for x, y_ in rr(.11, 6)], [tuple(range(6))], [(0, 1)]), A), "pane", cage=.05, dens=1.3); st.both(lambda d: moved(frame_ring(rr(r, 48), .105, .125, -.12, True, .02) if d else rim_lo(rr(r, 9), .105, .125, -.08), A), "beam", cage=.04, dens=.9)
 
 
 def letterbox(st, at, turn, mat="doorred"):
@@ -418,16 +418,16 @@ def mush0(st):
     # Crusts of moss, and leaves that the wind has left on the hat.
     for i in range(9): p, n = M.skin(q.uniform(70, 250), q.uniform(.12, .55)); g = ball(1, 40, 20).scale(q.uniform(.12, .28), q.uniform(.10, .18), .05); st.hi(moved(push(g, fbm(g.v, 9, 3, i) * .03), (frame((0, 0, 0), n)[0] @ rot("z", q.uniform(0, 180)), p + n * .02)), "moss")
     PN = [M.skin(q.uniform(0, 360), q.uniform(.25, .95)) for _ in range(20)]; scatter(st, "vineleaf", np.array([p + n * .035 for p, n in PN]), q.normal(size=(20, 3)), np.array([n for _, n in PN]), q.uniform(.20, .30, 20), ("maple", "oak"), seed=2)
-    round_door(st, M, "doorgreen", .43, .50); hang_lamp(st, after(M.on(-33, 1.0, .0), T(0, (0, .10, .20))))
+    round_door(st, M, "doorgreen", .43, .50); hang_lamp(st, after(M.on(-42, 1.02, .0), T(0, (0, .10, .20))))
     # The dormer, with its own small roof.
     p, n = M.skin(-24, .40); D = (rot("y", -24), p + polar(-24, -.10, -.14)); o = [(-.25, -.1), (.25, -.1), (.25, .34), (0, .58), (-.25, .34)]; st.both(lambda d: moved((bevel(prism(o, .64), .012, 2) if d else (lambda g: Geo(g.v, [g.f[1], g.f[3], g.f[6]], []))(prism(o, .64))).move(0, 0, -.12), D), "creamwall", cage=.04, dens=.9)
     w, e, h, z0, z1 = .39, .24, .64, -.52, .32; an = math.degrees(math.atan2(h - e, w)); L = math.hypot(w, h - e)
     for s in (1, -1):
         ts = [soft_box(L / 4 * 1.45, .032, q.uniform(.13, .16), .009, False).rot("z", -6).move((r + .55) * L / 4, .02 + q.uniform(0, .01), z0 + .08 + c * .152 + .05 * (r % 2)) for r in range(4) for c in range(5)]; st.hi(moved((lambda g: g if s > 0 else g.scale(-1, 1, 1))(join(*ts).rot("z", -an)).move(0, h, 0), D), "tealshingle", hard=30)
     st.lo(moved(upward(Geo([(-w, e, z0), (0, h + .03, z0), (w, e, z0), (-w, e, z1), (0, h + .03, z1), (w, e, z1)], [(0, 3, 4, 1), (1, 4, 5, 2)], [(0, 1)])), D), "tealshingle", cage=.07, dens=.95)
-    first = count(st); round_window(st, .185); repeat(st, first, [M.on(-60, .84, .02), M.on(118, .92, .02), M.on(182, .84, .02), after(D, T(0, (0, .20, .20), size=.84))])
+    first = count(st); round_window(st, .185); repeat(st, first, [M.on(-74, .84, .02), M.on(118, .92, .02), M.on(182, .84, .02), after(D, T(0, (0, .20, .20), size=.84))])
     # The shop window.
-    A = M.on(53, .58, .02); V = Via2(st, A); a_ = lambda m: arch(.56, .46, m); V.hi(prism(a_(24), .02), "pane"); V.lo(_flat(a_(3), .02), "pane", cage=.06, dens=1.4); V.hi(frame_ring(a_(24), .07, .085, -.06, True, .014), "beam"); V.lo(rim_lo(a_(3), .07, .085, -.03), "beam", cage=.04, dens=.9); V.hi(join(bevel(box(.025, .46, .035), .005, 2).move(0, .23, .015), bevel(box(.56, .025, .035), .005, 2).move(0, .24, .015)), "beam")
+    A = M.on(53, .58, .02); V = Via2(st, A); a_ = lambda m: arch(.56, .46, m); V.hi(prism(a_(24), .02), "pane"); V.lo(_flat(grow(a_(3), .05), .02), "pane", cage=.10, dens=1.35); V.hi(frame_ring(a_(24), .07, .085, -.06, True, .014), "beam"); V.lo(rim_lo(a_(3), .07, .085, -.03), "beam", cage=.04, dens=.9); V.hi(join(bevel(box(.025, .46, .035), .005, 2).move(0, .23, .015), bevel(box(.56, .025, .035), .005, 2).move(0, .24, .015)), "beam")
     V.both(lambda d: (soft_box(.86, .05, .32, .014, True, 3, .05, .010, 3) if d else no_under(box(.86, .05, .32))).move(0, -.07, .19), "deckwood", cage=.03, dens=.9)
     for i, x in enumerate((-.25, .02, .27)):
         g = ball(1, 60, 40).scale(.125 if i != 1 else .11, .080, .088); g = Geo(g.v - np.outer(.018 * np.exp(-((np.abs((g.v[:, 0] + .4) * 15 % 1 - .5)) / .12) ** 2) * (g.v[:, 1] > .03), [0, 1, 0]), g.f, g.seams); V.hi(g.move(x, .020, .20 + .03 * (i % 2)), "bread")
@@ -436,7 +436,7 @@ def mush0(st):
     for i in range(7): V.hi(upward(surf(lambda u, v: aw((i + u) / 7, v), 10, 30)), "patchred" if i % 2 == 0 else "sailcream")
     V.lo(upward(surf(aw, 1, 2)), "patchred", cage=.07, dens=1.0); aside(st, first)
     # The sign.
-    S = after(M.on(-14, 1.34, .0), T(0, (-.30, 0, .0))); first = count(st); P = spline([(-.09, -.13, .02), (0, 0, .02), (.10, .12, 0), (.19, .06, 0), (.17, -.08, 0), (0, -.17, 0), (-.17, -.08, 0), (-.19, .06, 0), (-.10, .12, 0), (0, 0, -.02), (.09, -.13, .02)], 120); W = after(S, T(0, (0, -.12, .40), size=1.18)); st.hi(moved(sweep(P, .034 + .012 * np.sin(np.linspace(0, math.pi, 120)), 14), W), "bread"); st.hi(moved(join(*[ball(.010, 8, 5).move(*(P[i] + [0, 0, .040])) for i in range(12, 110, 7)]), W), "wart"); st.lo(moved(Geo([(-.25, -.23, .0), (.25, -.23, .0), (.25, .21, .0), (-.25, .21, .0)], [(0, 1, 2, 3)], [(0, 1)]), W), "signbread", cage=.08, dens=1.3); aside(st, first)
+    S = after(M.on(-2, 1.34, .0), T(0, (-.24, .02, .06))); first = count(st); P = spline([(-.09, -.13, .02), (0, 0, .02), (.10, .12, 0), (.19, .06, 0), (.17, -.08, 0), (0, -.17, 0), (-.17, -.08, 0), (-.19, .06, 0), (-.10, .12, 0), (0, 0, -.02), (.09, -.13, .02)], 120); W = after(S, T(0, (0, -.14, .42), size=1.35)); st.hi(moved(sweep(P, .034 + .012 * np.sin(np.linspace(0, math.pi, 120)), 14), W), "bread"); st.hi(moved(join(*[ball(.010, 8, 5).move(*(P[i] + [0, 0, .040])) for i in range(12, 110, 7)]), W), "wart"); st.lo(moved(Geo([(-.25, -.23, .0), (.25, -.23, .0), (.25, .21, .0), (-.25, .21, .0)], [(0, 1, 2, 3)], [(0, 1)]), W), "signbread", cage=.08, dens=1.3); aside(st, first)
     st.both(lambda d: moved(sweep(spline([(0, .16, -.10), (0, .22, .20), (0, .17, .43)], HI(d, 24, 3)), HI(d, .016, .020), HI(d, 10, 3), caps=False), S), "iron", cage=.02, dens=.6)
     # Wood for the oven, and a wide chimney.
     F = (rot("y", -98), polar(-98, 1.18, -.03)); at_ = [(-.27, .09), (-.09, .09), (.10, .09), (.28, .09), (-.18, .25), (.01, .25), (.19, .25), (-.08, .41), (.10, .41)]
@@ -468,8 +468,8 @@ def mush2(st):
         g = lathe(pr if not d else [*spline([(.27, 0, 0), (.33, .18, 0), (.35, .38, 0), (.33, .58, 0), (.28, .76, 0)], 40)[:, :2], (.24, .76), (.24, .60)], HI(d, 220, 7))
         if d: a = np.arctan2(g.v[:, 0], g.v[:, 2]) / TAU * 14 % 1; g = push(g, -.014 * np.exp(-(np.minimum(a, 1 - a) / .05) ** 2) * (np.hypot(g.v[:, 0], g.v[:, 2]) > .25))
         return g.move(*c)
-    st.both(cask, "barrelwood", cage=.05, dens=.85); st.hi(join(*[lathe([(r, y - .03), (r + .014, y - .025), (r + .014, y + .025), (r, y + .03)], 60) for r, y in ((.300, .12), (.346, .30), (.346, .48), (.305, .65))]).move(*c), "iron"); st.hi(lathe([(.25, .69), (0, .692)], 40).move(*c), "roofwater")
-    round_door(st, M, "doorochre", .42, .50); hang_lamp(st, after(M.on(-34, 1.04, .0), T(0, (0, .10, .20)))); first = count(st); round_window(st, .185); repeat(st, first, [M.on(26, 1.22, .02), M.on(-82, .84, .02), M.on(136, .90, .02), M.on(196, .78, .02)])
+    first = count(st); st.both(cask, "barrelwood", cage=.10, dens=.85); st.hi(join(*[lathe([(r, y - .03), (r + .014, y - .025), (r + .014, y + .025), (r, y + .03)], 60) for r, y in ((.300, .12), (.346, .30), (.346, .48), (.305, .65))]).move(*c), "iron"); st.hi(lathe([(.25, .69), (0, .692)], 40).move(*c), "roofwater"); aside(st, first)
+    round_door(st, M, "doorochre", .42, .50); hang_lamp(st, after(M.on(-34, 1.04, .0), T(0, (0, .10, .20)))); first = count(st); round_window(st, .185); repeat(st, first, [M.on(26, 1.22, .02), M.on(-82, .84, .02), M.on(186, .80, .02)])
     # A stovepipe goes around the hat.
     s = 168; path = [polar(s, .60, 1.12), polar(s, 1.62, 1.30), polar(s, 1.74, 1.52), polar(s, 1.74, 2.86)]; st.both(lambda d: sweep(spline(path, 60) if d else path, .085, HI(d, 24, 5), caps=False), "iron", cage=.05, dens=.6); st.both(lambda d: lathe([(.19, 0), (.02, .13)] if d else [(.19, 0), (0, .13)], HI(d, 30, 6)).move(*polar(s, 1.74, 2.92)), "iron", cage=.03, dens=.7)
     doorsteps(st, .90, 2, 2); tuft(st, polar(98, 1.02, 0), .34, 9, 98); tuft(st, polar(-112, 1.02, 0), .36, 10, -112)
@@ -489,18 +489,22 @@ def burned(st, name):
 
 def far(st, name):
     """Seen from more than 25 m, painted from the detailed forms of the same model."""
-    lo = lambda g, m, cage=.12, dens=.40: st.lo(g, m, cage=cage, dens=dens); quad = lambda w, h: Geo([(-w / 2, -h / 2, 0), (w / 2, -h / 2, 0), (w / 2, h / 2, 0), (-w / 2, h / 2, 0)], [(0, 1, 2, 3)], [(0, 1)])
+    lo = lambda g, m, cage=.12, dens=.40: st.lo(g, m, cage=cage, dens=dens * (.95 if name == "mill" else .68)); quad = lambda w, h: Geo([(-w / 2, -h / 2, 0), (w / 2, -h / 2, 0), (w / 2, h / 2, 0), (-w / 2, h / 2, 0)], [(0, 1, 2, 3)], [(0, 1)])
     if name == "mill":
         lo(lathe([(float(wide(y)), y) for y in (.3, 2.2, 4.3, 5.95)], 10).warp(bent), "millplaster", .16, .42); lo(lathe([(2.02, -.7), (2.0, .15), (1.60, .66)], 10), "millstone", .10); x, z = sway_(GAL); ri = float(wide(GAL)) - .1
-        lo(lathe([(1.45, GAL - .75), (GAL_R, GAL - .10), (GAL_R, GAL), (ri, GAL)], 14).move(x * .6, 0, z * .6), "deckwood", .10); lo(lathe([(GAL_R - .10, GAL + .57), (GAL_R - .10, GAL + .69)], 14).move(x * .6, 0, z * .6), "beam", .06, .4)
-        lo(moved(quad(1.4, 1.4), on_mill(-6, 1.02, .10)), "doorred", .20, .7); B = on_mill(-6, 1.98); lo(moved(upward(Geo([(-.95, 0, .02), (0, .45, .02), (.95, 0, .02), (-.95, 0, .80), (0, .45, .80), (.95, 0, .80)], [(0, 3, 4, 1), (1, 4, 5, 2)], [])), B), "tealshingle", .10)
+        lo(lathe([(ri, GAL - .13), (GAL_R, GAL - .10), (GAL_R, GAL), (ri, GAL)], 14).move(x * .6, 0, z * .6), "deckwood", .10)
+        for i in range(9): t = (rot("y", i * 40 + 20), np.array([x * .8, 0, z * .8])); lo(moved(sweep([(0, GAL - 1.30, float(wide(GAL - 1.3)) - .05), (0, GAL - .10, 2.30)], .085, 3, caps=False), t), "beam", .07, .5)
+        first = count(st); P = lambda a, h: polar(a, GAL_R - .10, GAL + h) + [x * .6, 0, z * .6]; [st.hi(loop([P(a, h - .04 * abs(math.sin(RAD((a - 15) * 6)))) for a in np.arange(120) * 3], r, 8), m) for h, r, m in ((.64, .050, "beam"), (.34, .034, "rope"))]; [st.hi(sweep([P(i * 30 + 15, -.02), P(i * 30 + 15, .70)], .055, 8), "beam") for i in range(12)]
+        w = np.arange(13) * 30.0; st.lo(Geo([P(a, h) for h in (-.02, .72) for a in w], [(i, i + 1, i + 14, i + 13) for i in range(12)], [(0, 13)]), "railcut", cage=.08, dens=.62); aside(st, first)
+        lo(moved(quad(1.4, 1.4), on_mill(-6, 1.02, .10)), "doorred", .20, .7); B = on_mill(-6, 1.98); lo(moved(upward(Geo([(-.95, 0, .02), (0, .45, .02), (.95, 0, .02), (-.95, 0, .80), (0, .45, .80), (.95, 0, .80)], [(0, 3, 4, 1), (1, 4, 5, 2)], [])), B), "tealshingle", .24, .6)
         for d_, y in ((47, 2.26), (-40, 3.33), (8, 5.29), (150, 2.91), (222, 5.2)): lo(moved(quad(.42, .60), on_mill(d_, y, .05)), "pane", .08, .8)
-        for d_ in (-49,): lo(moved(box(1.3, .62, .5), (rot("y", d_), polar(d_, 2.25, .22))), "sack", .12, .5)
+        for d_, r, y, tip, roll, turn in ((-36, 2.20, -.08, -10, 0, 20), (-49, 2.26, -.10, -8, 7, -40), (-63, 2.30, -.12, -12, -5, 80)): lo(moved(lathe([(.26, 0), (.27, .32), (.07, .58)], 5), (rot("y", d_) @ rot("x", tip) @ rot("z", roll) @ rot("y", turn) * 1.12, polar(d_, r, y))), "sack", .10, .5)
+        c = polar(-74, GAL_R + .10) + [.05, 0, 0]; lo(sweep([polar(-74, 1.30, GAL + 1.05), c + [0, GAL + 1.16, 0]], .09, 3, caps=False), "beam", .05); lo(sweep([c + [0, GAL + 1.0, 0], c + [0, 2.7, 0]], .026, 3, caps=False), "rope", .03); lo(lathe([(.0, 0), (.27, .12), (.24, .40), (.05, .60)], 5).move(*(c + [0, 2.10, 0])), "sack", .08, .5)
         return
     M = SHROOMS[name]; k = int(name[-1]); h = M.hat; stem, gill, hat = (("stembun", "sponge", "hatbun"), ("stemplum", "gillplum", "hatplum"), ("stemmilk", "gillmilk", "hatmilk"))[k]; S = M.stem
     lo(lathe([(S[0][0], -.20), (S[2][0], S[2][1]), (S[-1][0], S[-1][1] + .05)], 6), stem, .14, .5); lo(lathe([M.gill[0], M.gill[-1]], 8).warp(M.warp), gill, .14); rows = ((0, 1, 3, 5, 7), (0, 1, 3, 5, 8), (0, 1, 3, 4, 6))[k]; lo(lathe([h[i] for i in rows], 8).warp(M.warp), hat, .24, .55)
     lo(moved(quad(.30, .30), M.on(0, .55, .10)), "pane", .10, .6); lo(moved(quad(.94, .94), M.on(0, .50, .08)), ("doorgreen", "doorteal", "doorochre")[k], .14, .6)
-    for d_, y in (((53, .80), (-60, .84), (182, .84)), ((58, .80), (-56, .92), (172, .74)), ((26, 1.22), (-82, .84), (196, .78)))[k]: lo(moved(quad(.38, .38), M.on(d_, y, .06)), "pane", .10, .8)
+    for d_, y in (((53, .80), (-74, .84), (182, .84)), ((58, .80), (-56, .92), (172, .74)), ((26, 1.22), (-82, .84), (186, .80)))[k]: lo(moved(quad(.38, .38), M.on(d_, y, .06)), "pane", .10, .8)
     if k == 0: D = after((rot("y", -24), M.skin(-24, .40)[0] + polar(-24, -.10, -.14)), T(0)); lo(moved(upward(Geo([(-.39, .24, -.4), (0, .67, -.4), (.39, .24, -.4), (-.39, .24, .32), (0, .67, .32), (.39, .24, .32)], [(0, 3, 4, 1), (1, 4, 5, 2)], [])), D), "tealshingle", .08); lo(moved(Geo([(-.25, .0, .21), (.25, .0, .21), (.25, .34, .21), (0, .58, .21), (-.25, .34, .21)], [(0, 1, 2, 3, 4)], [(0, 1)]), D), "creamwall", .06); p = M.skin(150, .52)[0]; lo(lathe([(.22, -.2), (.20, .75)], 4).move(*p), "trimstone", .08)
     if k == 1: lo(lathe([(.94, 1.12), (.60, 1.40)], 7), "collar", .12); p = M.skin(128, .42)[0]; lo(lathe([(.17, -.2), (.15, .70)], 4).move(*p), "trimstone", .08)
     if k == 2: lo(Geo([polar(i * 60, 1.08, WET) for i in range(6)], [tuple(range(6))], [(0, 1)]), "roofwater", .14, .5); K = (rot("y", -52), polar(-52, 1.24, 2.55)); lo(moved(upward(Geo([(-.5, 0, -.35), (.5, 0, -.35), (.5, 0, .43), (-.5, 0, .43)], [(0, 1, 2, 3)], [(0, 1)])), K), "deckwood", .06); lo(sweep([polar(168, 1.74, 1.4), polar(168, 1.74, 3.0)], .09, 3, caps=False), "iron", .05)
@@ -652,32 +656,32 @@ def hedgehog_(st):
         g = B(ball(1, HI(d, 160, 13), HI(d, 100, 7))); 
         if d: g = push(g, noise(g.v, 26, 3) * .012 * smoothstep(.40, .15, g.v[:, 2]) + fbm(g.v, 4, 2, 2) * .008)
         return g
-    st.both(body, "furback", cage=.07, dens=1.0, smooth=True); n = 520; i = np.arange(n); y = 1 - (i + .5) / n * 1.45; a = i * 2.39996; r = np.sqrt(np.maximum(0, 1 - y * y)); N = np.stack([np.sin(a) * r, y, np.cos(a) * r], 1); keep_ = N[:, 2] < .52 + .20 * N[:, 1]; N = N[keep_]; P = N * [.40, .315, .45] + [0, .285, -.05]; T__ = np.array([0, .25, -1.]) - N * (N @ np.array([0, .25, -1.]))[:, None]; Y = unit_rows(N * .55 + T__ * .8); q = np.random.RandomState(4); Y = unit_rows(Y + q.normal(size=Y.shape) * .16); X = unit_rows(np.cross(Y, N)); Z = np.cross(X, Y); L = q.uniform(.13, .19, len(N)); quill = sweep([(0, 0, 0), (0, .55, .02), (0, 1, .0)], (.075, .062, .006), 7)
+    st.both(body, "furback", cage=.24, dens=1.0, smooth=True); n = 520; i = np.arange(n); y = 1 - (i + .5) / n * 1.45; a = i * 2.39996; r = np.sqrt(np.maximum(0, 1 - y * y)); N = np.stack([np.sin(a) * r, y, np.cos(a) * r], 1); keep_ = N[:, 2] < .52 + .20 * N[:, 1]; N = N[keep_]; P = N * [.40, .315, .45] + [0, .285, -.05]; T__ = np.array([0, .25, -1.]) - N * (N @ np.array([0, .25, -1.]))[:, None]; Y = unit_rows(N * .55 + T__ * .8); q = np.random.RandomState(4); Y = unit_rows(Y + q.normal(size=Y.shape) * .16); X = unit_rows(np.cross(Y, N)); Z = np.cross(X, Y); L = q.uniform(.13, .19, len(N)); quill = sweep([(0, 0, 0), (0, .55, .02), (0, 1, .0)], (.075, .062, .006), 7)
     st.hi(stamp(quill, P - N * .02, X, Y, Z, np.stack([L, L, L], 1)), "quill")
     # Two rows of quills break the outline.
     first = count(st)
     for z0, le in ((-.02, .17), (-.24, .19)):
         k = math.sqrt(1 - ((z0 + .05) / .45) ** 2); f = lambda u, v: (lambda w: np.stack([np.sin(w) * (.40 * k * .96 + v * le * .75), .285 + np.cos(w) * (.315 * k * .96 + v * le * .75), z0 - v * le * .70], 1))((u - .5) * 3.5)
-        for u in np.linspace(.02, .98, 34): p, e = f(np.array([u, u + q.uniform(-.006, .006)]), np.array([0, q.uniform(.80, .97)])); st.hi(sweep([p, (p + e) / 2, e], (.014, .012, .002), 7), "quill")
-        st.lo(facing(surf(f, 7, 1), 3, (0, .3, 1)), "quillcut", cage=.05, dens=1.0)
+        for u in np.linspace(.03, .97, 23): p, e = f(np.array([u, u + q.uniform(-.010, .010)]), np.array([-.15, q.uniform(.74, .97)])); st.hi(sweep([p, p * .75 + e * .25, p * .35 + e * .65, e], (.034, .031, .018, .003), 7), "quill")
+        st.lo(facing(surf(f, 7, 1), 3, (0, .3, 1)), "quillcut", cage=.07, dens=1.25)
     aside(st, first)
     # The face lies on its paws.
     def face(d): g = lathe([(.255, .16), (.235, .28), (.165, .40), (.085, .50), (0, .535)] if not d else spline([(.255, .16, 0), (.235, .28, 0), (.165, .40, 0), (.085, .50, 0), (.0, .535, 0)], 60)[:, :2].tolist(), HI(d, 80, 9)).rot("x", 90).scale(1, .84, 1).move(0, .215, 0); g.v[:, 1] -= .055 * smoothstep(.3, .53, g.v[:, 2]); return push(g, noise(g.v, 24, 5) * .004) if d else g
     st.both(face, "furface", cage=.04, dens=1.5, smooth=True); st.both(lambda d: ball(.052, HI(d, 30, 6), HI(d, 20, 4)).move(0, .180, .555), "nosedark", cage=.02, dens=1.4)
     on = lambda x, y: float(np.interp(math.hypot(x, (y - .19) / .84), [0, .085, .165, .235], [.535, .50, .40, .28])) + .004; eye_ = lambda s: spline([(s * (.105 + dx), .272 + dy, on(s * (.105 + dx), .272 + dy) - .012) for dx, dy in ((-.045, .012), (-.02, -.012), (.018, -.012), (.045, .010))], 20); st.hi(join(*[sweep(eye_(s), .0095, 8) for s in (-1, 1)], *[sweep([eye_(s)[k], eye_(s)[k] + [s * dx, -.028, .010]], .006, 6) for s in (-1, 1) for k, dx in ((10, .0), (18, .016))]), "inkpaint"); st.hi(sweep(spline([(-.05, .128, .475), (-.02, .112, .500), (.02, .112, .500), (.05, .128, .475)], 20), .007, 8), "inkpaint")
     for s in (-1, 1): st.both(lambda d: ball(1, HI(d, 30, 5), HI(d, 20, 3)).scale(.075, .080, .035).rot("y", s * 25).move(s * .185, .395, .215), "furface", cage=.02, dens=1.0)
-    st.hi(join(*[ball(1, 24, 14).scale(.05, .032, .065).move(s * .11, .035, .37) for s in (-1, 1)]), "furface"); one_leaf(st, "vineleaf", "maple", [lie((.05, .70, -.10), unit([.16, 1, .24]), 160, .52)], 1.0)
+    st.hi(join(*[ball(1, 24, 14).scale(.05, .032, .065).move(s * .11, .035, .37) for s in (-1, 1)]), "furface"); one_leaf(st, "vineleaf", "maple", [lie((.05, .675, -.08), unit([.16, 1, .24]), 160, .52)], 1.0)
 def unit_rows(a): return a / np.maximum(np.linalg.norm(a, axis=1), 1e-9)[:, None]
 
 
 def snail_(st):
     """Its house is a brown mushroom hat with a round window."""
-    w = [(0, .045, -.36), (0, .065, -.15), (0, .075, .10), (0, .13, .25), (0, .235, .335)]; st.both(lambda d: (lambda g: push(g, noise(g.v, 22, 2) * .006) if d else g)(sweep(spline(w, 60) if d else w, np.interp(np.linspace(0, 1, HI(d, 60, 5)), [0, .3, .6, .8, 1], [.015, .085, .10, .080, .088]), HI(d, 40, 6), up=(0, 1, 0), shape=(lambda a: 1 + .22 * abs(math.sin(a))))), "snailskin", cage=.04, dens=1.2, smooth=True); st.both(lambda d: ball(.098, HI(d, 40, 7), HI(d, 24, 4)).move(0, .245, .35), "snailskin", cage=.03, dens=1.3, smooth=True)
-    h = [(.24, .13), (.335, .16), (.35, .24), (.27, .42), (.12, .53), (0, .55)]; tilt = lambda g: g.rot("x", -10).move(0, .01, -.10); H = lambda d: tilt((lambda g: push(g, fbm(g.v, 5, 3, 2) * .016))(lathe(spline([(a, b, 0) for a, b in h], 90)[:, :2].tolist(), 140)) if d else rings(h[:1] + h[1:], (12, 12, 12, 6, 6, 1))); st.both(H, "snailhat", cage=.05, dens=1.2, smooth=True); q = np.random.RandomState(3)
+    w = [(0, .045, -.36), (0, .065, -.15), (0, .075, .10), (0, .13, .25), (0, .235, .335)]; st.both(lambda d: (lambda g: push(g, noise(g.v, 22, 2) * .006) if d else g)(sweep(spline(w, 60) if d else w, np.interp(np.linspace(0, 1, HI(d, 60, 5)), [0, .3, .6, .8, 1], [.015, .10, .115, .085, .088]), HI(d, 40, 6), up=(0, 1, 0), shape=(lambda a: 1 + .22 * abs(math.sin(a))))), "snailskin", cage=.04, dens=1.2, smooth=True); st.both(lambda d: ball(.098, HI(d, 40, 7), HI(d, 24, 4)).move(0, .245, .35), "snailskin", cage=.03, dens=1.3, smooth=True)
+    h = [(.24, .13), (.335, .16), (.35, .24), (.27, .42), (.12, .53), (0, .55)]; tilt = lambda g: g.rot("x", -8).move(0, -.075, -.10); H = lambda d: tilt((lambda g: push(g, fbm(g.v, 5, 3, 2) * .016))(lathe(spline([(a, b, 0) for a, b in h], 90)[:, :2].tolist(), 140)) if d else rings(h[:1] + h[1:], (12, 12, 12, 6, 6, 1))); st.both(H, "snailhat", cage=.05, dens=1.2, smooth=True); q = np.random.RandomState(3)
     for i in range(13): a, t = i * 137.5, .12 + .8 * q.uniform(0, 1); r = .34 * math.cos(t * 1.45); y = .20 + .35 * math.sin(t * 1.5); s = q.uniform(.026, .05); st.hi(tilt(ball(1, 24, 12).scale(s, s, s * .4).rot("x", -90 * t).rot("y", a).move(*polar(a, r, y))), "wart")
-    A = (rot("y", 58) @ rot("x", -22), np.array(polar(58, .325, .285)) + [0, .0, -.10]); rr = lambda r, n: [(math.cos(a) * r, math.sin(a) * r) for a in np.arange(n) / n * TAU]; st.hi(moved(prism(rr(.055, 24), .02), A), "pane"); st.lo(moved(_flat(rr(.056, 6), .022), A), "pane", cage=.03, dens=1.4); st.hi(moved(frame_ring(rr(.055, 24), .018, .022, -.03, True, .005), A), "beam")
+    A = (rot("y", 58) @ rot("x", -22), np.array(polar(58, .325, .205)) + [0, .0, -.10]); rr = lambda r, n: [(math.cos(a) * r, math.sin(a) * r) for a in np.arange(n) / n * TAU]; st.hi(moved(prism(rr(.055, 24), .02), A), "pane"); st.lo(moved(_flat(rr(.056, 6), .022), A), "pane", cage=.03, dens=1.4); st.hi(moved(frame_ring(rr(.055, 24), .018, .022, -.03, True, .005), A), "beam")
     for s in (-1, 1):
-        a, b = np.array([s * .04, .31, .37]), np.array([s * .085, .475, .41]); st.both(lambda d: sweep([a, (a + b) / 2 + [s * .008, 0, 0], b] if d else [a, b], HI(d, .014, .017), HI(d, 12, 3), caps=False), "snailskin", cage=.01, dens=1.0); st.both(lambda d: ball(.036, HI(d, 24, 6), HI(d, 16, 4)).rot("x", 90).move(*b), "snaileye", cage=.01, dens=1.4)
+        a, b = np.array([s * .04, .31, .37]), np.array([s * .085, .475, .41]); st.both(lambda d: sweep([a, (a + b) / 2 + [s * .008, 0, 0], b] if d else [a, b], HI(d, .014, .017), HI(d, 12, 3), caps=False), "snailskin", cage=.01, dens=1.0); st.both(lambda d: ball(.038, HI(d, 24, 8), HI(d, 16, 4)).rot("x", 90).move(*b), "snaileye", cage=.01, dens=1.4)
     st.hi(sweep(spline([(-.045, .222, .435), (-.015, .207, .448), (.015, .207, .448), (.045, .222, .435)], 16), .006, 8), "inkpaint")
 
 
@@ -700,7 +704,7 @@ def warm(s, c, at, r0, r1, power=.9, col="#ffb050"):
     d = [s.sub(s.axis(i), v) for i, v in enumerate(at)]; f = s.math("SQRT", s.add(s.mul(d[0], d[0]), s.add(s.mul(d[1], d[1]), s.mul(d[2], d[2])))); return s.mix(s.mul(s.math("POWER", s.ramp(f, r1, r0), 1.4), power), c, s.mix(.55, c, col, "SCREEN"))
 def surfaces():
     leaves_("leafamber", ("#a8541a", "#944616", "#b5641c", "#843a12", "#a04e18"), "#cc8840"); leaves_("leafcopper", ("#b4521e", "#9c3e1a", "#c86a28", "#8a341a", "#a84a20"), "#dc8848"); leaves_("leafwine", ("#94383a", "#7e2e3a", "#a84838", "#702a38", "#9c4032"), "#c87860")
-    leaves_("pileleaf", ("#eab044", "#f8ca5c", "#da9a30", "#fcd874", "#ecb648"), "#96561a", sway=0, cut=False, relief=.45, dark=.80, soft=.60, deep="#b0600c"); leaves_("looseleaf", ("#eab044", "#f8ca5c", "#da9a30", "#fcd874", "#ecb648"), "#96561a", sway=0, dark=.60, soft=.60, deep="#b0600c"); leaves_("vineleaf", ("#d4482a", "#ec7034", "#bc3828", "#f49444", "#e05a2c"), "#ffc070", sway=0); leaves_("greenleaf", ("#7c8c34", "#94a03e", "#647a30", "#a8a444"), "#c4c070", sway=0)
+    leaves_("pileleaf", ("#eeb03c", "#ffd466", "#d8942a", "#ffe48e", "#f2bc4c"), "#96561a", sway=0, cut=False, relief=.45, dark=.80, soft=.60, deep="#b0600c"); leaves_("looseleaf", ("#eeb03c", "#ffd466", "#d8942a", "#ffe48e", "#f2bc4c"), "#96561a", sway=0, dark=.60, soft=.60, deep="#b0600c"); leaves_("vineleaf", ("#d4482a", "#ec7034", "#bc3828", "#f49444", "#e05a2c"), "#ffc070", sway=0); leaves_("greenleaf", ("#7c8c34", "#94a03e", "#647a30", "#a8a444"), "#c4c070", sway=0)
     s = mats.Surface("twig"); s.finish(s.mix(s.noise(12, 3), "#4a3024", "#7a5a40"), .85); s.cut = False
     bark("barkpale", "#e2d6c0", "#a08c78", "#3a2c28", 0); bark("barkbrown", "#8a6448", "#4a3026", "#2c1c1a", 1); bark("barkdark", "#6a4c44", "#38262a", "#20161a", 2)
     mats.stone("millstone", "#97897a", "#544c4c", "#d2c2a8", .88, .8, moss="#76802e"); mats.stone("trimstone", "#a8937e", "#5e5250", "#dccab0", .85, .5, moss="#828a36")
@@ -717,7 +721,7 @@ def surfaces():
     s = mats.Surface("sack"); w = s.add(s.math("SINE", s.mul(s.axis(1), 190)), s.math("SINE", s.mul(s.add(s.axis(0), s.axis(2)), 170))); c = s.mix(s.ramp(s.noise(3, 5), .3, .7), "#b8946a", "#e4cc9c"); c = s.mix(s.mul(s.ramp(w, .2, 1.6), .22), c, "#7c5c3c"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.07)), .75), c, "#5a3c2c"); s.finish(c, .92, w, .25, .004)
     s = mats.Surface("sailcloth", sway=1); f = s.noise(2.2, 5); y = s.axis(1); c = s.mix(s.ramp(f, .3, .7), "#dcc294", "#f8e8c4"); c = s.mix(s.mul(s.ramp(s.math("ABSOLUTE", s.sub(y, 2.62)), .275, .262), .96), c, s.mix(s.ramp(f, .3, .7), "#a83a26", "#c85a36")); k = s.math("ABSOLUTE", s.sub(s.math("FRACT", s.add(s.mul(s.axis(0), 2.4), .02)), .5)); c = s.mix(s.mul(s.ramp(k, .478, .492), .55), c, "#8a6844"); c = s.mix(s.mul(s.ramp(s.noise(5, 5), .58, .78), .35), c, "#a88458"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.06)), .6), c, "#6a4430"); s.finish(c, .88, s.noise(60, 2), .2, .003)
     for nm, a in (("patchteal", "#4a8f88"), ("patchochre", "#dca040"), ("patchred", "#b84c32")): s = mats.Surface(nm, sway=1); f = s.noise(6, 4); s.finish(s.mix(s.mul(s.edge(.02), .5), s.mix(s.ramp(f, .3, .7), s.mix(.35, a, "#3a2018"), a), "#fff0d0"), .88, s.noise(60, 2), .2, .003)
-    for nm in ("ladderwood", "signbread", "rakefan", "ropenet", "bunting", "quillcut", "tailcloth"): s = mats.Surface(nm, glass=1, sway=1 if nm in ("bunting", "tailcloth") else 0); s.cut = True; s.soft = .3; s.finish(s.mix(0.5, "#a08060", "#a08060"), .8)      # what is cut out of a sheet has its own paint, this is only for the flags
+    for nm in ("ladderwood", "signbread", "rakefan", "ropenet", "bunting", "quillcut", "tailcloth", "railcut"): s = mats.Surface(nm, glass=1, sway=1 if nm in ("bunting", "tailcloth") else 0); s.cut = True; s.soft = .3; s.finish(s.mix(0.5, "#a08060", "#a08060"), .8)      # what is cut out of a sheet has its own paint, this is only for the flags
     s = mats.Surface("sailcream", sway=1); f = s.noise(5, 4); s.finish(s.mix(s.ramp(f, .3, .7), "#dcc294", "#f8e8c4"), .9, f, .2, .004)
     s = mats.Surface("gallplaster"); a = s.noise(.8, 6, warp=.5); b = s.noise(7, 6, rough=.66); c = s.mix(s.ramp(a, .32, .68), "#cfa878", "#f0d8ac"); c = s.mix(s.mul(s.ramp(b, .55, .72), .35), c, "#a87c54"); c = s.mix(s.mul(s.ramp(s.axis(1), .3, 1.0), .35), c, "#80543c"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.2)), .75), c, "#5e4038"), .9, b, .5, .02)
     s = mats.Surface("wicker"); n = s.noise(12, 4); c = s.mix(s.ramp(n, .3, .7), "#a06a38", "#dcaa68"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.025)), .9), c, "#3c2014"), .8, n, .4, .005); s = mats.Surface("nut"); i = s.n.new("ShaderNodeNewGeometry").outputs["Random Per Island"]; c = s.mix(i, "#5a2614", "#98502a"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .85), c, "#1e0c08"), .32)
@@ -742,7 +746,7 @@ def surfaces():
     s = mats.Surface("hatbun"); y = s.axis(1); a = s.noise(1.2, 5, warp=.5); k = s.cells(2.6, "DISTANCE_TO_EDGE"); l = s.noise(5, 6); c = s.mix(s.ramp(a, .3, .7), "#7c3a1c", "#a85a2a"); c = s.mix(s.ramp(s.add(y, s.mul(s.sub(l, .5), .3)), 1.98, 1.52), c, "#e2ac68"); c = s.mix(s.mul(s.ramp(s.add(y, s.mul(s.sub(a, .5), .5)), 2.35, 2.75), .55), c, "#5e2814"); w = s.mul(s.ramp(k, .034, .010), s.ramp(s.noise(1.7, 3), .52, .62)); c = s.mix(s.mul(w, .60), c, "#deb078"); c = s.mix(s.mul(s.ramp(s.noise(24, 3), .62, .74), .35), c, "#ecc48c"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .7), c, "#2c120c"); s.finish(c, s.add(.40, s.mul(l, .22)), s.sub(l, s.mul(w, .8)), .5, .014)
     # A milk cap: rings of slate blue, green where it was touched.
     s = mats.Surface("hatmilk"); r = s.math("SQRT", s.add(s.mul(s.axis(0), s.axis(0)), s.mul(s.axis(2), s.axis(2)))); n = s.noise(2.2, 5, warp=.4); f = s.noise(9, 5); b = s.math("SINE", s.add(s.mul(s.add(r, s.mul(s.axis(1), .55)), 27), s.mul(n, 1.7))); c = s.mix(s.ramp(b, -.55, .60), "#3a4c70", "#93a6c0"); c = s.mix(s.mul(s.ramp(f, .50, .72), .35), c, "#33456a"); c = s.mix(s.mul(s.ramp(s.noise(3.1, 4), .60, .70), .60), c, "#5f9488"); c = s.mix(s.mul(s.ramp(s.axis(1), 2.14, 1.88), .75), c, "#cbb9ae"); c = s.mix(s.mul(s.mul(s.ramp(s.axis(1), 2.36, 2.24), s.ramp(r, 1.18, 1.04)), .7), c, "#1c2a44"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .7), c, "#141a30"); s.finish(c, s.add(.40, s.mul(f, .25)), s.add(f, s.mul(b, .25)), .4, .010)
-    s = mats.Surface("roofwater"); n = s.noise(1.6, 3, warp=.8); r = s.math("SQRT", s.add(s.mul(s.axis(0), s.axis(0)), s.mul(s.axis(2), s.axis(2)))); c = s.mix(s.ramp(n, .38, .62), "#1d5a66", "#3c8c92"); c = s.mix(s.mul(s.ramp(s.noise(2.3, 2, s.stretch(1, 1, 2.6), warp=1.2), .58, .66), .75), c, "#f4c890"); c = s.mix(s.mul(s.ramp(r, .84, 1.06), .6), c, "#123640"); s.finish(c, .10, n, .15, .01)
+    s = mats.Surface("roofwater"); n = s.noise(1.6, 3, warp=.8); r = s.math("SQRT", s.add(s.mul(s.axis(0), s.axis(0)), s.mul(s.axis(2), s.axis(2)))); c = s.mix(s.ramp(n, .38, .62), "#1d5a66", "#3c8c92"); c = s.mix(s.mul(s.ramp(s.noise(2.3, 2, s.stretch(1, 1, 2.6), warp=1.2), .58, .66), .75), c, "#f4c890"); c = s.mix(s.mul(s.ramp(r, .84, 1.06), .6), c, "#123640"); s.finish(c, .50, n, .15, .01)
     s = mats.Surface("lilyleaf"); n = s.noise(9, 3); s.finish(s.mix(s.ramp(n, .3, .7), "#4c7a30", "#8cac48"), .5, n, .2, .005)
     s = mats.Surface("bread"); n = s.noise(7, 5); c = s.mix(s.ramp(n, .3, .7), "#b8662a", "#e09a4a"); c = s.mix(s.mul(s.edge(.02), .6), c, "#f6d49a"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .8), c, "#5e2c14"), .55, n, .4, .008)
     s = mats.Surface("creamwall"); n = s.noise(5, 5); c = s.mix(s.ramp(n, .3, .7), "#d2a878", "#f0d4a4"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.08)), .8), c, "#5a3428"), .9, n, .3, .01)

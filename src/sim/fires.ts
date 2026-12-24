@@ -8,12 +8,14 @@
  *   fuse    runs along a ribbon and leaves a small flame at every bow. Water on it, or on the ribbon before it, stops it.
  *   roofs   burns in a chimney. After a while the washing line to the next house smokes, and it jumps along it. Water on the fire holds it, water on the line stops the line.
  *   boat    burns on a boat that drives to and fro. Water on it holds the boat.
+ *   dive    at half size it dives into the earth and runs to one of its three holes. Water in the right hole ends it at once. See dig.ts.
  *   group   small flames that light each other again. A quick sweep with a full tank wins.
  *
  * The picture needs nothing new for them: they are entries in `state.fires` that move, grow, and end.
  */
 import type { Dir, Fire, FireWay, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
+import { dive } from "./dig.ts";
 import { chimneyOf, groundNormal, surfacePoint, surfaceRadius } from "./ground.ts";
 import { add, angle, clamp01, cross, mix, norm, rotate, scale, smooth, tangent } from "./math.ts";
 import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, LEAP_WET, LINE_FIRST, LINE_JUMP, LINE_SIGN, LINE_WETS, KNOT, KNOT_MOST, WETS, RELIGHT, SPARK } from "./tuning.ts";
@@ -74,6 +76,7 @@ export function stepFires(w: World) {
     if (b.way?.kind === "creep") creep(w, f, b.way.to, b.way.speed);
     if (b.way?.kind === "sway") sway(w, f, b, b.way.to);
     if (b.way?.kind === "leap") leap(w, f, b, b.way.to);
+    if (b.way?.kind === "dive") dive(w, f, b.way.times);
     if (b.way?.kind === "boat") boat(w, f, b, b.way.to, b.way.time);
     if (b.way?.kind === "fuse") fuse(w, f, b, b.way.path, b.way.speed);
     if (b.way?.kind === "roofs") roofs(w, f, b, b.way.houses, b.way.wait);
@@ -215,7 +218,7 @@ function leap(w: World, f: Fire, b: Burn, to: Dir) {
 /** Water ended it while it drew breath: no leap, and no spark. */
 export function endLeap(w: World, f: Fire) {
   const b = w.burns.get(f.id);
-  if (b?.act !== "sign") return;
+  if (b?.act !== "sign" || b.way?.kind !== "leap") return;
   b.act = "done"; w.burns.delete(b.mark);
   w.s.fires = w.s.fires.filter((x) => x.id !== b.mark);
 }

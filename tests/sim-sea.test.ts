@@ -6,7 +6,7 @@ import { GLOBE_R } from "../src/contract.ts";
 import { lampOf } from "../src/sim/beam.ts";
 import { HIT_X } from "../src/sim/bosses/umbrella.ts";
 import { ferrySpot, flat, groundHeight, LAKE_LEVEL, overSea, surfaceRadius } from "../src/sim/ground.ts";
-import { cross, dist, norm, rotate, tangent } from "../src/sim/math.ts";
+import { angle, cross, dist, norm, rotate, scale, tangent } from "../src/sim/math.ts";
 import type { Orbit } from "../src/sim/phases/orbit.ts";
 import { FIRE, IDLE, SLOT, WATER, at, count, has, moveTo, press } from "./help/sim.ts";
 
@@ -147,6 +147,11 @@ test("held or tapped water or flame makes the tongue slippery: no opening, also 
   const g = fight(); until(g, "sign"); g.run(4, WATER, () => g.s.boss!.v.locked === 1); aside(g); g.run(0.15, WATER); assert.ok(has(until(g, "stuck"), "stick"));
 });
 test("everything flies back while it spins, and a wrong thing never costs a heart", () => { for (const kind of ["wheel", "star", "ornament"] as const) { const g = fight(); give(g, kind); until(g, "shield"); const ev = g.run(1, SLOT); assert.ok(has(ev, "bossWrong"), kind); assert.equal(g.s.hearts, g.s.maxHearts); } });
+test("from the third opening of a stage on it is ticklish and begins with a part done, but the last bit is always water", () => {
+  const g = fight(); const done: number[] = [];
+  for (let k = 0; k < 6; k++) { locked(g); aside(g); until(g, "stuck"); done.push(g.s.boss!.v.tickle); until(g, "idle"); }
+  assert.deepEqual(done.map((x) => Math.round(x * 10)), [0, 0, 3, 6, 8, 8]); assert.equal(g.s.boss!.stage, 0);
+});
 test("after two licks that landed the last lick of the next turn goes past", () => { const g = fight(4, 1); g.w.own.umbrella = { ...(g.w.own.umbrella as object), full: 2 }; g.s.rocket.safe = 999; const ev = until(g, "stuck", IDLE, 20); assert.equal(count(ev, "bossAttack"), 2); });
 test("the deck: the view keeps to the stern side, however long the rocket turns, and a drag up flies up in the picture", () => {
   for (const hold of [[1, 0], [-1, 0], [0, -1], [0.7, -0.7]] as [number, number][]) {
@@ -154,4 +159,14 @@ test("the deck: the view keeps to the stern side, however long the rocket turns,
     g.run(6, () => { assert.ok(turned() <= 0.501, `${hold}: ${turned()}`); nose = Math.max(nose, Math.abs(Math.atan2(g.s.rocket.nose[0], -g.s.rocket.nose[2]))); g.s.rocket.safe = 9; return press({ hold }); });
     assert.ok(nose > 1, "the nose is free"); const z = g.s.rocket.pos[2]; g.run(1, press({ hold: [0, 1] })); assert.ok(g.s.rocket.pos[2] < z - 1, `${hold}: up is up`);
   }
+});
+test("a dark lamp and a player who does nothing: the view and the sprinkles go to the lighthouse, and never to a fire in the fog", () => {
+  let tries = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const g = at("arrive", SEA, seed), lamp = lampOf(def); g.run(5, IDLE, () => g.s.phase === "planet"); g.run(0.1); if (g.s.tip !== "beam") continue;
+    const o = (g.w.own.globe as { orbit: Orbit }).orbit, up = norm(lamp); o.dir = norm(rotate(up, norm(cross(up, [0.3, 0.5, 0.8])), 1.1)); o.f.nose = o.f.view = scale(tangent(up, o.dir), -1); g.s.fires = g.s.fires.filter((f) => dist(f.pos, scale(o.dir, 16)) > 12); if (!g.s.fires.length) continue; tries++;
+    g.run(5, () => { g.s.heat = 0; return IDLE; }); assert.equal(g.s.tip, "beam"); assert.ok(angle(tangent(up, norm(g.s.rocket.pos)), g.s.rocket.view!) < 0.6, `seed ${seed}: the view`);
+    const drops = g.s.things.filter((t) => t.kind === "sprinkle"), near = Math.min(...drops.map((t) => angle(norm(t.pos), up))); assert.ok(near < angle(norm(g.s.rocket.pos), up), `seed ${seed}: the sprinkles`);
+  }
+  assert.ok(tries > 1, `${tries}`);
 });

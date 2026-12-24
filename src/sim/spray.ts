@@ -1,6 +1,7 @@
 /** Water (or fire) against fire, the same on the globe and in the cave. Only the root counts. */
 import type { Fire, Input, V3 } from "../contract.ts";
 import { STEP } from "../contract.ts";
+import { isUnder } from "./dig.ts";
 import { endLeap } from "./fires.ts";
 import { SPLASH_R, deep, feltBreath, waterPower } from "./breath.ts";
 import { byHand, fireAt, toOpen } from "./goal.ts";
@@ -9,6 +10,7 @@ import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, HEAT_KEPT, LOOK_R, LOOK_SIDE, 
 import { pump, type World } from "./world.ts";
 import { fogPower } from "./beam.ts";
 import { gapPower } from "./phases/mill.ts";
+import { heapPower } from "./phases/heap.ts";
 
 /** Where a fire is, seen from the rocket: distance along the ground, and the turn from the nose (left is positive). */
 export type Seen = { d: number; b: number };
@@ -36,7 +38,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   let best: Fire | null = null, seen: Seen = { d: 0, b: 0 }, cost = Infinity;
   const ice = toOpen(w, input);
   for (const f of ice ? [] : s.fires) {
-    if (f.size === 0 || w.burns.get(f.id)?.air || (only && f.id !== kept)) continue;
+    if (f.size === 0 || w.burns.get(f.id)?.air || isUnder(f) || (only && f.id !== kept)) continue;
     const at = ground.see(f.pos);
     if (at.d > far + 1.5 || Math.abs(at.b) > PULL_SIDE + 0.35) continue;
     const c = at.d + Math.abs(at.b) * 6 - (f.id === asked ? 8 : f.id === kept ? 3 : 0);
@@ -70,7 +72,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   if (best && strength > 0 && wet > 0) {
     if (water) w.calm.set(best.id, CALM_AFTER);
     if (water) {
-      const by = (wet * strength * STEP * waterPower(w) * fogPower(best) * (onCap(w, best) ? gapPower(w) : 1)) / SPRAY_PER_SIZE, pos = best.pos;
+      const by = (wet * strength * STEP * waterPower(w) * fogPower(best) * heapPower(w) * (onCap(w, best) ? gapPower(w) : 1)) / SPRAY_PER_SIZE, pos = best.pos;
       shrink(w, best, by);
       // The flames duck: one splash runs over all that stand close together.
       if (deep(w)) for (const f of s.fires) if (f !== best && f.size > 0 && dist(f.pos, pos) < SPLASH_R) { shrink(w, f, by); f.wet = Math.max(f.wet, wet * power); w.calm.set(f.id, CALM_AFTER); }
@@ -107,7 +109,7 @@ function nextFire(w: World, ground: Ground): number {
   const view = w.s.rocket.view ?? w.s.rocket.nose, turned = turn(w.s.rocket.nose, view, w.s.rocket.up);
   let best = 0, cost = Infinity;
   for (const f of w.s.fires) {
-    if (f.size === 0 || w.burns.get(f.id)?.air) continue;
+    if (f.size === 0 || w.burns.get(f.id)?.air || isUnder(f)) continue;
     const at = ground.see(f.pos), c = at.d + Math.abs(at.b) * 2;
     if (c < cost && (at.d < LOOK_R || (at.d < SEE_R && Math.abs(at.b - turned) < SEE_SIDE))) { cost = c; best = f.id; }
   }

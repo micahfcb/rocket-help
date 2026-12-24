@@ -47,6 +47,8 @@ async function main() {
     ...PLAYERS.map((name) => ({ id: name, name, rounds, place })),
     // The same person, who has understood the breath of the red planet.
     ...(place === "red" ? (["waiter", "strong waiter"] as const).map((name) => ({ id: name === "waiter" ? "beginner who waits for the breath" : "strong who waits for the breath", name, rounds, place })) : []),
+    // The same person, who always races to the carrot, or always only holds the water.
+    ...(place === "farm" ? (["beginner races", "beginner chases", "average chases"] as const).map((name) => ({ id: name, name, rounds, place })) : []),
     ...LAZY.flatMap((name) => [{ id: `${name}, 2 losses`, name, rounds: Math.ceil(rounds / 2), place, losses: 2, help: -1 }]),
     { id: "beginner, 1 loss", name: "beginner", rounds, place, losses: 1 }, { id: "beginner, 2 losses", name: "beginner", rounds, place, losses: 2 },
     ...[0, 1, 2].map((losses) => ({ id: `BOSS beginner, ${losses} losses`, name: "beginner" as const, rounds: 100, place, losses, boss: true })),

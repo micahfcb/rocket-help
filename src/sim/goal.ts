@@ -9,6 +9,7 @@ import { houseAt, toTown } from "./search.ts";
 import { nearestWater, targetsOf } from "./targets.ts";
 import { REACH } from "./tuning.ts";
 import { MILL_STOP, PILE_STOP } from "./wind.ts";
+import { HOLE_STOP } from "./dig.ts";
 import { lightBuoy } from "./phases/climb.ts";
 import type { World } from "./world.ts";
 
@@ -78,7 +79,7 @@ function keepWhy(w: World, input: Input) {
 }
 
 /** Metres before the goal at which the rocket stops. */
-export const stopBefore = (w: World, g: Goal) => (g.kind === "mill" ? MILL_STOP : g.kind === "pile" ? PILE_STOP : g.kind === "fire" || g.kind === "melt" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
+export const stopBefore = (w: World, g: Goal) => (g.kind === "mill" ? MILL_STOP : g.kind === "pile" ? PILE_STOP : g.kind === "hole" ? HOLE_STOP : g.kind === "fire" || g.kind === "melt" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
 
 /** Tells the screens why nothing happens, for a moment. */
 export function because(w: World, why: NonNullable<LevelState["why"]>, seconds = 2) { w.s.why = why; w.whyFor = Math.max(w.whyFor, seconds); }

@@ -10,8 +10,8 @@ const HEARTS_COUNT: ReadonlySet<Phase> = new Set(["climb", "planet", "inside", "
 const IN_FIGHT: ReadonlySet<Phase> = new Set(["bossIntro", "boss", "bossOut"]);
 const CALM_ACTS = new Set(["sign", "attack", "slash", "blow", "aim", "laser", "gunk", "sting", "bite"]);
 const QUICK = 0.95; // sizes per second: water that hits the root well
-/** A window, a wax lid, a sleeping ferry and a windmill do not breathe like a cave: that would give the answer from far away. The places have their own sound for it. */
-const HIDES = new Set(["window", "lid", "ferry", "mill"]);
+/** A window, a wax lid, a sleeping ferry, a windmill and a glass house do not breathe like a cave: that would give the answer from far away. The places have their own sound for it. */
+const HIDES = new Set(["window", "lid", "ferry", "mill", "greenhouse"]);
 const SWALLOWS = 8; // glugs from empty to full
 
 /** How a fire outside behaves. The hidden one has no way of its own. */
@@ -185,7 +185,7 @@ export class Beds {
     let small = 0, big = 0, near = 0, fog = 0;
     for (const f of s.fires) {
       if (f.size <= 0) continue;
-      const d = far(f.pos, s.rocket.pos), w = 1 / (1 + (d / 11) ** 2), b = clamp01((f.size - 1.5) / 2.5);
+      const d = far(f.pos, s.rocket.pos), w = (1 - 0.92 * clamp01(f.under ?? 0)) / (1 + (d / 11) ** 2), b = clamp01((f.size - 1.5) / 2.5);
       small += w * (1 - b) * clamp01(f.size); big += w * b * (0.6 + 0.4 * (f.size / 5)); near += w * f.size / 5; fog += (w * f.size * (f.fog ?? 0)) / 5;
     }
     // Behind fog a fire is dull. In the light it is clear.

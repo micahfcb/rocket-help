@@ -12,6 +12,7 @@ import { LAND_BIG } from "./phases/climb-plan.ts";
 import { defOf } from "../places/index.ts";
 import { lampOf } from "./beam.ts";
 import { pilePos } from "./wind.ts";
+import { holesOf } from "./dig.ts";
 
 export type Target = { kind: GoalKind; pos: V3; id?: number };
 
@@ -20,6 +21,8 @@ const FOUND = new Set(["wheel", "star", "ornament", "land", "heart"]);
 export function targetsOf(s: LevelState): Target[] {
   const def = defOf(s.setup.place), out: Target[] = [];
   for (const f of s.fires) if (f.size > 0) out.push({ kind: "fire", pos: f.pos, id: f.id });
+  // A carrot whose fire is out is only a carrot.
+  if (s.holes && (s.phase === "planet" || s.phase === "inside")) holesOf({ s, def }).forEach((pos, i) => { if (!s.holes![i].open && s.fires.some((f) => f.size > 0 && (s.phase === "inside" || f.source === def.holes![i].fire))) out.push({ kind: "hole", pos, id: i }); });
   if (s.phase === "planet") {
     if (def.sea) out.push({ kind: "light", pos: lampOf(def) });
     if (s.search && s.fires.every((f) => f.size === 0)) s.search.windows.forEach((x, i) => { if (x.open === 0 && !s.housesLost.includes(i)) out.push({ kind: "house", pos: windowOf(def, i).pos, id: i }); });
@@ -40,6 +43,7 @@ export function targetsOf(s: LevelState): Target[] {
       if (t.kind === "land" && t.skin === LAND_BIG) { if (s.phase === "boss") out.push({ kind: "rock", pos: t.pos, id: t.id }); }
       else if (t.kind === "icechunk" || t.kind === "waxlump") out.push({ kind: "melt", pos: t.pos, id: t.id });
       else if (t.kind === "buoy") { if (!t.lit) out.push({ kind: "light", pos: t.pos, id: t.id }); }
+      else if (t.kind === "sprout") { if (!t.lit) out.push({ kind: "thing", pos: t.pos, id: t.id }); }
       else if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     }
   }

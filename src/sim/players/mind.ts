@@ -18,6 +18,8 @@ export type Mind = {
   window?: number;
   /** Autumn planet: the pile that it sprays now. */
   pile?: { at: number; since: number };
+  /** Vegetable planet: the hole to which a fire runs, and how often it has raced to a carrot. */
+  hole?: number; carrots?: number;
   /** Sea planet: when it looked for the light the last time. */
   light?: number;
   layer?: { on: number; tool: "water" | "fire" | "slot"; rest: number };

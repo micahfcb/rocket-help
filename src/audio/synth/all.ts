@@ -1,4 +1,5 @@
 import { autumn, boot } from "./autumn.ts";
+import { farm, pot } from "./farm.ts";
 import { fade, rng, type Sig } from "./dsp.ts";
 import { egg } from "./egg.ts";
 import { fire } from "./fire.ts";
@@ -37,6 +38,8 @@ export const BANKS: Record<string, { rate: number; recipes: Recipe[] }> = {
   umbrella: { rate: 21, recipes: umbrella },
   autumn: { rate: 21, recipes: autumn },
   boot: { rate: 21, recipes: boot },
+  farm: { rate: 21, recipes: farm },
+  pot: { rate: 21, recipes: pot },
 };
 /** Drops the part of a tail that nobody can hear. */
 function trim(x: Sig, loops = false): Sig {

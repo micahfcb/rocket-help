@@ -5,6 +5,8 @@
 import { Box3, CircleGeometry, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, RingGeometry, ShaderMaterial, Vector3, type Material, type Object3D } from "three";
 import { GLOBE_R } from "../../contract.ts";
 import type { Fire, LevelState, PlaceDef, Thing, ThingKind, Tier, V3 } from "../../contract.ts";
+import { autumn } from "../../places/autumn.ts";
+import { farm } from "../../places/farm.ts";
 import { green } from "../../places/green.ts";
 import { honey } from "../../places/honey.ts";
 import { ice } from "../../places/ice.ts";
@@ -17,7 +19,7 @@ import { PAINT, type Paint } from "../../scene/globe/paint.ts";
 import { GROWTH } from "../../scene/globe/plants.ts";
 import { geometryOf, loadModels } from "../../scene/models.ts";
 import { has, thing } from "../../scene/kit.ts";
-import { GREEN_MOODS, HONEY_MOODS, MOODS, ORANGE_MOODS } from "../../scene/moods.ts";
+import { AUTUMN_MOODS, FARM_MOODS, GREEN_MOODS, HONEY_MOODS, MOODS, ORANGE_MOODS } from "../../scene/moods.ts";
 import { createScene } from "../../scene/index.ts";
 import { chimneyOf, surfacePoint, windowOf } from "../../sim/ground.ts";
 import { lampOf } from "../../sim/beam.ts";
@@ -43,7 +45,7 @@ function ground(lon: number, lat: number, heading: number) {
   return { up, ahead, right, at: (r: number, u: number, f: number): V3 => add(add(add(o, right, r), up, u), ahead, f) };
 }
 
-const calmAir = MOODS.globe.fog.slice() as V3, wetMoods = [GREEN_MOODS.globe, GREEN_MOODS.party, ORANGE_MOODS.globe, ORANGE_MOODS.party, HONEY_MOODS.globe, HONEY_MOODS.party], wetAir = wetMoods.map((m) => m.fog);
+const calmAir = MOODS.globe.fog.slice() as V3, wetMoods = [GREEN_MOODS.globe, GREEN_MOODS.party, ORANGE_MOODS.globe, ORANGE_MOODS.party, HONEY_MOODS.globe, HONEY_MOODS.party, AUTUMN_MOODS.globe, AUTUMN_MOODS.party, FARM_MOODS.globe, FARM_MOODS.party], wetAir = wetMoods.map((m) => m.fog);
 const blank = (): LevelState => ({
   setup: { place: home.id, rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase: "planet", t: 3, time: 30,
   rocket: { pos: [0, -60, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.7, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
@@ -1031,6 +1033,162 @@ for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`sea-${mode}`]
   },
 };
 
+// ------------------------------------------------------------ the same steps on the autumn planet
+const windy = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: autumn, ...recipe, hide: ["children", ...(recipe.hide ?? [])] });
+const HILL = autumn.opening.dir, HOTTEST = autumn.fires[0].dir;
+/** The pile to the right of the first fire, seen from the south: the wind of number 0 blows straight to it. */
+const PILE = autumn.piles!.findIndex((p) => p.fire === 0 && p.way === 0);
+type Pile = NonNullable<LevelState["piles"]>[number];
+/** The wind blows from the first fire to its pile. */
+const blowing = (s: LevelState, pile: Partial<Pile> = {}, wind: Partial<NonNullable<LevelState["wind"]>> = {}) => {
+  s.wind = { axis: autumn.wind!.axes[0], to: 0, next: 1, cap: 0, left: 20, ask: 0, ...wind };
+  s.piles = autumn.piles!.map((_, i) => ({ smoke: 0, wet: 0, burnt: false, next: 0, ...(i === PILE ? pile : {}) }));
+};
+const autumnSpray = (size: number, soaked: number, seconds: number): Recipe => windy({
+  seconds, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(6, -16, 24), f = fire(0, 0, size, soaked); children([]); blowing(s);
+    view.eye = g.at(0.6, 3.9, -4.6); view.at = g.at(0.6, 1.9, 3); view.up = g.up; view.fov = 46;
+    f.pos = g.at(2.1, 0, 1.6); f.normal = g.up; s.fires = [f];
+    const hero = point(0.3, 0.44, 6.6); rocketAt(s, hero, toward(hero, 0.86, 0.5, -0.1), toward(hero, 0, 0.1, 1)); jetTo(s, f.pos, "water"); s.jet.hit = f.normal; return s;
+  },
+});
+/** The fire on the left, the leaves that fly from it, and the pile on the right: it smokes, or it is wet and safe, or it has the mark of the next wind. */
+const heap = (part: "smoke" | "wet" | "next"): Recipe => windy({
+  seconds: 2.4, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(18, -16, 0), pile = surfacePoint(autumn, autumn.piles![PILE].dir); children([]);
+    blowing(s, part === "smoke" ? { smoke: 0.97 } : part === "wet" ? { wet: 1 } : { next: 1 }, part === "next" ? { to: 1, next: 0, cap: 1, ask: 1, axis: autumn.wind!.axes[1] } : {});
+    s.fires = [{ id: 1, pos: surfacePoint(autumn, HOTTEST), normal: HOTTEST, size: 5, wet: 0, miss: 0, source: 0 }];
+    // In the game the pile only smokes and glows now. In a small picture that is not seen, so small flames stand on it.
+    if (part === "smoke") s.fires.push({ id: 2, pos: add(add(add(pile, g.up, 1), g.right, 0.3), g.ahead, -0.7), normal: g.up, size: 1.5, wet: 0, miss: 0, source: 1 });
+    view.eye = g.at(1, 4.4, -6.4); view.at = g.at(1, 1.6, 3); view.up = g.up; view.fov = 50;
+    const hero = point(0.34, 0.75, 5.6); rocketAt(s, hero, toward(hero, 0.7, 0.6, -0.4), toward(hero, 0, 0.1, 1));
+    if (part !== "wet") jetTo(s, add(add(pile, autumn.piles![PILE].dir, 0.3), g.right, -0.9), "water"); return s;
+  },
+});
+/** The windmill on its hill, seen from the side to which its sails look: its cap swings, or the last fire burns on it. */
+const windmill = (part: "calm" | "swings" | "burns"): Recipe => windy({
+  seconds: 2, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), g = ground(-5, -3, -32); children([]); blowing(s, {}, { axis: autumn.wind!.axes[2], to: 2, next: 0, cap: part === "calm" ? 0 : part === "swings" ? 0.42 : 0.55 });
+    s.opening = part === "burns" ? { pos: add(surfacePoint(autumn, HILL), HILL, 7.7), normal: HILL, smoke: 1, open: 1 } : null;
+    view.eye = g.at(0, 5, -3.5); view.at = g.at(-0.3, 5.6, 8); view.up = g.up; view.fov = 50;
+    const hero = point(0.27, 0.72, 7); rocketAt(s, hero, toward(hero, 0.6, 0.7, -0.3), toward(hero, -0.1, 0.15, 1)); return s;
+  },
+});
+/** High on the windmill: water goes between two sails, or the fire blows and the rocket keeps away. */
+const upHigh = (part: "gap" | "gap-low" | "near" | "back"): Recipe => windy({
+  seconds: part === "gap-low" ? 2 : 1.2, hide: ["decals"],
+  make() {
+    const s = blank(), spot = autumn.inside.fires[0].pos, blows = part === "near" || part === "back"; s.phase = "inside"; children([]); blowing(s);
+    s.mill = { turn: blows ? 0.785 : -0.42, speed: 0, face: blows ? 0.12 : -0.2, gap: 1, free: 0 };
+    s.fires = [{ id: 1, pos: [...spot], normal: [0, 1, 0], size: part === "gap-low" ? 1 : part === "near" ? 3 : part === "back" ? 5 : 4, wet: part === "gap-low" ? 1 : 0, miss: 0, breath: blows ? 1 : 0, source: 0 }];
+    view.eye = add(spot, [-1.4, 1.2, 14]); view.at = add(spot, [-0.9, -0.6, 0]); view.up = [0, 1, 0]; view.fov = 42;
+    const hero = part === "back" ? point(0.2, 0.7, 9) : part === "near" ? point(0.42, 0.6, 10) : point(0.24, 0.5, 8.4);
+    rocketAt(s, hero, part === "back" ? toward(hero, -0.7, 0.6, 0.3) : toward(hero, 0.6, 0.7, -0.4), toward(hero, 0, 0.1, 1));
+    if (!blows) { jetTo(s, spot, "water"); s.jet.hit = [0, 0, 1]; } return s;
+  }, then: part === "back" ? (s) => scene.event({ e: "fireFed", id: 1, pos: s.fires[0].pos }, s) : undefined,
+});
+/** The boot: a star flies into its nose, the sneeze that goes past the rocket, and the open sole. */
+const sniffer = (part: "nose" | "plug" | "aside" | "miss" | "sole" | "clap" | "fill"): Recipe => windy({
+  seconds: part === "clap" ? 0.1 : part === "miss" ? 0.2 : 0.9, hide: ["halos", "decals"],
+  make() {
+    const s = blank(), lies = part === "sole" || part === "fill" || part === "clap", out = part === "aside" || part === "miss"; s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4; blowing(s);
+    const act = { nose: ["sniff", 0.7, 2.4], plug: ["plug", 0.1, 1.5], aside: ["sniff", 1.52, 2.4], miss: ["sneeze", 0.42, 1.3], sole: ["back", 1.2, 5], fill: ["back", 1.2, 5], clap: ["hurt", 0.3, 2.4] }[part] as [string, number, number];
+    s.boss = { id: "boot", pos: [0, -4.9, -12], nose: [0, 0, 1], act: act[0] as never, t: act[1], len: act[2], stage: 0, v: { tx: out ? -2.2 : lies ? -3 : 2.2, ty: 3.4, tz: 12, locked: out || part === "plug" ? 1 : 0, what: 0, fill: part === "fill" ? 0.4 : 0, part: 0, react: 0, wrong: 0 } };
+    view.eye = lies ? [0.6, 1.2, 9] : [-0.2, 1.2, 9]; view.at = lies ? [0.2, -1.2, -10] : [out ? 0.6 : -1.2, -0.6, -10]; view.up = [0, 1, 0]; view.fov = lies ? 38 : 41;
+    const hero = part === "aside" ? point(0.35, 0.79, 11) : part === "miss" ? point(0.76, 0.66, 11) : point(lies ? 0.27 : 0.27, 0.7, 11);
+    rocketAt(s, hero, toward(hero, part === "miss" ? 0.6 : 0.55, 0.8, -0.4), toward(hero, 0, 0.2, 1));
+    if (part === "nose") put("star", 0.48, 0.6, 11, 0.95, [0.1, 0.1, 1]);
+    if (part === "plug") put("star", 0.635, 0.63, 13, 0.95, [0.1, -0.1, 1]);
+    if (part === "sole") put("star", 0.41, 0.5, 11, 0.95, [0.1, 0.1, 1]);
+    if (part === "fill") jetTo(s, [2.2, 0.1, -12.2], "water");
+    return s;
+  },
+});
+Object.assign(RECIPES, {
+  "autumn-try-spray": autumnSpray(4.2, 0, 1), "autumn-try-spray-low": autumnSpray(1, 1, 2),
+  "autumn-do-pile": heap("smoke"), "autumn-do-pile-low": heap("wet"), "autumn-do-next": heap("next"), "autumn-do-mill": windmill("calm"), "autumn-do-mill-low": windmill("swings"), "autumn-do-cave": windmill("burns"),
+  "autumn-do-gap": upHigh("gap"), "autumn-do-gap-low": upHigh("gap-low"), "autumn-do-back": upHigh("near"), "autumn-do-back-low": upHigh("back"),
+  "autumn-try-nose": sniffer("nose"), "autumn-try-nose-low": sniffer("plug"), "autumn-do-aside": sniffer("aside"), "autumn-do-aside-low": sniffer("miss"), "autumn-try-sole": sniffer("sole"), "autumn-try-sole-low": sniffer("clap"), "autumn-do-rinse": sniffer("fill"),
+  "autumn-do-stream": { ...sky((s) => {
+    view.eye = [0, 52.6, 8.2]; view.at = [0, 62, -0.6]; view.up = [0, 0.7, 0.72]; view.fov = 44; const hero = point(0.36, 0.7, 9); rocketAt(s, hero, [0.35, 1, -0.1], toward(hero, 0, 0.3, 1));
+    s.streams = [{ id: 1, from: [hero[0] - 1.4, hero[1] - 12, hero[2]], to: [hero[0] + 0.6, hero[1] + 24, hero[2]], wide: 2.4, in: 1 }]; put("star", 0.66, 0.3, 9, 1.1, [0.1, 0.1, 1]);
+  }), on: autumn, seconds: 1.6 },
+  "autumn-try-lake": windy({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-29, -28, 180); children([]); blowing(s);
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.2, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "autumn-do-climb": { ...sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("star", 0.66, 0.27, 7, 1.1, [-0.2, -0.2, 1]); put("wheel", 0.87, 0.58, 8.6, 0.7, [-0.3, 0.1, 1]); put("ornament1", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "star", pos: point(0.64, 0.3, 7.6) }, s)), on: autumn },
+  "autumn-do-give": windy({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(5, -33, 240), k = norm(g.at(1.1, 0, 0.3)); blowing(s);
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: (Math.atan2(k[0], k[2]) * 180) / Math.PI, lat: (Math.asin(k[1]) * 180) / Math.PI, to: view.eye, body: 0, color: 0, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the boss, so near that its shaft is cut: it is always seen through a round window. And the whole boss in its sneeze for the page after a loss. */
+  "boss-boot": { ...windy({
+    seconds: 1.2, only: ["boot boss"], hide: ["boot effects"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40]; blowing(s);
+      s.boss = { id: "boot", pos: [0, 0, 0], nose: [0, 0, 1], act: "idle", t: 0.4, len: 9, stage: 0, v: { tx: -1, ty: 4, tz: 12, locked: 0, what: 0, fill: 0, part: 0, react: 0, wrong: 0 } };
+      view.eye = [-1.2, 3.8, 26]; view.at = [-1.1, 3.5, 0]; view.up = [0, 1, 0]; view.fov = 20.5; return s;
+    },
+  }), size: [900, 900] },
+  "loss-boot": { ...windy({
+    seconds: 0.1, only: ["boot boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40]; blowing(s);
+      s.boss = { id: "boot", pos: [0, 0, 0], nose: [0, 0, 1], act: "sneeze" as never, t: 0.4, len: 1.3, stage: 0, v: { tx: 6, ty: 3, tz: 12, locked: 1, what: 0, fill: 0, part: 0, react: 0, wrong: 0 } };
+      view.eye = [-1.2, 4.6, 26]; view.at = [-0.2, 4.4, 0]; view.up = [0, 1, 0]; view.fov = 28; return s;
+    },
+  }), size: [900, 900] },
+});
+/** A clean picture for a store page: rocket, windmill, fire and leaves, without buttons. */
+RECIPES["store-autumn"] = {
+  size: [1600, 900], seconds: 2.4, on: autumn, hide: ["children", "decals", "arrow"],
+  make() {
+    const s = blank(), g = ground(4, -23, -2); children([]); blowing(s, {}, { axis: autumn.wind!.axes[2], to: 2, next: 0 });
+    s.fires = [{ id: 1, pos: surfacePoint(autumn, HOTTEST), normal: HOTTEST, size: 5, wet: 0, miss: 0, source: 0 }];
+    view.eye = g.at(-0.8, 5, -6); view.at = g.at(-1, 3.1, 6); view.up = norm(add(g.up, g.right, 0.06)); view.fov = 47;
+    const hero = point(0.53, 0.4, 7), to = add(surfacePoint(autumn, HOTTEST), HOTTEST, 0.8); rocketAt(s, hero, toward(hero, 0.8, 0.55, -0.2), toward(hero, -0.1, 0.1, 1)); jetTo(s, to, "water"); s.jet.hit = HOTTEST; return s;
+  },
+};
+/** The real autumn planet: the windmill over the red and golden wood. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`autumn-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: autumn, grow: 1.35, gain: { dark: 2.4, burning: 1.2, saved: 1.7 }[mode], night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(-8, -10), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(/* The trees are tall. */ 26.5 / 90) * 180) / Math.PI;
+    blowing(s, {}, { axis: autumn.wind!.axes[2], to: 2 }); s.opening = null; if (mode === "burning") s.fires = [fire(12, -8, 9), fire(-38, -4, 8), fire(38, 16, 8), fire(-10, -44, 7)].map((f, i) => ({ ...f, source: i }));
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
+/** The real farm planet: the glass house on its hill, the pond, the striped beds and the big vegetables. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`farm-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: farm, grow: 1.35, gain: { dark: 2.2, burning: 1.15, saved: 1.3 }[mode], night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(-14, -14), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(26 / 90) * 180) / Math.PI;
+    s.opening = null; if (mode === "burning") s.fires = [fire(14, -16, 9), fire(-52, -20, 8), fire(34, 18, 8), fire(-14, -48, 7)].map((f, i) => ({ ...f, source: i }));
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
 /** Draws only some groups on a clear ground: once on black and once on white, and the difference is how solid each point is. */
 function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanvas {
   const back: Object3D[] = []; const wanted = (o: Object3D) => only.some((n) => o.getObjectByName(n)), outer = world.children.filter((o) => wanted(o) && !only.includes(o.name));
@@ -1056,7 +1214,7 @@ async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   // The windows and lamps are lit, as in the evening. The hill of cells has its own light: more would hide the dark lid.
   if (on !== honey) world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
   // The sky of these planets is a ball of light around it: seen from far away it would be a yellow disk.
-  if (on === red || on === green || on === orange || on === honey || on === sea) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
+  if (on === red || on === green || on === orange || on === honey || on === sea || on === autumn || on === farm) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
   // The pillar of light over the open present has a hard upper edge from near by.
   world.traverse((o) => { if (((o as Mesh).material as ShaderMaterial | undefined)?.uniforms?.uLight) o.name = "pillar"; });
   const effects = named("fx"); if (effects) { effects.children[0].name = "decals"; effects.children[3].name = "ribbon"; }

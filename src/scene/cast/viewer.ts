@@ -2,7 +2,7 @@
  * The model viewer behind models.html. Only for development: it draws models with the game's own light, sky and tone curve.
  * In the console: `await sheet({ mood: "globe", tier: "mid", cells: [{ name: "rocket5", turn: 180, tilt: 12, span: 2.4 }] })`
  */
-import { BufferAttribute, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
+import { BufferAttribute, CanvasTexture, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, type Object3D } from "three";
 import type { Tier } from "../../contract.ts";
 import "../standins.ts"; // first: the shapes of the planets import each other in a ring, and this order works
 import { AUTUMN_MOODS, MOODS, SEA_MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
@@ -27,6 +27,7 @@ import { liftFerry, poseFerry } from "../whale.ts";
 import { createLampGlass } from "../lampglass.ts";
 import { GLOBE_VIEW } from "../camera.ts";
 import { SPOTS } from "../shade.ts";
+import * as racers from "../racers.ts";
 
 /** Polar dawn, a proposal for the ice planet: low ivory sun, turquoise shade. The game's own mood wins as soon as moods.ts has one. */
 const DAWN: Mood = {
@@ -63,8 +64,13 @@ const NOON: Mood = {
   rim: "#e0f4ff", rimPower: 1.0, haze: "#5a9ce0", hazePower: 0.35, hazeSun: "#fff0c8", hazeSunPower: 0.4, fog: [0.012, 14, 0.5],
   shade: "#f0f8ff", light: "#fffaf0", grade: [1.0, 1.12, 0.30, 1.04], nebula: "#8cc8ff", nebulaPower: 0.6, dust: 0.3, dustColor: "#ffffe0", glow: 0.11,
 };
-type ViewMood = "noon" | MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck" | "fall";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, noon: NOON, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside, fall: AUTUMN_MOODS.globe };
+/** Noon in the desert, the mood of the boss of the race planet (light-viewer.ts). */
+const DESERT: Mood = {
+  ...MOODS.boss, sun: "#fff0d0", sunPower: 4.4, sunFrom: [-0.50, 0.72, 0.48], sky: "#9cc8ff", skyPower: 0.8, bounce: "#e0a058", bouncePower: 0.6, rim: "#fff0d8", rimPower: 1.6, haze: "#e0b888", hazePower: 0.35, hazeSun: "#ffe8b8", hazeSunPower: 0.3, fog: [0.005, 34, 0.25],
+  shade: "#f4f0ff", light: "#fffaf0", grade: [1.10, 1.12, 0.36, 0.98], nebula: "#d8ecff", nebulaPower: 0.1, dust: 0.35, dustColor: "#ffe8c0", glow: 0.14,
+};
+type ViewMood = "desert" | "noon" | MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck" | "fall";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, desert: DESERT, noon: NOON, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside, fall: AUTUMN_MOODS.globe };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -83,6 +89,8 @@ type Cell = {
   honey?: boolean;
   /** The same globe as garden earth. The pole is at the top: stand things at latitude 90 and look at y 16. */
   farm?: boolean;
+  /** The top of the race planet at y 0 with a straight road along z through this x (null: only sand). Shadows: x, z, half width, half length. */
+  desert?: { road: number | null; shadows?: [number, number, number, number][] };
   /** The real islands of the sea planet with plain water. */
   sea?: boolean;
   /** The ferry: 0 a ship, 1 a whale. */
@@ -143,6 +151,39 @@ function redGlobe(city = false, honey = false, farm = false): Mesh {
   return new Mesh(g, finish(new MeshLambertMaterial({ vertexColors: true })));
 }
 
+/** Yellow sand under a blue sky, and a road with worn kerbs and dark tracks. Only for judging things that stand on it. */
+function desert(road: number | null, shadows: [number, number, number, number][]): Group {
+  const all = new Group(), sand = new IcosahedronGeometry(GLOBE_R, 60), p = sand.attributes.position, tones = new Float32Array(p.count * 3), a = new Color("#c98a44"), b = new Color("#efc67c"), c = new Color();
+  for (let i = 0; i < p.count; i++) { const n = noise3(p.getX(i) * 0.35 + 9, p.getY(i) * 0.35 + 9, p.getZ(i) * 1.3 + 9) * 0.7 + noise3(p.getX(i) * 1.6 + 9, p.getY(i) * 1.6 + 9, p.getZ(i) * 1.6 + 9) * 0.3; c.copy(a).lerp(b, Math.min(1, Math.max(0, (n - 0.3) * 2.6))).toArray(tones, i * 3); }
+  sand.setAttribute("color", new BufferAttribute(tones, 3)); sand.computeVertexNormals(); const ground = new Mesh(sand, finish(new MeshLambertMaterial({ vertexColors: true }))); ground.position.y = -GLOBE_R - 0.02; all.add(ground);
+  const strip = (x0: number, x1: number, up: number, tone: (x: number, z: number) => string | Color, nx = 1) => {
+    const g = new PlaneGeometry(x1 - x0, 24, nx, 160).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, 0).toNonIndexed(), q = g.attributes.position, t = new Float32Array(q.count * 3);
+    for (let i = 0; i < q.count; i += 3) { const x = (q.getX(i) + q.getX(i + 1) + q.getX(i + 2)) / 3, z = (q.getZ(i) + q.getZ(i + 1) + q.getZ(i + 2)) / 3; c.set(tone(x, z)); for (let k = 0; k < 3; k++) c.toArray(t, (i + k) * 3); }
+    for (let i = 0; i < q.count; i++) q.setY(i, Math.sqrt(GLOBE_R ** 2 - q.getZ(i) ** 2 - q.getX(i) ** 2) - GLOBE_R + up);
+    g.setAttribute("color", new BufferAttribute(t, 3)); g.computeVertexNormals(); all.add(new Mesh(g, finish(new MeshLambertMaterial({ vertexColors: true }))));
+  };
+  if (road !== null) {
+    const tar = new Color("#8d8078"), dark = new Color("#57494a"), tone = new Color();
+    strip(road - 1.3, road + 1.3, 0.03, (x, z) => { const w = Math.min(Math.abs(Math.abs(x - road - 0.12 * Math.sin(z * 0.5)) - 0.62) / 0.17, 1); return tone.copy(dark).lerp(tar, 0.25 + 0.75 * w); }, 26);
+    for (const s of [-1, 1]) strip(road + s * 1.42 - 0.13, road + s * 1.42 + 0.13, 0.07, (_, z) => (Math.floor(z / 0.6 + 100) % 2 ? "#d8452c" : "#f4e6c8"));
+  }
+  const blot = document.createElement("canvas"); blot.width = blot.height = 64; const d = blot.getContext("2d")!, soft = d.createRadialGradient(32, 32, 8, 32, 32, 32); soft.addColorStop(0, "rgba(70,30,30,.55)"); soft.addColorStop(1, "rgba(70,30,30,0)"); d.fillStyle = soft; d.fillRect(0, 0, 64, 64);
+  for (const [x, z, w, l] of shadows) { const m = new Mesh(new PlaneGeometry(w * 2.5, l * 2.5, 6, 6).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: new CanvasTexture(blot), transparent: true, depthWrite: false })); const q = m.geometry.attributes.position; for (let i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) + x + w * 0.25, Math.sqrt(GLOBE_R ** 2 - (q.getX(i) + x) ** 2 - (q.getZ(i) + z) ** 2) - GLOBE_R + 0.05, q.getZ(i) + z - l * 0.2); all.add(m); }
+  return all;
+}
+/** The sky over it. */
+const noonSky = (() => { const k = document.createElement("canvas"); k.width = 4; k.height = 256; const d = k.getContext("2d")!, g = d.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "#3f8fe0"); g.addColorStop(0.6, "#a8d4f0"); g.addColorStop(1, "#f0e2c4"); d.fillStyle = g; d.fillRect(0, 0, 4, 256); const t = new CanvasTexture(k); t.colorSpace = SRGBColorSpace; return t; })();
+
+/** The race planet: "car+0" to "car+2", "tanker+0" (lid shut) and "tanker+1", "pit+0" and "pit+1", "bow+red", "signal+green". */
+const RACE: Record<string, string[]> = { car: ["car", "carno0", "carno1", "carno2", "racewheel", "racer", "racer-arm"], tanker: ["tanker", "tanker-lid", "racewheel", "racer", "racer-arm"], pit: ["pit", "pit-gate"], bow: ["bow", "signal", "signal-red", "signal-green", "signal-hand"], signal: ["signal", "signal-red", "signal-green", "signal-hand"] };
+function race(name: string, plus: string, t: number): Group {
+  const all = new Group(), k = Number(plus) || 0, color = new Color(racers.CAR_COLORS[k % 3]), at = new Matrix4(), drive = { m: 0.2, steer: 0, t, wave: 1 };
+  const put = (part: string, m: Matrix4) => { const [one] = models.instanced(part, 1); one.setMatrixAt(0, m); one.setColorAt(0, racers.PAINTED.has(part) ? color : new Color("#ffffff")); one.frustumCulled = false; all.add(one); };
+  if (name === "car") racers.car(at, k, drive, put); else if (name === "tanker") racers.tanker(at, drive, k, put); else if (name === "pit") racers.pit(at, k, put);
+  else { if (name === "bow") put("bow", at); racers.light(new Matrix4().makeTranslation(0, name === "bow" ? racers.LIGHT_HIGH : 0, 0), plus === "red" ? 1 : 0, put); }
+  return all;
+}
+
 /** Light blue water with glitter and the islands of the sea planet, as plain as the sand above. */
 function seaGlobe(): Mesh {
   const g = new IcosahedronGeometry(GLOBE_R, 90), p = g.attributes.position, colors = new Float32Array(p.count * 3), deep = new Color("#3f8fbe"), pale = new Color("#a8dcf0"), sand = new Color("#d8cbb0"), moss = new Color("#4f8478"), c = new Color();
@@ -159,7 +200,7 @@ const MOON_AXIS: [number, number, number] = [-0.94, 0.16, 0.30], MOON_RISE = 0.4
 
 /** The orange city: the big bay window on a house. "town0+shut", "+fire" (burned curtains that move), or open with "+cat", "+bather", "+baker". */
 const BAY: Record<string, [number, number, number]> = { town0: [0.03, 1.22, 0.81], town1: [0, 1.06, 0.77], town2: [-0.66, 0.8, 0.66], town3: [-0.62, 1.42, 0.77], bay: [0, 0, 0] }, ROD = [0.43, 0.99, 0.375];
-const parts = (full: string) => { const [name, plus] = full.split("+"); if (name === "lighthouse") return [name, "sealamp"]; if (name === "combhill") return [name, "lid", "lidhot", "lidopen", "comb0", "comb1"]; return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
+const parts = (full: string) => { const [name, plus] = full.split("+"); if (plus && RACE[name]) return RACE[name]; if (name === "lighthouse") return [name, "sealamp"]; if (name === "combhill") return [name, "lid", "lidhot", "lidopen", "comb0", "comb1"]; return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
 function hangBay(house: Object3D, name: string, how: string) {
   const at = BAY[name];
   if (name !== "bay") { const b = models.model("bay"); b.position.set(...at); house.add(b); }
@@ -194,6 +235,7 @@ async function sheet(o: Sheet): Promise<string> {
     const stage: Object3D[] = [];
     const add = (full: string) => {
       const [name, plus] = full.split("+"); let m: Object3D;
+      if (plus && RACE[name]) { m = race(name, plus, o.time ?? 1); stage.push(m); scene.add(m); return m; }
       if (/^(town|storey)/.test(name)) { const [one] = models.instanced(name, 1); one.setMatrixAt(0, new Matrix4()); one.setColorAt(0, new Color(c.tint ?? tints[turnOf++ % tints.length])); one.frustumCulled = false; m = new Group().add(one); } else m = models.model(name);
       stage.push(m); scene.add(m);
       if (name === "lighthouse") { const l = models.model("sealamp"); l.position.y = 7.35; l.rotation.y = 0.7; m.add(l, createLampGlass()); }
@@ -227,6 +269,7 @@ async function sheet(o: Sheet): Promise<string> {
     }
     if (c.wake !== undefined) for (const m of [first, ...stage]) if (m.name === "ferry" || m.name === "deckship") { poseFerry(m, { wake: c.wake, t: o.time ?? 1, look: [0.5, 0] }); m.updateMatrix(); liftFerry(m.matrix, c.wake).decompose(m.position, m.quaternion, m.scale); }
     if (c.water !== undefined) { const f = new Mesh(new CircleGeometry(40, 60).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: "#7fc0dc" }))); f.position.y = c.water; stage.push(f); scene.add(f); }
+    if (c.desert) { const d = desert(c.desert.road, c.desert.shadows ?? []); stage.push(d); scene.add(d); scene.background = noonSky; space.group.visible = false; }
     if (c.ground) { const f = new Mesh(new CircleGeometry(30, 40).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: c.ground }))); stage.push(f); scene.add(f); }
     c.pose?.(first, models);
     const a = ((c.turn ?? 0) * Math.PI) / 180, b = ((c.tilt ?? 0) * Math.PI) / 180, span = c.span ?? 2.4, lens = c.lens ?? 30;

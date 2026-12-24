@@ -3,6 +3,7 @@ import { Color, Group, Scene, Vector3, Vector4, type InstancedMesh, type Object3
 import type { Ev, Fire, LevelSetup, LevelState, PlaceDef, SceneApi, Shot, Tier, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
 import { autumn } from "../places/autumn.ts";
+import { farm } from "../places/farm.ts";
 import { green } from "../places/green.ts";
 import { honey } from "../places/honey.ts";
 import { ice } from "../places/ice.ts";
@@ -44,6 +45,7 @@ import { ARENA_SUN, createWoodArena } from "./globe/autumn-arena.ts";
 import { createOpenFall } from "./globe/autumn-open.ts";
 import { createBoot, freeBoot, loadBoot, type BootActor } from "./cast/boot.ts";
 import { farWood } from "./globe/autumn-land.ts";
+import { farGarden, glassAt } from "./globe/farm-land.ts";
 import { farTower } from "./globe/sea-land.ts";
 import type { SeaSet } from "./globe/sea-real.ts";
 import { createUmbrella, freeUmbrella, loadUmbrella, type UmbrellaActor } from "./cast/umbrella.ts";
@@ -83,7 +85,7 @@ const UP: V3 = [0, 1, 0], PAD_FLOOR: V3 = [0, -1.2, 0], engineAt: V3 = [0, 0, 0]
 const tuple = (v: Vector3, out: V3): V3 => { out[0] = v.x; out[1] = v.y; out[2] = v.z; return out; };
 /** The rules may give a place on the ground instead of a direction. */
 const unit = (p: V3): V3 => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
-const PLACES: Partial<Record<string, PlaceDef>> = { pink, ice, red, green, orange, honey, sea, autumn };
+const PLACES: Partial<Record<string, PlaceDef>> = { pink, ice, red, green, orange, honey, sea, autumn, farm };
 export type StageScene = SceneApi & { frame: { camera: ReturnType<typeof createEye>["camera"]; scene: Scene }; missing: string[]; lights: Lights; skyTurn: Record<SpaceName, V3>; enter(space: SpaceName): void; /** Reflections of all spaces, for the size check. */ pictures(): Texture[] };
 
 export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }): StageScene {
@@ -106,6 +108,8 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
 
   /** In fog a fire is small, and one cannot aim at it. */
   const seaFire = (f: Fire): Fire => (f.fog ? { ...f, size: f.size * (1 - 0.72 * f.fog) } : f);
+  /** A fire that has dived shows no flame. Before that it draws its flames in, and trembles. */
+  const farmFire = (f: Fire): Fire => { const u = f.under ?? 0, b = f.breath ?? 0; return u > 0.5 ? { ...f, size: 0, wet: 0 } : u > 0 || b > 0 ? { ...f, size: f.size * (1 - 2 * u) * (1 - b * (0.42 + 0.10 * Math.sin(time * 34))) } : f; };
   /** The cap of the windmill burns when the three fires below are out. The rules have only its smoke, so this fire is a picture. Before that the smoke is 0.35. */
   const capFire: Fire = { /** Never below 0: the effects make the seed of the flames from it. */ id: 9999, pos: [0, 0, 0], normal: [0, 1, 0], size: 0, wet: 0, miss: 0 }, withCap = (s: LevelState): Fire[] => { const o = s.opening; if (!o || s.party > 0 || o.smoke < 0.42) return s.fires; const u = unit(o.pos); capFire.pos = [o.pos[0] - u[0] * 0.5, o.pos[1] - u[1] * 0.5, o.pos[2] - u[2] * 0.5]; capFire.normal = u; capFire.size = 3.4 * smooth((o.smoke - 0.4) / 0.5); return [...s.fires, capFire]; };
   const enter = (next: SpaceName) => {
@@ -131,7 +135,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
   const light = (s: LevelState, dt: number) => {
     lights.begin(eye.camera);
     s.fires.forEach((f, i) => {
-      if (f.size <= 0.02) return;
+      if (f.size <= 0.02 || (f.under ?? 0) > 0.5) return;
       const flicker = 0.88 + 0.12 * Math.sin(time * 11 + f.id * 3) * Math.sin(time * 7.3 + f.id), h = f.size * 0.42, pant = 1 + 0.9 * (f.breath ?? 0) * (0.6 + 0.4 * Math.sin(time * 13)), spark = threat(i) > 0;
       lights.want(f.id, f.pos[0] + f.normal[0] * h, f.pos[1] + f.normal[1] * h, f.pos[2] + f.normal[2] * h, f.size * (space === "inside" ? (style.honey ? 2.3 : style.sea ? 2.0 : style.fall ? 2.6 : 6.5) : spark ? 1.6 : f.roof !== undefined ? 5.2 * (0.8 + 0.4 * Math.sin(time * 9.1 + f.id * 5) * Math.sin(time * 5.7)) : 2.6) * flicker * pant, f.roof !== undefined ? hotFire : fire);
     });
@@ -167,6 +171,13 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     // The belly of the rocket looks to the eye, which stands on the side of `normal`.
     e1.set(...o.normal).negate().addScaledVector(v, 1 - turn); e1.addScaledVector(d1, -e1.dot(d1)).normalize();
     return { ...s, rocket: { ...s.rocket, pos, nose: d1.toArray() as V3, up: e1.toArray() as V3, bank: 0 } };
+  };
+
+  /** Between the glass doors: it lines up before them, goes in, and gets small in the depth of the hall. */
+  const stroll = (s: LevelState): LevelState => {
+    const f = glassAt(place), t = s.t; plunge ??= new Vector3(...s.rocket.pos); a1.set(0, 1.9, 7.4).applyMatrix4(f); b1.set(0, 1.25, 3.95).applyMatrix4(f); d1.setFromMatrixColumn(f, 2).normalize().negate(); e1.setFromMatrixColumn(f, 1).normalize();
+    const near = smooth(t / 0.65), deep = smooth((t - 0.6) / 0.7), far = smooth((t - 1.0) / 0.8); c1.copy(plunge).lerp(a1, near).lerp(b1, deep); small = 1 - 0.76 * Math.max(0.35 * deep, far); v.set(...s.rocket.nose).lerp(d1, near).normalize(); e1.addScaledVector(v, -e1.dot(v)).normalize();
+    return { ...s, rocket: { ...s.rocket, pos: tuple(c1, [0, 0, 0]), nose: tuple(v, [0, 0, 0]), up: tuple(e1, [0, 0, 0]), bank: 0 } };
   };
 
   /** Through the window of the doll's house: the rocket swings back, gets small like a toy, and darts in between the curtains. */
@@ -216,7 +227,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       sky.bake(renderer, style.sky); await pause();
       globe?.dispose(); worlds.globe.clear();
       globe = await createGlobe(renderer, place, tier, { map: sky.sky.texture, turn: (sky.uniforms as unknown as { uTurn: { value: unknown } }).uTurn }, pause); worlds.globe.add(globe.group); progress(0.6);
-      farSleeper?.dispose(); farIsles?.dispose(); farIsles = place.sea ? farTower(place) : style.fall ? farWood(place) : null; far?.dispose(); if (far) scene.remove(far.group);
+      farSleeper?.dispose(); farIsles?.dispose(); farIsles = place.sea ? farTower(place) : style.fall ? farWood(place) : style.farm ? farGarden(place) : null; far?.dispose(); if (far) scene.remove(far.group);
       far = createFar(globe.painted, globe.faces, place.fires.map((f) => f.dir), style.cold, (farSleeper = place.sleeper && has("sleeper") ? createSleeper(place.sleeper) : null)?.root ?? (place.comb ? farCombs(place) : farIsles?.group ?? null), style.town, !!place.honey, !!place.sea); scene.add(far.group);
       cave?.dispose(); worlds.inside.clear(); cave = await (style.cold ? createIceCave : style.dry ? createBelly : style.wet ? createWorkshop : style.town ? createAttic : style.honey ? createDome : style.sea ? createDeck : style.fall ? createGallery : createCave)(renderer, place, tier, pause); worlds.inside.add(cave.group); progress(0.75);
       worlds.climb.clear(); worlds.boss.clear(); drifts.climb?.dispose?.(); drifts = { climb: createJourney(tier, tune(setup).climbTime * CLIMB_SPEED, style.cold), ...(style.sea || style.town || style.fall ? {} : { boss: createArenaDrift(tier, style.cold, style.honey) }) }; night?.geometry.dispose(); night?.material.dispose(); night = style.cold ? createIceAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), 0.13, tier === "low" ? 0.7 : 1) : style.dry ? createDuskAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), tier === "low" ? 0.75 : 1) : style.wet ? createPearlAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.town ? createNightAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.honey ? createAmberAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.sea ? createOpenAir(MOON_AT, true) : style.fall ? createOpenFall(ARENA_SUN, 0.03, tier === "low") : null; if (night) worlds.boss.add(night);
@@ -234,10 +245,10 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       if (teeth && s.boss?.act === "jam") { const c = teeth.mouth; s = { ...s, things: s.things.filter((t) => Math.hypot(t.pos[0] - c.x, t.pos[1] - c.y, t.pos[2] - c.z) > 2.4), shots: s.shots.filter((t) => t.kind !== "land" || Math.hypot(t.pos[0] - c.x, t.pos[1] - c.y, t.pos[2] - c.z) > 2.4) }; } // the actor holds the stone in its mouth
       if (parasol && s.boss && (s.boss.v.what ?? 0) > 0 && (s.boss.act === "stuck" || s.boss.act === "tickled")) { const c = parasol.tip, off = (t: { pos: V3 }) => Math.hypot(t.pos[0] - c.x, t.pos[1] - c.y, t.pos[2] - c.z) > 2; s = { ...s, things: s.things.filter(off), shots: s.shots.filter(off) }; if (tongue > 0.02) s.shots.push({ id: -77, kind: s.boss!.v.what < 1.5 ? "land" : "ornament", pos: [c.x, c.y, c.z], vel: [0, 0, 0], mine: false, held: tongue } as Shot); } // the tongue holds it: the same rock that flew
       if (boot && s.boss && (s.boss.v.what ?? 0) > 0 && (s.boss.act === "plug" || s.boss.act === "back")) { const c = boot.nostril, off = (t: { pos: V3 }) => Math.hypot(t.pos[0] - c.x, t.pos[1] - c.y, t.pos[2] - c.z) > 1.8; s = { ...s, things: s.things.filter(off), shots: s.shots.filter(off) }; } // it sits in the nose
-      if (s.phase === "enter" && place.opening.kind === "present") s = dive(s); else if (s.phase === "enter" && place.opening.kind === "window" && s.search) s = slip(s); else if (s.phase === "enter" && place.opening.kind === "lid" && s.opening) s = melt(s); else { plunge = null; small = 1; }
+      if (s.phase === "enter" && place.opening.kind === "present") s = dive(s); else if (s.phase === "enter" && place.opening.kind === "window" && s.search) s = slip(s); else if (s.phase === "enter" && place.opening.kind === "lid" && s.opening) s = melt(s); else if (s.phase === "enter" && place.opening.kind === "greenhouse") s = stroll(s); else { plunge = null; small = 1; }
       const next = spaceOf(s.phase, space); if (style.room && (s.phase === "enter" || s.phase === "exit")) void stirKit(s.phase === "enter" ? style.room.inside : style.room.outside); // while it flies through the gate
       // The city stands behind its boss, so its pictures must be there at the cut. They are unpacked as soon as the last fire of a part is out, long before the flight.
-      if (style.room && (style.town || style.honey || style.sea || style.fall) && (s.phase === "planet" || s.phase === "inside") && !s.fires.some((f) => f.size > 0.02)) void stirKit(s.phase === "planet" ? style.room.inside : style.room.outside);
+      if (style.room && (style.town || style.honey || style.sea || style.fall || style.farm) && (s.phase === "planet" || s.phase === "inside") && !s.fires.some((f) => f.size > 0.02)) void stirKit(s.phase === "planet" ? style.room.inside : style.room.outside);
       if (next !== space) { enter(next); eye.cut(); lights.cut(); fx?.clear(); trade(next === "inside"); } else if (lack) trade(next === "inside");
       if (space === "climb") {
         // The light and the sky change with the way: home, ornaments, embers.
@@ -281,7 +292,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       if (fx) {
         // Water on a wheel of fire: it hisses and steams all the time.
         if (wheels && space === "boss") { let least = 9; for (const x of s.shots) if (x.kind === "rainbow" && !x.fake && x.left !== undefined && x.left < 1 && x.left < least) { least = x.left; if (x.left < leftOf && (wet -= dt) < 0) { wet = calm ? 0.2 : 0.09; fx.burst("steam", x.pos, [0, 0.8, 0.6], 0.55); } } leftOf = least; }
-        fx.fires(style.sea && space === "globe" ? s.fires.map((f) => seaFire(f)) : style.fall && space === "globe" ? withCap(s) : s.fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(place.opening.kind === "window" ? null : s.opening, call, gap ?? nose, !!gap); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
+        fx.fires(style.sea && space === "globe" ? s.fires.map((f) => seaFire(f)) : style.fall && space === "globe" ? withCap(s) : style.farm ? s.fires.map(farmFire) : s.fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(place.opening.kind === "window" ? null : s.opening, call, gap ?? nose, !!gap); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
         // Flame on ice, or on the frozen waterfall: steam.
         if (style.cold && s.jet.on && s.jet.kind === "fire" && s.jet.hit && (space === "globe" ? onIce(place, unit(s.jet.to)) : space === "inside") && (hiss -= dt) < 0) { hiss = calm ? 0.5 : 0.22; fx.burst("steam", s.jet.to, s.jet.hit, 0.55); }
         // The ferry breathes: a puff out of its chimney. Its fountain sprays and carries stars.
@@ -329,6 +340,15 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
           case "fountain": eye.kick(1.2, 0.9); fx?.burst("splash", x.pos, UP, 2.2); fx?.burst("shock", x.pos, UP, 1); fx?.burst("stars", x.pos, UP, 2); break;
           case "stick": eye.kick(0.5, 0.4); fx?.burst("splash", x.pos, front, 1); fx?.burst("stars", x.pos, front, 1.2); break;
         }
+      }
+      if (style.farm) {
+        // Events of the vegetable planet: a fire dives, a carrot wiggles and pops, the fountain, the fire comes out again.
+        const x = ev as { e: string; pos?: V3; hole?: number }; if (x.pos) { if (space === "globe") globe?.event?.(x.e, x.hole ?? -1, x.pos); switch (x.e) {
+          case "dive": eye.kick(0.4, 0.3); fx?.burst("poof", x.pos, up(x.pos), 1.2); fx?.burst("sparks", x.pos, up(x.pos), 1); break;
+          case "pop": eye.kick(0.5, 0.35); fx?.burst("poof", x.pos, up(x.pos), 1.3); break;
+          case "drown": eye.kick(0.8, 0.5); fx?.burst("splash", x.pos, up(x.pos), 2); fx?.burst("steam", x.pos, up(x.pos), 1.1); fx?.rainbow([x.pos[0] + up(x.pos)[0] * 3.4, x.pos[1] + up(x.pos)[1] * 3.4, x.pos[2] + up(x.pos)[2] * 3.4]); fx?.burst("stars", x.pos, up(x.pos), 1.8); break;
+          case "surface": eye.kick(0.3, 0.5); fx?.burst("sparks", x.pos, up(x.pos), 1.8); break;
+        } }
       }
       if (style.fall) {
         // Events of the autumn planet: a pile is wet or burns, a puffball sneezes, the great gust.
