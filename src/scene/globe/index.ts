@@ -29,6 +29,7 @@ import { createSteam } from "./red-steam.ts";
 import { createGeysers } from "./geysers.ts";
 import { createScenery } from "./scenery.ts";
 import { createLoads } from "./sledges.ts";
+import { createRibbons } from "./ribbons.ts";
 import { squareOf, type Square } from "./square.ts";
 import { propsOf, randomFrom, scatter, type Prop, type Spot } from "./layout.ts";
 import { paintGlobe, type Painted } from "./paint.ts";
@@ -48,6 +49,8 @@ export type Globe = {
   /** `call` 0 to 1: the way in calls the player. */
   update(state: LevelState, camera: Camera, dt: number, call: number, calm: boolean): void;
   setTier(tier: Tier): void;
+  /** The burning front of a ribbon. False when nothing runs there. */
+  front(state: LevelState, ribbon: number, out: [number, number, number]): boolean; ribbons: number;
   /** The open snow of the last picture, on the ice planet. */
   square: Square | null;
   dispose(): void;
@@ -67,13 +70,13 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   // Trees of one kind stand together.
   const kind = (i: number) => (!has(trees[0]) ? 0 : trees.length < 3 ? (looks[Math.floor(i / 4)] < 0.55 ? 0 : 1) : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => cold || (kind(i) === 2 && !wet);
   const faces = globeFaces(place, CUTS[tier], axis, rise); await pause();
-  const small = cold ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); if (wet) { small.tufts = small.tufts.filter((_, i) => i % 3 === 0); small.flowers = small.flowers.filter((_, i) => i % 5 < 3); const pools = poolsOf(place), dry1 = (s: Spot) => pools.every((p) => p.w <= 0 || Math.hypot(p.x - s.dir[0], p.y - s.dir[1], p.z - s.dir[2]) * GLOBE_R > p.w + 0.25); small.tufts = small.tufts.filter(dry1); small.flowers = small.flowers.filter(dry1); small.bushes = small.bushes.filter(dry1); small.rocks = has("mossrock0") ? [] : small.rocks.filter((r) => r.scale < 0.5); } await pause();
+  const small = cold ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); if (wet) { small.tufts = small.tufts.filter((_, i) => i % 3 === 0); small.flowers = small.flowers.filter((_, i) => i % 5 < 3); const pools = poolsOf(place), dry1 = (s: Spot) => pools.every((p) => p.w <= 0 || Math.hypot(p.x - s.dir[0], p.y - s.dir[1], p.z - s.dir[2]) * GLOBE_R > p.w + 0.25); small.tufts = small.tufts.filter(dry1); small.flowers = small.flowers.filter(dry1); if (has("mossrock0")) small.bushes = []; else small.bushes = small.bushes.filter(dry1); small.rocks = has("mossrock0") ? [] : small.rocks.filter((r) => r.scale < 0.5); } await pause();
   const props = propsOf(place), drawn = { lamps: cold || has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] }, iceland = cold ? iceLand(place, props, tier === "low") : null, garden = wet ? greenLand(place, props) : null, land = iceland ?? garden ?? (dry ? redLand(place) : null);
   // The painter lays a soft shade under each landmark, as under a tree.
   const marks = landmarksOf(place), shaded = { ...place, trees: [...place.trees, ...marks.map((l) => ({ dir: l.dir, scale: l.room * 0.42 }))] };
   const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), axis, rise, PICTURE[tier], land?.casters); await pause();
 
-  const material = cold ? iceGroundMaterial(painted, place, tier, props.lamps.map((l) => drawnPoint(place, l.dir, 0.78).toArray())) : dry ? redGroundMaterial(painted, place, tier) : wet ? greenGroundMaterial(painted, tier) : groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
+  const material = cold ? iceGroundMaterial(painted, place, tier, props.lamps.map((l) => drawnPoint(place, l.dir, 0.78).toArray())) : dry ? redGroundMaterial(painted, place, tier) : wet ? greenGroundMaterial(painted, tier, poolsOf(place)) : groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
   group.add(...sides);
   const square = cold ? squareOf(place) : null, holes = iceland && createHoles(place, iceland.geysers.map((m) => new Vector3(0, 0.55, 0).applyMatrix4(m).toArray()), tier === "low"), lakes = holes?.group ?? createLakes(place, sky.map, sky.turn); group.add(lakes);
   // Two more strings cross the last picture, from the wood and a gable to the other side of the square.
@@ -81,7 +84,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   const air = cold ? createIceAir(undefined, undefined, tier === "low" ? 0.75 : 1) : dry ? createRedAir(tier === "low" ? 0.75 : 1) : wet ? createGreenAir() : createAir(); group.add(air);
   const scenery = land && createScenery(land.pieces, 26, "scenery", ROUGH[tier]), geysers = iceland && createGeysers(iceland.geysers), loads = iceland && createLoads(iceland.sledges); if (scenery) group.add(scenery.group); if (geysers) group.add(geysers.mesh, ...loads!.meshes);
   const sleeper = dry ? createRedSleeper(place) : null, dust = dry ? createDust(place, tier) : null; if (sleeper) group.add(sleeper.group, dust!.mesh, createSteam(place, land!.pieces.filter((p) => p.name === "spring").map((p) => p.at), tier).mesh);
-  const mouth = place.opening.kind === "ice" ? createIceMouth(place) : place.opening.kind === "mouth" ? createRedMouth(place) : place.opening.kind === "present" ? createGiftWay(place) : createMouth(place); group.add(mouth.group, mouth.arrow);
+  const mouth = place.opening.kind === "ice" ? createIceMouth(place) : place.opening.kind === "mouth" ? createRedMouth(place) : place.opening.kind === "present" ? createGiftWay(place) : createMouth(place); group.add(mouth.group, mouth.arrow); const ribbons = createRibbons(place); group.add(ribbons.group);
   const sectors = createSectors(), plants = cold ? null : createPlants(place, small, sectors); if (plants) group.add(plants.group); await pause();
 
   const c = new Color(), near = new Vector4(), seen = new Vector3();
@@ -123,13 +126,13 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   const burns = createBurns(place), columns = createColumns(place); group.add(columns.mesh, createLandmarks(place, marks));
 
   return {
-    group, painted, faces, glow: mouth.glow, square,
+    group, painted, faces, glow: mouth.glow, square, front: ribbons.front, ribbons: ribbons.count,
     update(state, camera, dt, call, calm) {
       sectors.update(camera); near.set(...state.rocket.pos, seen.set(...state.rocket.pos).project(camera).x > 0 ? -1 : 1); mouth.update(state.opening, call, camera.position, calm, near); if (cold) { updateLake(state, dt); geysers!.update(state, dt); loads!.update(state); } scenery?.update(camera); sleeper?.update(state, dt, calm); dust?.update();
       look.uAxis.value.set(...axis); look.uRise.value = rise;
       const eye = camera.position;
       sides.forEach((s) => { s.visible = s.geometry.boundingSphere!.center.dot(eye) > -GLOBE_R * eye.length() * 0.42; });
-      burns(state); children.update(state, dt, eye); columns.update(state, dt);
+      burns(state); ribbons.update(state); children.update(state, dt, eye); columns.update(state, dt);
       for (const home of homes.values()) {
         const lost = home.houses.filter((h) => state.housesLost.includes(h)).length;
         home.houses.forEach((h, i) => {
@@ -143,6 +146,6 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
       }
     },
     setTier(t) { if (plants) sectors.thin(plants.loose, GREEN[t] / GREEN[tier]); },
-    dispose() { children.dispose(); columns.dispose(); garlands.dispose(); holes?.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants?.dispose(); scenery?.dispose(); sleeper?.dispose(); geysers?.dispose(); loads?.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
+    dispose() { ribbons.dispose(); children.dispose(); columns.dispose(); garlands.dispose(); holes?.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants?.dispose(); scenery?.dispose(); sleeper?.dispose(); geysers?.dispose(); loads?.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
   };
 }

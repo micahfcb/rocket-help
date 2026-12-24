@@ -24,7 +24,7 @@ export const TEETH: Act[] = [
 ];
 
 /** Plays the acts in order, with the music of the fight, and the exit at the end. */
-export function acts(id: BossId, list: Act[], place: LevelState["setup"]["place"] = id === "ess" ? "gift" : "houses"): Scene {
+export function acts(id: BossId, list: Act[], place: LevelState["setup"]["place"] = id === "hose" ? "green" : "orange"): Scene {
   const s = still(), whole = [{ act: "intro", len: 2.4 } as Act, ...list, { act: "out", len: 8 } as Act]; let k = 0, t = 0, begun = false;
   s.setup = { ...s.setup, place }; s.opening = null; s.phase = "bossIntro"; s.jet.hit = [0, 0, 1]; s.jet.to = [0, 0, -9];
   s.boss = { id, pos: [0, 0, -9], nose: [0, 0, 1], act: "intro", t: 0, len: 2.4, stage: 0, v: {} };

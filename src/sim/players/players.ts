@@ -294,6 +294,9 @@ function boss(m: Mind, s: LevelState, i: Input) {
   }
   if (b.act === rules.boss.openAct) {
     if (!sees || !m.uses) return;
+    // Nothing that works: one waits beside the rocket.
+    const lies = slot < 0 && s.things.find((t) => t.kind === need);
+    if (lies && noticed(m, s, `fetch${lies.id}`, -k.late / 2)) { dragTo(h, s, i, lies.pos[0], lies.pos[1], 30); return; }
     dragTo(h, s, i, b.pos[0], b.pos[1] - 0.5, 30);
     if (b.v.hard > 0) { i.water = true; return; }
     const off = Math.hypot(b.pos[0] - r.pos[0], (b.pos[1] - r.pos[1]) * 0.7);

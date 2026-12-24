@@ -27,9 +27,9 @@ export const ARENA_Y = 5;
 
 export type V3 = [number, number, number];
 
-export type PlaceId = "pink" | "ice" | "red" | "green" | "belly" | "gift" | "houses"
+export type PlaceId = "pink" | "ice" | "red" | "green" | "orange"
   | "p6" | "p7" | "p8" | "p9" | "p10" | "p11"; // designed after the first place is finished
-export type BossId = "egg" | "letters" | "unicorn" | "hose" | "ess" | "teeth"
+export type BossId = "egg" | "letters" | "unicorn" | "hose" | "teeth"
   | "b6" | "b7" | "b8" | "b9" | "b10" | "b11";
 export type RocketId = 1 | 2 | 3 | 4 | 5;
 
@@ -247,6 +247,8 @@ export type LevelState = {
   puddles?: { pos: V3; size: number }[];
   /** 0 to 1 for each of PlaceDef.geysers: how high it stands now. Over 0.5 it fills the tank of a rocket that flies through. */
   geysers?: number[];
+  /** Fires that run along a ribbon (`way.kind` "fuse"), one entry each. `fire` is the entry of PlaceDef.fires, `burnt` how many metres of the ribbon are black, counted from its start along the ground, and `front` says that it burns on right now. */
+  ribbons?: { fire: number; burnt: number; front: boolean }[];
   /** The frozen waterfall of PlaceDef.inside.falls: 0 frozen, 1 melted. Then its flood is a pool. */
   falls?: number;
   /**

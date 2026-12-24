@@ -71,7 +71,7 @@ export function createFloaters(): Floaters {
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
       for (const t of state.things) {
-        const [x, y, z] = t.pos;
+        const [x, y, z] = t.pos; if ((t.kind as string) === "lamp") continue; // bounce.ts draws it with its beam
         if (t.kind === "sprinkle") {
           if (n >= SWEET_MOST) continue;
           const big = place === "climb" ? 2.1 : 1.5;

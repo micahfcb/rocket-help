@@ -89,7 +89,7 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
 - `node --test tests/audio-places.test.ts` plays whole levels of ice and red, and checks that warnings come early enough.
 - `node --test tests/audio-later.test.ts` checks the hose and the teeth, and that every planet and boss sounds different in its first three seconds.
-- `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them: "gift" is green and "houses" is orange.
+- `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them.
 - In the console of `sound.html`: `await lab.files()`, `lab.moments()`, `lab.tunes()`, `lab.session()`, `lab.cues()`, `lab.feels()`, `lab.cost()`.
 - `lab.cost()` gives the worst frame of several runs. One run alone says more about the computer than about the game. `lab/drawn.ts` stands in for the picture there.
 - Numbers do not find ugly. Ask a person to listen on the real tablet.

@@ -1,18 +1,17 @@
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
-import type { Ev, Found, Hint, LevelState, Phase, V3 } from "../../contract.ts";
+import type { Ev, Found, Hint, LevelState, Phase, PlaceId, V3 } from "../../contract.ts";
 import type { HudHandle, HudProps } from "../api.ts";
 import { has, img, preload, PLAY_PICTURES } from "../img.ts";
 import { uiSound } from "../sound.ts";
-import { keepStill, speak, talking, HINT_LINES, NAMES } from "../voice.ts";
-import { bossPictureOr, placePictures, stepPicture } from "../pictures.ts";
+import { keepStill, speak, talking, HINT_LINES, MOUTH_LINES, NAMES } from "../voice.ts";
+import { bossPictureOr, level, placePictures, stepPicture } from "../pictures.ts";
 import { placeRules, type PlaceRules } from "../../sim/places.ts";
 import { surfacePoint } from "../../sim/ground.ts";
-import { add } from "../../sim/math.ts";
 import { centerIn, fly, once } from "./motion.ts";
 import { drawGauge, drawLaunch, type Dial } from "./rings.ts";
 import { createTank } from "./tank.ts";
 import { HintHand, type Pointing } from "./hint.ts";
-import { createBrief, STOPS, STUCK } from "./brief.ts";
+import { createBrief, hides, STOPS, STUCK } from "./brief.ts";
 import { createBossRow, landHit, takeHit } from "./blows.ts";
 import { createWay, edgeFor, inView, placeSign, type Edge, type Free } from "./way.ts";
 
@@ -32,7 +31,7 @@ const AWAY = new Set<Phase>(["gift", "won", "lost"]);
 const ones = (n: number): number => { let k = 0; for (; n; n &= n - 1) k++; return k; };
 
 /** What a boss does between its warning and its blow. */
-const WARNS = new Set(["sign", "attack", "slash", "bite", "charge"]);
+const WARNS = new Set(["sign", "attack", "slash", "bite", "charge", "blow"]);
 
 const LEARNED_BY: Partial<Record<Ev["e"], Hint>> = { launch: "launch", pickup: "pickup", give: "give" };
 
@@ -127,7 +126,7 @@ function createHud(live: { current: HudProps }) {
   const seen = { phase: "" as Phase | "", hearts: -1, max: -1, slots: ["", "", ""], left: [-1, -1, -1], count: -1, gauge: -1, dial: "" as Dial | "", ring: -1, pips: "", tank: 1, goal: "", light: -1, low: false, side: "", right: -1, why: "", dry: false, wants: null as "water" | "fire" | null };
   let fires = 0, armed = false, filling = 0, light = 0, clock = 0, hintFor: Pointing | null = null, hintAge = 0, signAge = 0, startPos: number[] | null = null;
   let state: LevelState | null = null;
-  let emptied = false, cargo = 0, looks: string[] = [], brief: ReturnType<typeof createBrief>, bossRow: ReturnType<typeof createBossRow>, rules: PlaceRules | null = null, unit = 7;
+  let emptied = false, hole = "" as PlaceId | "", cargo = 0, looks: string[] = [], brief: ReturnType<typeof createBrief>, bossRow: ReturnType<typeof createBossRow>, rules: PlaceRules | null = null, unit = 7;
   const way = createWay(), sign = { el: null! as HTMLElement, tip: null! as HTMLElement, edge: null as Edge | null, x: 0, y: 0, turn: 0, free: null as Free | null, wide: 0, target: null as V3 | null };
 
   /** Pixels of one --u. Read again before each use that matters, because the stage may get its size after the first measuring. */
@@ -249,8 +248,8 @@ function createHud(live: { current: HudProps }) {
 
   /** An empty tank says it: it drips, the glass blinks, and the sign points to the lake. */
   function showDry(s: LevelState) {
-    // The rules name the button that works now. The flame glows only where it reaches the ice: used too early it feeds the fire beside the waterfall.
-    const ice = icy(s), wants = !armed ? null : s.goal?.kind === "melt" ? "fire" : s.wants === "fire" && ice && near(ice, s.rocket.pos) > FLAME_REACH ? null : s.wants ?? null;
+    // The rules name the button that works now. Held flame flies to the ice by itself, so it glows from everywhere.
+    const wants = !armed ? null : s.goal?.kind === "melt" ? "fire" : s.wants ?? null;
     if (wants !== seen.wants) { seen.wants = wants; is(controls.fire, "right", wants === "fire"); is(controls.water, "right", wants === "water"); }
     const dry = armed && (emptied || s.tank <= .001 || s.why === "empty") && s.tank < .55;
     emptied = dry;
@@ -345,7 +344,7 @@ function createHud(live: { current: HudProps }) {
     // Also after a change of the size: the watcher of the tank may come later.
     if (fresh || sign.wide !== root.offsetWidth) { sign.free = room(); sign.wide = root.offsetWidth; }
     // Where the fire lies under ice, no smoke comes out: the sign shows the hole.
-    const kind = go.kind === "smoke" && s.opening?.glow ? "hole" : go.kind;
+    const kind = go.kind === "smoke" && (s.opening?.glow || s.breath !== undefined) ? "hole" : go.kind;
     if (sign.el.dataset.kind !== kind) sign.el.dataset.kind = kind;
     is(sign.el, "mark", !!go.at);
     // In view: the sign stands over the place and points down at it.
@@ -388,8 +387,14 @@ function createHud(live: { current: HudProps }) {
 
   /** Where the large picture has room in a fight. A low phone has only two places: the free side, and the middle, beside the buttons. */
   function cardSide(s: LevelState): "left" | "right" | "low" | null {
-    if (s.phase !== "boss" || !s.boss) return null;
     const low = root.offsetHeight < 92 * unit, hand = live.current.settings.side;
+    if (s.phase === "planet" || s.phase === "inside") {
+      // The picture never lies on the thing that it speaks of.
+      const covers = (p: V3) => { const q = inFrame(p, s) ? live.current.project?.(p) : null, x = q ? (hand === "left" ? 1 - q[0] : q[0]) : 1; return !!q && x < .37 && q[1] > .2 && q[1] < .8; };
+      const what = s.part === "cave" && s.phase === "planet" ? s.opening && covers(s.opening.pos) : s.fires.some((f) => f.size > .02 && covers(f.pos));
+      return what ? (low ? "low" : hand) : null;
+    }
+    if (s.phase !== "boss" || !s.boss) return null;
     // The view moves a wide boss away from the buttons, so the room is over them.
     if (wide(s.boss.id)) return low ? "low" : hand;
     const at = live.current.project?.(s.boss.pos);
@@ -420,7 +425,7 @@ function createHud(live: { current: HudProps }) {
     };
     switch (hint) {
       case "launch": return inStage(controls.launch);
-      case "water": case "refill": return inStage(controls.water);
+      case "water": case "refill": case "calm": return inStage(controls.water);
       case "slot": return inStage(controls[`slot${Math.max(0, s.slots.findIndex((x) => x?.kind === rules!.needs))}` as Hold]);
       case "root": return world(nearest(s.fires.filter((f) => f.size > 0))?.pos);
       case "flame": return world(nearest(s.fires.filter((f) => f.size > 0 && (s.phase !== "planet" || inView(f.pos, s, live.current.project!))))?.pos);
@@ -428,7 +433,7 @@ function createHud(live: { current: HudProps }) {
       case "melt": return inStage(controls.fire);
       case "eyes": return inStage(controls.water);
       case "ice": return world(icy(s) ?? undefined);
-      case "smoke": case "goIn": return world(s.opening ? add(s.opening.pos, s.opening.normal, 1.6) : undefined); // a little over the ground, so that a hill does not hide it
+      case "smoke": case "goIn": return s.opening && inFrame(s.opening.pos, s) ? world(s.opening.pos) : null; // behind the horizon the sign shows the way
       case "pickup": {
         // First what the boss needs. The big rocks of the fight cannot be caught.
         const needed = s.things.filter((t) => t.kind === rules!.needs), others = s.things.filter((t) => t.kind === "wheel" || t.kind === "star" || t.kind === "ornament" || (t.kind === "land" && t.r <= 1));
@@ -458,13 +463,13 @@ function createHud(live: { current: HudProps }) {
     if (s.tip === "hide" && s.goal?.kind === "rock") return null;
     if (s.tip === "hide") return "dodge";
     if (s.tip === "eyes") return "eyes";
-    if (s.tip === "melt" || s.tip === "flood") {
-      // First go there, then use the flame.
-      const at = icy(s);
-      if (!at || s.goal?.kind === "melt" || near(at, s.rocket.pos) < FLAME_REACH) return "melt";
-      return !s.goal && inFrame(at, s) ? "ice" : null;
-    }
+    // Held flame takes the rocket to the ice, so the button is always the answer.
+    if (s.tip === "melt" || s.tip === "flood") return "melt";
     if (s.wants === "water") return "water";
+    // It hides from the water, or the fire ducks when the water rests: the hand lets go of the button.
+    if (s.boss && hides(s)) return "calm";
+    if (s.tip === "breath") return s.jet.on && hintAge < 5 ? "calm" : null;
+    if (s.tip === "gate") return null;
     if (s.hint || (s.idle ?? 0) < STUCK || s.goal) return s.hint;
     switch (s.part) {
       case "launch": return "launch";
@@ -486,7 +491,7 @@ function createHud(live: { current: HudProps }) {
     // Nobody has followed the sign at the edge: the hand taps on it. Nothing else can be done without that.
     signAge = sign.edge && !s.goal ? signAge + dt : 0;
     // The large picture explains. Only at the start, and while a boss is open, does the hand show the real button at the same time.
-    if (brief.on && s.phase !== "launch" && !s.open) { hintFor = null; hand.hide(); return; }
+    if (brief.on && s.phase !== "launch" && !s.open && !(rules!.boss.water && s.boss && (hides(s) || s.wants === "water"))) { hintFor = null; hand.hide(); return; }
     if (signAge > SIGN_PATIENCE) { hintFor = null; hand.show("sign", [sign.x, sign.y], live.current.settings.calm); return; }
     const help = helpFor(s);
     if (help !== hintFor) { hintFor = help; hintAge = 0; hand.hide(); }
@@ -496,12 +501,14 @@ function createHud(live: { current: HudProps }) {
     if (live.current.learned[hintFor as Hint] && hintAge < 8 && (s.idle ?? 0) < STUCK) return;
     const at = anchor(hintFor, s);
     if (!at) { hand.hide(); return; }
-    if (hand.show(hintFor, at, live.current.settings.calm) && live.current.settings.effects && !brief.on && !talking()) { const hint = hintFor; speak(hint === "eyes" && s.boss && s.boss.stage > 0 ? "Spray both eyes!" : HINT_LINES[hint as Hint], 8000, () => hintFor === hint); }
+    if (hand.show(hintFor, at, live.current.settings.calm) && live.current.settings.effects && !brief.on && !talking() && s.tip !== "breath" && !(rules!.boss.water && s.boss && hintFor === "water")) { const hint = hintFor; speak(hint === "eyes" && s.boss && s.boss.stage > 0 ? "Spray both eyes!" : (s.breath !== undefined && MOUTH_LINES[hint]) || HINT_LINES[hint as Hint], 8000, () => hintFor === hint); }
   }
 
   function frame(s: LevelState, dt: number) {
     state = s; clock += dt;
-    if (!rules || rules.def.id !== s.setup.place) { rules = placeRules(s.setup.place); void preload(placePictures(s.setup.place, rules.def.boss)); $<HTMLImageElement>(".way-sign .hole").src = img(stepPicture("do-melt", s.setup.place)); }
+    if (!rules || rules.def.id !== s.setup.place) { rules = placeRules(s.setup.place); level.place = s.setup.place; void preload(placePictures(s.setup.place, rules.def.boss)); }
+    // The picture on the sign, where no smoke shows the way in: the thin ice, or the mouth of the animal.
+    if (s.opening && (s.opening.glow || s.breath !== undefined) && hole !== s.setup.place) { hole = s.setup.place; $<HTMLImageElement>(".way-sign .hole").src = img(stepPicture(s.opening.glow ? "do-melt" : "do-cave", hole)); }
     // From the moment the boss has chosen its place until the blow, its warning must be heard.
     keepStill(!!s.boss?.v.locked && WARNS.has(s.boss.act));
     if (live.current.settings.side !== seen.side) { seen.side = live.current.settings.side; hintFor = null; if (sign.edge) sign.free = room(); }
@@ -510,7 +517,8 @@ function createHud(live: { current: HudProps }) {
     showSlots(s);
     showDry(s);
     showWhy(s);
-    if (!s.boss || !wide(s.boss.id)) bossRow.step(s, dt, live.current.project, rules.boss.size[1] + .5, unit, live.current.settings.calm);
+    // Over the head, and over a horn that has to be seen.
+    if (!s.boss || !wide(s.boss.id)) bossRow.step(s, dt, live.current.project, rules.boss.size[1] + (rules.boss.water ? 1.7 : .5), unit, live.current.settings.calm);
     showGauge(s);
     showLight(s, dt);
     if (s.phase === "launch") {

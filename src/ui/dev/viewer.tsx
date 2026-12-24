@@ -58,7 +58,7 @@ function App() {
   useEffect(() => { if (screen !== "loading" || q.has("freeze")) return; const id = setInterval(() => setProgress((p) => Math.min(1, p + .07)), 300); return () => clearInterval(id); }, []);
   const say = (what: string) => (...x: unknown[]) => console.info(what, ...x);
   const goals = { saved: true, noHouseLost: q.get("goals") !== "1", allPresents: q.get("goals") === "3" || !q.has("goals") };
-  const saved = Number(q.get("saved") ?? 1), all: PlaceId[] = ["pink", "ice", "belly", "gift", "houses", "p6", "p7", "p8", "p9", "p10", "p11"];
+  const saved = Number(q.get("saved") ?? 1), all: PlaceId[] = ["pink", "ice", "red", "green", "orange", "p6", "p7", "p8", "p9", "p10", "p11"];
   const stops: MapStop[] = all.map((id, i) => ({ id, state: i < saved ? "saved" : i === saved && i < Number(q.get("ready") ?? 1) ? "burning" : "dark", goals: i < saved ? goals : { saved: false, noHouseLost: false, allPresents: false } }));
   const at = all[Number(q.get("at") ?? saved)]!;
   const offer = (q.get("offer") ?? "tank,reach").split(",") as [Power, Power];

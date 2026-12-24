@@ -13,6 +13,8 @@ export type Style = {
   /** Colour of the dark smoke over a flame. */
   soot?: V3;
   models: string[];
+  /** Its room inside has its own pack, and that one takes turns with the pack of the globe: only one of them lies on the graphics card. */
+  room?: { inside: string[]; outside: string[] };
   /** Kinds of trees. The third is a pointed one. `far` is added for the rough shape. */
   trees: string[]; house(skin: number): string;
   moods: Record<MoodName, Mood>;
@@ -33,8 +35,9 @@ const ICE = ["cabin0", "cabin1", "cabin2", "cabin0burned", "cabin1burned", "cabi
 const RED = ["clay0", "clay1", "clay2", "clay0burned", "clay1burned", "clay2burned", "cactus0", "cactus1", "cactus0far", "cactus1far", "arch0", "mesa0", "mesa1", "mesa2", "spring", "jar", "chime", "feather", "rib", "streetlamp", "clock", "comet", "drop"], SLEEPER = ["sleeper"];
 const GREEN = ["giftribbon", "giftknot", "giftpaper", "giftbox", "giftgate", "giftmoss", "teapot0", "gourd0", "gourd1", "teapot0burned", "gourd0burned", "gourd1burned", "clover0", "clover1", "clover0far", "clover1far", "fern0", "fern0far", "fernroll0",
   "toadstool0", "toadstool0far", "lantern0", "lantern0far", "mossrock0", "mossrock1", "mossrock2", "ribbonpath", "ribbonpathburned", "leafhat"];
+const WORKSHOP = ["dollhouse", "jackbox", "boxstack", "toyspring", "papertree", "clockwheel"];
 /** Packs that only one planet needs. */
-export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -65,10 +68,10 @@ const DRY: Style = {
 };
 /** A bright pearl morning after rain. The sun comes from the left and lights the front of the giant present. */
 const WET: Style = {
-  cold: false, wet: true, soot: [0.13, 0.13, 0.135], models: [...GREEN, ...FLOATS], trees: ["clover0", "fern0", "clover1"], house: (skin) => ["teapot0", "gourd0", "gourd1"][skin], moods: GREEN_MOODS, sun: { axis: [0.40, -0.87, 0.28], rise: 0.72 },
+  cold: false, wet: true, soot: [0.13, 0.13, 0.135], models: [...GREEN, ...WORKSHOP, ...FLOATS], room: { inside: WORKSHOP, outside: GREEN }, trees: ["clover0", "fern0", "clover1"], house: (skin) => ["teapot0", "gourd0", "gourd1"][skin], moods: GREEN_MOODS, sun: { axis: [0.40, -0.87, 0.28], rise: 0.72 },
   sky: { deep: "#0a2a30", cool: "#2f8a80", ice: "#d8f4e4", violet: "#4a7ab0", rose: "#f0c890" },
   ground: { climb: "#2a5a5a", globe: "#6f9a5a", inside: "#2a3420", boss: "#24402a" }, light: { climb: "#fff0d0", globe: "#fff0d0", inside: "#ffd9a0", boss: "#fff0d0" },
-  horizon: { middle: [5, -47, -72], scale: 2.7, rim: 1.5, color: "#d8f0c8", light: [0.12, 0.5, -0.86], dim: 0.6 },
+  horizon: { middle: [5, -47, -72], scale: 2.7, rim: 0.5, color: "#f4ffe4", light: [-0.55, 0.62, 0.3], dim: 1 },
   win: { high: 7, back: 17, at: 1.4, fov: 40, turn: 0 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };

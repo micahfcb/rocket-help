@@ -17,8 +17,10 @@ const EXIT_TIME = 1.9;
 
 /** Flame has to land this near to the foot of a frozen waterfall. It melts in FALLS_TIME, and its flood takes FLOOD sizes off the fire. */
 const FALLS_R = 2.4, FALLS_TIME = 2, FLOOD = 2, POOL_R = 3;
+/** Who sprays water has chosen the other way. The picture of flame on the waterfall waits this long after it. */
+const WATER_REST = 3;
 
-type Inside = { z: number; across: Across; f: Flyer; cave: boolean; blow: number; /** The deep breath at half size: not yet, now, done. */ deep: 0 | 1 | 2; wet: number; /** Red planet: water met this breath. */ met?: boolean };
+type Inside = { z: number; across: Across; f: Flyer; cave: boolean; blow: number; /** The deep breath at half size: not yet, now, done. */ deep: 0 | 1 | 2; wet: number; /** Red planet: water met this breath. */ met?: boolean; /** Seconds until the picture of the waterfall comes back after water. */ rest: number };
 
 export const inside: PhaseRules = {
   enter(w) {
@@ -32,7 +34,7 @@ export const inside: PhaseRules = {
       const z = -7 - i * 2.9, [x, y] = tunnelCentre(w.rules.def, z), a = i * 0.45 + w.s.setup.seed;
       addThing(w, "sprinkle", [x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, z], 0.3, i % 6);
     }
-    w.own.inside = { z: 0, across: { x: 0, y: 0, vx: 0, vy: 0 }, f: createFlyer([0, 0, -1]), cave: false, blow: 0, deep: 0, wet: 0 } satisfies Inside;
+    w.own.inside = { z: 0, across: { x: 0, y: 0, vx: 0, vy: 0 }, f: createFlyer([0, 0, -1]), cave: false, blow: 0, deep: 0, wet: 0, rest: 0 } satisfies Inside;
   },
   step(w, input) {
     const s = w.s, c = w.own.inside as Inside;
@@ -55,7 +57,7 @@ export const inside: PhaseRules = {
 
     const pool = poolsOf(w).some((p) => Math.hypot(p[0] - x, p[2] - z) < POOL_R), falls = def.inside.falls;
     const { look, touch } = sprayFires(w, input, ground, pool && !input.water, falls && s.falls! < 1 ? { pos: falls.pos, r: FALLS_R } : null);
-    if (falls) { if (s.falls! < 1) melt(w, falls.pos, touch); s.tip = s.falls! < 1 ? "flood" : null; }
+    if (falls) { if (s.falls! < 1) melt(w, falls.pos, touch); c.rest = input.water ? WATER_REST : Math.max(0, c.rest - STEP); s.tip = s.falls! < 1 && (c.rest === 0 || input.fire) && !input.water ? "flood" : null; }
     // Who flew to the wall and lost sight of the fire is turned back to it.
     const left = w.rules.gentle?.lookBack && !look ? s.fires.filter((f) => f.size > 0).map((f) => ground.see(f.pos)).sort((a, b) => a.d - b.d)[0] : null;
     lean(o, UP, look ?? left, REACH, STEP, input.water || input.fire);

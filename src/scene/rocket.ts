@@ -11,14 +11,18 @@ export const LIFT = 0.3;
 /** Where the dents come, one per lost heart, on the sides that the player sees: place on the body, and size. */
 const DENTS: [number, number, number, number][] = [[0.3, 0.2, 0.32, 0.44], [-0.34, -0.16, 0.26, 0.4], [0.24, -0.36, -0.3, 0.42], [-0.2, 0.46, 0.24, 0.32]];
 const dents = { value: DENTS.map(() => new Vector4(0, 0, 0, 0)) };
+/** Green slime of the garden hose, 0 to 1. Water takes it off from the nose down. */
+const slime = { value: 0 };
 /** Dents are pressed into the metal and black with soot. */
 const beaten: NonNullable<Finish["extra"]> = {
   name: "dents",
   change(s) {
-    s.uniforms.uDent = dents;
-    s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec4 uDent[4]; varying float vDent;\nvoid main() {").replace("#include <begin_vertex>", `#include <begin_vertex>
-      vDent = 0.; for (int i = 0; i < 4; i++) { float r = uDent[i].w; if (r > .01) { float k = smoothstep(r, r * .15, distance(position, uDent[i].xyz)); vDent = max(vDent, k); transformed -= vec3(position.x, 0., position.z) * .52 * k; } }`);
-    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vDent;\nvoid main() {").replace("float lamp = vFlag.y;", "float lamp = vFlag.y * (1. - vDent); diffuseColor.rgb *= mix(vec3(1.), vec3(.07, .06, .07), smoothstep(.12, .8, vDent + (tex.g - .5) * .25));");
+    s.uniforms.uDent = dents; s.uniforms.uSlime = slime;
+    s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec4 uDent[4]; uniform float uSlime; varying float vDent; varying vec3 vBody;\nvoid main() { vBody = position;").replace("#include <begin_vertex>", `#include <begin_vertex>
+      vDent = 0.; for (int i = 0; i < 4; i++) { float r = uDent[i].w; if (r > .01) { float k = smoothstep(r, r * .15, distance(position, uDent[i].xyz)); vDent = max(vDent, k); transformed -= vec3(position.x, 0., position.z) * .52 * k; } }
+      if (uSlime > .001) transformed += normal * .05 * uSlime * (.6 + .4 * sin(position.y * 9. + position.x * 7.));`);
+    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vDent; varying vec3 vBody; uniform float uSlime;\nvoid main() {").replace("float lamp = vFlag.y;", `float lamp = vFlag.y * (1. - vDent); diffuseColor.rgb *= mix(vec3(1.), vec3(.07, .06, .07), smoothstep(.12, .8, vDent + (tex.g - .5) * .25));
+      if (uSlime > .001) { vec3 q = vBody; q.y += .10 * sin(q.x * 9. + q.z * 7.); float lump = sin(q.x * 8. + 2.1 * sin(q.y * 5.)) * sin(q.z * 9. + 1.7 * sin(q.x * 6.)) + .55 * sin(q.y * 6. + q.x * 4.), lie = smoothstep(.12, .0, lump * .5 + .62 - uSlime * 1.25 + q.y * .25); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.10, .30, .02), vec3(.42, .85, .06), smoothstep(-.6, .5, sin(q.y * 13. + q.x * 9.) * .4 + lump * .5)), lie); }`);
   },
 };
 
@@ -50,6 +54,7 @@ export function createHero(): Hero {
       const dt = Math.min(0.1, Math.max(0, time - before)); before = time;
       fold += ((state.phase === "launch" ? 0 : flat ? 0.45 : 1) - fold) * (1 - Math.exp(-3 * dt)); tank += (state.tank - tank) * (1 - Math.exp(-8 * dt));
       if (body) poseRocket(body, fold, tank);
+      slime.value += ((r.gunk ?? 0) - slime.value) * (1 - Math.exp(-9 * dt)); if (slime.value < 0.002) slime.value = 0;
       // Lost hearts show on the metal.
       const lost = Math.max(0, state.maxHearts - state.hearts); dents.value.forEach((d, i) => { const want = i < Math.min(lost, 4) ? DENTS[i][3] : 0; d.set(DENTS[i][0], DENTS[i][1], DENTS[i][2], d.w + (want - d.w) * (1 - Math.exp(-14 * dt))); });
       // A hit throws it around: two turns and a nod that die out.

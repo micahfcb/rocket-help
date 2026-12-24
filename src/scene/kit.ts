@@ -2,12 +2,12 @@
  * The door to the models and the effects, which other files deliver. While a part is missing, a gray stand-in
  * takes its place, so that the scene always runs.
  */
-import { Group, InstancedMesh, Mesh, type BufferGeometry, type Camera, type Material, type Object3D, type Scene, type WebGLRenderer } from "three";
+import { Group, InstancedMesh, Mesh, type BufferGeometry, type Camera, type Material, type Object3D, type Scene, type Texture, type WebGLRenderer } from "three";
 import type { Fire, FxApi, Opening, Shot, Tier, V3 } from "../contract.ts";
 import { standIn } from "./standins.ts";
 import type { Finish } from "./shade.ts";
 
-type Models = { loadModels(names: string[], tier: Tier): Promise<void>; geometryOf(name: string): BufferGeometry; model(name: string): Object3D; instanced(name: string, count: number): InstancedMesh | InstancedMesh[]; foldLegs?(copy: Object3D, fold: number): void; setTank?(copy: Object3D, level: number): void; spinWheels?(car: Object3D, angle: number): void; disposeModels?(names: string[]): void; changedMaterial?(name: string, change: NonNullable<Finish["extra"]>): Material };
+type Models = { loadModels(names: string[], tier: Tier): Promise<void>; geometryOf(name: string): BufferGeometry; model(name: string): Object3D; instanced(name: string, count: number): InstancedMesh | InstancedMesh[]; foldLegs?(copy: Object3D, fold: number): void; setTank?(copy: Object3D, level: number): void; spinWheels?(car: Object3D, angle: number): void; disposeModels?(names: string[]): void; restModels?(names: string[]): void; stirModels?(names: string[]): Promise<unknown>; wakeModels?(names: string[], upload: (t: Texture) => void): boolean; changedMaterial?(name: string, change: NonNullable<Finish["extra"]>): Material };
 export type Fx = Omit<FxApi, "fires" | "smoke"> & { smoke(opening: Opening | null, call?: number, nose?: readonly V3[] | null, lid?: boolean): void; ailing(pos: V3, amount: number): void; fires(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number): void; clear(): void; setCalm(on: boolean): void; setSmoke(color: V3): void; rainbow(pos: V3): void; setBlue(on: boolean): void; shots(list: readonly Shot[]): void; launchCloud(pos: V3, up: V3, power: number): void; streaks(way: V3, amount: number): void; levels: { jet: number; flame: number; hiss: number; tips: number; splash: number; drips: number }; prewarm(renderer: WebGLRenderer): void; setTier(t: Tier): void; dispose(): void };
 type FxModule = { createFx(on: { scene: Scene; camera: Camera; tier: Tier }): Fx };
 
@@ -27,6 +27,10 @@ export async function loadKit(names: string[], tier: Tier): Promise<string[]> {
 /** Frees models that the next place does not need. */
 export function dropKit(names: string[]): void { const there = names.filter((n) => ready.has(n)); if (there.length) models?.disposeModels?.(there); for (const n of there) ready.delete(n); }
 export const has = (name: string) => ready.has(name);
+/** Packs that take turns on the graphics card: `restKit` takes one off, `stirKit` unpacks one beside the game, `wakeKit` puts it back, and says false while it is not unpacked yet. */
+export const restKit = (names: string[]) => models?.restModels?.(names.filter(has));
+export const stirKit = (names: string[]) => models?.stirModels?.(names.filter(has));
+export const wakeKit = (names: string[], upload: (t: Texture) => void): boolean => models?.wakeModels?.(names.filter(has), upload) ?? true;
 
 /** One posable copy. */
 export function thing(name: string): Object3D {

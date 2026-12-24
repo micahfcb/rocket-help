@@ -14,9 +14,11 @@ const HEART_AT = 2, HEART_EVERY = 45;
 const FIRST_DRIFT = 9; // who brought the wrong things waits
 /** The rocket meets shots of its own on this line, in front of it. */
 const LAND_Z = -2.5;
+/** The boss is open and the player has nothing that works: one comes down fast, and waits this far beside the rocket. It has to be fetched. */
+const FETCH = 3.4, FETCH_FAST = 11, FETCH_HIGH = 9;
 const OTHERS: Found[] = ["land", "star", "ornament", "wheel"];
 
-export type Arena = { across: Across; drift: number; count: number; moving: Map<number, { vel: V3; age: number; y: number }>; talk: number; /** Seconds until the next heart may come. */ heart: number };
+export type Arena = { across: Across; /** Openings in which the player had nothing that works. */ lack: number; was: boolean; drift: number; count: number; moving: Map<number, { vel: V3; age: number; y: number; /** Where it waits during an opening. */ wait?: [number, number] }>; talk: number; /** Seconds until the next heart may come. */ heart: number };
 export const arena = (w: World) => w.own.arena as Arena;
 
 export const bossIntro: PhaseRules = {
@@ -25,7 +27,7 @@ export const bossIntro: PhaseRules = {
     s.things = []; s.fires = []; s.opening = null; s.shots = [];
     s.hearts = s.maxHearts; s.tank = 1; r.safe = 0;
     r.pos = [0, -1, 0]; r.up = [0, 1, 0]; r.nose = [0, 0, -1]; r.view = undefined;
-    w.own.arena = { across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0 } satisfies Arena;
+    w.own.arena = { lack: 0, was: false, across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0 } satisfies Arena;
     s.boss = w.rules.boss.start(w);
   },
   step(w, input) {
@@ -156,6 +158,7 @@ function drift(w: World, a: Arena) {
     const t = addThing(w, kind, [side * (ARENA_X + 3), y, 0], sizeOf(kind));
     a.moving.set(t.id, { vel: [-side * 2.2, 0, 0], age: 0, y });
   }
+  serve(w, a);
   // Few hearts are left: one drifts by, close enough to catch.
   a.heart -= STEP;
   if (s.hearts <= HEART_AT && a.heart <= 0) {
@@ -169,8 +172,8 @@ function drift(w: World, a: Arena) {
     m.age += STEP;
     t.pos = [t.pos[0] + m.vel[0] * STEP, m.y + Math.sin(m.age * 1.3) * 0.7, t.pos[2] + m.vel[2] * STEP];
     if (Math.abs(t.pos[0]) > ARENA_X + 5) { forget(w, a, t); continue; }
-    // With full slots, only what beats the boss is caught at once.
-    if (t.kind !== "heart" && t.kind !== need && full(w, t.kind as Found)) { if (!fillHold(t, m.age > 0.6 && dist(t.pos, s.rocket.pos) < HOLD_R)) continue; }
+    // With full slots, only what beats the boss is caught at once. What waits in an opening wants a moment beside it: nobody gets it by flying around wildly.
+    if (m.wait || (t.kind !== "heart" && t.kind !== need && full(w, t.kind as Found))) { if (!fillHold(t, m.age > 0.6 && dist(t.pos, s.rocket.pos) < HOLD_R)) continue; }
     else if (m.age < 0.6 || dist(t.pos, s.rocket.pos) > w.tune.pick + t.r * 0.7) continue;
     forget(w, a, t);
     if (t.kind === "heart") { s.hearts = Math.min(s.maxHearts, s.hearts + 1); w.events.push({ e: "heal", pos: t.pos }); continue; }
@@ -182,6 +185,25 @@ function drift(w: World, a: Arena) {
       a.moving.set(o.id, { vel: [side * 2.4, 0, 0], age: 0, y: s.rocket.pos[1] });
     }
   }
+}
+/** While the boss is open, what beats it is always there: in the slot, or beside the rocket. */
+function serve(w: World, a: Arena) {
+  const s = w.s, need = w.rules.needs, r = s.rocket.pos, lacks = !w.rules.boss.water && s.boss!.act === w.rules.boss.openAct && !holds(w, need);
+  if (lacks && !a.was) a.lack++;
+  a.was = lacks;
+  const open = lacks && a.lack > (w.rules.boss.serve ?? 0);
+  let t = s.things.find((x) => x.kind === need && a.moving.has(x.id));
+  const side = Math.abs(r[0] + FETCH) < ARENA_X && (r[0] < 0 || (t && t.pos[0] > r[0])) ? 1 : Math.abs(r[0] - FETCH) < ARENA_X ? -1 : 1;
+  if (open && !t) {
+    t = addThing(w, need, [r[0] + side * FETCH, FETCH_HIGH, 0], sizeOf(need));
+    a.moving.set(t.id, { vel: [0, 0, 0], age: 0, y: FETCH_HIGH });
+  }
+  const m = t && a.moving.get(t.id)!;
+  if (!t || !m) return;
+  if (open) {
+    m.wait ??= [r[0] + side * FETCH, clamp(r[1], -ARENA_Y + 1, ARENA_Y - 1)];
+    m.vel = [clamp((m.wait[0] - t.pos[0]) * 4, -FETCH_FAST, FETCH_FAST), 0, 0]; m.y += (m.wait[1] - m.y) * ease(5, STEP);
+  } else if (m.wait) { m.vel = [t.pos[0] > r[0] ? -2.2 : 2.2, 0, 0]; m.wait = undefined; }
 }
 function forget(w: World, a: Arena, t: Thing) { drop(w, t); a.moving.delete(t.id); }
 

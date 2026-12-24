@@ -3,9 +3,11 @@
  * How to run it stands in README.md. Only pictures.html loads this file.
  */
 import { Box3, CircleGeometry, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, RingGeometry, ShaderMaterial, Vector3, type Material, type Object3D } from "three";
+import { GLOBE_R } from "../../contract.ts";
 import type { Fire, LevelState, PlaceDef, Thing, ThingKind, Tier, V3 } from "../../contract.ts";
 import { ice } from "../../places/ice.ts";
 import { pink } from "../../places/pink.ts";
+import { red } from "../../places/red.ts";
 import { createKids, SCARVES, type KidAct } from "../../scene/cast/kids.ts";
 import { PAINT, type Paint } from "../../scene/globe/paint.ts";
 import { GROWTH } from "../../scene/globe/plants.ts";
@@ -177,15 +179,15 @@ const LOOKS: Record<string, Look> = {
     things: [["icechunk", -30, 12, 3.2, 20], ["icechunk", -26, 8, 1.9, 80], ["icechunk", 60, 4, 3.6, 140], ["icechunk", 55, 0, 2.1, 30], ["icechunk", -14, -44, 2.7, 60], ["icechunk", 26, -38, 3.4, 200], ["icechunk", -66, 48, 3.8, 10], ["icechunk", 74, 44, 3.2, 100]],
     fires: [[-20, 34, 8], [38, 26, 8], [84, 22, 7], [-76, 6, 7]],
   },
-  belly: {
+  red: {
     paint: { deep: "#6a1f2c", mid: "#c4482f", light: "#f58a4a", warm: "#e06a3a", path: "#e8b888", shore: "#f0c08a", rock: "#7a3a4a" }, flowers: ["#ffd24a", "#ff7a3a", "#fff0c8", "#ff5a7a"], bush: ["#7a2a5a", "#a83a4a", "#c46a2a"], leaves: ["#ff8a5a", "#ffb04a", "#c86a8a"],
     houses: [[-40, 14, 0.4, 1], [38, 12, 1.2, 0], [22, -4, 2, 2]], lakes: [[-10, -22, 0.24]], groves: [[-52, -14, 8, 6], [54, -16, 8, 7], [10, -46, 8, 6], [62, 30, 7, 5], [-66, 30, 7, 5]], things: [["monster", 2, 58, 5.2, 0]],
   },
-  gift: {
+  green: {
     paint: { deep: "#1f6a4a", mid: "#58b04a", light: "#b8e05c", warm: "#8ac850", path: "#e2d0a0", shore: "#f0e2b0", rock: "#6a8a6a" }, flowers: ["#ff5a6a", "#ffd24a", "#ffffff", "#ff9ad0"], bush: ["#1f7a4a", "#2f9a5a", "#c43a4a"], leaves: ["#ff9a9a", "#a8ff8a", "#8affc0"],
     houses: [[-40, 18, 0.4, 0], [40, 20, 1.2, 1], [-12, 6, 2, 2]], lakes: [[-34, -12, 0.24], [48, -8, 0.16]], groves: [[-60, 6, 7, 5], [58, 4, 8, 6], [8, -34, 9, 8], [-24, -46, 7, 5]], things: [["present1", 4, 60, 5.6, 20], ["present0", 44, -28, 2, 60], ["present2", -52, 38, 2.2, 10]],
   },
-  houses: {
+  orange: {
     paint: { deep: "#8a4a24", mid: "#dc8a3c", light: "#ffc870", warm: "#f0a850", path: "#f0d8a8", shore: "#f4dcae", rock: "#9a6a4a" }, flowers: ["#ffffff", "#ff7a5a", "#ffd24a", "#7ad0ff"], bush: ["#4a7a3a", "#7a8a3a", "#b0582a"], leaves: ["#ffc06a", "#e0d060", "#90c890"],
     lakes: [[40, -30, 0.2]], groves: [[-58, -20, 6, 4], [66, 0, 6, 4], [-6, -56, 7, 5]], things: spread(18),
   },
@@ -464,6 +466,121 @@ Object.assign(RECIPES, {
   } as Omit<Recipe, "size" | "on">),
 });
 
+/** In a cave: the rocket sprays the fire that was hidden. The eye is `off` from the fire. */
+const inCave = (on: PlaceDef, size: number, wet: number, off: V3, more: (s: LevelState) => void = () => {}): Recipe => ({
+  size: [720, 720], on, seconds: wet ? 2 : 1.2, hide: ["children", "decals"],
+  make() {
+    const s = blank(), spot = on.inside.fires[0].pos; s.phase = "inside"; children([]);
+    const f: Fire = { id: 1, pos: [...spot], normal: [0, 1, 0], size, wet, miss: 0 }; s.fires = [f]; more(s);
+    view.eye = add(spot, off); view.at = add(spot, [-1.7, 1.9, 0]); view.up = [0, 1, 0]; view.fov = 44;
+    const hero = point(0.27, 0.42, 6.6); rocketAt(s, hero, toward(hero, 0.86, 0.5, -0.1), toward(hero, 0, 0.1, 1));
+    s.jet = { ...s.jet, on: true, to: f.pos, hit: f.normal, aim: f.pos }; return s;
+  },
+});
+const melted = (s: LevelState) => { s.falls = 1; };
+Object.assign(RECIPES, { "ice-do-wash": inCave(ice, 4.4, 0, [-2.6, 4.6, 11], melted), "ice-do-wash-low": inCave(ice, 1, 1, [-2.6, 4.6, 11], melted) });
+
+// ------------------------------------------------------------ the same steps on the red planet
+const warm = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: red, ...recipe, hide: ["children", ...(recipe.hide ?? [])] });
+/** `breath` 1: it breathes out and the flames stand tall. -1: it breathes in and they duck. */
+const dusty = (size: number, wet: number, seconds: number, breath: number, water = true): Recipe => warm({
+  seconds, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(-3, 3, 10), f = fire(0, 0, size, wet); children([]); s.breath = breath;
+    view.eye = g.at(0.6, 3.9, -4.6); view.at = g.at(0.6, 1.9, 3); view.up = g.up; view.fov = 46;
+    f.pos = g.at(2.1, 0, 1.6); f.normal = g.up; s.fires = [f];
+    const hero = point(0.3, water ? 0.44 : 0.36, 6.6); rocketAt(s, hero, water ? toward(hero, 0.86, 0.5, -0.1) : toward(hero, 0.25, 0.96, 0), toward(hero, 0, 0.1, 1));
+    if (water) s.jet = { ...s.jet, on: true, to: f.pos, hit: f.normal, aim: f.pos }; return s;
+  },
+});
+/** The mouth of the sleeping animal: shut while it breathes out, wide open when it breathes in. */
+const yawn = (open: number): Recipe => warm({
+  seconds: 1.6, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), gate = surfacePoint(red, red.opening.gate!), up = norm(gate), pos = add(surfacePoint(red, norm(red.opening.dir)), norm(red.opening.dir), 2.3); children([]);
+    const d = add(pos, gate, -1), ahead = norm(add(d, up, -(d[0] * up[0] + d[1] * up[1] + d[2] * up[2]))), right = norm(cross(ahead, up));
+    s.breath = open ? -1 : 0.9; s.opening = { pos, normal: scale(ahead, -1), smoke: open ? 0 : 1, open };
+    view.eye = add(add(add(gate, ahead, -9.5), up, 4.6), right, -1.5); view.at = add(add(pos, up, 0.4), ahead, -1); view.up = up; view.fov = 44;
+    const hero = open ? point(0.34, 0.6, 7.6) : point(0.17, 0.66, 7.4); rocketAt(s, hero, open ? toward(hero, 0.6, 0.35, -0.75) : toward(hero, 0.2, 0.96, -0.1), toward(hero, -0.2, 0.3, 1)); return s;
+  },
+});
+const vane = (v: Record<string, number> = {}) => ({ side: 0, locked: 0, tx: 0, ty: 0, wet: 0, hx: 0, hy: 2.35, bands: 3, dim: 0, fake: 0, hide: 0, react: 0, wrong: 0, ...v });
+/** The unicorn: water meets its wheel of fire, water on the horn, and how it hides while water runs at it. */
+const star = (part: "meet" | "horn" | "calm" | "calm-low"): Recipe => warm({
+  seconds: part === "horn" ? 1.4 : part === "calm" ? 3.2 : 1, hide: ["halos", "decals"],
+  make() {
+    const s = blank(), act = { meet: "idle", horn: "perch", calm: "idle", "calm-low": "sign" }[part]; s.phase = "boss"; children([]); s.rocket.speed = 4;
+    const at: V3 = [0, part === "horn" ? 0.82 : 1.1, -9]; s.boss = { id: "unicorn", pos: at, nose: [0, 0, 1], act, t: 0.6, len: 4, stage: 0, v: vane(part === "meet" ? { wet: 0.5 } : part === "horn" ? { wet: 1 } : { hide: part === "calm" ? 1 : 0, tx: 60 }) };
+    view.eye = [-0.6, 2.3, 8]; view.at = [part === "meet" ? -0.9 : -1.3, 1.4, -9]; view.up = [0, 1, 0]; view.fov = part === "meet" ? 33 : 31;
+    const hero = part === "meet" ? point(0.13, 0.74, 9.6) : point(0.24, 0.76, 8.8); rocketAt(s, hero, part === "calm-low" ? toward(hero, 0.1, 1, -0.1) : part === "meet" ? toward(hero, 0.8, 0.6, -0.1) : toward(hero, 0.6, 0.75, -0.3), toward(hero, 0, 0.2, 1));
+    if (part === "meet") { const to = point(0.72, 0.69, 11.4), edge = add(to, toward(to, -0.8, 0.3, 0.6), 1); s.shots = [{ id: 7, kind: "rainbow", pos: to, vel: [0, 0, 0], mine: false, r: 0.95, left: 0.75 }]; s.jet = { ...s.jet, on: true, to: edge, hit: toward(to, -0.8, 0.3, 0.6), aim: edge }; }
+    if (part === "horn") { const to: V3 = [at[0], at[1] + 2.35, at[2]]; s.jet = { ...s.jet, on: true, to, hit: [0, 0, 1], aim: to }; }
+    if (part === "calm") { const to: V3 = [0, 1.2, -7.6]; s.jet = { ...s.jet, on: true, to, hit: [0, 0, 1], aim: to }; }
+    return s;
+  },
+});
+const sky = (make: (s: LevelState) => void, then?: Recipe["then"]): Recipe => warm({
+  seconds: 0.9, hide: ["halos"], then,
+  make() { const s = blank(); s.phase = "climb"; children([]); s.climb = 0.7; view.eye = [0, 60, 12]; view.at = [0, 61, 0]; view.up = [0, 1, 0]; view.fov = 40; props.clear(); make(s); return s; },
+});
+Object.assign(RECIPES, {
+  "red-try-spray": dusty(4.2, 0, 0.75, 0.4), "red-try-spray-low": dusty(1, 1, 2, -0.6),
+  // Let go, and the flames duck. Now one splash.
+  "red-do-breath": dusty(4.4, 0, 4, 1, false), "red-do-breath-low": dusty(1.7, 0.4, 1.6, -1),
+  "red-do-gate": yawn(0), "red-do-cave": yawn(1),
+  "red-do-wash": inCave(red, 4.4, 0, [-2.6, 4.6, 11]), "red-do-wash-low": inCave(red, 1, 1, [-2.6, 4.6, 11]),
+  "red-try-meet": star("meet"), "red-try-horn": star("horn"), "red-do-calm": star("calm"), "red-do-calm-low": star("calm-low"),
+  "red-try-lake": warm({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-30, -37, 20); children([]);
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.3, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "red-do-climb": sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("ornament0", 0.66, 0.27, 7, 1.15, [-0.1, 0.1, 1]); put("star", 0.87, 0.58, 8.6, 0.7, [-0.3, 0.1, 1]); put("wheel", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "ornament", pos: point(0.64, 0.3, 7.6) }, s)),
+  /** A lump in rainbow colours on the way: water on it shows what works on the boss. */
+  "red-do-puff": sky((s) => {
+    const hero = point(0.26, 0.74, 7.4), pos = point(0.64, 0.42, 8); rocketAt(s, hero, toward(hero, 0.62, 0.72, -0.1), toward(hero, -0.2, 0.15, 1));
+    s.fires = [{ id: 1, pos, normal: [0, 0.42, 0.908], size: 3, wet: 0, miss: 0, adrift: true, rainbow: true }]; s.jet = { ...s.jet, on: true, to: pos, hit: toward(pos, -0.6, -0.6, 0.3), aim: pos };
+  }),
+  "red-do-give": warm({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(0, 7, 0); s.party = 0;
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: 3.6, lat: 7.6, to: view.eye, body: 1, color: 1, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the boss, as in the game. */
+  "boss-unicorn": { ...warm({
+    seconds: 1.2, only: ["unicorn boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40];
+      s.boss = { id: "unicorn", pos: [0, 0, 0], nose: [0, 0, 1], act: "idle", t: 0.3, len: 3, stage: 0, v: vane() };
+      view.eye = [0, 1.7, 20]; view.at = [0, 1.45, 0]; view.up = [0, 1, 0]; view.fov = 14.5; return s;
+    },
+  }), size: [900, 900] },
+});
+/** The real red planet, seen from over the sleeping head. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`red-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "red sky"], on: red, grow: 1.5, gain: { dark: 2.6, burning: 1.6, saved: 2 }[mode], tint: mode === "saved" ? [1.14, 1.2, 0.72] : undefined, night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(24, -14), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(24 / 90) * 180) / Math.PI;
+    const pos = add(surfacePoint(red, norm(red.opening.dir)), norm(red.opening.dir), 2.3); s.breath = mode === "burning" ? 0.8 : 0;
+    s.opening = { pos, normal: norm(add(surfacePoint(red, red.opening.gate!), pos, -1)), smoke: mode === "burning" ? 0.7 : 0, open: 0 };
+    if (mode === "burning") s.fires = [fire(-30, 24, 9), fire(34, 26, 9), fire(2, 42, 8), fire(-4, -8, 8)];
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
 /** Draws only some groups on a clear ground: once on black and once on white, and the difference is how solid each point is. */
 function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanvas {
   const back: Object3D[] = []; const wanted = (o: Object3D) => only.some((n) => o.getObjectByName(n)), outer = world.children.filter((o) => wanted(o) && !only.includes(o.name));
@@ -488,6 +605,8 @@ async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   await scene.prepare(blank().setup, (k) => { note.textContent = `Loading ${Math.round(k * 100)} %`; });
   // The windows and lamps are lit, as in the evening.
   world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
+  // The sky of the red planet is a ball of light around it: seen from far away it would be a yellow disk.
+  if (on === red) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "red sky"; });
   const effects = named("fx"); if (effects) { effects.children[0].name = "decals"; effects.children[3].name = "ribbon"; }
 }
 

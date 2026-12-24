@@ -260,8 +260,10 @@
 .brief.on { visibility: visible; }
 .left-hand .brief { left: auto; right: calc(var(--safe-r) + var(--u) * 11); }
 /* On the side of the buttons it stays over them. */
-.hud .brief.at-right { left: auto; right: calc(var(--safe-r) + var(--u) * 6); top: calc(var(--safe-t) + var(--u) * 16); }
-.hud .brief.at-left { right: auto; left: calc(var(--safe-l) + var(--u) * 6); top: calc(var(--safe-t) + var(--u) * 16); }
+.hud .brief.at-right { left: auto; right: calc(var(--safe-r) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
+.hud .brief.at-left { right: auto; left: calc(var(--safe-l) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
+.hud:not([data-phase="boss"]) .brief.at-right { right: calc(var(--safe-r) + var(--u) * 11); top: calc(var(--safe-t) + var(--u) * 13); }
+.hud:not([data-phase="boss"]) .brief.at-left { left: calc(var(--safe-l) + var(--u) * 11); top: calc(var(--safe-t) + var(--u) * 13); }
 /* A low phone: smaller, between the middle and the buttons. */
 .hud .brief.at-low { left: auto; right: calc(var(--safe-r) + var(--u) * 47); top: calc(var(--safe-t) + var(--u) * 18); }
 .left-hand .hud .brief.at-low { right: auto; left: calc(var(--safe-l) + var(--u) * 47); }
@@ -270,7 +272,8 @@
 .do .rim { left: -5%; top: -5%; width: 110%; height: 110%; }
 .do .cinema { background: radial-gradient(circle at 50% 40%, #34489a, #141b46 75%); }
 .do .after { opacity: 0; animation: none; }
-.do[data-show="try-spray"] .after { animation: put-out 2.8s linear; }
+/* A film of two pictures: before and after. */
+.do[data-film="two"] .after { animation: put-out 2.8s linear infinite; }
 .do[data-show="launch"] .scene { inset: 12%; width: 76%; height: 76%; }
 .do[data-show="launch"] .after { opacity: 1; inset: 25%; width: 50%; height: 50%; animation: push-cap 1.3s ease-in-out infinite; }
 @keyframes push-cap { 0%, 100% { transform: none; } 30%, 75% { transform: scale(.9); filter: brightness(1.35); } }

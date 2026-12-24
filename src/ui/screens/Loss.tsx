@@ -4,11 +4,11 @@ import { createTank } from "../hud/tank.ts";
 import { img } from "../img.ts";
 import { ActionPicture, Knob, LampButton, Screen } from "../parts.tsx";
 import { fitCanvas, useFrames } from "../useFrames.ts";
-import { bossPicture, hasBoss, planet, isAction, rocketPicture, TRY, type Action, type Try } from "../pictures.ts";
+import { bossPicture, hasBoss, planet, isAction, rocketPicture, TRY, heatTries, type Action, type Try } from "../pictures.ts";
 
 /** What hit you, in the big window. What to try, in the small ones. One large "again". */
 export function Loss({ to, boss, place, rocket, dry, onAgain, onMap }: LossProps) {
-  const byBoss = to === "boss", tries = (byBoss ? TRY[boss] : dry ? TRY.dry : TRY.heat) ?? [];
+  const byBoss = to === "boss", tries = (byBoss ? TRY[boss] : dry ? TRY.dry : heatTries(place)) ?? [];
   return (
     <Screen name="loss" className="veil">
       <div className={`cause ${byBoss ? "by-boss" : "by-heat"}`} aria-label={byBoss ? "The boss hit you" : "The planet got too hot"}>

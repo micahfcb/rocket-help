@@ -32,7 +32,7 @@ function play(id: BossId, boss: BossSound, list: Act[]) {
 test("the shows have the length of the picture", () => { assert.equal(HOSE_SHOW, HOSE_ACT); assert.equal(TEETH_SHOW, TEETH_ACT); });
 
 test("hose: 1.2 s of warning before each beam, the opening begins and ends with a sound, four shows", () => {
-  const x = play("ess", hose, HOSE), beams = x.starts("laser");
+  const x = play("hose", hose, HOSE), beams = x.starts("laser");
   assert.equal(x.of("hoseLock").length, beams.length);
   for (const b of beams) x.near("hoseLock", b.t - 1.2, 0.04);
   assert.equal(x.of("hoseBack").length, 2);
@@ -72,6 +72,6 @@ test("three seconds are enough: each planet and each boss has an instrument that
       const same = [...a.steps].filter((x) => b.steps.has(x)).length / Math.min(a.steps.size, b.steps.size);
       assert.ok(same < 0.4, `${kind}: ${a.id} and ${b.id} share ${(same * 100).toFixed(0)} %`);
     }
-    for (const a of all) if (a.id === "gift" || a.id === "houses" || kind === "boss") assert.ok([...a.inst].some((i) => all.every((b) => b === a || !b.inst.has(i))), `${kind} ${a.id} has no voice of its own`);
+    for (const a of all) if (a.id === "green" || a.id === "orange" || kind === "boss") assert.ok([...a.inst].some((i) => all.every((b) => b === a || !b.inst.has(i))), `${kind} ${a.id} has no voice of its own`);
   }
 });

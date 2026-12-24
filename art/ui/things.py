@@ -7,7 +7,7 @@ import bpy
 import numpy as np
 from kit import *
 
-MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "public", "models")
+MODELS = os.environ.get("MODELS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "public", "models")
 
 
 def read_pack(pack):
@@ -94,6 +94,7 @@ SHOTS = {
     "land": ("floats", "land0", 24, 30, 0, 0, 256, 256),
     "house": ("village", "house0", 16, 30, 0, 0, 256, 256),
     "ice-house": ("ice", "cabin0", 14, 32, 0, 0, 256, 256),
+    "red-house": ("red", "clay0", 14, 28, 0, 0, 256, 256),
     "boss-egg": ("egg", "egg", 4, -18, 0, 0, 400, 400),
     **{n: ("floats", f"present{i}", 28, 34, 0, 0, 256, 256) for i, n in enumerate(("gift", "gift1", "gift2"))},
 }

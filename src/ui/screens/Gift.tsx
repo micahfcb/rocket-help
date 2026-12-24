@@ -4,7 +4,7 @@ import type { GiftProps } from "../api.ts";
 import { createDemo } from "../demo.ts";
 import { img } from "../img.ts";
 import { Press, Screen } from "../parts.tsx";
-import { POWER_WORDS } from "../pictures.ts";
+import { level, POWER_WORDS } from "../pictures.ts";
 import { speak } from "../voice.ts";
 import { fitCanvas, useFrames } from "../useFrames.ts";
 
@@ -47,7 +47,7 @@ export function Gift({ offer, rocket, onChoose }: GiftProps) {
 export function Film({ power, rocket }: { power: Power; rocket: GiftProps["rocket"] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const film = useMemo(() => ({ current: null as ReturnType<typeof createDemo> | null }), []);
-  useEffect(() => { film.current = createDemo(canvas.current!, power, rocket); }, [film, power, rocket]);
+  useEffect(() => { film.current = createDemo(canvas.current!, power, rocket, level.place); }, [film, power, rocket]);
   useFrames((dt) => { if (!canvas.current) return; fitCanvas(canvas.current, 1.5); film.current?.step(dt); });
   return <span className="film"><img src={img("port")} alt="" /><canvas ref={canvas} /><img src={img("water-glass")} alt="" className="glass" /></span>;
 }

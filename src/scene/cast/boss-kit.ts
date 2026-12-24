@@ -10,11 +10,11 @@ import { bytes, picture, read, type Head } from "./egg-model.ts";
 export type BossActor = { root: import("three").Object3D; pose(state: BossState, dt: number, rocket?: V3): void; setCalm(on: boolean): void; dispose(): void };
 export type Files = { geometry: BufferGeometry; head: Head; color: Texture; relief: Texture; tier: Tier };
 
-/** Loading of `name.bin` and its two pictures. A second call costs nothing. `from` is another folder than the public one, for the viewer. */
-export function bossFiles(name: string) {
+/** Loading of `name.bin` and its two pictures. A second call costs nothing. `from` is another folder than the public one, for the viewer. `light`: on mid its relief has half the size, because the planet needs the memory. */
+export function bossFiles(name: string, light = false) {
   let loading: Promise<Files> | null = null, files: Files | null = null;
   const get = async (tier: Tier, from?: string): Promise<Files> => {
-    const s = tier === "low" ? "-s" : "", [data, color, relief] = await Promise.all([bytes(`${name}${s}.bin`, from), picture(`${name}-color${s}.webp`, tier, from), picture(`${name}-relief${s}.webp`, tier, from)]);
+    const s = tier === "low" ? "-s" : "", [data, color, relief] = await Promise.all([bytes(`${name}${s}.bin`, from), picture(`${name}-color${s}.webp`, tier, from), picture(`${name}-relief${light && tier === "mid" ? "-s" : s}.webp`, tier, from)]);
     color.colorSpace = SRGBColorSpace; return { ...read(data), color, relief, tier };
   };
   const free = (): void => { files?.geometry.dispose(); files?.color.dispose(); files?.relief.dispose(); files = loading = null; };

@@ -2,6 +2,7 @@
 import type { Ev, Input, LevelState, Phase } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { deep } from "./breath.ts";
+import { iceFor } from "./goal.ts";
 import type { World } from "./world.ts";
 
 const PART: Partial<Record<Phase, LevelState["part"]>> = {
@@ -33,4 +34,4 @@ export function tellPart(w: World, input: Input) {
 }
 
 /** Flame runs on a fire, and it grows: the water button is the right one. */
-export const feeds = (w: World, input: Input) => (w.s.phase === "planet" || w.s.phase === "inside") && input.fire && !input.water && !!w.s.jet.aimOn && !w.aimSpot && w.s.fires.some((f) => f.size > 0);
+export const feeds = (w: World, input: Input) => (w.s.phase === "planet" || w.s.phase === "inside") && !iceFor(w, input) && input.fire && !input.water && !!w.s.jet.aimOn && !w.aimSpot && w.s.fires.some((f) => f.size > 0);

@@ -17,7 +17,7 @@ import { bossFiles, bossMaterial, bossMesh, clamp, hash, Lag, ramp, smooth, Spri
 import { createRays, HOSE_GLSL, hoseLook } from "./hose-bits.ts";
 import { FAREWELL, intoTime, POP, POSE, poseAct, type Cue } from "./hose-pose.ts";
 
-const store = bossFiles("hose");
+const store = bossFiles("hose", true);
 export const loadHose = (tier: Tier, from?: string): Promise<void> => store.load(tier, from);
 export const freeHose = store.free;
 export type HoseActor = BossActor & { nozzle: Vector3; tip: Vector3; aim: Vector3; setRays(on: boolean): void };

@@ -38,6 +38,8 @@ type PackDef = {
   ice?: boolean;
   /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
   light?: boolean;
+  /** Its pictures can leave the graphics card and come back while playing (`restModels`, `wakeModels`). "asleep": they come only when they are called. */
+  swaps?: "awake" | "asleep";
 };
 /** One more change to a material of a pack, for example the poses of the children. */
 export type Change = NonNullable<Finish["extra"]>;
@@ -73,7 +75,7 @@ export const PACKS: Record<string, PackDef> = {
     names: ["giftribbon", "giftknot", "giftpaper", "giftbox", "giftgate", "giftmoss", "teapot0", "gourd0", "gourd1", "teapot0burned", "gourd0burned", "gourd1burned",
       "clover0", "clover1", "clover0far", "clover1far", "fern0", "fern0far", "fernroll0", "toadstool0", "toadstool0far", "lantern0", "lantern0far",
       "mossrock0", "mossrock1", "mossrock2", "ribbonpath", "ribbonpathburned", "leafhat"],
-    look: { rim: 0.3, snow: 0, thin: 0.3 }, glow: [1.5, 2.6], village: true, light: true,
+    look: { rim: 0.3, snow: 0, thin: 0.3 }, glow: [1.5, 2.6], village: true, light: true, swaps: "awake",
   },
   orange: {
     names: ["town0", "town1", "town2", "town3", "town0burned", "town1burned", "town2burned", "town3burned", "town0far", "town1far", "town2far", "town3far", "clocktower", "stairs", "skybridge", "skybridgefar",
@@ -82,9 +84,11 @@ export const PACKS: Record<string, PackDef> = {
   },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
   attic: {
-    names: ["storey0", "storey1", "atticbay", "atticwall", "horse", "bear", "blocks", "toydrum", "spintop", "chest", "hanglamp"],
+    names: ["storey0", "storey1", "atticbay", "atticfloor", "atticwall", "horse", "bear", "blocks", "toydrum", "spintop", "chest", "hanglamp"],
     look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true,
   },
+  /** Inside the giant present. It loads instead of `green`. `jackbox` has the bones lid, crank, spring and head. */
+  workshop: { names: ["dollhouse", "jackbox", "boxstack", "toyspring", "papertree", "clockwheel"], look: { rim: 0.35, snow: 0 }, glow: [1.6, 2.2], village: true, swaps: "asleep" },
   /** The animal that lies around the red planet. Use `createSleeper` in cast/sleeper.ts: the pack is sculpted lying straight. */
   sleeper: { names: ["sleeper"], look: { rim: 0.35, snow: 0 }, glow: [1.8, 2.6] },
   cast: { names: ["kid0", "kid1", "monster"], look: { rim: 0.5 }, glow: [2, 2] },
@@ -96,6 +100,9 @@ const materials = new Map<string, Material>();
 /** What a pack was made from, so that another material can use the same pictures. */
 const sources = new Map<string, { tier: Tier; color: Texture; relief: Texture }>();
 const loading = new Map<string, Promise<void>>();
+/** For packs that swap: the two files as they came from the net, and the pictures that are unpacked but not on the card yet. */
+type Swap = { files: [Blob, Blob]; tier: Tier; awake: boolean; next: Promise<void> | null; ready: [ImageBitmap, ImageBitmap] | null };
+const swaps = new Map<string, Swap>();
 
 const fileUrl = (file: string) => asset(`models/${file}`);
 
@@ -164,9 +171,37 @@ export function disposeModels(names: string[]): void {
     for (const [name, m] of meshes) if (m.pack === pack) { m.geometry.dispose(); meshes.delete(name); }
     const material = materials.get(pack);
     material?.map?.dispose(); material?.normalMap?.dispose(); material?.dispose();
-    materials.delete(pack); sources.delete(pack); loading.delete(pack);
+    materials.delete(pack); sources.delete(pack); loading.delete(pack); swaps.get(pack)?.ready?.forEach((b) => b.close()); swaps.delete(pack);
   }
 }
+
+/** Takes the pictures of these packs off the graphics card. Shapes, materials and programs stay, so nothing is built again later. */
+export function restModels(names: string[]): void {
+  for (const pack of new Set(names.map((n) => packOf.get(n)!))) {
+    const s = swaps.get(pack), t = sources.get(pack); if (!s?.awake || !t) continue; s.awake = false;
+    for (const x of [t.color, t.relief]) { x.dispose(); (x.image as ImageBitmap).close?.(); x.image = blank(x === t.color); x.needsUpdate = true; }
+  }
+}
+/** Unpacks the pictures of these packs beside the game. It costs no frame. Call it a moment before `wakeModels`. */
+export function stirModels(names: string[]): Promise<unknown> {
+  return Promise.all([...new Set(names.map((n) => packOf.get(n)!))].map((pack) => {
+    const s = swaps.get(pack); if (!s || s.awake || s.ready) return null;
+    return (s.next ??= unpackPair(pack, s).then((list) => { s.next = null; if (swaps.get(pack) === s && !s.awake) s.ready = list; else list.forEach((b) => b.close()); }, () => { s.next = null; s.awake = true; })); // a broken file: gray is better than asking in every frame
+  }));
+}
+/** Puts the pictures back, inside one frame. `upload` sends one to the card at once. False while they are not unpacked yet: ask again in the next frame. */
+export function wakeModels(names: string[], upload: (t: Texture) => void): boolean {
+  let all = true;
+  for (const pack of new Set(names.map((n) => packOf.get(n)!))) {
+    const s = swaps.get(pack), t = sources.get(pack); if (!s || s.awake || !t) continue;
+    if (!s.ready) { all = false; void stirModels(names); continue; }
+    [t.color, t.relief].forEach((x, i) => { x.dispose(); (x.image as ImageBitmap).close?.(); x.image = s.ready![i]; x.needsUpdate = true; upload(x); }); s.ready = null; s.awake = true;
+  }
+  return all;
+}
+const unpackPair = (pack: string, s: Swap) => Promise.all([unpackPicture(s.files[0]), unpackPicture(s.files[1], !!PACKS[pack].light && s.tier === "mid")]);
+/** Stands in for a picture that is away: gray, or a flat relief. */
+function blank(color: boolean): ImageBitmap { const c = new OffscreenCanvas(4, 4), g = c.getContext("2d")!; g.fillStyle = color ? "#8a8070" : "#8080ff"; g.fillRect(0, 0, 4, 4); return c.transferToImageBitmap(); }
 
 /** 0 stands on its feet, 1 flies: the legs swing in and the feet slide up. */
 export function foldLegs(rocketCopy: Object3D, fold: number): void {
@@ -199,9 +234,9 @@ function need(name: string): Loaded {
 }
 
 async function loadPack(pack: string, tier: Tier): Promise<void> {
-  const def = PACKS[pack], small = tier === "low" ? "-s" : "";
-  const [data, color, relief] = await Promise.all([
-    fetch(fileUrl(`${pack}.bin`)).then(unpack), loadTexture(`${pack}-color${small}.webp`, tier), loadTexture(`${pack}-relief${small}.webp`, tier, def.light && tier === "mid"),
+  const def = PACKS[pack], small = tier === "low" ? "-s" : "", pictures = [`${pack}-color${small}.webp`, `${pack}-relief${small}.webp`];
+  const [data, color, relief] = def.swaps ? await loadSwapping(pack, pictures, tier) : await Promise.all([
+    fetch(fileUrl(`${pack}.bin`)).then(unpack), loadTexture(pictures[0], tier), loadTexture(pictures[1], tier, def.light && tier === "mid"),
   ]);
   color.colorSpace = SRGBColorSpace;
   readMeshes(data, pack);
@@ -214,12 +249,23 @@ async function unpack(r: Response): Promise<ArrayBuffer> {
   return new Response(r.body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
 }
 
-async function loadTexture(file: string, tier: Tier, half = false): Promise<Texture> {
+async function loadSwapping(pack: string, pictures: string[], tier: Tier): Promise<[ArrayBuffer, Texture, Texture]> {
+  const awake = PACKS[pack].swaps === "awake", [data, ...files] = await Promise.all([fetch(fileUrl(`${pack}.bin`)).then(unpack), ...pictures.map(download)]) as [ArrayBuffer, Blob, Blob], s: Swap = { files, tier, awake, next: null, ready: null }; swaps.set(pack, s);
+  const [a, b] = awake ? await unpackPair(pack, s) : [blank(true), blank(false)]; return [data, textureOf(a, tier), textureOf(b, tier)];
+}
+async function download(file: string): Promise<Blob> {
   const r = await fetch(fileUrl(file));
   if (!r.ok) throw new Error(`${r.url} ${r.status}`);
+  return r.blob();
+}
+async function unpackPicture(file: Blob, half = false): Promise<ImageBitmap> {
   // The alpha is gloss, not transparency, so the colour must not be multiplied by it.
-  const plain = { premultiplyAlpha: "none", colorSpaceConversion: "none" } as const; let image = await createImageBitmap(await r.blob(), plain);
+  const plain = { premultiplyAlpha: "none", colorSpaceConversion: "none" } as const; let image = await createImageBitmap(file, plain);
   if (half) { const whole = image; image = await createImageBitmap(whole, { ...plain, resizeWidth: whole.width / 2, resizeHeight: whole.height / 2, resizeQuality: "high" }); whole.close(); }
+  return image;
+}
+const loadTexture = async (file: string, tier: Tier, half = false): Promise<Texture> => textureOf(await unpackPicture(await download(file), half), tier);
+function textureOf(image: ImageBitmap, tier: Tier): Texture {
   const t = new Texture(image);
   t.flipY = false; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter;
   t.anisotropy = tier === "high" ? 8 : tier === "mid" ? 4 : 2; t.needsUpdate = true;

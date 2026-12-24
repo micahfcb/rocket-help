@@ -20,7 +20,7 @@ export function createChildren(place: PlaceDef, square: Square | null = null): {
   const m = new Matrix4(), q = new Quaternion(), side = new Vector3(), to = new Vector3(), p = new Vector3(), one = new Vector3(), gone = new Matrix4().makeScale(0, 0, 0), c = new Color();
   const matrix = (i: number) => m.compose(at[i], q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i])), one.setScalar(SIZE));
   const turn = (i: number) => q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i]));
-  const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3, ...(cold ? { scarf: SCARVES[i % 3] } : {}) }))); group.add(kids.root);
+  const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3, ...(cold ? { scarf: SCARVES[i % 3] } : {}), ...(has("leafhat") ? { hat: i % 4 !== 3 } : {}) }))); group.add(kids.root);
   const boxes: InstancedMesh[] = many("present0", place.kids.length); for (const b of boxes) { b.frustumCulled = false; group.add(b); place.kids.forEach((_, i) => { b.setMatrixAt(i, gone); b.setColorAt(i, c.set(WRAPS[i % WRAPS.length])); }); }
   const got = new Float32Array(place.kids.length), home = up.map((u) => u.clone()), goal = square && up.map((_, i) => new Vector3(...square.at(...GATHER[i % GATHER.length]))); let near = 0;
   /** They run together for the last picture, 0 to 1, in small hops. */

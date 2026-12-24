@@ -71,6 +71,7 @@ export const egg: BossRules = {
   size: [1.9, 2.5],
   introTime: 4.6,
   outTime: 5,
+  serve: 1,
   openAct: "open",
   signActs: ["sign"],
 

@@ -96,6 +96,6 @@ export const SCENES: Record<string, () => Scene> = {
   "no cave": () => once({ e: "refill", full: false }, () => {}, 9),
   "a level that is lost": () => level("masher", 2, 150),
   "whole level, by a scripted player": () => level(),
-  "hose: its acts": () => acts("ess", HOSE), "teeth: its acts": () => acts("teeth", TEETH),
+  "hose: its acts": () => acts("hose", HOSE), "teeth: its acts": () => acts("teeth", TEETH),
   "ice: whole level": () => level("strong", 1, 200, "ice"), "red: whole level": () => level("strong", 1, 200, "red"),
 };

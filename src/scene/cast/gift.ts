@@ -4,7 +4,7 @@
  *
  * Ribbon and paper are strips. art/gift.py stores every moment as angles along a strip. They are blended here, so nothing gets longer while it rolls.
  */
-import { AdditiveBlending, BufferAttribute, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Object3D } from "three";
+import { AdditiveBlending, BufferAttribute, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, Quaternion, ShaderMaterial, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Object3D } from "three";
 import { GLOBE_R } from "../../contract.ts";
 import { changedMaterial, geometryOf, model } from "../models.ts";
 
@@ -36,15 +36,18 @@ function strips(name: string, first: number, count: number) {
   const at = geometryOf(`${name}.at`).attributes, way = geometryOf(`${name}.way`).attributes.position, moves = geometryOf("gift.moves").attributes;
   const place = new Float32Array(source.attributes.position.array), position = new BufferAttribute(new Float32Array(n * 3), 3), normal = new BufferAttribute(new Float32Array(n * 3), 3), e = LEAN.elements;
   const line = new Float32Array(count * (SEG + 1) * 2), flat = new Float32Array(count), yaw = new Float32Array(count);
-  const uniforms = { uWet: { value: 0 }, uPaper: { value: name === "giftpaper" ? 1 : 0 } };
+  const uniforms = { uWet: { value: 0 }, uPaper: { value: name === "giftpaper" ? 1 : 0 }, uHole: { value: 0 } };
   const material = changedMaterial(name, {
     name: "gift cloth",
     change(s) {
       Object.assign(s.uniforms, uniforms);
-      s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform float uWet; uniform float uPaper;\nvoid main() {").replace("float lamp = vFlag.y;", `float lamp = vFlag.y;
+      s.vertexShader = s.vertexShader.replace("void main() {", "varying vec2 vGift;\nvoid main() { vGift = position.xz;");
+      s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform float uWet; uniform float uPaper; uniform float uHole; varying vec2 vGift;\nvoid main() { if (uHole > .5 && distance(vGift, vec2(.09, .06)) < 2.25) discard; // nothing lies over the round gate\n").replace("float lamp = vFlag.y;", `float lamp = vFlag.y;
         // The back of the paper has no print. Rain makes the paper dark from many small spots.
-        if (!gl_FrontFacing && uPaper > .5) { float grey = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = vec3(.62, .50, .33) * (.45 + .8 * grey); }
-        if (uWet > 0.) { vec4 n = texture2D(uNoise, vMapUv * 4.); float soak = smoothstep(.0, .25, uWet * 1.3 - (n.r * .7 + n.g * .5) * .9); diffuseColor.rgb *= mix(vec3(1.), vec3(.40, .34, .30), soak); }`);
+        if (!gl_FrontFacing && uPaper > .5) { float grey = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = vec3(.74, .61, .42) * (.55 + .8 * grey); }
+        // Light comes through the cloth, so the inside of a loop stays red.
+        if (!gl_FrontFacing && uPaper < .5) diffuseColor.rgb *= vec3(1.7, 1.35, 1.2);
+        if (uWet > 0.) { vec4 n = texture2D(uNoise, vMapUv * 4.); float soak = smoothstep(.0, .25, uWet * 1.3 - (n.r * .7 + n.g * .5) * .9); diffuseColor.rgb *= mix(vec3(1.), vec3(.56, .47, .39), soak); }`);
     },
   });
   material.side = DoubleSide;
@@ -78,12 +81,14 @@ function strips(name: string, first: number, count: number) {
   return { mesh, pose, uniforms, dispose() { geometry.dispose(); material.dispose(); } };
 }
 
-/** Warm light that stands over the open gate, brightest at its foot. */
-function shaft(): Mesh<CylinderGeometry, MeshBasicMaterial> {
-  const g = new CylinderGeometry(3.1, 2.2, 7, 28, 3, true).translate(0, 4.4, 0), y = g.attributes.position, c = new Float32Array(y.count * 3);
-  for (let i = 0; i < y.count; i++) { const k = (1 - (y.getY(i) - 0.9) / 7) ** 2; c.set([k, k * 0.62, k * 0.26], i * 3); }
-  g.setAttribute("color", new BufferAttribute(c, 3)); g.applyMatrix4(LEAN);
-  return new Mesh(g, new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, side: DoubleSide, opacity: 0 }));
+/** Warm light that stands over the open gate, brightest at its foot, with soft sides. */
+function shaft(): Mesh<CylinderGeometry, ShaderMaterial> {
+  const g = new CylinderGeometry(3.0, 2.1, 7, 28, 1, true).translate(0, 4.3, 0).applyMatrix4(LEAN);
+  return new Mesh(g, new ShaderMaterial({
+    uniforms: { uLight: { value: 0 } }, blending: AdditiveBlending, transparent: true, depthWrite: false, side: DoubleSide,
+    vertexShader: "varying float vUp; varying vec3 vN, vE; void main() { vUp = uv.y; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vE = p.xyz; gl_Position = projectionMatrix * p; }",
+    fragmentShader: "varying float vUp; varying vec3 vN, vE; uniform float uLight; void main() { float face = abs(dot(normalize(vN), normalize(vE))), k = pow(1. - vUp, 1.6) * face * face * uLight; gl_FragColor = vec4(vec3(1., .66, .30) * k, 1.); }",
+  }));
 }
 
 export function createGift(): Gift {
@@ -96,6 +101,7 @@ export function createGift(): Gift {
   const bone = (n: string) => box.getObjectByName(n)!, sides = [0, 1, 2, 3].map((i) => bone(`side${i}`)), lid = bone("lid");
   const rest = (o: Object3D) => o.userData.rest as { position: Vector3; quaternion: Quaternion }, q = new Quaternion(), v = new Vector3(), axis = new Vector3();
 
+  // The sides of the box press the paper into the moss: see `pose`.
   // How far a side can fall until its edge lies on the moss.
   const reach = [DEPTH - 0.2, 4.4, DEPTH - 0.2, 4.4], falls = reach.map((half, i) => {
     const x = [0, 1, 0, -1][i], z = [1, 0, -1, 0][i];
@@ -117,6 +123,8 @@ export function createGift(): Gift {
       const a = falls[i] * (t < 1 ? t * t * (0.35 + 0.65 * t) : 1 - 0.09 * Math.sin(hit * Math.PI) * (1 - hit * 0.5));
       s.quaternion.copy(rest(s).quaternion).multiply(q.setFromAxisAngle(axis.set(1, 0, 0), a + shake * (i % 2 ? 1 : -1)));
     });
+    // The falling sides press the moss down.
+    moss.position.y = -1.15 * ease(part(u, 0.2, 0.7)); moss.visible = u < 0.7;
     // The lid flies up and back, turns over, and lies there like a tray.
     const f = part(u, 0.12, 0.78), hit = part(u, 0.78, 1), r = 12.6 * f, end = land(0, -12.6) + 0.72;
     v.set(0.6 * f, (TOP - 0.8) * (1 - f * f) + end * f * f + 4.6 * Math.sin(Math.PI * f) * (1 - f * 0.4) + 0.35 * Math.abs(Math.sin(hit * Math.PI * 2)) * (1 - hit) + (u < 0.12 ? shake * 4 : 0), -r);
@@ -127,7 +135,7 @@ export function createGift(): Gift {
   const pose = (p: Partial<GiftPose>) => {
     if (p.ribbon !== undefined && p.ribbon !== now.ribbon) { now.ribbon = p.ribbon; ribbon.pose(clamp(p.ribbon)); poseKnot(clamp(p.ribbon)); }
     if (p.paper !== undefined && p.paper !== now.paper) { now.paper = p.paper; paper.pose(clamp(p.paper)); paper.uniforms.uWet.value = ease(part(p.paper, 0, 0.38)); }
-    if (p.box !== undefined && p.box !== now.box) { now.box = p.box; poseBox(clamp(p.box)); gate.visible = p.box > 0; light.material.opacity = 0.42 * ease(part(p.box, 0.3, 0.75)); light.visible = p.box > 0.3; }
+    if (p.box !== undefined && p.box !== now.box) { now.box = p.box; paper.uniforms.uHole.value = p.box > 0.3 ? 1 : 0; poseBox(clamp(p.box)); gate.visible = p.box > 0; light.material.uniforms.uLight.value = 0.30 * ease(part(p.box, 0.3, 0.75)); light.visible = p.box > 0.3; paper.mesh.position.y = -1.0 * ease(part(p.box, 0.45, 0.68)); }
   };
   pose({ ribbon: 0, paper: 0, box: 0 });
   return { root, pose, dispose() { ribbon.dispose(); paper.dispose(); light.geometry.dispose(); light.material.dispose(); root.clear(); } };

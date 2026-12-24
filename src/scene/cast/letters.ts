@@ -110,7 +110,7 @@ export function createLetters(): LettersActor {
     if (s.act === "idle") cue.turn++; if (s.act === "intro") cue.turn = 2; // the first pause shows the boxer
     if (s.act === "hurt") for (let i = 0; i < 3; i++) nose[i].v += [2, 9, 3][i] * (s.stage === 1 ? 1 : 0.3);
     act = s.act; landed = struck = false; tugs = 0; if (act !== "slash") cue.lock = -1;
-    if (act === "slash") cue.blind = (s.v.shutL ?? 0) + (s.v.shutR ?? 0) >= (s.stage === 0 ? 1 : 2);
+    if (act === "slash") cue.blind = (s.v.shutL ?? 0) + (s.v.shutR ?? 0) >= 1;
     if (act === "hurt") { // Sparks and splinters where the stalk was cut.
       const x = s.pos[0] + (s.stage === 1 ? xs[1] : s.stage === 2 ? xs[3] : xs[0]), y = s.pos[1] + 2.7, z = s.pos[2] + 1.3; for (let i = 0; i < 14; i++) { const k = i * 0.45; bits.crumb(x, y, z, Math.cos(k) * 5, Math.sin(k) * 5 + 2, 2 + 3 * hash(i), 0.06 + 0.1 * hash(i + 5)); }
       for (let i = 0; i < 4; i++) bits.puff(x, y, z, (i - 1.5) * 2.4, 1, 1, 1.3, 0.5, 1);
@@ -131,7 +131,7 @@ export function createLetters(): LettersActor {
     for (let i = 0; i < 4; i++) { const to = rowX(order, i), old = s.act === "shuffle" || over ? rowX(was, i) : to; xs[i] = old + (to - old) * k; cue.go[i] = to - old; slots[((k < 0.5 ? old : to) + 3) / 2] = i; }
 
     cue.t = s.t; cue.len = Math.max(0.05, s.len); cue.clock = clock; cue.stage = s.stage; cue.loose = loose; if (side) cue.side = side; cue.raise = raise.to(side, 0.07, dt);
-    if (s.act === "sign") { cue.lock = f.locked ? Math.max(0, cue.lock) + dt : -1; cue.blind = f.shutL + f.shutR >= (s.stage === 0 ? 1 : 2); }
+    if (s.act === "sign") { cue.lock = f.locked ? Math.max(0, cue.lock) + dt : -1; cue.blind = f.shutL + f.shutR >= 1; }
     cue.wetL = f.eyeL ?? 0; cue.wetR = f.eyeR ?? 0; cue.shutL = f.shutL ?? 0; cue.shutR = f.shutR ?? 0; cue.fake = (f.fake ?? 0) > 0; cue.angry = (f.angry ?? 0) > 0; cue.umbrella = f.umbrella ?? 0; cue.react = f.react ?? 0; cue.wrong = f.wrong ?? 0;
     poseAct(goal, s.act, cue); blendPose(now, from, goal, first ? 1 : smooth(s.t / intoTime(s.act))); const p = now;
     body.position.set(s.pos[0], s.pos[1], s.pos[2]);

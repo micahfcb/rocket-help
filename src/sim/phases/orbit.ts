@@ -3,7 +3,7 @@ import type { Input, V3 } from "../../contract.ts";
 import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { REACH, burnRadius } from "../tuning.ts";
 import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fly.ts";
-import { byHand, fireAt, stopBefore } from "../goal.ts";
+import { byHand, fireAt, iceFor, stopBefore } from "../goal.ts";
 import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import type { Ground } from "../spray.ts";
@@ -40,6 +40,8 @@ export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number)
 const MOUTH_R = 4;
 /** Where the player wants to go: under the finger, or to the tapped goal. */
 export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null {
+  const ice = iceFor(w, input);
+  if (ice && (!byHand(input) || (input.at && fireAt(w.s, input.at)))) return { pos: ice, stop: REACH - 0.3 };
   const g = w.s.goal, gate = w.rules.def.opening.gate, way = w.s.opening;
   // The way in through a mouth, held or tapped: the rocket waits before it, and does not fly over the head.
   if (gate && way && w.s.phase === "planet" && (input.at ? dist(input.at, way.pos) < MOUTH_R : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };

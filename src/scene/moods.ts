@@ -108,7 +108,12 @@ export const GREEN_MOODS: Record<MoodName, Mood> = {
     shade: "#ecfaf6", light: "#fffaf0", grade: [1.06, 1.1, 0.26, 1.04], nebula: "#cfe4dc", nebulaPower: 0.3, dust: 0.5, dustColor: "#fff6dc", glow: 0.13,
   },
   inside: { ...MOODS.inside, sky: "#d8c08a", bounce: "#5a7a4a", rim: "#ffd890", haze: "#3a3a1c", hazeSun: "#3a3a1c", dustColor: "#ffe0a0" },
-  boss: { ...MOODS.boss, sun: "#ffe0b0", sky: "#8ac0a8", bounce: "#4a7a4a", rim: "#d8ffd0", haze: "#1c4038", hazeSun: "#5a7a50", nebula: "#a0d8c0" },
+  // The sun has come through: high over the garden it is a clear pearl morning.
+  boss: {
+    sun: "#ffe8c4", sunPower: 4.4, sunFrom: [-0.62, 0.50, 0.60], sky: "#bfe0d8", skyPower: 1.0, bounce: "#7fa860", bouncePower: 0.55,
+    rim: "#fff4d8", rimPower: 1.5, haze: "#7fb4a8", hazePower: 0.62, hazeSun: "#e8dcb0", hazeSunPower: 0.7, fog: [0.010, 24, 0.55],
+    shade: "#ecfaf6", light: "#fffaf0", grade: [1.08, 1.1, 0.32, 1.04], nebula: "#c4e8dc", nebulaPower: 2.6, dust: 0.35, dustColor: "#fff6dc", glow: 0.13,
+  },
   // The lanterns are lit: a clear blue green evening.
   party: {
     sun: "#ffb080", sunPower: 2.3, sunFrom: [-0.80, 0.46, 0.38], sky: "#6a94c8", skyPower: 0.85, bounce: "#3f6a4a", bouncePower: 0.45,

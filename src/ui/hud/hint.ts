@@ -1,10 +1,10 @@
 import type { Hint } from "../../contract.ts";
 
 type Move = "hold" | "tap" | "lift" | "point";
-/** "sign" is the sign at the edge of the picture, "flame" a fire on the ground, "present" one to fetch, "melt" the fire button, "ice" the place that flame opens. */
-export type Pointing = Hint | "sign" | "flame" | "present" | "melt" | "eyes" | "ice";
+/** "sign" is the sign at the edge of the picture, "flame" a fire on the ground, "present" one to fetch, "melt" the fire button, "ice" the place that flame opens, "calm" to let go of the water. */
+export type Pointing = Hint | "sign" | "flame" | "present" | "melt" | "eyes" | "ice" | "calm";
 const MOVES: Record<Pointing, Move> = {
-  steer: "hold", dodge: "tap", flame: "tap", present: "tap", melt: "hold", eyes: "hold", ice: "tap", launch: "hold", water: "hold", refill: "lift", slot: "tap",
+  steer: "hold", dodge: "tap", flame: "tap", present: "tap", melt: "hold", eyes: "hold", calm: "lift", ice: "tap", launch: "hold", water: "hold", refill: "lift", slot: "tap",
   root: "point", smoke: "tap", goIn: "tap", pickup: "tap", give: "tap", sign: "tap",
 };
 

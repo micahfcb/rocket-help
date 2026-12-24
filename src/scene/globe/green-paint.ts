@@ -74,22 +74,22 @@ void main() {
   Land l = landAt(vP); float far = fbm3(vP * .27 + 21.), patches = fbm3(vP * .55 + 33.), grain = shNoise(vP * 15.) * .6 + shNoise(vP * 8.) * .4;
   // Deep between the cushions, juicy on their sides, yellow green where the light goes through the tips.
   vec3 deep = mix(vec3(.018, .066, .030), vec3(.014, .070, .048), smoothstep(.4, .7, far)), mid = mix(vec3(.082, .230, .044), vec3(.045, .215, .092), smoothstep(.40, .68, far)), tip = mix(vec3(.36, .50, .070), vec3(.20, .46, .150), smoothstep(.45, .7, far));
-  float lift = l.high * .72 + grain * .20 + (l.big.y - .5) * .22 + (l.mid.y - .5) * .16;
-  vec3 c = mix(deep, mid, smoothstep(.06, .46, lift)); c = mix(c, tip, smoothstep(.44, .98, lift + (patches - .5) * .55)); c *= 1. - .34 * l.gap;
+  float lift = l.high * .60 + .06 + grain * .13 + (l.big.y - .5) * .20 + (l.mid.y - .5) * .09;
+  vec3 c = mix(deep, mid, smoothstep(.06, .46, lift)); c = mix(c, tip, smoothstep(.44, .98, lift + (patches - .5) * .55) * .72); c *= 1. - .26 * l.gap;
   // Some cushions are another kind of moss: silver mint, or rust brown gold where it bloomed.
-  c = mix(c, vec3(.30, .42, .27) * (.55 + .75 * l.high) * (.8 + .4 * grain), step(.90, l.big.y) * smoothstep(.10, .30, l.big.x) * .6); c = mix(c, vec3(.40, .30, .070) * (.5 + .8 * l.high), step(.95, l.mid.y) * smoothstep(.2, .5, l.mid.x) * .4);
-  if (l.carpet > .01) { vec3 k = clovers(vP, u, .42); vec3 leaf = mix(vec3(.050, .20, .065), vec3(.15, .40, .11), k.y) * (.75 + .5 * grain) + vec3(.16, .22, .12) * k.z; c = mix(c, mix(vec3(.018, .080, .032), leaf, k.x), l.carpet); }
+  c = mix(c, vec3(.30, .42, .27) * (.55 + .75 * l.high) * (.8 + .4 * grain), step(.90, l.big.y) * smoothstep(.10, .30, l.big.x) * .36); c = mix(c, vec3(.40, .30, .070) * (.5 + .8 * l.high), step(.95, l.mid.y) * smoothstep(.2, .5, l.mid.x) * .4);
+  if (l.carpet > .01) { vec3 k = clovers(vP, u, .42); vec3 leaf = mix(vec3(.050, .20, .065), vec3(.15, .40, .11), k.y) * (.75 + .5 * grain) + vec3(.09, .14, .07) * k.z; c = mix(c, mix(vec3(.018, .080, .032), leaf, k.x), l.carpet); }
   // White blossoms, far away only light dots.
-  c = mix(c, vec3(.88, .90, .78), smoothstep(.88, .93, shNoise(vP * 10.)) * smoothstep(.50, .62, patches) * (1. - l.path) * .85);
+  c = mix(c, vec3(.88, .90, .78), smoothstep(.88, .93, shNoise(vP * 10.)) * smoothstep(.56, .66, patches) * (1. - l.path) * .8);
   // Stepping stones: pale, blue gray and worn, with moss in the gaps.
   vec3 stone = mix(vec3(.30, .35, .35), vec3(.52, .53, .46), l.slab.y) * (.78 + .34 * grain) * mix(.72, 1., smoothstep(.12, .45, l.slab.x)); stone = mix(stone, vec3(.10, .24, .07), smoothstep(.56, .74, fbm3(vP * 2.4 + 5.)) * .6);
   c = mix(c, mix(vec3(.060, .110, .038), vec3(.105, .135, .050), grain) * 1.25, l.path * .9); c = mix(c, stone, l.stone);
   c = mix(c, mix(vec3(.075, .085, .050), vec3(.26, .25, .17), grain), l.shore);
   // Wet earth around a puddle, dark ground under it.
-  float rim = smoothstep(.55, .10, poolAt(u)); c = mix(c, c * .55, rim * (1. - l.wet)); c = mix(c, vec3(.030, .050, .036), l.wet);
+  float rim = smoothstep(.62, .16, poolAt(u) + (grain - .5) * .22); c = mix(c, vec3(.020, .034, .018) + c * .12, rim * .92 * (1. - l.wet)); c = mix(c, vec3(.030, .050, .036), l.wet);
   // Confetti, near the houses and the present.
   float party = 1. - smoothstep(.30, .72, distance(u, uCave.xyz)); for (int i = 0; i < 8; i++) if (uYards[i].w > 0.) party = max(party, 1. - smoothstep(.10, .34, distance(u, uYards[i].xyz)));
-  vec3 q = vP / .30, id = floor(q), off = fract(q) - .5 - (vec3(shHash(id), shHash(id + 11.), shHash(id + 23.)) - .5) * .5; float pick = shHash(id + 41.), dot1 = smoothstep(.15, .10, max(length(off - u * dot(off, u)), abs(dot(off, u)) * .5)) * step(pick, .20 * party);
+  vec3 q = vP / .30, id = floor(q), off = fract(q) - .5 - (vec3(shHash(id), shHash(id + 11.), shHash(id + 23.)) - .5) * .5; float pick = shHash(id + 41.), dot1 = smoothstep(.15, .10, max(length(off - u * dot(off, u)), abs(dot(off, u)) * .5)) * step(pick, .12 * party);
   float hue = shHash(id + 57.); c = mix(c, hue < .4 ? vec3(.86, .56, .10) : hue < .72 ? vec3(.86, .84, .72) : vec3(.12, .56, .52), dot1 * (1. - l.wet) * .9);
   c *= .90 + .22 * smoothstep(-.3, 2.5, vInfo.w); gl_FragColor = vec4(c, vInfo.x);
 #endif

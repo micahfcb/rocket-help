@@ -24,17 +24,19 @@ FILES = {
     "plate": (360, 80, "part"), "strip": (330, 80, "part"),
     "port": (420, 66, "part", 900, 62), "switch-on": (150, 80, "part", 300, 76), "switch-off": (150, 80, "part", 300, 76),
     **{f"rocket{i}": (300, 74, "plain", 420, 74) for i in range(1, 6)},
-    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house")},
+    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house", "red-house")},
     "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
     **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
-    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "ess", "teeth")},
+    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose", "teeth")},
     "glove": (130, 78, "part", 256, 76), "pointer": (156, 74, "part", 310, 72),
-    "nebula": (760, 74, "plain"), "stars": (512, 60, "plain"), "sun": (520, 66, "plain"),
+    "nebula": (760, 74, "plain"), "stars": (512, 60, "plain"), "sun": (400, 58, "plain", 640, 60),
     "caustic": (128, 46, "plain"),
     "flame-strip": (720, 60, "plain", 1300, 56),
     **{f"try-{n}": (240, 62, "round", 480, 56) for n in ("spray", "spray-low", "lake", "bonk", "throw")}, **{f"do-{n}": (240, 62, "round", 480, 56) for n in ("climb", "cave", "give")},
     # The same steps on the ice planet.
-    **{f"ice-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-eyes", "try-cut", "do-climb", "do-chunk", "do-melt", "do-cave", "do-flood", "do-give")},
+    **{f"ice-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-eyes", "try-cut", "do-climb", "do-chunk", "do-melt", "do-cave", "do-flood", "do-wash", "do-wash-low", "do-give")},
+    # And on the red one.
+    **{f"red-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-meet", "try-horn", "do-climb", "do-puff", "do-breath", "do-breath-low", "do-cave", "do-gate", "do-wash", "do-wash-low", "do-calm", "do-calm-low", "do-give")},
     "title": (800, 72, "part", 1600, 66), "title-fire": (330, 40, "light"),
 }
 
@@ -80,7 +82,7 @@ def thing(im):
 
 
 def planet_spec(name):
-    return (260, 64, "plain", 560, 60) if name.endswith("dark") else (380, 62, "plain", 820, 56)
+    return (250, 56, "plain", 560, 60) if name.endswith("dark") else (380, 62, "plain", 820, 56)
 
 
 def off(im):
@@ -139,10 +141,10 @@ if __name__ == "__main__":
         f = os.path.join(work, name + ".png")
         if os.path.exists(f):
             off(Image.open(f).convert("RGBA").resize((120, 120), Image.LANCZOS)).save(os.path.join(OUT, name + "-off.webp"), "WEBP", quality=70, method=6)
-    tries = [n for n in FILES if n.startswith(("try-", "do-", "ice-try", "ice-do"))]
+    tries = [n for n in FILES if n.startswith(("try-", "do-", "ice-try", "ice-do", "red-try", "red-do"))]
     if names == ["scene"]:
         names = []
-        FILES = {n: FILES[n] for n in tries + ["boss-egg", "boss-letters", "kid"]}
+        FILES = {n: FILES[n] for n in tries + ["boss-egg", "boss-letters", "boss-unicorn", "kid"]}
     planets = [f[:-4] for f in sorted(os.listdir(work)) if f.endswith(("-saved.png", "-burning.png", "-dark.png"))]
     total = [0, 0]
     for name in names or [n for n in FILES if os.path.exists(os.path.join(work, n + ".png"))] + planets:

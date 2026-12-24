@@ -239,26 +239,28 @@ def gift_paper(st):
         o = [(x, D, 0, 1) for x in np.linspace(-W + .30, W - .30, n)] + [(W - .30 + .30 * math.sin(a), D - .30 + .30 * math.cos(a), math.sin(a) * 1.12, math.cos(a) * 1.12) for a in np.radians([22.5, 45, 67.5])] + [(W, z, 1, 0) for z in np.linspace(D - .30, -D + .30, n)] + [(W - .30 + .30 * math.sin(a), -D + .30 + .30 * math.cos(a), math.sin(a) * 1.12, math.cos(a) * 1.12) for a in np.radians([112.5, 135, 157.5])] + [(W - .30, -D, 0, -1)]
         o = np.array(o) * (cx, cz, cx, cz) if cx < 0 else np.array(o); s = Strip([(0, y) for y in np.linspace(wall_y, .20, 120)], 0, 1, layer=1); rows = 17; T = np.linspace(0, 1, rows + 1); c = len(o); q = dict(x=np.tile(o[:, 0], rows + 1), z=np.tile(o[:, 1], rows + 1), dx=np.tile(o[:, 2], rows + 1), dz=np.tile(o[:, 3], rows + 1), t=np.repeat(T, c), flap=np.zeros(c * (rows + 1)))
         y = wall_y + (.20 - wall_y) * q["t"]; flatv = np.stack([q["x"], y, q["z"]], 1); q["lift"] = ((swell(flatv, W, D, -.6, BODY + .4, .12, .11) - flatv) * np.stack([q["dx"], 0 * y, q["dz"]], 1)).sum(1) + .01
-        path = [(0, wall_y), (0, 1.45), (.12, 1.22), (.45, 1.02), (1.1, .55), (2.0, .12), (2.8, -.30), (9.0, -4.4)]; slide(s, .42 + .10 * i, .92 + .08 * i, path, 2, 3.20, fold=1.35, wave=1.15, seed=i * 2.0); light(st, s, q, grid(rows, c - 1, False), "paper", .20, .34, (0, 0, 0)); 
+        path = [(0, wall_y), (0, 1.15), (.15, .92), (.5, .70), (1.1, .34), (2.0, -.06), (2.8, -.46), (9.0, -4.5)]; slide(s, .42 + .10 * i, .92 + .08 * i, path, 2, 3.62, fold=1.35, wave=1.15, seed=i * 2.0); light(st, s, q, grid(rows, c - 1, False), "paper", .20, .34, (0, 0, 0)); 
     # The paper of the lid tears in the middle, and each half slides off to its side with its flaps.
     hw, hd = W + OUT, D + OUT; rows = [(y, 0) for y in np.linspace(LID, TOP - .10, 46)] + [(TOP - .10 + .10 * math.sin(a), -.10 + .10 * math.cos(a)) for a in np.linspace(.2, math.pi / 2, 7)]
     g = carton(hw, hd, .14, rows, 110, 8, cap=tuple(np.linspace(.985, .03, 70))); g = Geo(swell(g.v, hw, hd, LID - .3, TOP, .05, .08), g.f); v = g.v; st.hi(lean(push(g, creases(v + 20, 5) + torn(v[:, 0], v[:, 2] + v[:, 1], 1) * (np.abs(v[:, 0]) < .4))), "paper"); inner = carton(hw - .05, hd - .05, .14, [(LID, 0), (LID + .35, 0)], 60, 8).flip(); st.hi(lean(inner), "paper")
     away_from(st, 2, (0, 14, 0))
     for i, way in enumerate((90, 270)):
-        L = hw + (TOP - LID); line = fillet([(0, TOP), (hw, TOP), (hw, LID)], .14, 10); s = Strip(resample(np.array(line), 400), way, hd, layer=1); s.L = float(s.L); edge = hw / s.L
+        L = hw + (TOP - LID); line = fillet([(0, TOP), (hw, TOP), (hw, LID)], .07, 8); s = Strip(resample(np.array(line), 400), way, hd, layer=1); s.L = float(s.L); edge = hw / s.L
         ts = np.concatenate([np.linspace(0, edge - .02, 13), [edge], np.linspace(edge + .02, 1, 5)]); cols = [(-1, 0), (-.5, 0), (0, 0), (.5, 0), (1, 0)]; q = {k: [] for k in ("x", "z", "dx", "dz", "t", "lift", "flap")}; faces = []; deep = TOP - LID
         def add(S, T, fl): p = s.params(S, T); p["flap"] = p["flap"] + fl; [q[k].extend(p[k]) for k in q]
         for t in ts:
             for c, _ in cols: add(c, t, 0.0)
-        faces += grid(len(ts) - 1, len(cols) - 1, False); n0 = len(ts) * len(cols); tf = ts[:14]; tf = np.append(tf[:-1], edge - .002)
+        faces += grid(len(ts) - 1, len(cols) - 1, False); n0 = len(ts) * len(cols); tf = ts[:14]; tf = np.append(tf[:-1], edge - .10 / s.L)
         for sg in (-1, 1):
             b0 = len(q["t"])
             for t in tf:
-                for fl in (0.0, .5 * deep, deep): add(sg, t, sg * fl)
+                for fl in (0.0, .5 * deep, deep):
+                    add(sg, t, sg * fl)
+                    if t == tf[-1]: q["x"][-1] += s.dir[0] * .10; q["z"][-1] += s.dir[1] * .10          # closes the corner, where the strip already bends
             faces += [tuple(i + b0 for i in (fq if sg > 0 else fq[::-1])) for fq in grid(len(tf) - 1, 2, False)]
         q = {k: np.array(v) for k, v in q.items()}; rest = pose(s, q, s.p, 0.0); sw = swell(rest, hw, hd, LID - .3, TOP, .05, .08) - rest; topy = q["flap"] == 0; q["lift"] = q["lift"] + np.where(topy, np.where(q["t"] < edge - .01, sw[:, 1], np.abs(sw[:, 0]) * np.sign(sw[:, 0] * (1 if way == 90 else -1))), 0) + .01
         ground_r = [hw + .25, hw + .7, hw + 1.6, hw + 3.0, hw + 9.0]; path = [(0, TOP), (hw - .1, TOP), (hw + .14, TOP - .15), (hw + .22, TOP - .8), (hw + .16, 2.2), (hw + .30, 1.45)] + [(r, float(land(math.sin(math.radians(way)) * r, 0)) + .42) for r in ground_r[1:]]
-        slide(s, .10 + .06 * i, .74 + .08 * i, path, 5, hw + TOP - 1.7, fold=1.5, wave=1.05, flap=True, seed=1 + i * 2.6); light(st, s, q, faces, "paper", .16, .40, (0, 14, 0))
+        slide(s, .10 + .06 * i, .74 + .08 * i, path, 5, hw + TOP - .15, fold=1.5, wave=1.05, flap=True, seed=1 + i * 2.6); light(st, s, q, faces, "paper", .16, .40, (0, 14, 0))
 
 
 # ------------------------------------------------------------------ the wooden box and the way in
@@ -319,10 +321,10 @@ def gift_moss(st):
         n, m = HI(d, 420, 30), HI(d, 70, 4); inner = ring(W - .22, D - .22, .6, 40, 12); i = np.linspace(0, len(inner), n, endpoint=False); inner = np.stack([np.interp(i, np.arange(len(inner) + 1), np.append(inner[:, k], inner[0, k])) for k in (0, 1)], 1); v = []
         for j in range(m + 1):
             k = j / m; a = np.arctan2(inner[:, 0], inner[:, 1]); wob = noise(np.stack([np.sin(a) * 2, np.cos(a) * 2, a * 0], 1), 1, 6); e = inner + unit(inner) * (2.7 * k + wob * .6 * k)[:, None]
-            h = (1.05 + .40 * wob + .25 * np.sin(a - .4)) * (1 - smoothstep(0, 1, k)) ** 1.15 - .45 * k ** 2; v += list(np.stack([e[:, 0], ground(e[:, 0], e[:, 1]) + h, e[:, 1]], 1))
+            bare = BALL[1] + np.sqrt(GLOBE ** 2 - (e[:, 0] - BALL[0]) ** 2 - (e[:, 1] - BALL[2]) ** 2); top = FOOT + .13 + .16 * wob; fall = (1 - smoothstep(0, 1, k)) ** 1.15; v += list(np.stack([e[:, 0], bare + np.maximum(top - bare, .2) * fall - .45 * k ** 2, e[:, 1]], 1))          # its inner edge follows the tilted box
         f = [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(m) for i in range(n)]; g = Geo(v, f, [(j * n, (j + 1) * n) for j in range(m)]); g = g if normals(g)[:, 1].mean() > 0 else g.flip()
         if d: p = g.v; g = push(g, np.abs(noise(p, .95, 3)) * .28 - .06 + np.abs(noise(p, 3.6, 4)) * .08 + noise(p, 11, 5) * .02)
-        return g
+        return lean(g)
     st.both(form, "moss", cage=.32, dens=.36)
 
 

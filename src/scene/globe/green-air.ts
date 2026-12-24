@@ -2,7 +2,7 @@
  * The sky of the green planet: a pearl morning after rain. The clouds open on one side, long rays come through, and a faint rainbow stands on the other side.
  * `PEARL` gives the sky for any direction without a texture read, so that puddles, lakes and wet moss mirror the same light.
  */
-import { BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector2 } from "three";
+import { BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector2, type Vector4 } from "three";
 import { GLOBE_R } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
 
@@ -53,6 +53,34 @@ export function createGreenAir(): Mesh<SphereGeometry, ShaderMaterial> {
         vec3 bow = vec3(smoothstep(-.1, .55, band) * smoothstep(1.25, .75, band), smoothstep(-.55, .15, band) * smoothstep(.85, .25, band), smoothstep(-1.2, -.55, band) * smoothstep(.25, -.35, band)) + vec3(.35, .0, .5) * smoothstep(-1.35, -1., band) * smoothstep(-.55, -.95, band);
         c += (bow * vec3(.21, .17, .21) + vec3(.030, .032, .030) * smoothstep(.0, -.05, r)) * (.55 + .45 * (1. - cloud)) * smoothstep(-.02, .10, e) * (1. - party);
         gl_FragColor = vec4(shadeGrade(c), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <dithering_fragment>
+      }`,
+  }));
+  m.renderOrder = -50; return m;
+}
+
+/** The same morning seen from above the clouds, behind the boss: pearl light over the edge of the planet `ball`, and clear deep blue green over it, so that beams stay easy to see. */
+export function createPearlAir(ball: Vector4): Mesh<SphereGeometry, ShaderMaterial> {
+  const m = new Mesh(new SphereGeometry(180, 24, 16), new ShaderMaterial({
+    uniforms: { ...look, uBig: { value: ball } }, side: BackSide, transparent: true, depthWrite: false, dithering: true,
+    vertexShader: "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
+    fragmentShader: `#define SHADE_FRAGMENT
+      #include <common>
+      #include <dithering_pars_fragment>
+      ${SHADE} varying vec3 vW; uniform vec4 uBig;
+      void main() {
+        vec3 to = uBig.xyz - cameraPosition, rd = normalize(vW - cameraPosition); float far = length(to), e = acos(clamp(dot(rd, to / far), -1., 1.)) - asin(min(uBig.w / far, 1.)), high = max(e, 0.); vec2 q = rd.xy / max(-rd.z, .05);
+        // The sun stands at the left, outside of the picture.
+        float warm = exp(-dot(q - vec2(-.95, .42), q - vec2(-.95, .42)) * 2.2);
+        vec3 c = mix(mix(vec3(.17, .40, .42), vec3(.52, .40, .24), warm), mix(vec3(.060, .26, .33), vec3(.20, .30, .29), warm), smoothstep(.0, .22, high)); c = mix(c, mix(vec3(.016, .105, .165), vec3(.07, .18, .22), warm), smoothstep(.14, .62, high));
+        // Thin banks of cloud lie along the edge.
+        vec4 a = texture2D(uNoise, vec2(q.x * .42 + uTime * .0010, high * 2.0)), b = texture2D(uNoise, vec2(q.x * 1.1 - uTime * .0016 + a.r * .3, high * 5.)); float cloud = smoothstep(.50, .80, a.r * .68 + b.r * .38) * smoothstep(.0, .05, high) * smoothstep(.50, .12, high);
+        c = mix(c, mix(vec3(.34, .50, .51), vec3(.66, .55, .42), warm), cloud * .55);
+        float turn = atan(q.x + 1.05, -(q.y - .60)); float ray = smoothstep(.50, .68, texture2D(uNoise, vec2(turn * .42 + uTime * .0018, .37)).r); c += vec3(1., .82, .55) * ray * warm * .22;
+        c += mix(vec3(.50, .66, .56), vec3(.95, .80, .50), warm) * exp(-high * high * 2600.) * .30;
+        gl_FragColor = vec4(shadeGrade(c * .82), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <dithering_fragment>

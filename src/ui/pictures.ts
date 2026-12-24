@@ -4,6 +4,9 @@ import { has, img } from "./img.ts";
 export const planet = (id: PlaceId, state: "dark" | "burning" | "saved"): string =>
   img(has(`${id}-${state}`) ? `${id}-${state}` : `${id}-dark`);
 
+/** The place of the level that is played now. The Hud keeps it, so that a screen over the level can match it. */
+export const level: { place: PlaceId } = { place: "pink" };
+
 export const rocketPicture = (n: RocketId): string => img(has(`rocket${n}`) ? `rocket${n}` : "rocket5");
 export const bossPicture = (id: BossId): string => img(`boss-${id}`);
 export const hasBoss = (id: BossId): boolean => has(`boss-${id}`);
@@ -16,19 +19,24 @@ export const stepPicture = (name: string, place: PlaceId): string => [`${place}-
 export const housePicture = (place: PlaceId): string => img(has(`${place}-house`) ? `${place}-house` : "house");
 
 /** What to try after a loss, in order. An action is a picture of the rocket doing it, made with the game's own scene. */
-const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut"] as const;
+const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut", "breath", "meet", "horn"] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Try = Found | "water" | Action;
 export const isAction = (t: Try): t is Action => (ACTIONS as readonly string[]).includes(t);
 export const TRY: Partial<Record<BossId, Try[]>> & { heat: Try[]; dry: Try[] } = {
   egg: ["bonk", "throw"],
   letters: ["eyes", "cut"],
-  unicorn: ["water"],
-  ess: ["ornament"],
+  unicorn: ["meet", "horn"],
+  hose: ["ornament"],
   teeth: ["land"],
   heat: ["spray"],
   dry: ["lake", "spray"],
 };
+
+/** The planet got too hot. Where an animal breathes, the picture shows when water works best. */
+export const heatTries = (place: PlaceId): Try[] => (place === "red" ? ["breath"] : TRY.heat);
+/** The name of the picture of an action. A second one with "-low" at the end makes it a film. */
+export const actionPicture = (of: Action, place: PlaceId): string => stepPicture(of === "give" || of === "breath" ? `do-${of}` : `try-${of}`, place);
 
 export const POWER_WORDS: Record<Power, string> = {
   tank: "More water", reach: "Longer spray", heart: "One more heart", slot: "Carry three", split: "Wide spray", magnet: "Pull things in",
@@ -36,6 +44,8 @@ export const POWER_WORDS: Record<Power, string> = {
 
 /** The pictures that only this level shows. */
 export const placePictures = (place: PlaceId, boss: BossId): string[] => [
-  ...["try-spray", "try-spray-low", "do-climb", "do-cave", "do-give", ...(place === "ice" ? ["do-chunk", "do-melt", "do-flood"] : [])].map((n) => stepPicture(n, place)),
+  ...["try-spray", "try-spray-low", "do-climb", "do-cave", "do-give"].map((n) => stepPicture(n, place)),
+  // What only one planet asks for.
+  ...["do-chunk", "do-melt", "do-flood", "do-wash", "do-wash-low", "do-puff", "do-breath", "do-breath-low", "do-gate", "do-calm", "do-calm-low"].map((n) => `${place}-${n}`).filter(has),
   ...(TRY[boss] ?? []).map((t) => (isAction(t) ? stepPicture(`try-${t}`, place) : t)), `boss-${boss}`,
 ];

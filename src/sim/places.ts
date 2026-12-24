@@ -29,7 +29,7 @@ export type PlaceRules = {
 };
 
 /** Order on the map. A place that is not finished keeps its stop there, but stays dark. */
-export const ORDER: PlaceId[] = ["pink", "ice", "red", "gift", "houses", "p6", "p7", "p8", "p9", "p10", "p11"];
+export const ORDER: PlaceId[] = ["pink", "ice", "red", "green", "orange", "p6", "p7", "p8", "p9", "p10", "p11"];
 
 const PLACES: Partial<Record<PlaceId, PlaceRules>> = {
   pink: pinkRules,
@@ -38,7 +38,7 @@ const PLACES: Partial<Record<PlaceId, PlaceRules>> = {
 };
 
 /** Published. To publish a place, add it here when its picture and its sound are ready too. */
-const OPEN = new Set<PlaceId>(["pink"]);
+const OPEN = new Set<PlaceId>(["pink", "ice"]);
 
 export const finished = (): PlaceId[] => ORDER.filter((id) => OPEN.has(id) && PLACES[id]);
 /** All places that have rules, also the ones that are not published. */

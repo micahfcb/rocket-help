@@ -21,6 +21,9 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
   const root = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null), deep = useRef<HTMLDivElement>(null), dust = useRef<HTMLDivElement>(null);
   /** `at` is the planet in the middle, also between two planets. */
   const pan = useRef({ at: first, goal: first, v: 0, finger: -1, x: 0, y: 0, moved: 0, drawn: -1 }).current;
+  /** Only the planets that show are loaded: the first play stays small. Once somebody looks around, one more on each side. */
+  const loaded = useRef(new Set<number>()).current, far = loaded.size && near !== first ? 2 : 1;
+  for (let i = near - far; i <= near + far; i++) loaded.add(i);
   const here = stops[near]!, clampTo = (i: number) => Math.max(0, Math.min(last, i));
   const pick = (i: number) => { pan.goal = clampTo(i); pan.v = 0; setNear(pan.goal); };
   const coming = (i: number) => stops[i]?.state === "dark" && !stops[i]!.locked;
@@ -86,7 +89,7 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
           <svg className="way" viewBox="0 0 100 100" aria-hidden="true">
             {stops.slice(1).map((s, i) => <path key={s.id} className={s.state === "dark" ? "" : "flown"} />)}
           </svg>
-          {stops.map((s, i) => <Planet key={s.id} stop={s} index={i} near={i === near} next={i === near + 1 && s.state === "burning"} coming={coming(i) && (i === near || i === open + 1)} onPick={() => { if (coming(i)) speak("Coming soon!", 1500); if (i === near) go(); else pick(i); }} moved={() => pan.moved > 3} />)}
+          {stops.map((s, i) => <Planet key={s.id} stop={s} index={i} near={i === near} next={i === near + 1 && s.state === "burning"} loaded={loaded.has(i)} coming={coming(i) && (i === near || i === open + 1)} onPick={() => { if (coming(i)) speak("Coming soon!", 1500); if (i === near) go(); else pick(i); }} moved={() => pan.moved > 3} />)}
           <img src={rocketPicture(rocket)} alt="" className={`parked ${here.state === "dark" ? "beside" : ""}`} />
         </div>
       </div>
@@ -100,7 +103,7 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
   );
 }
 
-function Planet({ stop, index, near, next, coming, onPick, moved }: { stop: MapStop; index: number; near: boolean; /** It waits, and can be played. */ next: boolean; coming: boolean; onPick(): void; moved(): boolean }) {
+function Planet({ stop, index, near, next, loaded, coming, onPick, moved }: { stop: MapStop; index: number; near: boolean; /** It waits, and can be played. */ next: boolean; loaded: boolean; coming: boolean; onPick(): void; moved(): boolean }) {
   return (
     <div className={`stop ${stop.state} ${near ? "near" : ""} ${next ? "next" : ""}`}>
       <Press label={`Planet ${index + 1}${coming ? ", coming soon" : ""}`} sound="tap" onPress={() => {
@@ -108,7 +111,7 @@ function Planet({ stop, index, near, next, coming, onPick, moved }: { stop: MapS
         if (stop.state === "dark") uiSound("blocked");
         onPick();
       }}>
-        <i className="air" /><img src={planet(stop.id, stop.state)} alt="" />
+        <i className="air" />{loaded && <img src={planet(stop.id, stop.state)} alt="" />}
       </Press>
       {coming && <span className="soon" aria-hidden="true"><span className="name-plate">Coming soon</span></span>}
     </div>

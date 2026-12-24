@@ -33,7 +33,7 @@ function goals(s: LevelState, kids: V3[]): { kind: Way["kind"]; list: Goal[] } |
     if (same) same.spots.push(...one.spots); else list.push(one);
   }
   if (list.length || !s.opening) return { kind: "flame", list };
-  return { kind: "smoke", list: [single(s.opening.pos, 0)] };
+  return { kind: "smoke", list: [single(s.opening.pos, 0, 0)] }; // the way in itself must be in view, not only the smoke over it
 }
 
 /** The picture tells what lies inside its frame. The far side of the globe must be left out here: the eye flies behind and above the rocket. */

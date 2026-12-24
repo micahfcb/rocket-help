@@ -4,7 +4,7 @@
  * It lifts one sword and slashes the half of the sky where the rocket is when its eyes lock on. Water in the eyes during the
  * sign makes them blink: then the sword misses and sticks in the ice. Now a ninja star cuts the stalk that stretches.
  *
- * Stage 1: one wet eye is enough. Stage 2: both must be wet, so the player sweeps. With only one wet eye it misses, but the sword does not stick. Stage 3: the letters change places before
+ * Stage 1: one wet eye is enough. Stage 2: both should be wet, so the player sweeps. With only one wet eye the sword sticks too, but it is free again soon. Stage 3: the letters change places before
  * each slash, and once the eyes shut early by themselves: a fake.
  *
  * Water outside the sign opens a tiny umbrella. It stays open as long as water falls on it: so holding the button never works.
@@ -32,6 +32,8 @@ const LOCK = 1.2; // seconds before the slash at which it chooses the side. Unti
 export const SLASH_HIT = 0.275;
 /** After this long the letters are tired: one wet eye is enough in every stage. */
 const TIRED = 60;
+/** With only one wet eye where two are asked for, the opening is this part as long. */
+const HALF = 0.6;
 /** Seconds from the last shut eye to the slash. */
 const QUICK = 0.4;
 const SLASH = 0.55, SHUFFLE = 0.8, FAKE = 1.3;
@@ -45,9 +47,9 @@ const STAGES = [
   { idle: 0.4, sign: 2.3, open: 3.8, eyes: 2 },
 ];
 
-type Own = { /** Seconds of the fight. */ age: number; faked: boolean; done: boolean; opened: boolean; dry: number; shield: number; blind: boolean };
+type Own = { /** Seconds of the fight. */ age: number; faked: boolean; done: boolean; opened: boolean; dry: number; shield: number; /** How long the sword sticks, 0 to 1. */ blind: number };
 const own = (w: World) => w.own.letters as Own;
-/** Wet eyes until the sword sticks. After a loss the letters are tired sooner, after two from the start. */
+/** Wet eyes until the sword sticks for the whole time. After a loss the letters are tired sooner, after two from the start. */
 const needed = (w: World) => (own(w).age > TIRED / (w.s.setup.losses + 1) || w.s.setup.losses > 1 ? 1 : STAGES[Math.min(2, w.s.boss!.stage)].eyes);
 
 export const letters: BossRules = {
@@ -60,7 +62,7 @@ export const letters: BossRules = {
   wet: true,
 
   start(w) {
-    w.own.letters = { age: 0, faked: false, done: false, opened: false, dry: 1, shield: 0, blind: false } satisfies Own;
+    w.own.letters = { age: 0, faked: false, done: false, opened: false, dry: 1, shield: 0, blind: 0 } satisfies Own;
     const b: BossState = {
       id: "letters", pos: [0, -9, HOME[2]], nose: [0, 0, 1], act: "intro", t: 0, len: 1.2, stage: 0,
       v: { side: 0, locked: 0, eyeL: 0, eyeR: 0, shutL: 0, shutR: 0, lx: 0, ly: 0, rx: 0, ry: 0, cx: 0, cy: 0, fake: 0, loose: 0, order: 0, was: 0, umbrella: 0, react: 0, wrong: 0 },
@@ -115,7 +117,7 @@ export const letters: BossRules = {
         if (b.t < b.len) break;
         // The eyes open again, and the real sign begins.
         if (v.fake) { sign(w, b, o, st.sign); break; }
-        o.blind = v.shutL + v.shutR >= needed(w);
+        o.blind = v.shutL + v.shutR >= needed(w) ? 1 : v.shutL + v.shutR > 0 ? HALF : 0;
         act(b, "slash", SLASH); w.events.push({ e: "bossAttack", what: "slash" });
         break;
       }
@@ -123,7 +125,7 @@ export const letters: BossRules = {
         if (b.t >= SLASH_HIT && b.t - STEP < SLASH_HIT && v.shutL + v.shutR === 0) slash(w, b, o);
         if (b.t < b.len) break;
         v.was = v.order;
-        if (o.blind) { o.opened = true; act(b, "stuck", st.open + w.tune.openMore); w.events.push({ e: "bossOpen" }); }
+        if (o.blind) { o.opened = o.blind === 1; act(b, "stuck", (st.open + w.tune.openMore) * o.blind); w.events.push({ e: "bossOpen" }); }
         else act(b, "idle", st.idle);
         break;
       }

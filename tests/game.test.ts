@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { AudioApi, Ev, Level, SceneApi } from "../src/contract.ts";
 import { STEP } from "../src/contract.ts";
 import { createLevel } from "../src/sim/level.ts";
+import { finished } from "../src/sim/places.ts";
 import { setupOf } from "../src/sim/players/run.ts";
 import { noButtons } from "../src/ui/api.ts";
 
@@ -72,7 +73,9 @@ test("saving: a win keeps the best goals, the power, and opens only finished pla
   let p = loadProgress(); assert.equal(nextPlace(p), "pink");
   p = afterWin(p, "pink", GOALS, "tank"); p = afterWin(p, "pink", { saved: true, noHouseLost: true, allPresents: false }, "tank");
   assert.deepEqual(p.saved.pink, { saved: true, noHouseLost: true, allPresents: true }); assert.deepEqual(p.powers, ["tank"]);
-  assert.equal(stops(p)[0].state, "saved"); assert.equal(stops(p).length, 11); assert.ok(stops(p).slice(1).every((s) => s.state === "dark"), "nothing else is finished"); assert.equal(nextPlace(p), null);
+  assert.equal(stops(p)[0].state, "saved"); assert.equal(stops(p).length, 11); assert.equal(nextPlace(p), "ice"); assert.notEqual(stops(p)[1].state, "dark");
+  assert.ok(stops(p).slice(finished().length).every((s) => s.state === "dark"), "nothing else is finished");
+  for (const place of finished().slice(1)) p = afterWin(p, place, GOALS, "tank"); assert.equal(nextPlace(p), null);
 });
 test("quiet help: gentler after two losses in a row, harder after three wins, and a win ends it", () => {
   let p = loadProgress(); assert.equal(setupFor(p, "pink", 1).losses, 0);

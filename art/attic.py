@@ -92,9 +92,16 @@ def storey(st, k):
 AW, AK, AP, AD = 13.0, 2.2, 13.2, 3.0          # attic: half width, height of the low wall, height of the ridge, depth of one bay
 
 
+def attic_floor(st):
+    """A piece of floor, 5.2 by 3 m. Five make a bay. Leave some out, and there is a hole with a clean cut around it."""
+    X, Z = AW / 5, AD / 2; g = box(2 * X, .34, 2 * Z).move(0, -.17, 0); st.lo(flat_sides(g), "boards", cage=.07, dens=.62); n = 7
+    st.hi(join(*[soft_box(2 * X, .07, 2 * Z / n - .03, .014, True, 3, .12, .010, i).move(0, -.035, -Z + 2 * Z / n * (i + .5)) for i in range(n)]), "boards"); st.hi(_fine(box(2 * X - .02, .04, 2 * Z - .02).move(0, -.32, 0), .2), "plastercut"); st.hi(box(2 * X - .08, .28, 2 * Z - .08).move(0, -.19, 0), "plastercut")
+    st.hi(join(*[soft_box(.20, .22, 2 * Z, .015, True, 3, .10, .008).move(x, -.19, 0) for x in np.linspace(-X + .35, X - .35, 6)], *[soft_box(.10, .22, .30, .015, True, 3, .06, .008).move(s_ * (X - .05), -.19, z) for s_ in (-1, 1) for z in np.linspace(-Z + .35, Z - .35, 4)]), "beam")
+
+
 def attic_bay(st):
-    """One bay of the attic, 26 m wide, 13 m tall, 3 m deep (z -1.5 to 1.5). Put as many behind each other as the place needs."""
-    z0, z1 = -AD / 2, AD / 2; slab(st, ((-AW, 0, z0), (AW, 0, z0), (AW, 0, z1), (-AW, 0, z1)), (0, 1, 0), "boards", cage=.08, dens=.34, step=.2); st.hi(join(*[soft_box(AW * 2 / 5 - .02, .08, AD / 6 - .02, .015, True, 3, .15, .012, i * 7 + j).move(-AW + AW * 2 / 5 * (i + .5) + (.4 if j % 2 else -.4) * (0 < i < 4), -.02, z0 + AD / 6 * (j + .5)) for i in range(5) for j in range(6)]), "boards")
+    """One bay of the attic, 26 m wide, 13 m tall, 3 m deep (z -1.5 to 1.5), without the floor. Put as many behind each other as the place needs."""
+    z0, z1 = -AD / 2, AD / 2
     slope = math.hypot(AW, AP - AK)
     for s in (-1, 1):
         slab(st, ((s * AW, 0, z0), (s * AW, 0, z1), (s * AW, AK, z1), (s * AW, AK, z0)), (-s, 0, 0), "plank", cage=.10, dens=.40); slab(st, ((s * AW, AK, z0), (s * AW, AK, z1), (0, AP, z1), (0, AP, z0)), (-s * .6, -1, 0), "plank", cage=.12, dens=.34, step=.2); n = 18; u = np.array([-s * AW, AP - AK, 0]) / slope; ang = math.degrees(math.atan2(u[1], u[0]))
@@ -114,8 +121,8 @@ def attic_wall(st):
     """The end wall of the attic, with the round window and the moon. The wall lies at z = 0 and looks to +z."""
     o = [(-AW, 0), (AW, 0), (AW, AK), (0, AP), (-AW, AK)]; st.lo(_flat(o, 0), "plank", cage=.14, dens=.36); q = np.random.RandomState(3); out = []
     n = 30
-    for i in range(n): x = -AW + 2 * AW * (i + .5) / n; top = AP - (AP - AK) * abs(x) / AW; out.append(soft_box(2 * AW / n - .06, top, .10, .015, True, 3, .25, .015, i).move(x, top / 2, -.05 + q.uniform(-.01, .01)))
-    st.hi(join(*out), "plank"); put = lambda g: g.move(0, 5.1, .02); r = 2.1; ring = lambda d: [(math.sin(-a) * r, r - math.cos(a) * r) for a in np.arange(HI(d, 90, 20)) / HI(d, 90, 20) * -TAU]
+    for i in range(n): x = -AW + 2 * AW * (i + .5) / n; top = AP - (AP - AK) * abs(x) / AW; out.append(soft_box(2 * AW / n - .08, top, .10, .015, True, 3, .25, .015, i).move(x, top / 2, -.05 + q.uniform(-.01, .01)))
+    st.hi(join(*out), "plank"); st.hi(_flat(o, -.075), "shadow"); put = lambda g: g.move(0, 5.1, .02); r = 2.1; ring = lambda d: [(math.sin(-a) * r, r - math.cos(a) * r) for a in np.arange(HI(d, 90, 20)) / HI(d, 90, 20) * -TAU]
     st.hi(put(prism(ring(True), .02).move(0, 0, .05)), "night"); st.lo(put(_flat(ring(False), .10)), "night", cage=.12, dens=.75); st.both(lambda d: put(frame_ring(ring(d), .30, .30, -.05, d, .04)), "wood", cage=.05, dens=.55); st.hi(put(join(bevel(box(.12, 2 * r, .10).move(0, r, .10), .02, 2), bevel(box(2 * r, .12, .10).move(0, r, .10), .02, 2))), "wood"); st.hi(put(ball(.80, 60, 30).scale(1, 1, .02).move(.72, r + .55, .07)), "star"); st.hi(put(join(*[ico(q.uniform(.02, .05), 1).scale(1, 1, .3).move(q.uniform(-1.3, 1.3), r + q.uniform(-1.3, 1.3), .075) for _ in range(30)])), "star")
 
 
@@ -129,7 +136,7 @@ def horse(st):
     for x, z, r in ((-.1, .39, .10), (-.45, .36, .08), (.2, .36, .07), (-.32, .30, .06)): [st.hi(ball(r, 20, 12).scale(1, 1, .12).move(x, 1.28, s * z), "spot") for s in (-1, 1)]
     st.hi(join(*[sweep(spline([(.98, 2.16, s * .17), (.94, 1.94, s * .20), (1.02, 1.82, s * .155)], 14), .020, 8) for s in (-1, 1)]), "harness"); alone(st, (0, 6, 0), *first)
     first = count(st); st.both(lambda d: sweep(spline([(.92, 2.28, 0), (.62, 2.18, 0), (.42, 1.86, 0), (.26, 1.56, 0)], HI(d, 60, 6)), np.interp(np.linspace(0, 1, HI(d, 60, 6)), [0, .2, .7, 1], [.05, .14, .15, .06]), HI(d, 24, 5), up=(0, 0, 1), shape=(lambda a: 1 + .16 * math.sin(a * 7)) if d else None), "mane", cage=.06, dens=.9); st.both(lambda d: sweep(spline([(-.76, 1.36, 0), (-1.02, 1.32, 0), (-1.14, .96, 0), (-1.10, .62, 0)], HI(d, 40, 5)), np.interp(np.linspace(0, 1, HI(d, 40, 5)), [0, .4, .8, 1], [.05, .12, .10, .01]), HI(d, 24, 5), up=(0, 0, 1), shape=(lambda a: 1 + .16 * math.sin(a * 6)) if d else None), "mane", cage=.05, dens=.8); alone(st, (0, 11, 0), *first)
-    first = count(st); sad = lambda u, t: np.stack([-.36 + .66 * u, 1.655 - .10 * np.sin(np.pi * u) - .42 * np.abs(2 * t - 1) ** 2.2, (t - .5) * .92], 1); st.both(lambda d: city.sheet(sad, HI(d, 30, 2), HI(d, 40, 7), .05), "harness", cage=.05, dens=.9); alone(st, (0, 15, 0), *first)
+    first = count(st); sad = lambda u, t: np.stack([-.36 + .66 * u, 1.70 - .10 * np.sin(np.pi * u) - .44 * np.abs(2 * t - 1) ** 2.6, (t - .5) * .92], 1); st.both(lambda d: city.sheet(sad, HI(d, 30, 2), HI(d, 40, 7), .05), "harness", cage=.05, dens=.9); alone(st, (0, 15, 0), *first)
     first = count(st)
     for s in (-1, 1): st.both(lambda d: sweep([(1.50 * math.sin(a) * 1.0, 2.75 - 2.62 * math.cos(a), s * .30) for a in np.linspace(-.62, .62, HI(d, 60, 7))], .062, HI(d, 20, 4), up=(0, 0, 1)), "redpaint", cage=.03, dens=.8)
     for x in (-.86, 0, .78): st.both(lambda d: sweep([(x, .26, -.30), (x, .26, .30)], .042, HI(d, 14, 4), up=(0, 1, 0), caps=False), "redpaint", cage=.02, dens=.6)
@@ -166,6 +173,7 @@ def spintop(st):
 def chest(st):
     """The toy chest with its lid open and things looking out. 2.2 m wide."""
     WX, HY, DZ = 1.05, .95, .62; b = box(2 * WX, HY, 2 * DZ).move(0, HY / 2, 0); st.lo(flat_sides(Geo(b.v, [q for q in b.f if not all(b.v[i][1] < .01 for i in q) and not all(b.v[i][1] > HY - .01 for i in q)], [])), "goldpaint", cage=.08, dens=.75)
+    hollow = lambda x, z: Geo((q := box(2 * x, HY - .04, 2 * z).move(0, HY / 2 - .02, 0)).v, [f for f in q.f if abs(q.v[f[0]][1] - q.v[f[1]][1]) + abs(q.v[f[1]][1] - q.v[f[2]][1]) > .1], []); w = hollow(WX - .045, DZ - .045); st.hi(w, "shadow"); st.lo(flat_sides(hollow(WX - .05, DZ - .05).flip()), "shadow", cage=.03, dens=.35)
     side = lambda L, D, put: st.hi(put(join(*[soft_box(L - .02, HY / 4 - .015, .07, .015, True, 3, .08, .008, i).move(0, HY / 4 * (i + .5), D - .03) for i in range(4)])), "goldpaint")
     for a, L, D in ((0, 2 * WX, DZ), (90, 2 * DZ, WX), (180, 2 * WX, DZ), (270, 2 * DZ, WX)): side(L, D, lambda g: g.rot("y", a))
     st.hi(join(*[soft_box(.13, HY, .13, .02, True, 3, .06, .008).move(x, HY / 2, z) for x in (-WX, WX) for z in (-DZ, DZ)], *[soft_box(2 * WX, .10, .10, .02, True, 3, .06, .008).move(0, y, DZ) for y in (.06, HY - .05)]), "wood"); inside = quad((-WX + .05, .52, -DZ + .05), (WX - .05, .52, -DZ + .05), (WX - .05, .52, DZ - .05), (-WX + .05, .52, DZ - .05), (0, 1, 0)); st.hi(inside, "shadow"); st.lo(inside, "shadow", cage=.05, dens=.3)
@@ -189,7 +197,7 @@ def shine(s, c, lights):
     """Lamp light on the wallpaper, soft to its end. The game lets it shine, because the paper is gray and the light is not."""
     f = None
     for x, y, z, r in lights: n = s.n.new("ShaderNodeVectorMath"); n.operation = "DISTANCE"; s.l.new(s.pos, n.inputs[0]); n.inputs[1].default_value = (x, y, z); g = s.math("EXPONENT", s.mul(n.outputs["Value"], -1.9 / r)); f = g if f is None else s.big(f, g)
-    return s.mix(s.mul(f, .95), c, "#ffb456")
+    return c if f is None else s.mix(s.mul(f, .95), c, "#ffb456")
 
 
 def surfaces():
@@ -205,8 +213,8 @@ def surfaces():
     s = mats.Surface("beachball"); y = s.math("SINE", s.mul(s.math("ARCTAN2", s.sub(s.axis(0), -.52), s.sub(s.axis(1), .80)), 3)); s.finish(s.mix(s.ramp(y, -.05, .05), "#f4e8d8", "#cc3a2e"), .3)
 
 
-ALL = {"storey0": lambda s: storey(s, 0), "storey1": lambda s: storey(s, 1), "atticbay": attic_bay, "atticwall": attic_wall, "horse": horse, "bear": bear, "blocks": blocks, "toydrum": toydrum, "spintop": spintop, "chest": chest, "hanglamp": hanglamp}
-VIEW = {"storey": (2.75, 13), "attic": (6, 30), "horse": (1.15, 3.2), "bear": (.85, 2.3), "block": (.85, 2.3), "toydr": (.5, 2.2), "spint": (.6, 1.9), "chest": (.9, 3.2), "hangl": (-1.4, 3.2)}
+ALL = {"storey0": lambda s: storey(s, 0), "storey1": lambda s: storey(s, 1), "atticbay": attic_bay, "atticfloor": attic_floor, "atticwall": attic_wall, "horse": horse, "bear": bear, "blocks": blocks, "toydrum": toydrum, "spintop": spintop, "chest": chest, "hanglamp": hanglamp}
+VIEW = {"storey": (2.75, 13), "atticf": (0, 7), "attic": (6, 30), "horse": (1.15, 3.2), "bear": (.85, 2.3), "block": (.85, 2.3), "toydr": (.5, 2.2), "spint": (.6, 1.9), "chest": (.9, 3.2), "hangl": (-1.4, 3.2)}
 
 if __name__ == "__main__":
     names = [n for n in ALL if not ONLY or n in ONLY]; st = Studio("attic", 1536, ao=.16, margin=.0022); city.st = st

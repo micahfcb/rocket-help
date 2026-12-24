@@ -14,8 +14,19 @@ const softMax = (a: number, b: number, k: number) => -softMin(-a, -b, k);
 
 type Spike = { x: number; z: number; y0: number; y1: number; r: number };
 
+/** The room inside the giant present: a box with round corners, and a square tunnel of wrapping paper. Half of its width, its roof, and the width of the tunnel. */
+export const BOX = { half: 13.9, corner: 4, roof: 9, tube: TUNNEL_R + 0.25 };
+function boxHollow(place: PlaceDef) {
+  const Z = caveZ(place), flat = (x: number, y: number, half: number, corner: number) => { const a = Math.abs(x) - half + corner, b = Math.abs(y) - half + corner; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - corner; };
+  return (x: number, y: number, z: number): number => {
+    const [cx, cy] = tunnelCentre(place, Math.min(0, z)); const tunnel = Math.max(flat(x - cx, y - cy, BOX.tube, 2.4), Z - z, z - 13);
+    return softMin(tunnel, softMax(softMax(flat(x, z - Z, BOX.half, BOX.corner), y - BOX.roof, 1.2), CAVE_FLOOR - y, 0.5), 0.9);
+  };
+}
+
 /** Less than 0 in the hollow, more than 0 in the rock. The flying space of the rules always stays free. */
-export function hollow(place: PlaceDef) {
+export function hollow(place: PlaceDef): (x: number, y: number, z: number) => number {
+  if (place.opening.kind === "present") return boxHollow(place);
   const Z = caveZ(place), R = place.inside.caveR, rnd = randomFrom(77), spikes: Spike[] = [], icy = place.opening.kind === "ice", soft = place.opening.kind === "mouth";
   for (let i = 0; i < 26; i++) { // hanging from the roof, in three groups
     const a = Math.floor(rnd() * 3) * 2.1 + rnd() * 1.1 + 0.5, r = 4.5 + rnd() * (R - 5.5), top = Math.sqrt(Math.max(1, R * R - r * r));

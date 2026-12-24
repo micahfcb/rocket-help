@@ -99,7 +99,9 @@ function build(stage: string): LevelState {
   s.boss = { id: "egg", pos: [1, 0.5, -13], nose: [0, 0, 1], act: "sign", t: 0.8, len: 1.9, stage: 0, v: {} };
   if (place === ice) s.boss = { id: "letters", pos: [0, 0.4, -9], nose: [0, 0, 1], act: "sign", t: 1, len: 1.9, stage: 0, v: { side: 1, locked: 1, lx: -2.9, ly: 3.4, rx: 1.1, ry: 3.4 } };
   if (place.sleeper) s.boss = { id: "unicorn", pos: [0, 1.1, -9], nose: [0, 0, 1], act: "sign", t: 1, len: 2.6, stage: 0, v: { side: 0, locked: 0, tx: -3, ty: -1, wet: 0, hx: 0, hy: 2.35, bands: 3, dim: 0, fake: 0, hide: 0, react: 0, wrong: 0 } };
+  if (place === green) s.boss = { id: "hose", pos: [0, -1.7, -9], nose: [0, 0, 1], act: "aim", t: 1.1, len: 1.9, stage: 0, v: { ax: -3, ay: 0.7, tx: 0, ty: 0, mx: 0, my: 3, locked: 1, back: 0, gunk: 0, swell: 0, react: 0, wrong: 0 } };
   s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
+  if (place === green) s.things.push(float("ornament", [-2.1, 0.4, -3], 0.75, 1));
   return s;
 }
 
@@ -116,7 +118,7 @@ const tool = {
   /** Hangs the floating things of the hero picture at places of the frame. */
   hang(name: string) {
     if (name !== "hero" && name !== "party" && name !== "globe") return;
-    for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green || kind === "ornament" || kind === "present") state.things.push(float(kind, this.point(x, y, far), r, skin));
+    for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green || kind === "ornament") state.things.push(float(kind, this.point(x, y, far), r, skin));
   },
   view: GLOBE_VIEW, globe: GLOBE_R,
   frame(dt = 1 / 60) { state.time += dt; state.t += dt; scene.render(state, state, 1, dt); return scene.stats(); },

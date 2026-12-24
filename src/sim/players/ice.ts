@@ -65,6 +65,9 @@ export function trickLetters(m: Mind, s: LevelState, i: Input): boolean {
   if (b.act !== "stuck") return false;
   if (!noticed(m, s, "act") || !m.uses) return true;
   const x = b.pos[0] + v.cx, slot = s.slots.findIndex((q) => q?.kind === "star");
+  // No star: one waits beside the rocket.
+  const star = slot < 0 && s.things.find((t) => t.kind === "star");
+  if (star && noticed(m, s, `fetch${star.id}`, -k.late / 2)) { dragTo(h, s, i, star.pos[0], star.pos[1], 30); return true; }
   dragTo(h, s, i, x, r.pos[1], 30);
   if (Math.abs(x - r.pos[0]) < 1.2 + k.wrong && Math.floor(s.time * 5) % 2 === 0) {
     if (slot >= 0) i.slots[slot] = true;

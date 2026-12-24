@@ -19,7 +19,7 @@ export const green: PlaceDef = {
   ],
   houses: [
     { dir: at(-17, -17), turn: 0.7, skin: 1 }, { dir: at(17, -19), turn: -0.6, skin: 0 }, { dir: at(31, -11), turn: -1.1, skin: 2 },
-    { dir: at(-31, -9), turn: 1.2, skin: 0 }, { dir: at(-3, -45), turn: 3.1, skin: 1 }, { dir: at(173, 2), turn: 0.4, skin: 2 }, // a lonely one on the far side
+    { dir: at(-31, -9), turn: 1.2, skin: 0 }, { dir: at(-25, -37), turn: 0.6, skin: 1 }, { dir: at(173, 2), turn: 0.4, skin: 2 }, // a lonely one on the far side
   ],
   kids: [
     { dir: at(-9, -21) }, { dir: at(-7, -25) }, { dir: at(8, -23) }, { dir: at(11, -26) }, { dir: at(-22, -23) },
@@ -40,6 +40,6 @@ export const green: PlaceDef = {
   // `gate` is where the rocket works on the layers. When the box is open, the way in is the round gate in its middle.
   opening: { dir: at(0, 24), kind: "present", gate: at(0, -12) },
   inside: { length: 36, caveR: 14, fires: [{ pos: [0, -5.5, -51], size: 5 }], pools: [[7.5, -5.4, -46]] },
-  arrive: { dir: at(3, -29), heading: at(6, 50) },
+  arrive: { dir: at(4, -37), heading: at(10, 50) },
   party: { dir: at(0, -34), heading: at(0, 50) },
 };

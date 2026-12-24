@@ -15,7 +15,7 @@ from village import _fine
 DO, ONLY = green.DO, green.ONLY
 
 
-def slab(st, size, at, mat, turn=(0, 0, 0), cut=.02, dens=.8, cage=.03, bone=None, wob=.012, side=None):
+def slab(st, size, at, mat, turn=(0, 0, 0), cut=.02, dens=.8, cage=.05, bone=None, wob=.012, side=None):
     """One board in both weights. side: another surface."""
     x, y, z = size; fix = lambda g: g.rot("x", turn[0]).rot("y", turn[1]).rot("z", turn[2]).move(*at); g = _fine(bevel(box(x, y, z), min(cut, min(size) * .4), 3), max(size) / 26); st.hi(fix(push(g, fbm(g.v + ARR(*at), 1.7, 3, len(st.his)) * wob)), mat); st.lo(fix(box(x, y, z)), mat, bone=bone, cage=cage, dens=dens)
 
@@ -58,9 +58,9 @@ def jack_box(st):
     S, H = 2.0, 1.8; st.bone("lid", (0, H + .08, -S / 2)); st.bone("crank", (S / 2 + .05, .95, 0)); st.bone("spring", (0, .25, 0)); st.bone("head", (0, 2.62, 0))
     for k in range(4):
         put = lambda g, k=k: g.move(0, 0, S / 2 - .06).rot("y", 90 * k); g = _fine(bevel(box(S - .02, H, .12), .02, 3), .12); st.hi(put(push(g, fbm(g.v + k, 1.6, 3, k) * .015).move(0, H / 2 + .02, 0)), "blockblue"); fr = [bevel(box(.22, H + .02, .12), .025, 3).move(s * (S / 2 - .10), H / 2 + .02, .045) for s in (-1, 1)] + [bevel(box(S - .44, .20, .12), .025, 3).move(0, y, .040) for y in (.14, H - .08)]; st.hi(put(join(*fr)), "blockyellow")
-        st.hi(put(bevel(prism(green.gift.star(.52), .05), .012, 2).rot("z", (6, -10, 0, 12)[k]).move(0, H / 2 + .03, .07)), "paintstar")
+        if k != 1: st.hi(put(bevel(prism(green.gift.star(.52), .05), .012, 2).rot("z", (6, -10, 0, 12)[k]).move(0, H / 2 + .03, .07)), "paintstar")
     g = box(S + .08, H + .04, S + .08).move(0, H / 2 + .02, 0); g = Geo(g.v, [f for f in g.f if not (np.abs(g.v[list(f)][:, 1]) < .03).all() and not (g.v[list(f)][:, 1] > H).all()]); st.lo(g, "blockblue", cage=.07, dens=.75)
-    st.both(lambda d: Geo(box(S - .20, H - .1, S - .20).move(0, H / 2 + .08, 0).v, [f for f in box(S - .20, H - .1, S - .20).f if not (box(S - .20, H - .1, S - .20).v[list(f)][:, 1] > 0).all()]).flip(), "boxinside", cage=.03, dens=.3)
+    st.both(lambda d: Geo(box(S - .30, H - .1, S - .30).move(0, H / 2 + .08, 0).v, [f for f in box(S - .30, H - .1, S - .30).f if not (box(S - .30, H - .1, S - .30).v[list(f)][:, 1] > 0).all()]).flip(), "boxinside", cage=.03, dens=.3)
     st.both(lambda d: (lambda o, i: Geo(np.vstack([o, i]), [(j, (j + 1) % 4, (j + 1) % 4 + 4, j + 4) for j in range(4)]))(ARR((-S / 2 - .04, H + .04, S / 2 + .04), (S / 2 + .04, H + .04, S / 2 + .04), (S / 2 + .04, H + .04, -S / 2 - .04), (-S / 2 - .04, H + .04, -S / 2 - .04)), ARR((-S / 2 + .10, H + .03, S / 2 - .10), (S / 2 - .10, H + .03, S / 2 - .10), (S / 2 - .10, H + .03, -S / 2 + .10), (-S / 2 + .10, H + .03, -S / 2 + .10))), "blockyellow", cage=.03, dens=.6)
     lid = lambda g: g.move(0, 0, S / 2 + .02).rot("x", -112).move(0, H + .08, -S / 2 - .02); g = _fine(bevel(box(S + .16, .14, S + .16), .03, 3), .12); st.hi(lid(push(g, fbm(g.v, 1.6, 3, 9) * .015)), "blockblue"); st.hi(lid(join(*[bevel(box(S + .20, .05, .20), .015, 2).move(0, .07, z) for z in (-.95, .95)], *[bevel(box(.20, .05, S - .2), .015, 2).move(x, .07, 0) for x in (-.98, .98)])), "blockyellow"); st.hi(lid(bevel(prism(green.gift.star(.5), .04), .01, 2).rot("x", 90).move(0, -.08, 0)), "paintstar"); st.lo(lid(box(S + .18, .16, S + .18)), "blockblue", bone="lid", cage=.05, dens=.6)
     st.hi(join(sweep(fillet([(S / 2 - .05, .95, 0), (S / 2 + .28, .95, 0), (S / 2 + .28, 1.35, 0), (S / 2 + .55, 1.35, 0)], .05, 6), .045, 16, up=(0, 0, 1)), lathe([(0, -.02), (.13, -.02), (.13, .03), (0, .03)], 30).rot("z", -90).move(S / 2 + .08, .95, 0)), "brass"); st.hi(ball(.12, 30, 16).scale(1.3, 1, 1).move(S / 2 + .60, 1.35, 0), "blockyellow")
@@ -73,11 +73,11 @@ def jack_box(st):
     up = lambda g: g if normals(g)[:, 1].mean() > 0 else g.flip()
     st.both(lambda d: up(collar(d)), "linen", bone="head", cage=.07, dens=.7); st.lo(up(collar(False)).move(0, -.01, 0).flip(), "linen", bone="head", cage=.07, dens=.35)
     def head(d): g = ball(1, HI(d, 160, 13), HI(d, 90, 8)); v = g.v; a = np.exp(-(((np.abs(v[:, 0]) - .55) / .3) ** 2 + ((v[:, 1] + .22) / .28) ** 2)) * (v[:, 2] > 0); g = Geo(v * [.62, .56, .56] + np.stack([v[:, 0] * a * .06, v[:, 1] * 0, a * .06], 1), g.f, g.seams); return face(push(g, fbm(g.v, 3, 3, 2) * .010) if d else g)
-    st.both(head, "moonface", bone="head", cage=.05, dens=1.5); on = lambda x, y, o=0.0: (lambda q: ARR(x, y, .56 * math.sqrt(max(0, 1 - (x / .62) ** 2 - (y / .56) ** 2)) + o))(0)
-    for s in (-1, 1): st.hi(face(sweep([on(s * (.23 + .115 * math.sin(t)), .02 - .075 * math.cos(t), .008) for t in np.linspace(-1.25, 1.25, 20)], np.interp(np.linspace(0, 1, 20), [0, .5, 1], [.008, .022, .008]), 10)), "ink"); st.hi(face(ball(1, 30, 12).scale(.085, .055, .02).move(*on(s * .37, -.16, .035))), "blush")
-    st.hi(face(sweep([on(.10 * math.sin(t), -.20 - .045 * math.cos(t), .012) for t in np.linspace(-1.2, 1.2, 16)], np.interp(np.linspace(0, 1, 16), [0, .5, 1], [.006, .016, .006]), 8)), "ink"); st.both(lambda d: face(ball(.075, HI(d, 30, 6), HI(d, 16, 4)).move(*on(0, -.06, .03))), "nose", bone="head", cage=.02)
-    cap = spline([(0, 3.02, -.05), (.05, 3.30, -.10), (.28, 3.52, -.14), (.58, 3.46, -.10), (.76, 3.18, -.02), (.80, 2.90, .05)], 100); rr = np.interp(np.linspace(0, 1, 100), [0, .12, .35, .7, 1], [.56, .50, .33, .17, .06]); st.both(lambda d: (lambda i: (lambda g: push(g, fbm(g.v, 3.2, 2, 3) * .03) if d else g)(sweep(cap[i], rr[i], HI(d, 60, 8), up=(0, 0, 1), caps=False)))(np.arange(100) if d else ARR(0, 14, 34, 56, 78, 99).astype(int)), "nightcap", bone="head", cage=.06, dens=1.0)
-    st.both(lambda d: sweep([(math.sin(a) * .57, 3.03 + .05 * math.sin(a) * .4, math.cos(a) * .53 - .03) for a in np.linspace(0, TAU, HI(d, 90, 12))], .085, HI(d, 20, 5), up=(0, 1, 0), caps=False).rot("z", 0), "linen", bone="head", cage=.04, dens=.7); st.both(lambda d: push(ball(.15, HI(d, 50, 7), HI(d, 30, 5)), (lambda v: np.abs(noise(v, 22, 2)) * .035) if d else 0.0 * np.zeros(len(ball(.15, 7, 5).v))).move(.80, 2.80, .06), "linen", bone="head", cage=.05)
+    st.both(head, "moonface", bone="head", cage=.13, dens=1.5); on = lambda x, y, o=0.0: (lambda q: ARR(x, y, .56 * math.sqrt(max(0, 1 - (x / .62) ** 2 - (y / .56) ** 2)) + o))(0)
+    for s in (-1, 1): st.hi(face(sweep([on(s * (.24 + .15 * math.sin(t)), .06 - .105 * math.cos(t), .010) for t in np.linspace(-1.25, 1.25, 20)], np.interp(np.linspace(0, 1, 20), [0, .5, 1], [.012, .030, .012]), 10)), "ink"); st.hi(face(ball(1, 30, 12).scale(.085, .055, .02).move(*on(s * .37, -.16, .035))), "blush")
+    st.hi(face(sweep([on(.15 * math.sin(t), -.20 - .07 * math.cos(t), .012) for t in np.linspace(-1.2, 1.2, 16)], np.interp(np.linspace(0, 1, 16), [0, .5, 1], [.008, .022, .008]), 8)), "ink"); st.both(lambda d: face(ball(.075, HI(d, 30, 6), HI(d, 16, 4)).move(*on(0, -.06, .03))), "nose", bone="head", cage=.02)
+    cap = spline([(0, 3.02, -.05), (.05, 3.30, -.10), (.28, 3.52, -.14), (.58, 3.46, -.10), (.76, 3.18, -.02), (.80, 2.90, .05)], 100); rr = np.interp(np.linspace(0, 1, 100), [0, .12, .35, .7, 1], [.56, .50, .33, .17, .06]); st.both(lambda d: (lambda i: (lambda g: push(g, fbm(g.v, 3.2, 2, 3) * .03) if d else g)(sweep(cap[i], rr[i], HI(d, 60, 8), up=(0, 0, 1), caps=False)))(np.arange(100) if d else ARR(0, 14, 34, 56, 78, 99).astype(int)), "nightcap", bone="head", cage=.15, dens=1.0)
+    st.both(lambda d: sweep([(math.sin(a) * .57, 3.03 + .05 * math.sin(a) * .4, math.cos(a) * .53 - .03) for a in np.linspace(0, TAU, HI(d, 90, 12))], .085, HI(d, 20, 5), up=(0, 1, 0), caps=False), "linen", bone="head", cage=.10, dens=.7); st.both(lambda d: push(ball(.15, HI(d, 50, 7), HI(d, 30, 5)), (lambda v: np.abs(noise(v, 22, 2)) * .035) if d else 0.0 * np.zeros(len(ball(.15, 7, 5).v))).move(.80, 2.80, .06), "linen", bone="head", cage=.10)
 
 
 def box_stack(st):
@@ -93,7 +93,7 @@ def box_stack(st):
 
 def spring_toy(st):
     """A strong spring that lost its toy."""
-    n = 4.6; line = lambda k: (lambda t: np.stack([np.sin(t * TAU * n) * (.60 - .10 * t), .09 + 1.55 * np.clip((t * n - .5) / (n - 1), 0, 1), np.cos(t * TAU * n) * (.60 - .10 * t)], 1))(np.linspace(0, 1, k)); st.both(lambda d: sweep(line(HI(d, 420, 35)), .085 if d else .092, HI(d, 24, 4), up=(0, 1, 0)), "springsteel", cage=.05, dens=.8)
+    n = 4.6; line = lambda k: (lambda t: np.stack([np.sin(t * TAU * n) * (.60 - .10 * t), .09 + 1.55 * np.clip((t * n - .5) / (n - 1), 0, 1), np.cos(t * TAU * n) * (.60 - .10 * t)], 1))(np.linspace(0, 1, k)); st.both(lambda d: sweep(line(HI(d, 420, 35)), .085 if d else .092, HI(d, 24, 4), up=(0, 1, 0)), "springsteel", cage=.11, dens=.8)
     st.hi(join(*[sweep(line(420)[a:b], .098, 24, up=(0, 1, 0)) for a, b in ((60, 84), (300, 320))]), "tape")
 
 
@@ -112,9 +112,9 @@ def paper_tree(st):
 
 def clock_wheel(st):
     """A wheel of a giant clock, wood with brass teeth. Origin in the middle, axis along z, so that it can turn."""
-    T, R, r, h = 12, 1.30, .92, .22
+    T, R, r, h = 9, 1.30, .92, .22
     def wheel(d):
-        k = T * (40 if d else 4); a = np.arange(k) / k * TAU; p = (a / TAU * T) % 1; out = R - .19 * (smoothstep(.40, .48, p) * smoothstep(1.0, .92, p) if d else (np.abs(p - .625) < .2)); v = []; rings = [(0, 1), (1, 1), (1, -1), (0, -1)] if not d else [(0, .82), (.03, 1), (.35, 1), (.40, .8), (.60, .8), (.65, 1), (.97, 1), (1, .82), (1, -.82), (.97, -1), (.5, -1), (.03, -1), (0, -.82)]
+        k = T * (40 if d else 4); a = np.arange(k) / k * TAU; p = (a / TAU * T) % 1; out = R - .22 * (smoothstep(.40, .48, p) * smoothstep(1.0, .92, p) if d else (np.abs(p - .625) < .2)); v = []; rings = [(0, 1), (1, 1), (1, -1), (0, -1)] if not d else [(0, .82), (.03, 1), (.35, 1), (.40, .8), (.60, .8), (.65, 1), (.97, 1), (1, .82), (1, -.82), (.97, -1), (.5, -1), (.03, -1), (0, -.82)]
         for q, z in rings: rr = r + (out - r) * q; v += list(np.stack([np.sin(a) * rr, np.cos(a) * rr, a * 0 + z * h / 2], 1))
         m = len(rings); g = Geo(v, [(j * k + i, j * k + (i + 1) % k, ((j + 1) % m) * k + (i + 1) % k, ((j + 1) % m) * k + i) for j in range(m) for i in range(k)], [(j * k + i, j * k + (i + 1) % k) for j in range(m) for i in range(k)] + [(j * k, ((j + 1) % m) * k) for j in range(m)] if not d else []); n = normals(g); return g if (n[:, 2] * np.sign(g.v[:, 2])).mean() > 0 else g.flip()
     st.both(wheel, "wheelbrass", cage=.05, dens=.55)
@@ -125,7 +125,7 @@ def clock_wheel(st):
 
 def surfaces():
     green.surfaces()
-    for nm, a, b, wear in (("housepaint", "#e6d3a4", "#c9ad78", "#9a7448"), ("housetrim", "#4f8f8a", "#376a68", "#d8c090"), ("roofcard", "#4a7898", "#335a7c", "#c8b088"), ("cardblue", "#6a94a0", "#4c7484", "#c8a878"), ("cardsun", "#d8a850", "#b88434", "#ecd8a8"), ("card", "#c49a66", "#a27a4a", "#e0c08c"), ("claybrick", "#b87850", "#8a5236", "#d8a880")):
+    for nm, a, b, wear in (("housepaint", "#e6d3a4", "#c9ad78", "#9a7448"), ("housetrim", "#4f8f8a", "#376a68", "#d8c090"), ("roofcard", "#4a7898", "#335a7c", "#c8b088"), ("cardblue", "#6a94a0", "#4c7484", "#c8a878"), ("cardsun", "#d8a850", "#b88434", "#ecd8a8"), ("card", "#c49a66", "#a27a4a", "#e0c08c"), ("claybrick", "#c8a070", "#9a744a", "#e4cca0")):
         s = mats.Surface(nm); i = s.n.new("ShaderNodeNewGeometry").outputs["Random Per Island"]; n = s.noise(1.8, 5); f = s.noise(10, 5, rough=.7); c = s.mix(s.ramp(n, .3, .7), b, a); c = s.mix(s.mul(i, .30 if nm == "roofcard" else 0.0), c, "#9ab0a0"); chip = s.ramp(s.add(s.mul(s.edge(.03), .75), s.mul(s.sub(f, .5), 1.2)), .44, .52); c = s.mix(s.mul(chip, .75), c, wear); c = s.mix(s.mul(s.sub(1.0, s.cavity(.20)), .8), c, "#2a1c1c"); c = s.mix(s.mul(s.ramp(s.noise(1.1, 4), .56, .72), .25), c, wear); s.finish(c, .72, s.sub(s.add(n, s.mul(f, .4)), s.mul(chip, .5)), .35, .012)
     for nm, a, b, k in (("wallmint", "#a8ccb4", "#e4e2c0", 0), ("wallsun", "#e8c880", "#f4e6c0", 1), ("wallnight", "#2f4f78", "#f0d890", 2)):
         s = mats.Surface(nm); x, y = s.axis(0), s.axis(1); n = s.noise(2, 5); stripe = s.ramp(s.math("PINGPONG", x, .10), .052, .060); dots = s.ramp(s.cells(4.5 if k == 2 else 6, random=.6 if k == 2 else .0), .16, .12); c = s.mix(stripe if k == 0 else dots, a, b); c = s.mix(s.mul(s.ramp(n, .45, .75), .35), c, "#8a6a48"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.30)), .75), c, "#2a1c20"); s.finish(c, .85, n, .2, .006)

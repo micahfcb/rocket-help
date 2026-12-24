@@ -71,9 +71,9 @@ export async function createIceCave(renderer: WebGLRenderer, place: PlaceDef, ti
   const pieces: Piece[] = [], lamps: Lamp[] = [], cyan = new Color("#6fe8ff"), mint = new Color("#8fffd8"), q = new Quaternion(), Y = new Vector3(0, 1, 0), falls = place.inside.falls!;
   const put = (name: string, x: number, y: number, z: number, turn: number, size: number, tall = size, lean = 0) => pieces.push({ name, at: new Matrix4().compose(new Vector3(x, y, z), q.setFromAxisAngle(Y, turn).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), lean)), new Vector3(size, tall, size)) });
   const ring = (deg: number, r: number): [number, number] => { const a = (deg * Math.PI) / 180; return [Math.cos(a) * r, Z + Math.sin(a) * r]; };
-  [[-125, 0], [172, 1], [8, 1], [-88, 0], [128, 0], [48, 1]].forEach(([deg, kind], i) => { const [x, z] = ring(deg, R - 1.5); put(`icepillar${kind}`, x, CAVE_FLOOR - 0.5, z, i * 1.7, 2.5 + rnd() * 0.5, 3.1); });
+  [[-125, 0], [172, 1], [8, 1], [-88, 0], [128, 0], [48, 1]].forEach(([deg, kind], i) => { const [x, z] = ring(deg, R - 1.5), size = 2.5 + rnd() * 0.5; if (deg !== 48) put(`icepillar${kind}`, x, CAVE_FLOOR - 0.5, z, i * 1.7, size, 3.1); }); // at 48 degrees it would hide the waterfall from who comes in
   [[-108, 9.6], [-148, 10.4], [160, 9.8], [25, 10.6], [-15, 11], [112, 10.6]].forEach(([deg, r], i) => {
-    const [x, z] = ring(deg, r); for (let k = 0; k < 4; k++) put(`crystal${(i + k) % 3}`, x + (k ? Math.cos(k * 2.1 + i) * 1.0 : 0), CAVE_FLOOR - 0.1, z + (k ? Math.sin(k * 2.1 + i) * 1.0 : 0), k * 2 + i, k ? 0.8 + rnd() * 0.5 : 1.7 + rnd() * 0.5);
+    const [x, z] = ring(deg, r); for (let k = 0; k < 4; k++) put(`crystal${(i + k) % 3}`, x + (k ? Math.cos(k * 2.1 + i) * 1.0 : 0), CAVE_FLOOR - 0.1, z + (k ? Math.sin(k * 2.1 + i) * 1.0 : 0), k * 2 + i, (k ? 0.8 + rnd() * 0.5 : 1.7 + rnd() * 0.5) * (deg === 25 ? 0.6 : 1));
     lamps.push({ at: new Vector3(x * 0.94, CAVE_FLOOR + 1.6, Z + (z - Z) * 0.94), color: i % 2 ? mint : cyan, power: 2 });
   });
   for (let i = 0; i < 12; i++) { const [x, z] = ring(i * 30 + rnd() * 20, R - 2.6 + rnd()); if (Math.hypot(x - falls.pos[0], z - falls.pos[2]) > 3) put("slab2", x, CAVE_FLOOR - 0.1, z, rnd() * 6, 1 + rnd()); }
@@ -123,9 +123,9 @@ export async function createIceCave(renderer: WebGLRenderer, place: PlaceDef, ti
   }));
   water.position.set(0, CAVE_FLOOR + 0.12, Z); water.renderOrder = 1; group.add(water);
 
-  // Shafts of daylight from the roof: soft cones, all in one mesh.
+  // Shafts of daylight from the roof: soft cones, all in one mesh. One falls on the waterfall and shows it.
   const cone = (x: number, z: number, top: number, foot: number, high: number) => { const g = new CylinderGeometry(top, foot, high, 18, 1, true); g.translate(x, CAVE_FLOOR + high / 2, z); return g; };
-  const cones = [cone(-4.5, Z - 3, 1.2, 2.6, 17), cone(3.6, Z + 3.5, 0.8, 1.9, 17), cone(6.6, Z - 6.8, 0.9, 2.2, 15), cone(-1, Z + 7, 0.6, 1.5, 15)], beams = new Mesh(mergeGeometries(cones), new ShaderMaterial({
+  const cones = [cone(-4.5, Z - 3, 1.2, 2.6, 17), cone(-9.5, Z + 3.5, 0.8, 1.9, 13), cone(falls.pos[0] - 0.7, falls.pos[2] + 1.2, 1.3, 2.4, 15), cone(-1, Z + 7, 0.6, 1.5, 15)], beams = new Mesh(mergeGeometries(cones), new ShaderMaterial({
     uniforms: look, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
     vertexShader: "varying vec3 vW, vN; varying float vH; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(normal); vH = uv.y; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT

@@ -57,6 +57,14 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - No fire waits out the water. Before a leap it only shrinks a little slower.
 - `tests/hold-water.test.ts` holds the button near every fire of every planet, from all sides.
 
+**Flame always works on the ice that has to open.** While `state.tip` is `melt` or `flood`, a held flame button takes the rocket there and melts it:
+
+- It works from every place, also when the thin place is over the horizon. Flame never means a fire in that time.
+- `tip` and `wants` name flame then, and `hint` names no other tool. In the cave the picture rests while water runs, and 3 s after it.
+- `tests/hold-flame.test.ts` holds only the flame button, from many places.
+
+**An open boss can always be hit.** Who has no thing that works finds one beside the rocket, and takes it with a short stay (`serve` in `phases/boss.ts`). In pink this begins with the second time.
+
 `PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first two planets have it.
 
 ## Add a place

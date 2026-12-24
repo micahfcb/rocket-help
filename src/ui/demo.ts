@@ -2,7 +2,7 @@
  * What each power does, played as a tiny film behind a round window. One canvas per window.
  * Everything is laid out in the unit circle: x to the right, y down, the window's edge at 1.
  */
-import type { Power, RocketId } from "../contract.ts";
+import type { PlaceId, Power, RocketId } from "../contract.ts";
 import { img } from "./img.ts";
 import { rocketPicture } from "./pictures.ts";
 import { createTank } from "./hud/tank.ts";
@@ -11,7 +11,13 @@ const load = (src: string) => { const el = new Image(); el.src = src; return el;
 const ease = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 const between = (t: number, a: number, b: number) => ease((t - a) / (b - a));
 
-export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: RocketId) {
+/** The ground in the films, from the light edge down into the dark. */
+const GROUNDS: Partial<Record<PlaceId, [string, string, string]>> = {
+  pink: ["#c25a92", "#7c2f66", "#2a1036"], ice: ["#e4f5ff", "#7fb4e0", "#1d3b74"], red: ["#f08a50", "#a23c2c", "#3c1228"],
+  green: ["#a4d860", "#3f8c40", "#123c2c"], orange: ["#ffc878", "#c87434", "#4a2218"],
+};
+
+export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: RocketId, place: PlaceId = "pink") {
   const g = canvas.getContext("2d")!;
   const rocket = load(rocketPicture(rocketId)), strip = load(img("flame-strip")), heart = load(img("heart-on")), noHeart = load(img("heart-off"));
   const slot = load(img("slot")), star = load(img("star")), wheel = load(img("wheel")), orn = load(img("ornament")), gift = load(img("gift")), rim = load(img("water")), glass = load(img("water-glass"));
@@ -58,7 +64,7 @@ export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: Ro
     }
   };
   const ground = (y: number) => {
-    const s = g.createLinearGradient(0, y - .05, 0, 1); s.addColorStop(0, "#c25a92"); s.addColorStop(.35, "#7c2f66"); s.addColorStop(1, "#2a1036");
+    const s = g.createLinearGradient(0, y - .05, 0, 1); (GROUNDS[place] ?? GROUNDS.pink!).forEach((c, i) => s.addColorStop([0, .35, 1][i]!, c));
     g.fillStyle = s; g.beginPath(); g.ellipse(.15, y + 1.55, 1.9, 1.55, 0, 0, 7); g.fill();
   };
   const shine = (x: number, y: number, r: number, a: number) => {

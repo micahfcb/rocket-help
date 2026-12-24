@@ -25,11 +25,11 @@ const PEARL: Mood = {
 type Thing = [string, number, number, number?, number?];
 const GIFT = { lon: 0, lat: 26 };
 const GARDEN: Thing[] = [
-  ["teapot0", 15, -20, -24], ["gourd0", -14, -24, 22], ["gourd1", 31, -12, -40], ["lantern0", 5.5, -21, 170], ["lantern0", -26, -13, 20], ["lantern0", 38, 0, 160],
+  ["teapot0", 15, -20, -24], ["gourd0", -14, -24, 22], ["gourd1", 38, -17, -40], ["lantern0", 5.5, -21, 170], ["lantern0", -26, -13, 20], ["lantern0", 38, 0, 160],
   ["clover0", -25, -27, 20], ["clover0", -34, -12, 130, 0.9], ["clover1", 24, -25, 250, 1.1], ["clover1", -20, -14, 70, 0.8], ["clover0", 43, -10, 200], ["clover1", 7, -36, 20, 0.7],
-  ["fern0", 24, -9, 40, 0.8], ["fern0", -40, -20, 220, 1.1], ["fern0", 46, 6, 100], ["fern0", -45, 2, 10, 1.15], ["fern0far", 46, 24, 0, 1.4], ["fern0far", -47, 20, 0, 1.4], ["clover0far", -48, 32, 0, 1.3], ["clover1far", 50, 34, 0, 1.6],
-  ["fernroll0", -8, -17, 30, 0.8], ["fernroll0", 38, -20, 200, 1.0], ["toadstool0", -31, -20, 30], ["toadstool0", 30, -22, 200, 0.7], ["toadstool0", 40, 10, 100, 1.2], ["toadstool0", -40, 10, 100, 1.2],
-  ["mossrock0", 10, -29, 40], ["mossrock1", -20, -33, 10, 0.8], ["mossrock2", 20, -15, 100], ["mossrock2", -10, -30, 0, 0.7],
+  ["fern0", 26, -16, 40, 0.8], ["fern0", -40, -20, 220, 1.1], ["fern0", 46, 6, 100], ["fern0", -45, 2, 10, 1.15], ["fern0far", 46, 24, 0, 1.4], ["fern0far", -47, 20, 0, 1.4], ["clover0far", -48, 32, 0, 1.3], ["clover1far", 50, 34, 0, 1.6],
+  ["fernroll0", -8, -17, 30, 0.8], ["fernroll0", 30, -20, 200, 1.0], ["toadstool0", -31, -20, 30], ["toadstool0", 31, -27, 200, 0.7], ["toadstool0", 40, 10, 100, 1.2], ["toadstool0", -40, 10, 100, 1.2],
+  ["mossrock0", -4, -34, 40], ["mossrock1", -20, -33, 10, 0.8], ["mossrock2", 20, -15, 100], ["mossrock2", -10, -30, 0, 0.7],
 ];
 type Cell = { lon?: number; lat?: number; way?: number; hover?: number; rocket?: boolean; things?: Thing[]; party?: number;
   /** How far the present is open: ribbon, paper, box, each 0 to 1. */
@@ -45,7 +45,8 @@ space.bake(picture.renderer); scene.add(space.group);
 picture.glow = applyMood(PEARL, PEARL, 0, space.uniforms, null);
 setEnv(space.makeEnv(picture.renderer, new Color(PEARL.bounce).multiplyScalar(PEARL.bouncePower), new Color(PEARL.sky).multiplyScalar(1.4)).texture);
 const names = models.PACKS.green.names;
-await models.loadModels([...names, "rocket5", "kid0"], tier);
+await models.loadModels([...names, "rocket5", "kid0", ...(new URLSearchParams(location.search).has("room") ? models.PACKS.workshop.names : [])], tier);
+if (new URLSearchParams(location.search).has("room")) { await models.stirModels(["dollhouse"]); models.wakeModels(["dollhouse"], (t) => picture.renderer.initTexture(t)); }
 
 const dirOf = (lon: number, lat: number) => { const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180; return new Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); };
 /** Plain moss, only for judging things that stand on it. The real ground belongs to src/scene/globe. */
@@ -79,13 +80,13 @@ const mist = new Mesh(new SphereGeometry(GLOBE_R * 5, 32, 20), new ShaderMateria
     ${SHADE} varying vec3 vW;
     void main() {
       vec3 rd = normalize(vW - cameraPosition), up = normalize(cameraPosition), near = cameraPosition - rd * dot(cameraPosition, rd); float h = max(length(near) - ${GLOBE_R}., 0.); if (dot(rd, up) > 0.) h = max(h, length(cameraPosition) - ${GLOBE_R}.);
-      vec3 flat_ = normalize(rd - up * dot(rd, up)), sunSide = normalize(vec3(-.80, .46, -.10)); float s = .5 + .5 * dot(flat_, sunSide), low = exp(-h * .16);
+      vec3 flat_ = normalize(rd - up * dot(rd, up)), sunSide = normalize(vec3(-.78, .62, .05)); float s = .5 + .5 * dot(flat_, sunSide), low = exp(-h * .16);
       float cloud = shFbm(vec3(rd.xz * 2.2, rd.y * 5.) + vec3(uTime * .008, 0., 0.)), thinC = smoothstep(.35, .75, cloud);
       // Pearl near the ground, sea green above, and warm light where the sun breaks through.
       vec3 c = mix(mix(vec3(.26, .42, .43), vec3(.46, .60, .58), thinC), vec3(.84, .84, .74), low * (.55 + .45 * thinC));
       float open = pow(s, 4.), ray = .5 + .5 * sin(atan(rd.y - .30, dot(rd, sunSide) + .2) * 26. + cloud * 4.);
       c = mix(c, vec3(1.05, .90, .62), open * (.55 + .35 * thinC)); c += pow(s, 26.) * vec3(1., .8, .45) * (.6 + .5 * ray * (1. - low)) + vec3(.05, .10, .12) * (1. - s) * (1. - low);
-      gl_FragColor = vec4(shadeGrade(c), .96);
+      gl_FragColor = vec4(shadeGrade(c * 1.12), .96);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -130,5 +131,5 @@ async function sheet(o: { cells: Cell[]; size?: [number, number]; cols?: number;
   return new Promise((done) => { const r = new FileReader(); r.onload = () => done((r.result as string).split(",")[1]); r.readAsDataURL(blob); });
 }
 
-Object.assign(window, { sheet, models, ready: true });
+Object.assign(window, { sheet, models, gift, ready: true });
 label.textContent = "ready";

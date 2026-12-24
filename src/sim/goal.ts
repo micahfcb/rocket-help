@@ -13,6 +13,15 @@ type Goal = NonNullable<LevelState["goal"]>;
 
 export const byHand = (i: Input) => !!i.at || !!i.hold?.[0] || !!i.hold?.[1] || Math.hypot(i.dx, i.dy) > 0.002;
 
+/**
+ * The ice that has to open now, while only the flame button is held: the thin place, or the frozen waterfall. Flame then never means a fire.
+ * The rocket flies there by itself, from any place, also from over the horizon. A finger that steers is stronger, but a finger on a fire is not.
+ */
+export function iceFor(w: World, input: Input): V3 | null {
+  const s = w.s, on = input.fire && !input.water && (s.tip === "melt" || s.tip === "flood");
+  return !on ? null : s.phase === "planet" ? s.opening!.pos : s.phase === "inside" ? w.rules.def.inside.falls!.pos : null;
+}
+
 /** Who steers by hand forgets the goal. A tap sets a new one. The goal moves along with a moving thing, and ends when the thing is gone. */
 export function keepGoal(w: World, input: Input) {
   const s = w.s;

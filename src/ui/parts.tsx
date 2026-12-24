@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { UiSound } from "./api.ts";
-import { img } from "./img.ts";
-import { stepPicture, type Action } from "./pictures.ts";
+import { has, img } from "./img.ts";
+import { actionPicture, type Action } from "./pictures.ts";
 import type { PlaceId } from "../contract.ts";
 import { uiSound } from "./sound.ts";
 
@@ -58,9 +58,10 @@ export const Knob = ({ sign, size = 13, ...rest }: Omit<PressProps, "children"> 
 );
 
 /** The rocket does it. Spraying is a film of two pictures: the fire burns, and then it is out. */
-export const ActionPicture = ({ of, place }: { of: Action; place: PlaceId }) => (
-  <span className={`socket action ${of}`}>
+export const ActionPicture = ({ of, place }: { of: Action; place: PlaceId }) => {
+  const name = actionPicture(of, place), low = `${name}-low`;
+  return <span className={`socket action ${of}`}>
     <img src={img("port")} alt="" className="rim" />
-    <span className="cinema"><img src={img(stepPicture(of === "give" ? "do-give" : `try-${of}`, place))} alt="" />{of === "spray" && <img src={img(stepPicture("try-spray-low", place))} alt="" className="after" />}</span>
-  </span>
-);
+    <span className="cinema"><img src={img(name)} alt="" />{has(low) && <img src={img(low)} alt="" className="after" />}</span>
+  </span>;
+};

@@ -28,6 +28,8 @@ export const GLOBE_VIEW = { back: 7.4, high: 6.7, ahead: 3.4, drop: 2.5, side: 2
 
 /** The short film of the cave: seconds to go there, to rest and to come back. */
 const FILM = { go: 1, rest: 1.6, back: 0.9 };
+/** The hall with the frozen waterfall. First the eye looks at it for `look` seconds, then it turns only as far as it must to keep waterfall and fire beside the buttons: the free part of the picture from the middle, to the empty side and to the side of the buttons. `tunnel`: so far from its middle, in metres, the eye may stand while it is still there. */
+const PAIR = { look: 1.2, fov: 47, free: 0.86, buttons: 0.34, rocket: 0.74, most: 0.6, tunnel: 2.6 };
 /** The eye follows the rocket softly, so that what lies under a resting finger stays there: how fast, per second, for the place and for the turn, and the largest turn in radians per second. */
 const SOFT = { place: 5, turn: 3.2, most: 0.9 };
 
@@ -63,7 +65,7 @@ export function createEye(): Eye {
   const q3 = new Vector3(), lead = new Vector3(), before = new Vector3(), speed = new Vector3();
   let phase: Phase | null = null, space: SpaceName = "climb", blend = 0, push = 0, shake = 0, wide = 0, fresh = true, clock = 0, buttons = 1, shift = 0, home: { of: PlaceDef; up: Vector3; way: Vector3; head: Vector3 | null } | null = null;
 
-  const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let follows = false, hand = 1;
+  const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let follows = false, hand = 1, entered = -1, aside = 0, closer = 0;
   /** The place and the way that the eye believes in: behind those of the rocket by a small time. */
   const follow = (dt: number) => {
     u.copy(p).normalize();
@@ -105,6 +107,10 @@ export function createEye(): Eye {
         // Into the mouth: the eye stays low in front of it and goes in behind the rocket, between the teeth.
         const o = st.opening, k = MathUtils.smoothstep(st.t, 0, 1.7); u.set(...o.pos).normalize(); v.set(...o.normal).addScaledVector(u, -u.dot(v.set(...o.normal))).normalize(); s.set(...o.pos);
         want.eye.copy(s).addScaledVector(v, MathUtils.lerp(9.5, 2.2, k * k)).addScaledVector(u, MathUtils.lerp(1.9, 0.1, k)); want.at.copy(s).addScaledVector(v, -4).addScaledVector(u, MathUtils.lerp(0.4, -0.2, k)); want.up.copy(u); want.fov = MathUtils.lerp(46, 58, k);
+      } else if (st.phase === "enter" && place.opening.kind === "present" && st.opening) {
+        // Down through the round gate in the floor of the open box: the eye comes near and looks over the edge.
+        const o = st.opening, k = MathUtils.smoothstep(st.t, 0.2, 1.75); u.set(...o.pos).normalize(); v.set(...o.normal).addScaledVector(u, -u.dot(v)).normalize(); s.set(...o.pos);
+        want.eye.copy(s).addScaledVector(v, MathUtils.lerp(10.5, 3.4, k)).addScaledVector(u, MathUtils.lerp(5.2, 6.4, k)); want.at.copy(s).addScaledVector(u, MathUtils.lerp(4.4, -0.6, MathUtils.smoothstep(st.t, 0.7, 1.7))); want.up.copy(u); want.fov = MathUtils.lerp(46, 52, k);
       } else if (st.phase === "gift" || st.phase === "won") {
         // The village that was saved: it stays in the picture between the title and the buttons, and the eye sways a little around it.
         if (home?.of !== place) home = { of: place, ...villageOf(place), head: place.sleeper ? sleeperPoint(place.sleeper, 0, 1, 2).normalize() : null };
@@ -124,8 +130,28 @@ export function createEye(): Eye {
         const [ax, ay] = tunnelCentre(place, p.z), [ex, ey] = tunnelCentre(place, want.eye.z), [tx, ty] = tunnelCentre(place, want.at.z);
         want.eye.x = ex + (p.x - ax) * 0.55; want.eye.y = ey + (p.y - ay) * 0.55 + 1.4; want.at.x = tx * 0.6 + p.x * 0.4; want.at.y = ty * 0.6 + p.y * 0.4;
       }
-      // Out of the belly it goes straight up: the eye stays below the ribs and looks after the rocket.
-      if (st.phase === "exit" && place.opening.kind === "mouth") { want.eye.y = Math.min(want.eye.y, 2.2); want.at.y = Math.min(want.at.y, 5.5); }
+      const foot = place.inside.falls;
+      if (!cave || !foot) { entered = -1; aside = closer = 0; }
+      else {
+        entered = entered < 0 ? 0 : entered + dt;
+        // While the eye is still in the tunnel it keeps to the middle, or it would look behind the wall when it turns.
+        const deep = MathUtils.smoothstep(-want.eye.z, place.inside.length - 4, place.inside.length + 1);
+        if (deep < 1) { const [ex, ey] = tunnelCentre(place, want.eye.z), dx = want.eye.x - ex, dy = want.eye.y - ey, d = Math.hypot(dx, dy); if (d > PAIR.tunnel) { const k = MathUtils.lerp(PAIR.tunnel / d, 1, deep); want.eye.x = ex + dx * k; want.eye.y = ey + dy * k; } }
+        const f = st.fires[0], frozen = st.phase === "inside" && (st.falls ?? 0) < 1 && !!f && f.size > 0.02, half = Math.min(1, Math.tan((want.fov * Math.PI) / 360) * camera.aspect), s1 = q3.set(-v.z, 0, v.x);
+        /** How far a place stands to the right of the middle, in radians. */
+        const right = (x: number, z: number) => { u.copy(want.at).sub(want.eye).setY(0).normalize(); s1.set(-u.z, 0, u.x); const dx = x - want.eye.x, dz = z - want.eye.z; return Math.atan2(dx * s1.x + dz * s1.z, dx * u.x + dz * u.z); };
+        const lo = -Math.atan(half * (buttons > 0 ? PAIR.free : PAIR.buttons)), hi = Math.atan(half * (buttons > 0 ? PAIR.buttons : PAIR.free)); let to = 0;
+        if (frozen) {
+          const a = right(foot.pos[0], foot.pos[2]), b = right(f.pos[0], f.pos[2]), first = entered < PAIR.look;
+          if (first) to = a - (lo + hi) / 2; else if (Math.abs(a) < 1.5 && Math.abs(b) < 1.5) { const l = Math.min(a, b) - lo, h = Math.max(a, b) - hi; to = l < h ? (l + h) / 2 : MathUtils.clamp(0, h, l); }
+          // The rocket never leaves the picture: the player steers all the time.
+          const c = right(p.x, p.z), room = Math.atan(half * PAIR.rocket); to = MathUtils.clamp(MathUtils.clamp(to, c - room, c + room), -PAIR.most, PAIR.most);
+        }
+        const look1 = frozen && entered < PAIR.look ? 1 : 0; aside += (to - aside) * (1 - Math.exp(-(look1 ? 6 : 3) * dt)); closer += (look1 - closer) * (1 - Math.exp(-(look1 ? 5 : 3) * dt));
+        want.at.sub(want.eye).applyAxisAngle(u.set(0, 1, 0), -aside).add(want.eye); want.at.y += 1.6 * closer; want.fov = MathUtils.lerp(want.fov, PAIR.fov, closer);
+      }
+      // Out of the belly or the box it goes straight up: the eye stays below the roof and looks after the rocket.
+      if (st.phase === "exit" && (place.opening.kind === "mouth" || place.opening.kind === "present")) { want.eye.y = Math.min(want.eye.y, 2.2); want.at.y = Math.min(want.at.y, 5.5); }
       // Never outside the rock.
       if (cave) { const z = caveZ(place), far = place.inside.caveR - 1.6; q.identity(); s.set(want.eye.x, 0, want.eye.z - z); if (want.eye.z < -place.inside.length && s.length() > far) { s.setLength(far); want.eye.x = s.x; want.eye.z = z + s.z; } }
     } else {

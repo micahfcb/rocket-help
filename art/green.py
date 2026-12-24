@@ -161,24 +161,25 @@ def far_clover(st, k):
         line = stem_of(top); st.both(lambda d: sweep(spline(line, 30) if d else ARR(line[0], line[3]), .06, HI(d, 12, 3), caps=False, up=(1, 0, 0)), "stem", cage=.35, dens=.25)
         for i in range(3):
             b = clover_leaf(np.array(top), size * 1.04, turn + 120 * i, tip, 0, 0); st.hi(thick(b, 20, 40, .02), "clover"); n0 = len(st.los)
-            for k2, g in enumerate(two_sided(b, 1, 2, .01, ARR(0, .60, 1))): st.lo(g, "clover" if k2 == 0 else "leafback", cage=.12, dens=.40 if k2 == 0 else .2); st.los[-1].soft = .7
+            for k2, g in enumerate((two_sided(b, 1, 3, .01, ARR(0, .42, .80, 1))[0], two_sided(b, 1, 2, .01, ARR(0, .60, 1))[1])): st.lo(g, "clover" if k2 == 0 else "leafback", cage=.12, dens=.40 if k2 == 0 else .2); st.los[-1].soft = .7
 
 
 def far_fern(st):
     for i, (turn, L, up) in enumerate(FRONDS):
         b = frond(turn, L, up); W2 = b.w; b.w = lambda t: np.maximum(W2(t), .03) * 1.15; S, T = table(16, 90); teeth = lambda S, T: S * (.52 + .50 * np.abs(np.sin(T * 27)) ** .45); under = patch(b, S * .95, T, -.02); st.hi(under, "ferndeep"); g = patch(b, teeth(S, T), T); st.hi(Geo(np.vstack([g.v, g.v - [0, .012, 0]]), g.f + [tuple(j + len(g.v) for j in q[::-1]) for q in g.f]), "fern"); st.hi(sweep(b.p[::8] + [0, .012, 0], np.linspace(.03, .010, 50), 8, up=(.3, 0, 1)), "fernvein")
-        for k, g in enumerate(two_sided(b, 1, 4, .008, ARR(0, .25, .5, .78, 1))): st.lo(g, "fern" if k == 0 else "fernback", cage=.10, dens=.42 if k == 0 else .2); st.los[-1].soft = .6
+        for k, g in enumerate(two_sided(b, 1, 4, .008, ARR(0, .25, .5, .78, 1))): st.lo(g, "fern" if k == 0 else "fernback", cage=.22, dens=.42 if k == 0 else .2); st.los[-1].soft = .6
 
 
 def toadstool(st, k=0, far=False):
     """Three toadstools with red caps. The largest is a roof for two children."""
     for i, (x, z, H, R, lx, lz) in enumerate(((0, 0, 1.55, .92, .10, .04), (.78, .42, .82, .50, .12, .10), (-.62, .50, .56, .36, -.10, .08))):
-        n = (12, 9, 8)[i] if not far else (6, 5, 4)[i]; cap = [(R * .16, -.02), (R * .80, -.10 * R), (R * 1.0, -.03), (R * .95, .16 * R), (R * .68, .45 * R), (R * .34, .60 * R), (0, .65 * R)]; tilt = lambda g: g.rot("z", -lx * 60).rot("x", lz * 60).move(x + lx, H, z + lz)
-        def form(d):
-            if not d: return tilt(lathe([cap[0], cap[2], cap[4], cap[6]] if far else [cap[0]] + cap[2:] if i == 0 else [cap[0], cap[2], cap[3], cap[4], cap[6]], n, start=180))
-            g = lathe(np.vstack([[cap[0]], spline(cap[1:], 90)]), 180); a = np.arctan2(g.v[:, 0], g.v[:, 2]); return tilt(push(g, fbm(g.v, 2.4, 2, i) * .025 * R))
-        st.both(form, "toadcap", cage=.07 if not far else .13, dens=(1.0, .9, .8)[i] * (1 if not far else .5))
-        if far: st.los[-1].soft = .5
+        n = (12, 9, 8)[i] if not far else (7, 6, 5)[i]; cap = [(R * .16, -.02), (R * .80, -.10 * R), (R * 1.0, -.03), (R * .95, .16 * R), (R * .68, .45 * R), (R * .34, .60 * R), (0, .65 * R)]; tilt = lambda g: g.rot("z", -lx * 60).rot("x", lz * 60).move(x + lx, H, z + lz)
+        def top(d):
+            if not d: return tilt(lathe([(R * 1.03, -.02), cap[4], cap[6]] if far else [(R * 1.02, -.03)] + cap[3:] if i == 0 else [(R * 1.02, -.03), cap[3], cap[4], cap[6]], n, start=180))
+            g = lathe(spline([(R * 1.0, -.05), (R * 1.012, -.015)] + cap[3:], 80), 180); return tilt(push(g, fbm(g.v, 2.4, 2, i) * .025 * R))
+        under = lambda d: tilt(lathe(cap[:2] + [(R * .99, -.044)] if d else [(0, -.05), (R * 1.0, -.05)] if far else [cap[0], (R * 1.0, -.05)], HI(d, 180, n), start=180))
+        st.both(top, "toadcap", cage=.09 if not far else .16, dens=(1.0, .9, .8)[i] * (1 if not far else .5)); st.los[-1].soft = .5 if far else .1
+        st.both(under, "toadcap", cage=.08, dens=.45 if not far else .25)
         q = np.random.RandomState(5 + i); dots = []          # warts: bits of the old skin
         for a, t, s in ((.3, .30, .13), (1.5, .55, .11), (2.7, .35, .12), (4.0, .60, .12), (5.2, .40, .14), (.9, .82, .08), (3.3, .85, .08), (4.7, .84, .07), (2.1, .80, .09), (6.0, .78, .08), (0, .02, .10)): r = float(np.interp(t, [0, .35, .7, .95, 1], [0, .34, .68, .95, 1])) * R; y = float(np.interp(t, [0, .35, .7, .95, 1], [.65, .60, .45, .16, -.03])) * R; g = ball(s * R * 1.15, 16, 9, .45).rot("x", math.degrees(math.atan2(t * t * .9, .8))); dots.append(tilt(push(g, fbm(g.v + a, 9 / R, 2, i) * .018 * R).move(0, y, r).rot("y", math.degrees(a))))
         st.hi(join(*dots), "toadwart")
@@ -383,4 +384,4 @@ if __name__ == "__main__":
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/green-{what}{'-' + ONLY[0] if ONLY else ''}.png", V, clay=what == "clay", samples=20, size=520)
     if "bake" in DO: st.bake(up=1 if "fast" in sys.argv else 2, tint=(.42, .28, .40))
-    if "bake" in DO or "mesh" in DO: st.write((62, 54), low=(54, 42)); gift.moves(os.path.join(studio.MODELS, "green.bin"))
+    if "bake" in DO or "mesh" in DO: st.write((56, 48), low=(54, 42)); gift.moves(os.path.join(studio.MODELS, "green.bin"))
