@@ -50,6 +50,8 @@ function combMaterial(): ShaderMaterial {
         vec3 c = honeyLight(honeyThrough(d), wet, n, v, uSun, uSunColor, up, 0., vW.xz * 1.5, v.xz / (max(v.y, 0.) + .35), dist) * mix(1.20, 1.35, wet);
         // Soft shade where a cell is deep, along the walls, and under the rim.
         float shut = smoothstep(.55, .87, r) * (1. - rim); c *= 1. - shut * mix(.35, .65, sunk) ; c *= 1. - .55 * sunk * (1. - rim); c *= mix(1., .40, below * side) * mix(1., .72, side);
+        // Behind the rocket the comb is calmer and darker: its walls and lids come close to one dark amber, so that the small cream rocket can be read.
+        float back = smoothstep(-9., -19., vW.z) * .75 + smoothstep(9., 16., abs(vW.x)) * .4; c = mix(c, vec3(dot(c, vec3(.4, .5, .1))) * vec3(1.02, .48, .16), min(back, .8) * .55);
         c += honeyThrough(d * .5) * spotLight(vW, n) * .55 + honeyShine(n, v, up, uSun, uSunColor, 0., max(wet, .25)) * mix(.6, 1.2, wet);
         gl_FragColor = vec4(shadeFinish(c, vW), 1.);
         #include <tonemapping_fragment>

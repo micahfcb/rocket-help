@@ -6,7 +6,7 @@ import { HIT_X } from "../bosses/umbrella.ts";
 import { norm } from "../math.ts";
 import { placeRules } from "../places.ts";
 import { bearing, dragTo, letGo } from "./finger.ts";
-import { noticed, type Mind } from "./mind.ts";
+import { THINKS, noticed, type Mind } from "./mind.ts";
 
 /** How surely it does what a picture says. */
 const PICTURE = 0.35;
@@ -49,6 +49,7 @@ export function trickUmbrella(m: Mind, s: LevelState, i: Input): boolean {
   if (b.act === "stuck" || b.act === "tickled") {
     if (!noticed(m, s, "act") && b.act === "stuck") return true;
     letGo(h);
+    if (!m.trick && noticed(m, s, `again${m.signs}`, THINKS)) { m.seen.delete(`again${m.signs}`); m.trick = rnd() < Math.min(1, k.uses + PICTURE); }
     if (m.trick) i.water = true;
     return true;
   }

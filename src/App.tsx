@@ -1,9 +1,9 @@
 /** The flow: title, level, result or loss, map. One screen on top of the picture at most. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioApi, Ev, Level, Phase, PlaceId, Power, SceneApi, Tier } from "./contract.ts";
+import type { AudioApi, Ev, Gift as Present, Level, Phase, PlaceId, SceneApi, Tier } from "./contract.ts";
 import { createControls, type Controls } from "./game/input.ts";
 import { createLoop, type Loop } from "./game/loop.ts";
-import { afterLoss, afterWin, loadProgress, nextPlace, saveProgress, setupFor, stops, type Progress } from "./game/progress.ts";
+import { afterLoss, afterWear, afterWin, loadProgress, mapAt, saveProgress, setupFor, stops, type Progress } from "./game/progress.ts";
 import { firstTier, lowerTier } from "./game/tier.ts";
 import { Gift, Hud, Loading, Loss, Pause, Result, Rockets, SettingsScreen, SolarMap, Stage, Title } from "./game/screens.ts";
 import { createLevel } from "./sim/level.ts";
@@ -15,10 +15,10 @@ export type AppProps = {
   makeScene(canvas: HTMLCanvasElement, options: { tier: Tier }): Promise<SceneApi> | SceneApi;
   makeAudio(): AudioApi;
 };
-type Over = { goals: { saved: boolean; noHouseLost: boolean; allPresents: boolean }; power?: Power; to: "boss" | "heat"; dry?: boolean };
+type Over = { goals: { saved: boolean; noHouseLost: boolean; allPresents: boolean }; power?: Present; to: "boss" | "heat"; dry?: boolean };
 type View =
-  | { at: "title" } | { at: "map" } | { at: "loading"; progress: number }
-  | { at: "play" } | { at: "pause" } | { at: "gift"; offer: [Power, Power] } | { at: "result"; over: Over } | { at: "loss"; over: Over };
+  | { at: "title" } | { at: "map"; journey?: boolean } | { at: "loading"; progress: number }
+  | { at: "play" } | { at: "pause" } | { at: "gift"; offer: [Present, Present] } | { at: "result"; over: Over } | { at: "loss"; over: Over };
 
 /** Only on the development server: ?place=ice opens a place that is written and not published yet, and the title leads there. */
 const TRY = import.meta.env.DEV ? (new URLSearchParams(location.search).get("place") as PlaceId | null) : null;
@@ -44,7 +44,7 @@ export function App({ makeScene, makeAudio }: AppProps) {
     clearTimeout(game.wait);
     game.loop?.dispose(); game.loop = null;
     audio.current!.update(null, 0); // the sound leaves the last level
-    game.place = place;
+    game.place = place; keep({ ...now.current, last: place });
     const setup = setupFor(now.current, place, (Date.now() % 1e7) | 0), sound = audio.current!;
     const ready = `${place} ${setup.rocket} ${game.tier}`;
     if (game.ready !== ready) {
@@ -97,7 +97,9 @@ export function App({ makeScene, makeAudio }: AppProps) {
     setView((v) => (v.at === "play" ? { at: "pause" } : v));
   }, [game]);
   const resume = useCallback(() => { setView({ at: "play" }); game.loop?.run(true); }, [game]);
-  const toMap = useCallback(() => { clearTimeout(game.wait); game.loop?.dispose(); game.loop = null; setView({ at: "map" }); }, [game]);
+  /** `journey`: a planet was just saved, and the map shows all of them first. */
+  const leave = useCallback((journey: boolean) => { clearTimeout(game.wait); game.loop?.dispose(); game.loop = null; setView({ at: "map", journey }); }, [game]);
+  const toMap = useCallback(() => leave(false), [leave]);
 
   useEffect(() => {
     game.controls = createControls(canvas.current!.parentElement!, buttons);
@@ -133,8 +135,9 @@ export function App({ makeScene, makeAudio }: AppProps) {
   // For the scripted checks in the browser: only on the development server.
   useEffect(() => { if (import.meta.env.DEV) Object.assign(window, { __game: { game, start, now } }); }, [game, start]);
 
+  /** The map comes back after the page. It does not show the whole journey a second time. */
+  const overMap = (page: "rockets" | "settings") => { setView({ at: "map" }); setSheet(page); };
   const place = game.place, inLevel = view.at === "play" || view.at === "pause" || view.at === "gift";
-  const next = () => { const p = nextPlace(now.current); if (p) void start(p); else toMap(); };
   return (
     <Stage settings={settings} onSize={(s) => { size.current = s; game.scene?.resize(s.w, s.h, s.ratio); }}>
       <canvas ref={canvas} className="scene" />
@@ -142,14 +145,15 @@ export function App({ makeScene, makeAudio }: AppProps) {
         <Hud ref={hud} buttons={buttons} onPause={pause} settings={settings} learned={learned} rocket={rocket}
           onLearned={(h) => keep({ ...now.current, learned: { ...now.current.learned, [h]: true } })} project={(p) => game.scene?.project(p) ?? null} />
       )}
-      {sheet === "rockets" ? <Rockets rocket={rocket} onPick={(r) => { keep({ ...now.current, rocket: r }); setSheet(null); }} onBack={() => setSheet(null)} />
+      {sheet === "rockets" ? <Rockets rocket={rocket} onPick={(r) => { keep({ ...now.current, rocket: r }); setSheet(null); }} onBack={() => setSheet(null)}
+          looks={progress.looks} wear={progress.wear} onWear={(l) => keep(afterWear(now.current, l))} />
         : sheet === "settings" ? <SettingsScreen settings={settings} onChange={(s) => keep({ ...now.current, settings: s })} onBack={() => setSheet(null)} />
         : view.at === "title" ? <Title onPlay={() => (TRY ? void start(TRY) : Object.keys(progress.saved).length ? toMap() : void start("pink"))} onSettings={() => setSheet("settings")} onRockets={() => setSheet("rockets")} />
-        : view.at === "map" ? <SolarMap stops={stops(progress)} at={nextPlace(progress) ?? place} rocket={rocket} onGo={(p) => void start(p)} onRockets={() => setSheet("rockets")} onSettings={() => setSheet("settings")} />
+        : view.at === "map" ? <SolarMap stops={stops(progress)} at={mapAt(progress)} journey={view.journey} rocket={rocket} onGo={(p) => void start(p)} onRockets={() => overMap("rockets")} onSettings={() => overMap("settings")} />
         : view.at === "loading" ? <Loading progress={view.progress} rocket={rocket} />
         : view.at === "pause" ? <Pause onContinue={resume} onAgain={() => void start(place)} onMap={toMap} onSettings={() => setSheet("settings")} />
         : view.at === "gift" ? <Gift offer={view.offer} rocket={rocket} onChoose={(p) => game.level?.choose(p)} />
-        : view.at === "result" ? <Result place={place} rocket={rocket} goals={view.over.goals} power={view.over.power} onNext={next} onAgain={() => void start(place)} />
+        : view.at === "result" ? <Result place={place} rocket={rocket} goals={view.over.goals} power={view.over.power} onNext={() => leave(true)} onAgain={() => void start(place)} />
         : view.at === "loss" ? <Loss to={view.over.to} dry={view.over.dry} boss={placeRules(place).def.boss} place={place} rocket={rocket} onAgain={() => void start(place)} onMap={toMap} />
         : null}
     </Stage>

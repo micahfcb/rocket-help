@@ -8,6 +8,7 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial, Vector3 } from "three";
 import type { Jet } from "../../contract.ts";
 import { FX_VERTEX, fxLook } from "./glsl.ts";
+import { DRESS } from "./wear.ts";
 import { look } from "../shade.ts";
 
 const PARTS = 30, PAST = 96;
@@ -38,8 +39,10 @@ void main() {
 }`;
 
 const fragmentShader = /* glsl */ `
-uniform sampler2D uFlow; uniform float uNow;
+uniform sampler2D uFlow; uniform float uNow, uWide, uDress, uTop; uniform vec3 uTints[6];
 varying vec4 vFlow; varying vec4 vForm; varying vec3 vDeep, vClear, vWhite, vWarm;
+/** A colour of the look in the light of this place. The varyings are finished, so on a plain screen the colour must be too. */
+vec3 tint(vec3 c, float shade) { return mix(sqrt(c), c, uWide) * max(vWhite.g, .3) * mix(mix(.62, 1.02, shade), mix(.22, .80, shade), uWide); }
 void main() {
   float along = vFlow.x, v = vFlow.y, core = vForm.x, rough = vForm.y, press = vForm.z;
   float run = along * .115 - uNow * 2.3;
@@ -59,13 +62,33 @@ void main() {
   float gloss = smoothstep(.74, .97, A.g * .72 + B.g * .36) * (.35 + .65 * thick);
   float band = smoothstep(.16, .0, abs(v / core - .36 * vFlow.w + (A.g - .5) * .5)) * (1. - rough) * .75;
   vec3 c = mix(vDeep, vClear, clamp(lit * .55 + thick * .55 - .12, 0., 1.));
+  vec3 edge = vDeep; float glint = 0.;
+  if (uDress > .5) {
+    float shade = clamp(lit * .6 + thick * .5 - .05, 0., 1.), across = v / core * uTop;
+    if (uDress < 1.5) {   // six bands side by side, that sway around each other
+      float u = clamp(across * .50 + .5 + sin(along * .55 - uNow * 5.) * .07 + (A.g - .5) * .20, 0., .999) * 6.; int i = int(u);
+      vec3 near = uTints[i], next = uTints[min(i + 1, 5)]; c = tint(mix(near, next, smoothstep(.72, 1., fract(u))), shade); edge = c * .45;
+    } else if (uDress < 2.5) {   // clear water with grains of gold that light up and go out
+      vec2 q = vec2(along * 3.4 - uNow * 21., (v * .5 + .5) * 3.6), cell = floor(q), h = fract(sin(vec2(dot(cell, vec2(12.7, 311.7)), dot(cell, vec2(269.5, 83.3)))) * 4375.85), d = abs(fract(q) - .28 - h.yx * .44);
+      // Four thin points, like a star in the sun. Every grain has its own size and beat.
+      float big = (.22 + .34 * h.y) * (.55 + .45 * sin(uNow * 17. + h.x * 50.)) * step(.30, h.x), grain = smoothstep(big, big * .35, sqrt(d.x) * sqrt(d.y) * 1.5 + max(d.x, d.y) * .75);
+      c = mix(c, tint(uTints[0], .45 + .55 * shade) * vec3(1.12, 1.06, .7), smoothstep(.43, .62, A.g * .6 + B.r * .4) * .85); glint = grain * smoothstep(1.05, .8, e);
+    } else {   // slanted stripes that turn around the jet
+      float s = fract(along * .62 - uNow * 3.2 + across * .34 + (A.g - .5) * .08), w = smoothstep(.0, .07, s) * smoothstep(.44, .37, s);
+      c = tint(mix(uTints[0], uTints[1], w), shade); edge = tint(uTints[0], .25);
+    }
+  }
   float white = clamp(gloss + band + rough * rough * (.15 + .75 * A.g) + spray * .8, 0., 1.);
+  // A look shows its colours, so the foam covers less of it.
+  if (uDress > .5) white *= uDress > 2.5 ? .7 : .42;
   c = mix(c, vWhite, white);
+  if (glint > 0.) c = mix(c, tint(mix(uTints[0], uTints[1], smoothstep(.55, 1., glint)), 1.) * mix(1.2, 2., uWide), min(glint * 1.6, 1.));
   float rim = smoothstep(.55, .95, e) * body;
   // A dark blue edge holds the shape in front of bright flames, also without colour.
-  c = mix(c, vDeep, rim * (1. - .8 * spray) * .8);
+  c = mix(c, edge, rim * (1. - .8 * spray) * .8);
   float a = clamp(body * mix(.42, .90, thick) + gloss * body * .35 + rim * .42, 0., .96);
-  a = max(a, spray * .8);
+  if (uDress > .5 && (uDress < 1.5 || uDress > 2.5)) a = max(a, body * .86);   // thin water would take the colour of the ground
+  a = max(max(a, spray * .8), glint);
   a *= smoothstep(0., .08, press);
   gl_FragColor = vec4(c * a + vWarm * (rim * .8 + gloss * .5 + .10) * a, a);
 }`;
@@ -95,13 +118,15 @@ export class JetRibbon {
   private readonly eye = new Vector3();
   private readonly up = new Vector3();
   private readonly old = new Vector3();
+  /** 1 or -1: which side of the ribbon is up on the screen. There the first colour of a look lies. */
+  private readonly top = { value: 1 };
 
   constructor(order: number) {
     const g = new BufferGeometry(), index: number[] = [];
     for (let i = 0; i < PARTS; i++) { const k = i * 2; index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     g.setIndex(index);
     for (const [name, a] of [["position", this.position], ["a0", this.a0], ["a1", this.a1], ["a2", this.a2]] as const) { a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
-    this.material = new ShaderMaterial({ name: "fx-jet", vertexShader, fragmentShader, uniforms: fxLook, transparent: true, depthWrite: false, premultipliedAlpha: true, toneMapped: false, side: 2 });
+    this.material = new ShaderMaterial({ name: "fx-jet", vertexShader, fragmentShader, uniforms: { ...fxLook, ...DRESS, uTop: this.top }, transparent: true, depthWrite: false, premultipliedAlpha: true, toneMapped: false, side: 2 });
     this.mesh = new Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.mesh.matrixAutoUpdate = false; this.mesh.visible = false;
   }
 
@@ -163,6 +188,10 @@ export class JetRibbon {
       if (i && this.side.dot(this.old) < 0) this.side.negate();
       if (i) this.side.lerp(this.old, 0.35).normalize();
       this.old.copy(this.side);
+      if (i === 8) {
+        const ball = look.uGlobe.value > 0.5, l = ball ? Math.hypot(line[o], line[o + 1], line[o + 2]) : 1, up = ball ? (this.side.x * line[o] + this.side.y * line[o + 1] + this.side.z * line[o + 2]) / l : this.side.y;
+        if (Math.abs(up) > 0.15) this.top.value = up > 0 ? -1 : 1;
+      }
       const strong = Math.sqrt(Math.max(p, 0)), rough = Math.min(1, Math.max(0, (s - 0.16 - 0.22 * p) / 0.72) + (1 - p) * 0.35);
       const thick = (0.16 + 0.25 * Math.pow(s, 0.75)) * strong * (1 + 0.06 * Math.sin(now * 31 - s * 19));
       const open = 1.25 + 1.35 * rough, wide = thick * open;

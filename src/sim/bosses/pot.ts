@@ -13,6 +13,7 @@
 import type { BossState, Input, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
 import { clamp } from "../math.ts";
+import { slower } from "../patience.ts";
 import { arena, beaten } from "../phases/boss.ts";
 import { sizeOf } from "../phases/climb-plan.ts";
 import { addThing, drop, hurt, type World } from "../world.ts";
@@ -41,6 +42,8 @@ const FULL = 1;
 /** A piece of land in front of the rocket: how far before it, how long it stays, and how far beside it still helps. */
 const HANGS = -2.5, STAYS = 9, SHELTER = 1.7;
 
+/** The pot is worn out, and so many tosses came without a cold fire: then its fire burns down by itself. Not for whoever holds the water all the time. */
+const STUCK = 3;
 /** Seconds. `needs`: mouthfuls. `again`: the wait after a mouthful that is not the last. */
 const STAGES = [
   { needs: 1, idle: 2, again: 0, sign: 2.2, open: 5 },
@@ -75,6 +78,7 @@ export const pot: BossRules = {
   introTime: 7.4,
   outTime: 7.5,
   openAct: "open",
+  steady: true,
   forget: (w) => { own(w).knows = own(w).beside = false; },
   signActs: ["sign"],
   any: true,
@@ -127,7 +131,10 @@ export const pot: BossRules = {
         if (o.down === 3 && b.t >= DOWN && v.wet >= 1) { settle(o); cool(w, b); break; }
         if (b.t < b.len) break;
         settle(o);
-        rest(b, st.idle); if (!v.cover) v.after = AFTER;
+        if (arena(w).tired && arena(w).missed >= STUCK && !v.cover) { cool(w, b); break; }
+        // For whoever has missed it twice the fire is free for longer.
+        const after = (TOSS - LAUNCH + AFTER) * slower(arena(w).signs) - (TOSS - LAUNCH);
+        rest(b, Math.max(st.idle, after)); if (!v.cover) v.after = after;
         help(w);
         break;
       case "cold":
@@ -142,6 +149,8 @@ export const pot: BossRules = {
       case "hurt":
         if (b.t < b.len) break;
         if (o.done) { beaten(w); return; }
+        // A worn out pot does not light its fire again before the next mouthful: its hat slides off once more.
+        if (v.part > 0 && arena(w).tired) { v.fill = 0; act(b, "open", st.open + w.tune.openMore); w.events.push({ e: "bossOpen" }); break; }
         if (v.part > 0) { rest(b, st.again); help(w); break; }
         // It stamps so hard that something falls out of the garden: there is always something to catch.
         act(b, "angry", ANGRY); arena(w).drift = Math.min(arena(w).drift, 0.1);

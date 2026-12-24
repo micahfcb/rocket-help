@@ -5,7 +5,7 @@
  * There are at most eight draw calls. Effects own no lights: the scene lights the ground from the fires of the rules.
  */
 import { Group, HalfFloatType, Vector3, WebGLRenderTarget, type Camera, type Mesh, type Scene, type WebGLRenderer } from "three";
-import type { Fire, FxApi, Jet, Opening, Shot, Tier, V3 } from "../../contract.ts";
+import type { Fire, FxApi, Jet, LevelSetup, Opening, Shot, Tier, V3 } from "../../contract.ts";
 import { breathUniforms } from "../globe/breath.ts";
 import { look } from "../shade.ts";
 import { Blobs } from "./blobs.ts";
@@ -19,12 +19,15 @@ import { CELL, flameMap, flowMap, spriteMap } from "./maps.ts";
 import { Held, Pool, spriteMaterial } from "./pool.ts";
 import { Solids } from "./solids.ts";
 import { Water } from "./water.ts";
+import { Trail } from "./wear.ts";
 
 export type Fx = Omit<FxApi, "fires" | "smoke"> & {
   /** `call` 0 to 1: the opening glows and breathes. Below 0: only smoke, no glow. `nose`: the opening is a mouth, and its smoke comes out of these places. */
   smoke(opening: Opening | null, call?: number, nose?: readonly V3[] | null, /** Not a nose but a gap under a lid: soft puffs that roll out and climb. */ lid?: boolean): void;
   /** `threat` 0 to 1: fire will come to the place of entry i. `high`: metres over the ground. */
   fires(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number): void;
+  /** The looks of the rocket: `state.setup.wear`. Call in each frame, it changes only numbers. */
+  wear(wear: LevelSetup["wear"]): void;
   /** Compiles every program and uploads every picture and buffer. Call behind the loading picture. */
   prewarm(renderer: WebGLRenderer): void;
   setTier(tier: Tier): void;
@@ -58,9 +61,11 @@ export type Fx = Omit<FxApi, "fires" | "smoke"> & {
 
 export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera; tier: Tier }): Fx {
   const group = new Group(); group.name = "fx"; scene.add(group);
-  const sprites = spriteMaterial(), behind = new Pool(DETAIL.high.behind, sprites, 21), front = new Pool(DETAIL.high.soft, sprites, 24), held = new Held(32, sprites, 25);
+  const sprites = spriteMaterial(), behind = new Pool(DETAIL.high.behind + DETAIL.high.trail, sprites, 21), front = new Pool(DETAIL.high.soft, sprites, 24), held = new Held(32, sprites, 25);
   const flames = new Flames(72, 22), decals = new Decals(48, 20), solids = new Solids(96, 0), blobs = new Blobs(8, 0), ribbon = new JetRibbon(23);
   const emit = new Emit(front, behind, solids), fires = new Fires(flames, decals, emit), water = new Water(ribbon, emit, decals, fires);
+  // Behind the flames and the jet: a trail never hides a fire.
+  const trailing = new Trail(behind, emit);
   ribbon.warmth = fires.warmth;
   const meshes = [decals.mesh, behind.mesh, flames.mesh, ribbon.mesh, front.mesh, held.pool.mesh, solids.mesh, blobs.mesh]; group.add(...meshes);
   // The vertex shaders finish the colours, so they must know where the picture goes.
@@ -229,24 +234,26 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
   };
 
   let tierNow = tier;
-  const applyTier = () => { detail = DETAIL[tierNow]; emit.many = detail.many * (emit.calm ? 0.65 : 1); emit.steamy = Math.max(emit.many, 0.75); fires.perFire = detail.flames; front.setLimit(detail.soft); behind.setLimit(detail.behind); };
+  const applyTier = () => { detail = DETAIL[tierNow]; emit.many = detail.many * (emit.calm ? 0.65 : 1); emit.steamy = Math.max(emit.many, 0.75); fires.perFire = detail.flames; front.setLimit(detail.soft); behind.setLimit(detail.behind, trailing.look ? detail.trail : 0); };
   const fx: Fx = {
     group, levels,
     fires(list, threat, high) { fires.take(list, threat, high); },
     jet(jet) { jetNow = jet; },
     smoke(opening, call = 0, nose = null, lid = false) { openingNow = opening; bare = call < 0; calls = Math.max(0, call); nostrils = nose; lidded = lid; },
     engine(pos, back, power) { engine.on = true; copy(engine.pos, pos); copy(engine.back, back); engine.power = Math.min(Math.max(power, 0), 1.6); },
+    wear(wear) { emit.tint.use(wear?.water); if (trailing.look !== wear?.trail) { trailing.look = wear?.trail; applyTier(); } },
     shots(list) { shotsNow = list; },
     launchCloud(pos, n, power) { copy(launch.pos, pos); copy(launch.up, n); launch.power = power; },
     streaks(way, amount) { copy(fly.way, way); fly.amount = amount; },
     ailing(pos, amount) { copy(ill.pos, pos); ill.amount = amount; },
-    burst(kind, pos, normal, power) { emit.burst(kind, pos, normal, power); },
+    burst(kind, pos, normal, power) { emit.own = water.at(pos); emit.burst(kind, pos, normal, power); emit.own = false; },
     update(dt) {
       emit.now += dt; fxLook.uNow.value = emit.now; camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld);
       flames.begin(); decals.begin(); held.begin(); blobs.begin();
       // Only the animal that sleeps outside breathes, and its smoke comes out of its nose. Other planets leave the old value in uBreath.
       const breathes = nostrils && !lidded && look.uGlobe.value > 0.5; fires.air(breathes ? breathUniforms.uBreath.value : 0, breathes ? nostrils![0] : null);
       fires.update(dt); water.update(jetNow, dt); ribbon.build(emit.now, eye);
+      if (engine.on) trailing.update(engine.pos, engine.back, engine.power, dt);
       throwFire(dt); burnEngine(dt); smokeColumn(dt); flyShots(dt); moreAir(dt);
       if (ribbon.flying && water.pressure > 0.2 && jetNow) { const f = jetNow.from, h = held.start(CELL.glow, f[0], f[1], f[2]); h.size = 0.55 * water.pressure; h.glow = 0.7; h.r = 0.8; h.g = 1.15; h.b = 1.4; h.opacity = 0.7; held.add(emit.now); }
       flames.end(camera, eye); decals.end(); held.end(); blobs.end(); front.flush(); behind.flush(); solids.flush(emit.now);
@@ -276,7 +283,7 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
     setDry(on) { water.dries = on ? 0.35 : 7; },
     setSmoke(color) { copy(emit.smoke, color); },
     setCalm(on) { emit.calm = on; applyTier(); },
-    clear() { front.clear(); behind.clear(); solids.clear(); fires.clear(); water.clear(); thrower.on = 0; engine.shown = 0; },
+    clear() { front.clear(); behind.clear(); solids.clear(); fires.clear(); water.clear(); trailing.clear(); thrower.on = 0; engine.shown = 0; },
     alive: () => ({ soft: front.alive(emit.now), dark: behind.alive(emit.now), solid: solids.alive(emit.now), flames: flames.count }),
     dispose() { scene.remove(group); for (const p of [behind, front, held.pool, flames, decals, solids, blobs, ribbon]) p.dispose(); sprites.dispose(); },
   };

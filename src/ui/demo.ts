@@ -1,9 +1,10 @@
 /**
- * What each power does, played as a tiny film behind a round window. One canvas per window.
+ * What each power and each look does, played as a tiny film behind a round window. One canvas per window.
  * Everything is laid out in the unit circle: x to the right, y down, the window's edge at 1.
  */
-import type { PlaceId, Power, RocketId } from "../contract.ts";
+import type { Gift, Look, PlaceId, Power, RocketId } from "../contract.ts";
 import { img } from "./img.ts";
+import { drawTrail, drawWater, isWater } from "./looks.ts";
 import { rocketPicture } from "./pictures.ts";
 import { createTank } from "./hud/tank.ts";
 
@@ -17,7 +18,7 @@ const GROUNDS: Partial<Record<PlaceId, [string, string, string]>> = {
   green: ["#a4d860", "#3f8c40", "#123c2c"], orange: ["#ffc878", "#c87434", "#4a2218"], honey: ["#ffd866", "#cc8a26", "#4c2a56"], sea: ["#bfe8fa", "#4f9fd2", "#1c3f74"], autumn: ["#f0b04a", "#b4562a", "#46203a"], farm: ["#b4d862", "#5f8a34", "#33241a"], race: ["#f8d684", "#d8973c", "#5a2e22"], tree: ["#ffd9ec", "#d9699f", "#4a1c44"],
 };
 
-export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: RocketId, place: PlaceId = "pink") {
+export function createDemo(canvas: HTMLCanvasElement, what: Gift, rocketId: RocketId, place: PlaceId = "pink") {
   const g = canvas.getContext("2d")!;
   const rocket = load(rocketPicture(rocketId)), strip = load(img("flame-strip")), heart = load(img("heart-on")), noHeart = load(img("heart-off"));
   const slot = load(img("slot")), star = load(img("star")), wheel = load(img("wheel")), orn = load(img("ornament")), gift = load(img("gift")), rim = load(img("water")), glass = load(img("water-glass"));
@@ -124,6 +125,26 @@ export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: Ro
     },
   };
 
+  /** A look: the water changes its colour while it runs, or the rocket flies a round and leaves its bits behind. */
+  const wear = (look: Look, t: number, c: number) => {
+    if (isWater(look)) {
+      ground(.42);
+      const on = between(t, 0, .2) * (1 - between(t, 3.3, 3.48)), wet = between(t, .9, 2.6), dressed = between(t, .25, .6);
+      flame(.60, .50, .5 * between(t, 0, .2) * (1 - wet), c);
+      const at = (p: number) => { const q = 1 - p; return [q * q * -.40 + 2 * q * p * .02 + p * p * .60, q * q * -.06 + 2 * q * p * -.92 + p * p * .44] as const; };
+      drawWater(g, dressed > .5 ? look : null, at, (p) => .07 + .095 * p, on, c);
+      if (t > .9) steam(.60, .40, between(t, .9, 1.2) * (1 - between(t, 2.8, 3.3)), c);
+      shine(-.36, -.1, .6, .9 * between(t, .3, .45) * (1 - between(t, .45, .95)));
+      pic(rocket, -.58, .14, .80, .80);
+      return;
+    }
+    // Round and round, and never the same start and end.
+    const way = (at: number) => { const a = (at / 3.5) * Math.PI * 2 - 2.2; return [Math.cos(a) * .53, Math.sin(a) * .38 + Math.sin(a * 2) * .10] as const; };
+    const [x, y] = way(c), [nx, ny] = way(c + .05), turn = Math.atan2(ny - y, nx - x) + Math.PI / 2;
+    drawTrail(g, look, (ago) => { const [px, py] = way(c - ago); return [px, py]; }, c + 20, what === "bubbles" ? .115 : .135, 2.1, 28);
+    pic(rocket, x, y, .64, turn);
+  };
+
   let clock = 0;
   return {
     step(dt: number) {
@@ -134,7 +155,7 @@ export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: Ro
       const sky = g.createRadialGradient(-.3, -.5, 0, 0, 0, 1.15); sky.addColorStop(0, "#28459a"); sky.addColorStop(.55, "#161f55"); sky.addColorStop(1, "#090b24");
       g.fillStyle = sky; g.fillRect(-1, -1, 2, 2);
       g.fillStyle = "rgba(220,234,255,.75)"; for (const s of stars) g.fillRect(s.x, s.y, s.r, s.r);
-      films[power](clock % 3.5, clock);
+      if (what in films) films[what as Power](clock % 3.5, clock); else wear(what as Look, clock % 3.5, clock);
       const edge = g.createRadialGradient(0, 0, .72, 0, 0, 1); edge.addColorStop(0, "rgba(3,5,18,0)"); edge.addColorStop(1, "rgba(3,5,18,.72)");
       g.fillStyle = edge; g.fillRect(-1, -1, 2, 2);
       g.restore();

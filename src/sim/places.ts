@@ -27,6 +27,10 @@ export type PlaceRules = {
   /** What floats on the climb, by time. `again` is the short one after a loss. */
   climb: Beat[];
   again: Beat[];
+  /** The side of the sleepy monster on the first try: 1 right, -1 left. It changes from planet to planet and with each try, and the whole climb is mirrored with it. */
+  side: 1 | -1;
+  /** Where the monster waits on the short climbs after a loss, by time, one after the other. The thing that it guards moves along. */
+  moves: number[];
   /** Seconds until a fire grows by one size. */
   growEvery: number;
   hiding: HideRules;

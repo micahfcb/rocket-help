@@ -2,7 +2,7 @@
  * Sound and music of the game. See README.md for the parts, and for adding a place or a boss.
  * Nothing sounds before unlock().
  */
-import type { AudioApi, BossId, PlaceId } from "../contract.ts";
+import type { AudioApi, BossId, Look, PlaceId } from "../contract.ts";
 import { load, type Bank, type Loaded } from "./bank.ts";
 import { game } from "./banks/game.ts";
 import { music } from "./banks/music.ts";
@@ -35,7 +35,7 @@ import { tree } from "./places/tree.ts";
 const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink, ice, red, green, orange, honey, sea, autumn, farm, race, tree };
 const BOSSES: Partial<Record<BossId, BossSound>> = { egg, letters, unicorn, hose, teeth, clock, umbrella, boot, pot, light, glove };
 
-export function createAudio(): AudioApi & { readonly director: Director | null } {
+export function createAudio(): AudioApi & { ui(sound: Parameters<AudioApi["ui"]>[0] | Look): void; readonly director: Director | null } {
   let ctx: AudioContext | null = null, director: Director | null = null, timer = 0, turn = 0, spoken = 0;
   let musicOn = true, effectsOn = true, wanted: [PlaceId, BossId] | null = null;
   const banks = new Map<string, Promise<Loaded | null>>();
@@ -92,7 +92,7 @@ export function createAudio(): AudioApi & { readonly director: Director | null }
     prepare,
     update(state, dt, levels) { if (ctx?.state === "running") director?.update(state, dt, levels); },
     event(ev, state) { if (ctx?.state === "running") director?.event(ev, state); },
-    ui(sound) { if (ctx) { wake(); director?.ui(sound); } },
+    ui(sound: Parameters<AudioApi["ui"]>[0] | Look) { if (ctx) { wake(); director?.ui(sound); } },
     setMusic(on) { musicOn = on; director?.mixer.setMusic(on); },
     setEffects(on) { effectsOn = on; director?.mixer.setEffects(on); },
   };

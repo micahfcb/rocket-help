@@ -40,7 +40,7 @@ const SMOKE = Number(query.get("smoke") ?? 0.75);
 
 function blank(phase: Phase): LevelState {
   return {
-    setup: { place: place.id, rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase, t: 3, time: 30,
+    setup: { place: place.id, rocket: 5, powers: [], seed: 1, losses: Number(query.get("losses") ?? 0), help: 0 }, phase, t: 3, time: 30,
     rocket: { pos: [0, 0, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.6, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
     fires: [], opening: null, heat: 0.2, things: [], shots: [], jet: { on: false, pressure: 1, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water" },
     boss: null, presents: { held: 0, given: 0, total: 10 }, party: 0, partyFrom: [0, 0, 1], offer: null, goals: { saved: false, noHouseLost: true, allPresents: false }, housesLost: [], lostTo: null, hint: null,
@@ -212,7 +212,7 @@ const fit = () => scene.resize(innerWidth, innerHeight, Number(query.get("ratio"
 let state = build(stage), game: { level: Level; player: Player; log: string[]; at: number } | null = null;
 const peak = { calls: 0, triangles: 0 };
 const hold = Number(query.get("t") ?? 6);
-await scene.prepare(state.setup);
+scene.patient = false; await scene.prepare(state.setup);
 const tool = {
   ready: false, get state() { return state; }, scene,
   /** Goes to another moment without loading again. */
@@ -257,6 +257,24 @@ const tool = {
     }
     const x = scene.stats(), out = `${g.log.join(", ")} | now ${state.phase} at ${g.at.toFixed(1)} | peak ${peak.calls} calls ${peak.triangles} triangles | ${x.programs} programs ${x.textures} textures`;
     peak.calls = peak.triangles = 0; return out;
+  },
+  /** Goes on with the game of `play` at real speed, like `src/game/loop.ts`, for some seconds or until `until`. `skip`: somebody who knows the films taps them away. `each` runs after every picture. */
+  live(seconds: number, until: (s: LevelState) => boolean, each: (s: LevelState, ms: number, work: number) => void, skip = false) {
+    const g = game!; scene.patient = true; let prev = structuredClone(g.level.state), last = performance.now(), rest = 0, gone = 0;
+    return new Promise<string>((done) => {
+      const tick = () => {
+        const now = performance.now(), ms = now - last, dt = Math.min(0.25, Math.max(0, ms / 1000)), from = performance.now(); last = now; gone += ms / 1000; rest += dt;
+        const steps = scene.waits?.() ? 0 : Math.min(5, Math.floor(rest * 60)); rest = scene.waits?.() || steps === 5 ? 0 : rest - steps / 60;
+        for (let i = 0; i < steps; i++) {
+          const s = g.level.state, phase = s.phase; prev = structuredClone(s); if (s.offer) g.level.choose(s.offer[0]);
+          const events = g.level.step({ ...g.player(s), ...(skip && ["arrive", "enter", "exit", "bossIntro", "bossOut"].includes(phase) ? { launch: true } : {}) }); if (s.phase !== phase) prev = structuredClone(s);
+          for (const ev of events) scene.event(ev, s);
+        }
+        state = g.level.state; scene.render(prev, state, rest * 60, dt); each(state, ms, performance.now() - from);
+        if (gone > seconds || until(state)) { scene.patient = false; done(state.phase); } else setTimeout(tick, Math.max(0, 15 - (performance.now() - from))); // a tab in the back gets no animation frames
+      };
+      setTimeout(tick);
+    });
   },
   /** Taps a place in the running game of `play`, or holds a button, and lets the rules go on for some seconds. */
   tap(at: V3 | null, seconds: number, more: Partial<Input> = {}) {

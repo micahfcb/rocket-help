@@ -1,4 +1,4 @@
-import type { BossId, Found, PlaceId, Power, RocketId } from "../contract.ts";
+import type { BossId, Found, Gift, PlaceId, RocketId } from "../contract.ts";
 import { has, img, named } from "./img.ts";
 
 export const planet = (id: PlaceId, state: "dark" | "burning" | "saved"): string =>
@@ -64,12 +64,15 @@ const LOSS_LINES: Partial<Record<BossId, string>> = {
 };
 export const lossLine = (to: "boss" | "heat", boss: BossId, place: PlaceId, dry?: boolean, inside = false): string =>
   to === "boss" ? LOSS_LINES[boss] ?? "Try again!" : place === "autumn" && (inside || !dry) ? (inside ? "Ouch! The fire blows. Stay back! Then spray between the sails!" : "Too hot! Wet the leaves. Then spray the fire!") : place === "sea" ? (inside ? "Ouch! The fire blows. Stay back! Then spray it!" : dry ? "Let go of the button. The sea fills your tank. Then spray!" : "Too hot! Tap the lighthouse. Then spray the fire!") : dry ? "Get water at the lake. Then spray the fires!" : place === "tree" ? "Too hot! Find the fire with smoke. Then spray it!" : place === "race" ? "Too hot! Tap the light. The car stops. Then spray it!" : place === "farm" ? "Too hot! Spray the fire. Then water the carrot that wiggles!" : place === "red" ? "Too hot! Let go. Then splash!" : place === "orange" ? "Too hot! Spray the fires. And spray the clothes!" : "Too hot! Spray the fires!";
+/** The same in a fight that goes nowhere: nobody was hit, so it begins with what to do. */
+export const rescueLine = (boss: BossId): string => (LOSS_LINES[boss] ?? "").replace(/^[^.!]*\byou!\s*/, "");
 const DOES = new Set<Action>(["give", "breath", "line", "light", "wash", "back", "pile", "gap", "carrot", "signal", "real"]);
 /** The name of the picture of an action. A second one with "-low" at the end makes it a film. */
 export const actionPicture = (of: Action, place: PlaceId): string => of === "off" ? "glove-flat" : stepPicture(DOES.has(of) ? `do-${of}` : `try-${of}`, place);
 
-export const POWER_WORDS: Record<Power, string> = {
+export const GIFT_WORDS: Record<Gift, string> = {
   tank: "More water", reach: "Longer spray", heart: "One more heart", slot: "Carry three", split: "Wide spray", magnet: "Pull things in",
+  rainbow: "Rainbow water", gold: "Gold water", candy: "Candy water", stars: "Star trail", bubbles: "Bubble trail", sprinkles: "Sprinkle trail",
 };
 
 /** The pictures that only this level shows. */

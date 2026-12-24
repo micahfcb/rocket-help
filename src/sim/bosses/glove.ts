@@ -67,6 +67,7 @@ export const glove: BossRules = {
   outTime: OUT,
   skipAfter: 4.5, // never the high five
   openAct: "open",
+  steady: true,
   jamAct: "open",
   signActs: ["sign"],
   any: true,

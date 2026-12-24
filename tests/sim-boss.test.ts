@@ -49,11 +49,13 @@ test("three cracks beat it, stage 3 fakes once and has one rock", () => {
   assert.equal(g.s.boss!.stage, 2); g.run(4); g.s.hearts = 4; assert.ok(g.s.things.filter((t) => t.skin === 1 && t.kind === "land").length <= 1);
   g.lure(); g.shoot("wheel"); g.run(1.5); assert.equal(g.s.phase, "bossOut"); g.run(5.1); assert.equal(g.s.phase, "presents");
 });
-test("hiding behind a rock is safe in every stage. Later the rock shakes first", () => {
-  for (const stage of [0, 1]) {
+test("hiding behind a rock never costs a heart. From stage 2 on the rock shakes first, and then it moves the rocket aside", () => {
+  for (const stage of [0, 1, 2]) for (const held of [false, true]) {
     const g = fight(); g.s.boss!.stage = stage; g.until("sign"); g.run(0.6); const { tx, ty } = g.s.boss!.v; let shook = 0;
     const ev = g.run(5, () => { if (!["sign", "attack"].includes(g.s.boss!.act)) return IDLE; g.float(tx, ty); moveTo(g.w, tx, ty); if (g.s.things.some((t) => t.warn)) shook += 1 / 60; return IDLE; }, () => g.s.boss!.act === "open");
-    assert.equal(g.s.boss!.act, "open"); assert.ok(!has(ev, "hurt"), "the game sends the player behind the rock, so it never hurts there"); assert.ok(stage ? shook >= 1 : shook === 0, `stage ${stage}: ${shook} s`);
+    assert.equal(g.s.boss!.act, "open"); assert.ok(!has(ev, "hurt")); assert.equal(has(ev, "bump"), stage > 0); const x = g.s.rocket.pos[0], hearts = g.s.hearts, finger = press({ touch: true, at: [x, g.s.rocket.pos[1], 0] });
+    // The push is soft, and a finger brings the rocket back at once.
+    g.run(0.3, held ? finger : IDLE); if (stage) assert.ok(Math.abs(g.s.rocket.pos[0] - x) > 0.3, `${Math.abs(g.s.rocket.pos[0] - x)} m`); g.run(1, finger); assert.ok(Math.abs(g.s.rocket.pos[0] - x) < 0.3); assert.equal(g.s.hearts, hearts); assert.ok(stage ? shook >= 1 : shook === 0, `stage ${stage}: ${shook} s`);
   }
 });
 test("stage 1: after a charge without a rock, the nearest rock glows until a charge runs into one", () => {

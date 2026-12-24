@@ -16,10 +16,12 @@ type G = ReturnType<typeof at>;
 const planet = (seed = 7) => { const g = at("arrive", PLACE, seed); g.run(5, IDLE, () => g.s.phase === "planet"); return g; };
 const orbit = (g: G) => (g.w.own.globe as { orbit: Orbit }).orbit;
 /** Puts the rocket `metres` before a place, with the nose to it. */
-function stand(g: G, to: V3, metres: number) {
-  const o = orbit(g), up = norm(to), way = tangent([0.31, 0.95, 0.05], up);
+function stand(g: G, to: V3, metres: number, turn = 0) {
+  const o = orbit(g), up = norm(to), way = rotate(tangent([0.31, 0.95, 0.05], up), up, turn);
   o.dir = metres ? norm(rotate(up, norm(cross(up, way)), metres / GLOBE_R)) : up; o.f.vel = [0, 0, 0]; o.f.nose = o.f.view = tangent(metres ? up : [0.2, 0.9, 0.3], o.dir); g.s.rocket.safe = 99;
 }
+/** From this side of its first pile, the first fire lies behind the rocket and not in the picture. */
+const AWAY = 5.24;
 const def = planet().w.rules.def, danger = (g: G) => dangerAt(g.s, def, 0);
 
 // ------------------------------------------------------------ the place
@@ -45,7 +47,7 @@ test("only the pile that the wind points at smokes, it shows that long before it
 test("half a second of water makes a pile safe for good, also before it smokes, and the button alone finds a pile that smokes", () => {
   const g = planet(); const i = danger(g), pos = pilePos(def, i); stand(g, pos, 6); let ev = g.run(1.6, press({ water: true, at: pos })); assert.ok(has(ev, "pileWet")); assert.equal(g.s.piles![i].wet, 1);
   g.run(20, () => { stand(g, pos, 6); g.s.heat = 0; return IDLE; }, () => g.s.wind!.left < 1); assert.equal(g.s.piles![i].smoke, 0); assert.equal(g.s.piles![i].burnt, false);
-  const h = planet(), j = danger(h), at1 = pilePos(def, j); h.run(9, () => { stand(h, at1, 6); h.s.heat = 0; return IDLE; }, () => h.s.piles![j].smoke > 0.3); assert.equal(h.s.tip, "pile"); assert.equal(h.s.wants, "water");
+  const h = planet(), j = danger(h), at1 = pilePos(def, j); h.run(9, () => { stand(h, at1, 6, AWAY); h.s.heat = 0; return IDLE; }, () => h.s.piles![j].smoke > 0.3); assert.equal(h.s.tip, "pile"); assert.equal(h.s.wants, "water");
   ev = h.run(2, WATER, () => h.s.piles![j].wet === 1); assert.ok(has(ev, "pileWet")); assert.equal(h.s.tip === "pile", false);
 });
 test("a tap on a pile flies to it, and water on the way needs no aim", () => {
@@ -109,9 +111,12 @@ test("a puffball sneezes and hurts nobody", () => {
 });
 
 test("after one wet pile the picture of the leaves rests. It comes back when leaves smoke and the player does nothing for some seconds, and goes when they are wet", () => {
-  const g = planet(), i = danger(g), pos = pilePos(def, i); (g.w.own.wind as { knows: boolean }).knows = true; const hold = (more = IDLE) => () => { stand(g, pos, 6); g.s.heat = 0; g.s.piles = g.s.piles!.map((p, n) => (n === i && p.wet < 1 ? { ...p, smoke: Math.min(p.smoke, 0.6) } : p)); return more; };
+  const g = planet(), i = danger(g), pos = pilePos(def, i); (g.w.own.wind as { knows: boolean }).knows = true; const hold = (more = IDLE) => () => { stand(g, pos, 6, AWAY); g.s.heat = 0; g.s.piles = g.s.piles!.map((p, n) => (n === i && p.wet < 1 ? { ...p, smoke: Math.min(p.smoke, 0.6) } : p)); return more; };
   g.run(6, hold(), () => g.s.piles![i].smoke > 0.05); g.s.idle = 0; g.run(3, hold()); assert.equal(g.s.tip, null); g.run(1.5, hold()); assert.equal(g.s.tip, "pile"); assert.equal(g.s.wants, "water");
   g.run(2, hold(WATER), () => g.s.piles![i].wet === 1); g.run(0.1, hold()); assert.equal(g.s.tip, null);
+});
+test("no picture of the leaves while a fire burns in the picture: one order at a time", () => {
+  for (const [turn, tip] of [[0, null], [AWAY, "pile"]] as const) { const g = planet(), i = danger(g); g.run(9, () => { stand(g, pilePos(def, i), 6, turn); g.s.heat = 0; return IDLE; }, () => g.s.piles![i].smoke > 0.3); assert.ok(g.s.piles![i].smoke > 0.3); assert.equal(g.s.tip, tip); }
 });
 test("at the mill the rocket turns first to leaves that smoke now, and then to the piles of the next wind", () => {
   const g = planet(), now = danger(g), next = def.piles!.findIndex((p) => p.fire === def.piles![now].fire && p.way === g.s.wind!.next), o = g.w.own.wind as { marks: number }; stand(g, pilePos(def, next), 5);

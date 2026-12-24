@@ -10,7 +10,7 @@
  * Playing costs no React work: call `hud.frame(state, dt)` once per drawn frame, and `hud.event(ev, state)` for each event.
  * The HUD writes the held controls into `buttons`, and the loop copies them into its Input. Steering belongs to the loop.
  */
-import type { BossId, Ev, Hint, LevelState, PlaceId, Power, RocketId, V3 } from "../contract.ts";
+import type { BossId, Ev, Gift, Hint, LevelSetup, LevelState, Look, PlaceId, RocketId, V3 } from "../contract.ts";
 
 // ------------------------------------------------------------ stage
 
@@ -88,24 +88,34 @@ export type TitleProps = {
   /** True when the 3D scene is drawn behind the title. Without it the title brings its own picture. */
   live?: boolean;
 };
-export type RocketsProps = { rocket: RocketId; onPick(rocket: RocketId): void; onBack?(): void };
+export type RocketsProps = {
+  rocket: RocketId; onPick(rocket: RocketId): void; onBack?(): void;
+  /** The looks that the player owns, in the order in which they came. Empty: no row. */
+  looks: Look[];
+  /** What the rocket wears now: one water and one trail at most. */
+  wear: NonNullable<LevelSetup["wear"]>;
+  /** A tap on a look: it goes on, or off when the rocket wears it. The page stays open, and `wear` changes. */
+  onWear(look: Look): void;
+};
 export type SolarMapProps = {
   stops: MapStop[];
   /** The stop in the middle of the view at the start. */
   at: PlaceId;
+  /** A planet was just saved: first show all eleven planets for about 2 s, then go to `at`. A tap skips it. */
+  journey?: boolean;
   rocket: RocketId;
   onGo(place: PlaceId): void;
   onRockets(): void;
   onSettings(): void;
 };
 /** Phase "gift". The scene stays visible behind it. */
-export type GiftProps = { offer: [Power, Power]; rocket: RocketId; onChoose(power: Power): void };
+export type GiftProps = { offer: [Gift, Gift]; rocket: RocketId; onChoose(gift: Gift): void };
 export type ResultProps = {
   place: PlaceId;
   rocket: RocketId;
   goals: Goals;
-  /** The power that was just taken. */
-  power?: Power;
+  /** The power or the look that was just taken. */
+  power?: Gift;
   onNext(): void;
   onAgain(): void;
 };
@@ -126,4 +136,4 @@ export type LoadingProps = { progress: number; rocket: RocketId };
 // ------------------------------------------------------------ sound
 
 /** Give the screens AudioApi.ui once: `connectSound((s) => audio.ui(s))`. Every control then plays by itself. */
-export type UiSound = "tap" | "back" | "choose" | "blocked" | "open";
+export type UiSound = "tap" | "back" | "choose" | "blocked" | "open" | Look;

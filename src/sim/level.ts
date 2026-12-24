@@ -4,6 +4,7 @@ import { STEP } from "../contract.ts";
 import { stepBreath } from "./breath.ts";
 import { keepGoal } from "./goal.ts";
 import { giveHint } from "./hints.ts";
+import { isLook, putOn } from "./looks.ts";
 import { tellPart } from "./tell.ts";
 import { arrive, planet, enter } from "./phases/globe.ts";
 import { inside, exit } from "./phases/inside.ts";
@@ -42,10 +43,12 @@ export function levelOf(w: World, from: Phase = "launch"): Level {
       const out = w.events; w.events = [];
       return out;
     },
-    choose(power) {
+    choose(gift) {
       const s = w.s;
-      if (s.phase !== "gift" || !s.offer?.includes(power)) return;
-      w.events.push({ e: "power", power }, { e: "won" });
+      if (s.phase !== "gift" || !s.offer?.includes(gift)) return;
+      // A look is worn at once.
+      if (isLook(gift)) s.setup = { ...s.setup, looks: [...new Set([...(s.setup.looks ?? []), gift])], wear: putOn(s.setup.wear ?? {}, gift) };
+      w.events.push({ e: "power", power: gift }, { e: "won" });
       w.next = "won";
     },
   };
@@ -53,7 +56,7 @@ export function levelOf(w: World, from: Phase = "launch"): Level {
 
 function start(w: World, phase: Phase) {
   const s = w.s;
-  s.phase = phase; s.t = 0; s.goal = null; s.show = null; s.tip = null; s.give = null;
+  s.phase = phase; s.t = 0; s.goal = null; s.show = null; s.tip = null; s.give = null; s.tooHot = 0; s.stuck = false;
   s.jet.on = false; s.jet.aimOn = false; s.shots = [];
   w.events.push({ e: "phase", phase });
   PHASES[phase].enter?.(w);

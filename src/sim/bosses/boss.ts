@@ -50,6 +50,8 @@ export type BossRules = {
   at?(w: World): V3;
   /** The player seems lost (two attacks without an opening, two openings without a hit, or a lost heart): the picture of the trick (`state.tip`) has to come again. */
   forget?(w: World): void;
+  /** Longer signs give no better chance to open this boss, so they stay as they are for a slow player. */
+  steady?: boolean;
   /** Openings without the needed thing in which nothing comes yet. Without it: it always comes at once. */
   serve?: number;
 };

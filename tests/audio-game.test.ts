@@ -1,6 +1,10 @@
 // What the ear gets from the real rules: breaths before a leap, the flight, the landing, a flame lit again, and water as it is drawn.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { egg as eggBank } from "../src/audio/banks/egg.ts";
+import { music } from "../src/audio/banks/music.ts";
+import { egg } from "../src/audio/bosses/egg.ts";
+import { putOn } from "../src/audio/looks.ts";
 import { Beds } from "../src/audio/beds.ts";
 import { game } from "../src/audio/banks/game.ts";
 import { Drawn } from "../src/audio/lab/drawn.ts";
@@ -8,11 +12,12 @@ import { fireAt, still } from "../src/audio/lab/state.ts";
 import type { Player } from "../src/audio/music/player.ts";
 import { pink } from "../src/audio/places/pink.ts";
 import type { Play, Voices } from "../src/audio/voices.ts";
-import { STEP, type LevelState } from "../src/contract.ts";
+import { STEP, type LevelState, type Look } from "../src/contract.ts";
 import { levelOf } from "../src/sim/level.ts";
 import { placeRules } from "../src/sim/places.ts";
 import { createWorld } from "../src/sim/world.ts";
 import { LEAP_SIGN, LEAP_TIME } from "../src/sim/tuning.ts";
+import { ear as earOf } from "./help/ear.ts";
 import { IDLE } from "./help/sim.ts";
 
 type Hit = Play & { name: string; t: number; stopped?: number };
@@ -131,4 +136,33 @@ test("fire on fire says whoomp, and not twice at once", () => {
   const x = ear(), s = still(); s.fires = [fireAt(3)]; s.jet.on = true; s.jet.kind = "fire";
   x.all.fed(s, 1, pink); x.clock.t = 0.3; x.all.fed(s, 1, pink); x.clock.t = 1; x.all.fed(s, 1, pink);
   assert.equal(x.of("whoomp").length, 1 + 1); assert.equal(x.of("flare").length, 0);
+});
+test("too hot: one soft tone that repeats faster, and stops at once when a fire is out", () => {
+  const x = ear(), s = still(), run = (seconds: number, h: (t: number) => number) => { for (let i = 0; i < seconds / STEP; i++) { s.tooHot = h(i * STEP); x.all.update(s, STEP, pink, null); x.clock.t += STEP; } };
+  run(2, () => 0); assert.equal(x.of("tooHot").length, 0);
+  run(15, (t) => 0.001 + t / 15.1); const at = x.of("tooHot").map((h) => h.t), gaps = at.slice(1).map((t, i) => t - at[i]);
+  assert.ok(gaps.length > 14 && gaps[0] > 1.3 && gaps.at(-1)! < 0.55, `${gaps}`); for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] <= gaps[i - 1] + 0.02);
+  const n = at.length, t = x.clock.t; run(3, () => 0); assert.equal(x.of("tooHot").length, n); is(x.of("tooHot").at(-1)!.stopped!, t, 0.001, "stops at once");
+});
+test("the space monster: the tip wakes it, once, and it does not snore any more", () => {
+  const x = ear(), s = still(), m = { id: 7, kind: "monster", pos: [1, 34, 0], alert: 0, r: 1.6 } as unknown as LevelState["things"][0];
+  s.phase = "climb"; s.rocket.pos = [0, 0, 0]; s.things = [m];
+  const run = (seconds: number) => { for (let i = 0; i < seconds / STEP; i++) { m.pos = [1, m.pos[1] - 9 * STEP, 0]; x.all.update(s, STEP, pink, null); x.clock.t += STEP; } };
+  run(1); assert.ok(x.of("snore").length === 1 && !x.of("wake").length); s.tip = "wake"; run(0.5); s.tip = null; m.alert = 0; run(1.5); m.alert = 1; run(0.5);
+  assert.equal(x.of("wake").length, 1); assert.equal(x.of("snore").length, 1); assert.ok(x.of("snore")[0].stopped !== undefined);
+});
+test("the egg: its pushed rock nudges softly, and a rock that breaks does not", () => {
+  const x = earOf(eggBank), s = still(); s.phase = "boss"; s.rocket.pos = [0, 0, 0]; s.boss = { id: "egg", pos: [0, 0, -4], nose: [0, 0, 1], act: "open", t: 0, len: 3, stage: 1, v: {} };
+  const bump = (px: number) => x.hear(s, [{ e: "bump", pos: [px, 0, -1] }], pink, egg); x.hear(s, [], pink, egg);
+  bump(0.8); assert.equal(x.of("eggNudge").length, 1); assert.equal(x.of("hurt").length, 0);
+  bump(8); s.boss.act = "hurt"; bump(0.8); assert.equal(x.of("eggNudge").length, 1);
+});
+test("six looks: each has its own short figure, and water and trail begin differently", () => {
+  const all = (["rainbow", "gold", "candy", "stars", "bubbles", "sprinkles"] as Look[]).map((look) => {
+    const x = ear(), voices = { now: 0, play: (name: string, p: Play) => { x.hits.push({ name, t: p.at ?? 0, ...p }); assert.ok(game.sounds[name] || music.sounds[name], name); return null; } };
+    putOn(look, voices as unknown as Voices, { step: (n: number) => 72 + [0, 2, 4, 5, 7, 9, 11][n % 7] + 12 * Math.floor(n / 7) } as unknown as Player);
+    assert.ok(Math.max(...x.hits.map((h) => h.t)) < 0.6, look); for (const h of x.hits) if (/^(bell|mallet|pluck)/.test(h.name)) assert.ok(Math.abs(h.note! - Number(h.name.split(".")[1])) <= 17, `${look} ${h.name} ${h.note}`);
+    return { first: x.hits[0].name, figure: x.hits.map((h) => `${h.name}${h.note ?? ""}`).join() };
+  });
+  assert.equal(new Set(all.map((a) => a.figure)).size, 6); assert.deepEqual(all.map((a) => a.first), ["drip", "drip", "drip", "whoosh", "whoosh", "whoosh"]);
 });

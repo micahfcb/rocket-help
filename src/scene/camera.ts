@@ -54,6 +54,11 @@ const DECK = { turn: 0.5, down: 0.47, fov: 50, free: 0.86, buttons: 0.36, low: -
 export const FEAST = { back: 4.9, high: 9.8, side: 1, far: 8.4, at: 1.9, fov: 39 };
 /** Spraying on the pink tree: so far the foot of the flame stands beside the rocket (as a part of the distance), how fast the eye goes around, radians per second, and how far at most. */
 const PEEL = { gap: 0.2, pace: 0.9, most: 0.7 };
+/**
+ * The same on the planets where the rocket hid the foot of the flame in more than one of ten moments. Here it begins only when the foot is really hidden, for `wait` seconds: closer than `wide` beside the rocket and `tall` over or under it.
+ * While a finger steers the eye never goes around. It goes back when the rocket hovers again, or flies somewhere by itself.
+ */
+const PEEK = { on: new Set(["pink", "ice", "red", "green", "honey", "autumn", "farm"]), wait: 0.2, wide: 0.1, tall: 0.24, /** A short pause of the water does not count. */ pause: 0.8, back: 1.5, /** Faster than this, in metres a second, without a goal: a finger steers. A rocket that only sprays drifts slower. */ steers: 2.6 };
 
 export type Eye = {
   camera: PerspectiveCamera;
@@ -98,7 +103,7 @@ export function createEye(): Eye {
     feastAt.copy(feastUp).multiplyScalar(Math.cos(a)).addScaledVector(feastOn, Math.sin(a)).multiplyScalar(GLOBE_R + FEAST.at);
     feastEye.copy(feastUp).multiplyScalar(GLOBE_R + 4.5 + FEAST.high).addScaledVector(feastOn, -FEAST.back).addScaledVector(feastUp.cross(feastOn).negate(), FEAST.side + sway * 0.8);
   };
-  let round = 0, swing = 0, peel = 0, feast = 0, lift = 3.4, over1 = false; const workView = createWorkView();
+  let round = 0, swing = 0, peel = 0, /** Seconds that the foot is hidden, the side to which the eye goes, and how fast it goes now. */ hidden = 0, aroundTo = 0, around = 0, /** Seconds without water on a fire. */ dry = 9, /** Where that fire is. */ footAt = new Vector3(), feast = 0, lift = 3.4, over1 = false; const workView = createWorkView();
   const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let gustFrom: number | null = null, climbing = 0, follows = false, hand = 1, entered = -1, aside = 0, closer = 0, risen = 0, dip = 0, peek = 0, peeked = 0, zoom = 0, turnX = 0, turnY = 0, lens = 0;
   /** The player goes for the giant present: the eye swings around the rocket until the front, where the tools work, stands in the free part of the picture. Then it swings back. */
   const front = (st: LevelState, place: PlaceDef, dt: number) => {
@@ -191,6 +196,20 @@ export function createEye(): Eye {
         // The child must see water and fire meet. When the rocket stands before the foot of the flame, the eye goes around the rocket until both are free.
         const on = st.phase === "planet" && st.jet.on && !!st.jet.hit; want.eye.sub(p).applyAxisAngle(u, peel).add(p); want.at.sub(p).applyAxisAngle(u, peel).add(p);
         if (on) { side1.copy(want.at).sub(want.eye).normalize(); s.crossVectors(side1, u).normalize(); const x = (at: V3) => { q3.set(...at).sub(want.eye); return q3.dot(s) / Math.max(2, q3.dot(side1)); }, beside = x(st.jet.to) - x(r.pos); peel = MathUtils.clamp(peel + (beside + 0.03 * hand < 0 ? -1 : 1) * MathUtils.clamp((PEEL.gap - Math.abs(beside)) * 8, 0, 1) * PEEL.pace * dt, -PEEL.most, PEEL.most); } else peel *= Math.exp(-0.9 * dt);
+      } else if (PEEK.on.has(place.id)) {
+        if (peel) { want.eye.sub(p).applyAxisAngle(u, peel).add(p); want.at.sub(p).applyAxisAngle(u, peel).add(p); }
+        const to = st.jet.to, foot = st.phase === "planet" && st.jet.on && st.jet.hit ? st.fires.find((f) => f.size > 0.05 && Math.hypot(f.pos[0] - to[0], f.pos[1] - to[1], f.pos[2] - to[2]) < 2.5) : undefined, steers = st.rocket.speed > PEEK.steers && !st.goal; let go = 0;
+        if (foot) {
+          side1.copy(want.at).sub(want.eye).normalize(); s.crossVectors(side1, u).normalize(); u0.crossVectors(s, side1); dry = 0; if (footAt.distanceTo(q3.set(...foot.pos)) > 1.5) hidden = aroundTo = 0; footAt.copy(q3); // another fire, or it has run: decide again
+          const [fx, fy] = [s, u0].map((a) => q3.set(...foot.pos).sub(want.eye).dot(a) / Math.max(2, q3.dot(side1))), [rx, ry] = [s, u0].map((a) => q3.set(...r.pos).sub(want.eye).dot(a) / Math.max(2, q3.dot(side1))), beside = fx - rx;
+          if (Math.abs(beside) < PEEK.wide && Math.abs(fy - ry) < PEEK.tall) hidden += dt; else if (!aroundTo) hidden = 0;
+          if (hidden > PEEK.wait && !aroundTo) { aroundTo = beside + 0.03 * hand < 0 ? -1 : 1; if (aroundTo * peel > PEEL.most * 0.5) aroundTo = -aroundTo; } // it is far around on this side already: the other way is free
+          else if (aroundTo * peel > PEEL.most * 0.98 && beside * aroundTo < PEEK.wide) aroundTo = -aroundTo;
+          if (aroundTo) go = aroundTo * PEEL.pace * MathUtils.clamp((PEEL.gap - beside * aroundTo) * 8, 0, 1);
+          s.crossVectors(v, u);
+        } else if ((dry += dt) > PEEK.pause) hidden = aroundTo = 0;
+        around += ((steers ? 0 : go) - around) * (1 - Math.exp(-(steers ? 14 : 6) * dt)); peel = MathUtils.clamp(peel + around * dt, -PEEL.most, PEEL.most);
+        if (dry > PEEK.pause && !steers) { peel *= Math.exp(-PEEK.back * dt); if (Math.abs(peel) < 0.002) peel = 0; } if (fresh || st.phase === "arrive") peel = around = 0;
       }
       if (place.opening.kind === "present") {
         // The box falls open like a flower. From above its shape and the round gate in the middle can be seen.

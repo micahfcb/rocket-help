@@ -39,11 +39,19 @@ export type Tool = "water" | "fire" | Found;
 
 /** What the children of saved planets gave. Kept after a loss. */
 export type Power = "tank" | "reach" | "heart" | "slot" | "split" | "magnet";
+/** Once every power is there, the children give looks: another water, or another trail behind the rocket. They only change the picture. */
+export type WaterLook = "rainbow" | "gold" | "candy";
+export type TrailLook = "stars" | "bubbles" | "sprinkles";
+export type Look = WaterLook | TrailLook;
+export type Gift = Power | Look;
 
 export type LevelSetup = {
   place: PlaceId;
   rocket: RocketId;
   powers: Power[];
+  /** What the player owns of the looks, and which water and trail the rocket has now. */
+  looks?: Look[];
+  wear?: { water?: WaterLook; trail?: TrailLook };
   seed: number;
   /** Losses in a row in this place. The rules help quietly, and the way back gets shorter. */
   losses: number;
@@ -251,6 +259,10 @@ export type LevelState = {
   opening: Opening | null;
   /** 0 to 1: how close the planet is to being too hot. */
   heat: number;
+  /** The last seconds before the planet gets too hot, 0 to 1. Above 0 the screen must warn clearly: a player with full hearts can lose here. */
+  tooHot?: number;
+  /** Boss fight: a long time without a hit on the boss. The two pictures of the loss page help now, not only after a loss. */
+  stuck?: boolean;
   things: Thing[];
   shots: Shot[];
   jet: Jet;
@@ -259,7 +271,7 @@ export type LevelState = {
   /** 0 to 1: how much of the planet celebrates already. The picture sweeps the change over the globe from `partyFrom`. */
   party: number;
   partyFrom: V3;
-  offer: [Power, Power] | null;
+  offer: [Gift, Gift] | null;
   goals: { saved: boolean; noHouseLost: boolean; allPresents: boolean };
   /** Houses that burned, by index in PlaceDef.houses. */
   housesLost: number[];
@@ -390,6 +402,7 @@ export type LevelState = {
   show?: V3 | null;
   /** What to do now, when the player has not found it out: "hide" behind the rock that glows, "melt" the thin ice, "flood" (melt the waterfall), "eyes" (water into the eyes during the sign). On the climb, "melt" means the chunk of ice that flies ahead. */
   tip?: "hide" | "melt" | "flood" | "eyes"
+    | "wake" // climb: the sleeping space monster wakes up, fly around it
     | "breath" // red planet: spray while the animal breathes in
     | "gate" // red planet: the rocket waits before the mouth, and slips in at the next breath
     | "meet" // winged unicorn: spray the wave of rainbow fire
@@ -519,7 +532,7 @@ export type Ev =
   | { e: "jam"; pos: V3 }
   | { e: "give"; pos: V3; left: number }
   | { e: "party" }
-  | { e: "power"; power: Power }
+  | { e: "power"; power: Gift }
   | { e: "won" } | { e: "lost"; by: string };
 
 /** One level as the rules run it. Pure and seeded: no drawing, no browser code. */
@@ -528,7 +541,7 @@ export type Level = {
   /** Runs one STEP and returns what happened. */
   step(input: Input): Ev[];
   /** The player chose a power in the phase "gift". */
-  choose(power: Power): void;
+  choose(power: Gift): void;
 };
 
 // ---------------------------------------------------------------- places
@@ -650,6 +663,8 @@ export type SceneApi = {
    */
   pick?(x: number, y: number, reach?: number): V3 | null;
   setCalm(reducedMotion: boolean): void;
+  /** True while the scene holds a cut, because the pictures of the next room are not unpacked yet. The clock of the rules should stand still then. */
+  waits?(): boolean;
   /** On which side the buttons are, so that the view keeps the fight clear of them. */
   setSide?(side: "left" | "right"): void;
   stats(): { calls: number; triangles: number; textures: number; programs: number };
@@ -665,7 +680,7 @@ export type AudioApi = {
   /** `levels` is SceneApi.levels(): how strong the drawn effects are. */
   update(state: LevelState | null, dt: number, levels?: ReturnType<NonNullable<SceneApi["levels"]>>): void;
   event(ev: Ev, state: LevelState): void;
-  ui(sound: "tap" | "back" | "choose" | "blocked" | "open"): void;
+  ui(sound: "tap" | "back" | "choose" | "blocked" | "open" | Look): void;
   setMusic(on: boolean): void;
   setEffects(on: boolean): void;
 };
@@ -677,6 +692,6 @@ export type FxApi = {
   jet(jet: Jet): void;
   smoke(opening: Opening | null): void;
   engine(pos: V3, back: V3, power: number): void;
-  burst(kind: "steam" | "splash" | "sparks" | "shell" | "confetti" | "snow" | "seeds" | "poof" | "stars" | "shock", pos: V3, normal: V3, power: number): void;
+  burst(kind: "steam" | "splash" | "sparks" | "shell" | "confetti" | "snow" | "seeds" | "poof" | "stars" | "shock" | "bump", pos: V3, normal: V3, power: number): void;
   update(dt: number): void;
 };

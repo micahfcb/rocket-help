@@ -2,7 +2,7 @@
  * Boss 1: an egg with horns that charges to poke. It teaches: lure.
  *
  * It charges at the place where the rocket is when its head is down. If a big piece of land floats there, the horns
- * stick in it, and the wheel cracks the shell. The rock is pushed at the rocket, so hiding behind it does not work.
+ * stick in it, and the wheel cracks the shell. From the second stage on the rock is pushed, and moves the rocket aside. That costs nothing.
  *
  * Who only runs away in circles makes it angry after three misses in a row: then it aims where the rocket is going.
  *
@@ -17,7 +17,7 @@ import type { BossState, V3 } from "../../contract.ts";
 import { ARENA_X, ARENA_Y, STEP } from "../../contract.ts";
 import { clamp, ease, lerp, norm, smooth, toward } from "../math.ts";
 import { LAND_BIG, BIG_LAND_R } from "../phases/climb-plan.ts";
-import { arena, beaten } from "../phases/boss.ts";
+import { arena, beaten, shove } from "../phases/boss.ts";
 import { addThing, drop, hurt, type World } from "../world.ts";
 import { act, type BossRules } from "./boss.ts";
 
@@ -46,6 +46,7 @@ const LOOK_AROUND = 1.5;
 const TEACH_AFTER = 1;
 /** The rock shakes for this long before the push. */
 const WARN = 1.6;
+const PUSH = 0.75, PUSH_LESS = 0.6; // the pushed rock reaches this far around itself, and less after each of two losses
 
 type Rock = { id: number; home: V3; age: number; firm: boolean };
 type Own = { rocks: Rock[]; next: number; from: V3; faked: boolean; misses: number; age: number; done: boolean; /** The side to which it skids after a miss. */ skid: number; /** Charges in stage 1, and whether one of them ran into a rock. */ charges: number; learned: boolean; /** The rock that glows, and how much. */ shows: number; glow: number };
@@ -230,7 +231,7 @@ const catches = (t: { pos: V3; r: number }, x: number, y: number) => Math.abs(x 
 
 function charge(w: World, b: BossState, o: Own, open: number) {
   const block = o.rocks.map((x) => rockThing(w, x)).find((t) => catches(t, b.v.tx, b.v.ty));
-  const to: V3 = [b.v.tx, block ? Math.min(b.v.ty, block.pos[1] + block.r + 1.4) : b.v.ty, STOP_Z], r = w.s.rocket, before = b.pos[2];
+  const to: V3 = [b.v.tx, block ? Math.min(b.v.ty, block.pos[1] + block.r + 1.4) : b.v.ty, STOP_Z], r = w.s.rocket, before = b.pos[2], push = PUSH - PUSH_LESS * Math.min(2, w.s.setup.losses);
   ram(b, o.from, to, b.t / b.len);
   const there = Math.abs(to[0] - r.pos[0]) < 2.3 && Math.abs(b.v.ty - r.pos[1]) < 2.8;
   if (b.pos[2] > LOOK_Z && !there && !block) {
@@ -248,7 +249,8 @@ function charge(w: World, b: BossState, o: Own, open: number) {
     act(b, "open", open + w.tune.openMore);
     b.pos = stuckAt(t.pos);
     w.events.push({ e: "bossOpen" });
-    // Whoever hides behind the rock is safe in every stage: the game sends the player there.
+    // The push: whoever hides behind the rock is moved aside, and that is all. The game says "Hide behind a rock", so it never costs a heart. A rock of the player's own holds.
+    if (!rock.firm && b.stage > 0 && Math.abs(r.pos[0] - t.pos[0]) < t.r + push && Math.abs(r.pos[1] - t.pos[1]) < t.r + push) { w.events.push({ e: "bump", pos: t.pos }); shove(w, r.pos[0] - t.pos[0]); }
     return;
   }
   if (b.pos[2] > STOP_Z - 0.6 && Math.abs(b.pos[0] - r.pos[0]) < 2.3 && Math.abs(b.pos[1] - r.pos[1]) < 2.8) hurt(w, "horns", "boss");

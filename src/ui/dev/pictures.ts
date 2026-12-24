@@ -328,6 +328,19 @@ RECIPES["do-climb"] = {
   },
   then: (s) => scene.event({ e: "pickup", kind: "wheel", pos: point(0.64, 0.3, 7.6) }, s),
 };
+/** The climb, on every planet: the big monster sleeps in the way. Then its eyes are open, and the rocket flies around it. */
+const sleeper = (awake: boolean): Recipe => ({
+  size: [720, 720], seconds: 0.9, hide: ["halos", "children"],
+  make() {
+    const s = blank(); s.phase = "climb"; children([]); s.climb = 0.7; props.clear();
+    // From behind and below the rocket, as in the game: so its face shows.
+    view.eye = [0, 52.6, 8.2]; view.at = [0, 62, -0.6]; view.up = [0, 0.7, 0.72]; view.fov = 40;
+    const hero = awake ? point(0.82, 0.47, 7) : point(0.40, 0.76, 6.6); rocketAt(s, hero, toward(hero, awake ? -0.14 : 0.05, 1, 0.05), toward(hero, awake ? -0.1 : 0.1, 0.1, 1));
+    s.things = [{ ...float("monster", point(awake ? 0.40 : 0.48, awake ? 0.47 : 0.36, 11.4), 2.05), alert: awake ? 1 : 0 }];
+    return s;
+  },
+});
+RECIPES["do-wake"] = sleeper(false); RECIPES["do-wake-low"] = sleeper(true);
 RECIPES["do-cave"] = {
   size: [720, 720], seconds: 2.4, hide: ["decals", "arrow"],
   make() {

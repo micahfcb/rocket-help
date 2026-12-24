@@ -82,7 +82,7 @@ const sliders = Object.fromEntries((["heat", "climb", "party"] as const).map((k)
 const GROUPS: [string, string, Record<string, unknown>, Group, RegExp][] = [
   ["Water", "The jet, where it lands, steam, the tank.", game.sounds, "action", /^(jet|root|kettle|tips|on[A-Z]|gurgle|drip|glug|full|puff|fireOut|lastOut)/],
   ["Fire", "Beds, snaps, flares, the flame thrower, and the breath of the hidden fire.", game.sounds, "world", /^(fire(Small|Big|Breath)|snap|flare|flame|house)/],
-  ["Rocket and climb", "Count, launch, engine, wind, pickups, the race car, the monster.", game.sounds, "action", /^(count|launch|engine|wind|whoosh|thruster|bump|hurt|carPush|snore|wake|get|sprinkle)/],
+  ["Rocket and climb", "Count, launch, engine, wind, pickups, the race car, the monster.", game.sounds, "action", /^(count|launch|engine|wind|whoosh|thruster|bump|hurt|carPush|snore|wake|tooHot|get|sprinkle)/],
   ["Weapons", "Shots, hits, and the funny wrong ones.", game.sounds, "action", /^(wheel|star|ornament|land|wrong|swap|wash)/],
   ["Celebration", "Presents, children, the sweep, a new power.", game.sounds, "reward", /^(present|give|cheer|sweep|power)/],
   ["Interface", "Enamel and glass.", game.sounds, "screen", /^(tap|back|choose|blocked|open)/],

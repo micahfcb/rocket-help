@@ -149,7 +149,7 @@ test("held or tapped water or flame makes the tongue slippery: no opening, also 
 test("everything flies back while it spins, and a wrong thing never costs a heart", () => { for (const kind of ["wheel", "star", "ornament"] as const) { const g = fight(); give(g, kind); until(g, "shield"); const ev = g.run(1, SLOT); assert.ok(has(ev, "bossWrong"), kind); assert.equal(g.s.hearts, g.s.maxHearts); } });
 test("from the third opening of a stage on it is ticklish and begins with a part done, but the last bit is always water", () => {
   const g = fight(); const done: number[] = [];
-  for (let k = 0; k < 6; k++) { locked(g); aside(g); until(g, "stuck"); done.push(g.s.boss!.v.tickle); until(g, "idle"); }
+  for (let k = 0; k < 6; k++) { locked(g); aside(g); until(g, "stuck"); done.push(g.s.boss!.v.tickle); until(g, "idle", IDLE, 40); }
   assert.deepEqual(done.map((x) => Math.round(x * 10)), [0, 0, 3, 6, 8, 8]); assert.equal(g.s.boss!.stage, 0);
 });
 test("after two licks that landed the last lick of the next turn goes past", () => { const g = fight(4, 1); g.w.own.umbrella = { ...(g.w.own.umbrella as object), full: 2 }; g.s.rocket.safe = 999; const ev = until(g, "stuck", IDLE, 20); assert.equal(count(ev, "bossAttack"), 2); });

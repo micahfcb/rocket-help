@@ -24,6 +24,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `dig.ts` | The fires that dive on the vegetable planet, the humps, and the holes with the giant carrots |
 | `track.ts`, `drive.ts` | The road of the race planet (one owner of its shape), and the cars, traffic lights and the tanker on it |
 | `mirrors.ts`, `phases/ball.ts` | The pictures in glass on the pink tree, and the round room that turns |
+| `patience.ts` | The steps by which a thing waits longer for whoever has missed it |
 | `breath.ts` | The breath of the animal on the red planet: `state.breath`, and how strong water is |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
@@ -74,6 +75,40 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 `PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first two planets have it.
 
+## The game waits for a slow player
+
+Some things are there only for a moment and have to be hit. From the second miss in a row on, each miss makes the next moment half as long again (`patience.ts`). It never gets faster again in that round. The heap and the cars at a red light begin with the first miss.
+
+| Place | At first | After misses |
+|---|---|---|
+| Greenhouse, the fire looks out | 3.2 s | 4.8, 7.2, 8 s |
+| Greenhouse, its run | 2.6 s | 3.9, 4.5 s |
+| Farm outside, the run of a hump | 3.6 s | 5.4, 8.1 s |
+| Autumn, a pile smokes | 4.5 s (first one 7 s) | 6.75, 10 s |
+| Autumn, a sail passes | 2.4 s | 3.6, 5.4 s, and water does not push the mill any more |
+| Orange, a washing line smokes | 5 s (first one 7 s) | 7.5, 11.25 s. Fixed when the smoke begins |
+| Race, a car stands at red | 4 s, tanker 6 s | 6 and 9 s, tanker 9 and 13.5 s |
+| Sea, a buoy on the climb | 8 s | 12 s |
+| Sea, a dark lighthouse | until a tap | after 12 s the lamp turns to the nearest fire by itself |
+
+- **Greenhouse:** water holds the fire until its third is gone, and so do single taps with less than 2 s between them. The fire does not grow there. After a lost round it begins one step slower.
+- **Bosses** (`wait` and `tire` in `phases/boss.ts`): after two attacks without an opening, every sign is half as long again, once. After two openings without a hit, every opening is half as long again, up to two steps.
+- **A worn out boss:** after 20 s without a hit, or 60 s of fight, every opening stays 12 s longer. A hit ends an opening at once, so this makes a fight shorter and not longer.
+- **`steady`:** the signs of the pot and of the glove stay as they are, because longer signs gave no better chance there. The fire of the pot is free for longer instead. When the pot is worn out, its fire burns down by itself after three tosses, and the second mouthful of the last stage needs no new cold fire.
+- **Not for mashing:** whoever presses buttons for 70 % of the time while the boss is closed gets none of this in a fight.
+- `node tests/pace.ts all 200` gives the seconds of the player `slow` for each fire, wave and boss hit. No middle value may be over 40 s.
+- **Targets for a fight:** none over 150 s, and 90 % of the beginner's fights under 120 s.
+
+## Warnings and gifts
+
+- **The sleepy monster:** `state.tip` is `wake` while the rocket flies straight at it. It comes at least 2.5 s before the contact, also with a boost. Whoever flies aside hears nothing more.
+- **Heat:** `state.tooHot` rises from 0 to 1 in the last 15 s before the end. It is exactly 0 when no fire is big, and at once when one goes out and cools the planet. `untilHot` in `phases/globe.ts` also counts the fires that are still growing.
+- **A fight that does not move on:** after 45 s without a hit on the boss, `state.stuck` is true for 6 s, and again 45 s later. It waits while a place is locked.
+- **One order at a time:** the picture of the leaves (`pile`) rests while a fire burns in the picture.
+- **The rock of the egg** never takes a heart. From the second stage on the push moves the rocket aside (event `bump`).
+- **The presents** lie on the half of the globe where the village is. With empty hands and without steering, the rocket flies to the next present after 2.5 s.
+- **Gifts** (`looks.ts`): first the powers that are missing, then the looks, then looks that the rocket owns and does not wear. A look changes only the picture.
+
 ## The green planet
 
 - **Ribbons:** a fire with the way `fuse` runs along its ribbon and leaves a small flame at every bow. Water on it, or before it, stops it. `state.ribbons` says how far it is. A house is safe until the ribbon is burnt.
@@ -98,7 +133,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 ## The sea
 
-- **The light** (`beam.ts`): all fires burn in the fog (`fire.fog`), and water does 40% of its work there. One tap on the lighthouse turns the beam to the nearest fire, and the fog over it is gone in 0.45 s. The rocket keeps its goal. Whoever flies to another fire takes the light along. Another tap within 6 s takes the next fire. When the lit fire is out, the light goes out too, and the next one wants a new tap. When the lamp is dark for 2 s, the picture (`tip` "beam") comes again. After the last fire the beam swings to the ferry by itself.
+- **The light** (`beam.ts`): all fires burn in the fog (`fire.fog`), and water does 40% of its work there. One tap on the lighthouse turns the beam to the nearest fire, and the fog over it is gone in 0.45 s. The rocket keeps its goal. Whoever flies to another fire takes the light along. Another tap within 6 s takes the next fire. When the lit fire is out, the light goes out too, and the next one wants a new tap. When the lamp is dark for 2 s, the picture (`tip` "beam") comes again, and after 12 s the lamp turns to the nearest fire by itself. After the last fire the beam swings to the ferry by itself.
 - **The way:** when the place in the light is far away, sprinkles lead there.
 - **Water everywhere:** `overSea` is true where the ground lies under `LAKE_LEVEL`. There the tank is full as soon as the button is up, and a held button empties it at 45% of the speed.
 - **The ferry** (`phases/deck.ts`): the phase `inside` without a tunnel. Three waves of fires come out of the chimney (`inside.deck`). After each wave the deck breathes, and the rocket turns to the chimney. At the end the eye opens, and the fountain lifts the rocket.
@@ -112,7 +147,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - **The mill:** 5 s before the wind turns its cap swings to the next side. A tap on it at any time flies there, and a mark stands on the next pile of each fire that burns.
 - **Who reads the wind is fastest,** who ignores it is slower, and who sprays all piles is slowest. A change of the numbers must keep that order for the slow and the average player.
 - **At the mill** the view turns to the marked pile while nobody steers.
-- **The gallery** (`phases/mill.ts`): the phase `inside` without a tunnel. Four sails turn before the fire on the cap, always on the side of the rocket. Water passes between them. Water on a sail makes the mill faster, and the gaps shorter. A held button works, but slower.
+- **The gallery** (`phases/mill.ts`): the phase `inside` without a tunnel. Four sails turn before the fire on the cap, always on the side of the rocket. Water passes between them. Water on the first sail makes the mill faster, and the gaps shorter. From the second one on it only gets slower. A held button works, but slower.
 - **Streams** (`streams.ts`): a rocket that lets go is carried to something good. A push to the side frees it at once.
 - **The boot** (`bosses/boot.ts`): a star or a glass ball in the breath makes the sneeze go backward, and the sole is open for a long time. Who only leaves the wind, or hides behind land, gets a short opening. One mouthful for stage 1, two for the others. Water or flame that is held while it breathes in makes it wipe its nose, so holding everything never wins.
 
@@ -128,7 +163,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 ## The race track
 
-- **The lights** (`drive.ts`): a tap on a light, or water on it, makes it red at once, and the rocket keeps its way. Only one is red at a time. **A red waits for the car:** the ring stays full while a burning car comes, and runs down in 4 s when it stands. Nobody can tap too early.
+- **The lights** (`drive.ts`): a tap on a light, or water on it, makes it red at once, and the rocket keeps its way. Only one is red at a time. **A red waits for the car:** the ring stays full while a burning car comes, and runs down in 4 s when it stands (longer after a miss). Nobody can tap too early.
 - **Too late:** the car goes through, and `signals[i].ask` goes to its next light in the same step. The view rests on the light with the mark, or on the car that stands there. It never runs after a car.
 - **Driving cars burn nobody.** They drive under the rocket and do not push it. Only who flies into the flames of a car that stands is burnt.
 - **The looping stands 3.5 m beside the road** (`laneAt`, `LOOP_BESIDE`), and the rocket comes along there. Near a light the rocket rises by 0.45 m (`overLight`), so that it does not touch the hat.
@@ -139,7 +174,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 ## The pink tree
 
 - **The mirrors** (`mirrors.ts`): a ball of glass shows a fire of the place, without smoke. Water washes the picture away (0.5 s), and after 10 s it is back. A held button takes the nearest flame, real or not, and stays on the real one as soon as it has it. A finger on the real fire always means the real fire. So a wrong guess costs time, never a heart.
-- **The five balls** are the lids of the honey planet (`lids.ts`, `balls(w)`). `lids.signs` counts the signs of the real one: smoke at once, trembling after 5 s, melting snow after 10 s. A wrong guess brings the next one at once.
+- **The five balls** are the lids of the honey planet (`lids.ts`, `balls(w)`). `lids.signs` counts the signs of the real one: smoke at once, trembling after 5 s, melting snow after 10 s. These seconds count from the moment at which the rocket comes within 14 m of the top, and they go on when it leaves again. A wrong guess brings the next one at once.
 - **Inside** (`phases/ball.ts`): the phase `inside` without a tunnel. At half size the three flames change places once, for 2.5 s. The real one never goes the long way around the back.
 - **The climb:** the beat `balls` puts two or three mirror balls side by side. One smokes and hides something.
 - **The glove** (`bosses/glove.ts`): the place on the snow goes along for the first 40 % of a sign, then it stands still. In stage 3 it stands still from the first moment, and it comes only after the two signs: a lie never costs a heart. Water in the sign makes the wool wet, and a wet fist never opens. So holding everything never wins.
@@ -182,7 +217,9 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 
 ### Beats of a climb
 
-`at` is the time in seconds at normal speed. A little below 0 is over the launch pad. `x` runs from -7 to 7 and `z` from -4 to 4. The seed mirrors the climb and moves things a little.
+`at` is the time in seconds at normal speed. A little below 0 is over the launch pad. `x` runs from -7 to 7 and `z` from -4 to 4. The seed moves things a little.
+
+`side` in the `PlaceRules` is the side of the sleepy monster on the first try, and it changes from planet to planet. With each try the climb is mirrored, and the monster takes the next height of `moves`. `layout` in `phases/climb-plan.ts` does it, and adds sprinkles that show the quiet way past the monster. When you change a beat, keep every place of `moves` free of rocks, sprinkles and pictures on that side.
 
 ```ts
 { at: 1.6, trail: 8, x: 0, to: 3.5 }   // sprinkles from x 0 to 3.5: they show the way
@@ -240,9 +277,12 @@ A scripted player for a new trick goes into `boss()` in `players/players.ts`.
 | none, masher, tapper, collector | under 10%, also with help |
 | sloppy: misses by 60 px, reacts after 0.6 s | 70% or more |
 | beginner | 80 to 85% at the first try |
+| slow: reacts after 1.2 s, taps at most every 1.6 s, never steers | 80% or more on every planet |
 | weak | 92% or more |
 | average | over 95% |
 | planner | earns clearly more than shooter, who takes the first fire in sight |
+
+In a boss opening, a player who has not tried anything thinks again every 4 s (`THINKS`).
 
 The table also gives the seconds for each real choice. A real choice has two good options that end differently. `createJudge` in `players/run.ts` lists what counts.
 

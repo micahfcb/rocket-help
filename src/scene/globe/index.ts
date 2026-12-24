@@ -199,7 +199,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
       look.uAxis.value.set(...axis); look.uRise.value = rise;
       const eye = camera.position;
       sides.forEach((s) => { s.visible = s.geometry.boundingSphere!.center.dot(eye) > -GLOBE_R * eye.length() * 0.42; });
-      lively?.follow(state, dt); feast?.update(state, dt, calm); burns(state); ribbons.update(state); children.update(state, dt, eye); columns.update(state, dt);
+      lively?.follow(state, dt); feast?.update(state, dt, calm); burns(state, calm); ribbons.update(state); children.update(state, dt, eye); columns.update(state, dt);
       for (const home of homes.values()) {
         const lost = home.houses.filter((h) => state.housesLost.includes(h)).length;
         home.houses.forEach((h, i) => {

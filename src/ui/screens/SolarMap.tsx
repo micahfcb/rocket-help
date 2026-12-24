@@ -7,7 +7,7 @@ import { toStage } from "../size.ts";
 import { uiSound } from "../sound.ts";
 import { speak } from "../voice.ts";
 import { useFrames } from "../useFrames.ts";
-import { Finale, endSeen } from "./Finale.tsx";
+import { Finale, Journey, endSeen } from "./Finale.tsx";
 import { GoalMarks } from "./Result.tsx";
 
 /** All lengths in --u, from the middle of the picture. The planets hang on an arc: the one before at the left, the coming one higher at the right. So three whole planets fit on a low phone too. */
@@ -16,11 +16,16 @@ const spot = (d: number): [x: number, y: number] => (d > 0 ? [d * STEP, -d * RIS
 /** Only the neighbours show. Nothing is cut off by the edge. */
 const seen = (d: number) => Math.max(0, Math.min(1, (1.6 - Math.abs(d)) / .45));
 
-export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: SolarMapProps) {
+/** Who comes back from the rockets or the settings has seen the journey just now. */
+let aside = false;
+
+export function SolarMap({ stops, at, journey, rocket, onGo, onRockets, onSettings }: SolarMapProps) {
   const first = Math.max(0, stops.findIndex((s) => s.id === at)), last = stops.length - 1, open = stops.filter((s) => s.state !== "dark").length - 1;
   const [near, setNear] = useState(first), [leaving, setLeaving] = useState(false);
   /** Every planet is saved. The first time, the end of the game comes before the map. */
   const won = stops.every((s) => s.state === "saved"), [film, setFilm] = useState(won && !endSeen());
+  /** After a win the whole way comes first, and once everything is saved always: the map never begins again at the first planet. The film at the end of the game shows it already. */
+  const [whole, setWhole] = useState(() => { const back = aside; aside = false; return (!!journey || won) && !film && !back; });
   const root = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null), deep = useRef<HTMLDivElement>(null), dust = useRef<HTMLDivElement>(null);
   /** `at` is the planet in the middle, also between two planets. */
   const pan = useRef({ at: first, goal: first, v: 0, finger: -1, x: 0, y: 0, moved: 0, drawn: -1 }).current;
@@ -59,7 +64,7 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (film) return;
+      if (film || whole) return;
       if (e.key === "ArrowUp" || e.key === "ArrowRight") pick(near + 1); else if (e.key === "ArrowDown" || e.key === "ArrowLeft") pick(near - 1);
     };
     addEventListener("keydown", key);
@@ -97,13 +102,14 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
           <img src={rocketPicture(rocket)} alt="" className={`parked ${here.state === "dark" ? "beside" : ""}`} />
         </div>
       </div>
-      {here.state !== "dark" && <GoalMarks key={here.id} place={here.id} goals={here.goals} className="corner-goals" still />}
+      {here.state !== "dark" && <GoalMarks key={here.id} place={here.id} goals={here.goals} className="corner-goals" plain />}
       {here.state !== "dark" ? <LampButton key="fly" sign="play" size={33} label="Fly there" sound="choose" className="main" onPress={go} />
         : open >= 0 && <Press key="back" label="Back to the last planet" sound="back" className="way-back" onPress={() => pick(open)}>
           <img src={img("port")} alt="" /><img src={smallPlanet(stops[open]!.id, stops[open]!.state)} alt="" className="globe" /></Press>}
-      <Knob sign="rocket" size={15} label="Rockets" sound="open" className="corner-tl" onPress={onRockets} />
-      <Knob sign="settings" size={12} label="Settings" sound="open" className="corner-tr" onPress={onSettings} />
+      <Knob sign="rocket" size={15} label="Rockets" sound="open" className="corner-tl" onPress={() => { aside = true; onRockets(); }} />
+      <Knob sign="settings" size={12} label="Settings" sound="open" className="corner-tr" onPress={() => { aside = true; onSettings(); }} />
       {film && <Finale stops={stops} rocket={rocket} onEnd={() => setFilm(false)} />}
+      {whole && <Journey stops={stops} to={first} rocket={rocket} onEnd={() => setWhole(false)} />}
     </Screen>
   );
 }

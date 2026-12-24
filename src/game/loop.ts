@@ -52,7 +52,8 @@ export function createLoop(p: LoopParts): Loop {
     frame(dt) {
       const slow = stop > 0 ? STOP_SPEED : 1;
       stop = Math.max(0, stop - dt);
-      rest += dt * slow;
+      // The cut to the next room waits for its pictures: the clock waits with it, so nothing happens unseen.
+      rest = p.scene.waits?.() ? 0 : rest + dt * slow;
       const steps = Math.min(MOST_STEPS, Math.floor(rest / STEP));
       for (let i = 0; i < steps; i++) step(steps, i === 0);
       if (steps) p.controls.used();

@@ -10,6 +10,7 @@ import { put } from "./fires.ts";
 import { byHand } from "./goal.ts";
 import { flat } from "./ground.ts";
 import { add, clamp01, cross, dist, ease, norm, rotate, smooth, tangent, toward, turn } from "./math.ts";
+import { fresh, met, miss, slower, type Patience } from "./patience.ts";
 import type { Ground, Spot, Touch } from "./spray.ts";
 import { ahead, lightOf, nearRoad, onLap, roadAt } from "./track.ts";
 import { go, type World } from "./world.ts";
@@ -60,7 +61,7 @@ const FAR = 1.5;
 const BEFORE_IT = 4;
 
 type Car = NonNullable<World["s"]["cars"]>[number];
-type Own = { /** A car stood at a red light, and none went through since. */ knows: boolean; /** The car that the player wants now, by the id of its fire. */ watch: number; /** The light that lets the tanker through slowly: it does not count twice. */ passes: number; gate: number; lemon: number; /** A car stands at this light now. */ stands: boolean[]; next: number; /** Where the eye looks, before the garage. */ eye: V3 | null; /** Seconds without anything that happens on the road. */ quiet: number };
+type Own = { /** A car stood at a red light, and none went through since. */ knows: boolean; /** The car that the player wants now, by the id of its fire. */ watch: number; /** The light that lets the tanker through slowly: it does not count twice. */ passes: number; gate: number; lemon: number; /** A car stands at this light now. */ stands: boolean[]; next: number; /** Where the eye looks, before the garage. */ eye: V3 | null; /** Seconds without anything that happens on the road. */ quiet: number; /** For whoever has let two cars go that stood, the next ones stand longer. */ pace: Patience };
 const own = (w: World) => w.own.drive as Own;
 
 export function startCars(w: World) {
@@ -68,7 +69,7 @@ export function startCars(w: World) {
   w.s.cars = def.fires.flatMap((f, i) => (f.way?.kind === "drive" ? [{ id: w.s.fires.find((x) => x.source === i)!.id, m: f.way.from, speed: f.way.speed, brake: 0 }] : []));
   w.s.signals = def.track!.lights.map(() => ({ red: 0, ask: false }));
   w.s.tanker = null;
-  w.own.drive = { knows: false, watch: 0, passes: -1, gate: 0, lemon: 0, stands: def.track!.lights.map(() => false), next: -1, eye: null, quiet: 0 } satisfies Own;
+  w.own.drive = { knows: false, watch: 0, passes: -1, gate: 0, lemon: 0, stands: def.track!.lights.map(() => false), next: -1, eye: null, quiet: 0, pace: fresh() } satisfies Own;
   for (const c of w.s.cars) seat(w, c);
 }
 /** The fire sits on the back of its car. */
@@ -136,6 +137,7 @@ export function stepCars(w: World, input: Input, touch: Touch) {
   const all = [...s.cars!, ...(s.tanker ? [s.tanker] : [])], after = all.map((c) => drive(w, o, c, all));
   s.cars = after.slice(0, s.cars!.length); if (s.tanker) s.tanker = after[after.length - 1] as NonNullable<World["s"]["tanker"]>;
   for (const c of after) seat(w, c);
+  if (w.events.some((e) => e.e === "fireOut")) met(o.pace);
   lights(w, o);
   point(w, o);
   honk(w, o);
@@ -199,7 +201,8 @@ function lights(w: World, o: Own) {
     const slow = big && s.tanker!.slow > 0, stands = mine?.c.brake === 1 && !(big && (o.passes >= 0 || mine.n.d > QUEUE)), waits = mine && !stands && mine.n.d / Math.max(slow ? SLOW : 2, mine.c.speed) < (slow ? COMES_SLOW : COMES);
     if (stands && !o.stands[i]) { o.stands[i] = true; s.signals = s.signals!.map((y, n) => (n === i ? { ...y, red: 1 } : y)); return; }
     if (waits && !o.stands[i]) return;
-    const red = Math.max(0, x.red - STEP / ((stands && big ? TANKER_STANDS : STANDS) * w.tune.growSlow));
+    const red = Math.max(0, x.red - STEP / ((stands && big ? TANKER_STANDS : STANDS) * w.tune.growSlow * slower(o.pace)));
+    if (red === 0 && stands) miss(o.pace, 2, 1);
     if (red === 0) turnGreen(w, i); else s.signals = s.signals!.map((y, n) => (n === i ? { ...y, red } : y));
   });
 }

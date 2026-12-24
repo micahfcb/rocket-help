@@ -28,6 +28,8 @@ export type Skill = {
   learns?: number;
   /** Only taps things and lets go. */
   taps?: boolean;
+  /** Seconds between two things that its one finger does: a tap, or a new press on a button. And a fire that has moved is something new for it. */
+  every?: number;
   /** Red planet: lets go of the water while the animal breathes out, and sprays when the flames duck. */
   waits?: boolean;
   /** Autumn planet: it reads the wind and sprays the one pile in danger, sprays all piles of a fire, or cares only for fires. Without it: it reads the wind when it notices it. */
@@ -39,6 +41,8 @@ export const SKILLS = {
   beginner: { late: 1, wrong: 0.3, hand: 1.2, dodge: 0.4, stubborn: 1.4, waste: 0.35, uses: 0.5, sees: 1.1, dreams: 0.28, plans: false, lures: 0.1, learns: 0.05 },
   // One finger, aims beside things, lets go often: a small child with a mouse.
   sloppy: { late: 1, wrong: 0.35, hand: 1, dodge: 0.35, stubborn: 1.6, waste: 0.3, uses: 0.5, sees: 1.1, dreams: 0.3, plans: false, lures: 0.1, learns: 0.05, taps: true },
+  // Slower still: it looks for more than a second, does one thing at a time, never steers, and flies only by tapping.
+  slow: { late: 1.2, wrong: 0.35, hand: 1, dodge: 0.35, stubborn: 1.6, waste: 0.3, uses: 0.5, sees: 1.1, dreams: 0.3, plans: false, lures: 0.1, learns: 0.05, taps: true, every: 1.6 },
   weak: { late: 0.65, wrong: 0.24, hand: 1.5, dodge: 0.6, stubborn: 1, waste: 0.25, uses: 0.7, sees: 1.2, dreams: 0.14, plans: false, lures: 0.35, learns: 0.08 },
   average: { late: 0.45, wrong: 0.15, hand: 2, dodge: 0.8, stubborn: 0.6, waste: 0.1, uses: 0.85, sees: 1.4, dreams: 0.07, plans: false, lures: 0.6 },
   strong: { late: 0.28, wrong: 0.07, hand: 2.6, dodge: 0.95, stubborn: 0.3, waste: 0, uses: 0.95, sees: 1.6, dreams: 0, plans: false, lures: 0.9 },

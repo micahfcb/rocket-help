@@ -1,4 +1,5 @@
 import type { Hint } from "../../contract.ts";
+import { boxesIn, turnFor } from "../hand.ts";
 
 type Move = "hold" | "tap" | "lift" | "point";
 /** "sign" is the sign at the edge of the picture, "flame" a fire on the ground, "present" one to fetch, "melt" the fire button, "calm" to let go of the water.
@@ -28,11 +29,26 @@ const MOVES: Record<Pointing, Move> = {
   real: "tap", twin: "tap", free: "tap", palm: "tap", tickle: "hold", friend: "tap", map: "tap",
 };
 
+/** The words that can stand near the hand, and how often it looks for them, in milliseconds. */
+const WORDS = ".to-map.on b, .brief.on b", LOOK = 300;
+
 /** One hand at a time. It shows the movement on the real control, or points at the real thing. */
 export class HintHand {
   private shown: Pointing | null = null;
   private at: [number, number] = [0, 0];
-  constructor(private layer: HTMLElement) {}
+  private turn = 0;
+  private looked = 0;
+  private glove: HTMLElement;
+  constructor(private layer: HTMLElement, private root: HTMLElement) { this.glove = layer.querySelector<HTMLElement>(".glove")!; }
+
+  /** It lies beside the words, never on them. */
+  private clear(hint: Pointing, fresh: boolean) {
+    const t = performance.now();
+    if (!fresh && t - this.looked < LOOK) return;
+    this.looked = t;
+    const turn = turnFor(this.at, this.glove.offsetWidth, MOVES[hint], boxesIn(this.root, this.root.querySelectorAll(WORDS)), [this.root.offsetWidth, this.root.offsetHeight], fresh ? 0 : this.turn);
+    if (turn !== this.turn) { this.turn = turn; this.glove.style.rotate = `${turn}deg`; }
+  }
 
   /** True when the hand has just appeared. */
   show(hint: Pointing, [x, y]: [number, number], calm: boolean): boolean {
@@ -41,6 +57,7 @@ export class HintHand {
       this.at = [x, y];
       this.layer.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
+    this.clear(hint, fresh);
     if (!fresh) return false;
     this.shown = hint;
     this.layer.dataset.move = MOVES[hint];

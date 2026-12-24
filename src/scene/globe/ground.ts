@@ -15,13 +15,17 @@ export const groundUniforms = {
   uScorch: { value: Array.from({ length: SCORCHES }, () => new Vector4(0, 1, 0, 0)) },
   /** Where each patch ends. A fire that crept leaves a trail between the two. */
   uScorchTo: { value: Array.from({ length: SCORCHES }, () => new Vector4(0, 1, 0, 0)) },
+  /** The ground heals after the boss: xyz where the rocket lands, w metres that the front has gone. -1 before. */
+  uHeal: { value: new Vector4(0, 1, 0, -1) },
+  /** What grows at the front: new grass, snow or sand. w its strength. */
+  uFresh: { value: new Vector4(1, 1, 1, 0) },
   /** The rocket as two balls, for its shadow. */
   uBall: { value: [new Vector4(0, -999, 0, 0.1), new Vector4(0, -999, 0, 0.1)] },
 };
 
 /** Shared with grass and other things that stand on the ground. */
 export const GROUND_LIGHT = /* glsl */ `
-uniform vec4 uBall[2]; uniform vec4 uScorch[${SCORCHES}], uScorchTo[${SCORCHES}];
+uniform vec4 uBall[2], uHeal, uFresh; uniform vec4 uScorch[${SCORCHES}], uScorchTo[${SCORCHES}];
 /** Soft shadow of the rocket, cast along the sun. */
 float rocketShade(vec3 p, vec3 sun) {
   float lit = 1.;
@@ -35,16 +39,35 @@ float rocketShade(vec3 p, vec3 sun) {
 /** The meadow is only pink in the sun. Its shade is a dusty violet, so that fire stays the strongest colour. */
 vec3 meadowShade(vec3 c, float lit) { float l = dot(c, vec3(.3, .5, .2)); float meadow = smoothstep(-.02, .04, c.b - c.g); vec3 sunny = max(mix(vec3(l), c, 1.1), 0.);
   return mix(mix(c, mix(vec3(l), c, .42) * vec3(.84, .92, 1.22), meadow), mix(c, sunny, meadow), smoothstep(.10, .62, lit)); }
+/** Metres that the healing front is past this point. It runs in tongues. */
+float healPast(vec3 u, float n) {
+  float wave = sin(dot(u, vec3(17., 11., -13.))) * .8 + sin(dot(u, vec3(-29., 23., 31.))) * .45;
+  return uHeal.w - acos(clamp(dot(u, uHeal.xyz), -1., 1.)) * ${GLOBE_R}. + wave + (n - .5) * 1.6;
+}
 /** x burnt, y glowing. */
 vec2 scorchAt(vec3 u, float n) {
-  vec2 s = vec2(0.);
+  vec2 s = vec2(0.); float gone = uHeal.w < 0. ? 0. : smoothstep(0., 1.1, healPast(u, n)); if (gone >= 1.) return s;
   for (int i = 0; i < ${SCORCHES}; i++) {
     float r = uScorch[i].w; if (r <= 0.) continue;
     vec3 a = uScorch[i].xyz, b = uScorchTo[i].xyz - a; float d = distance(u, a + b * clamp(dot(u - a, b) / max(dot(b, b), 1e-6), 0., 1.)) * ${GLOBE_R}. / r + (n - .5) * .55;
     s.x = max(s.x, 1. - smoothstep(.62, 1.05, d)); s.y = max(s.y, smoothstep(1.02, .8, d) * smoothstep(.3, .75, d));
   }
-  return s;
-}`;
+  return s * (1. - gone);
+}
+#ifdef SHADE_FRAGMENT
+/** The ground with the bright front of new grass, snow or sand on it. All that comes after this text and calls shadeFinish gets it. */
+vec3 healFinish(vec3 c, vec3 p) {
+  if (uHeal.w >= 0. && uFresh.w > 0.) {
+    vec3 u = normalize(p); vec4 grain = texture2D(uNoise, u.xy * 3. + u.z), fine = texture2D(uNoise, (u.xy + u.z * vec2(.7, -.6)) * 11.); float past = healPast(u, grain.r);
+    // A thin bright line in front, and behind it tufts that melt into the ground.
+    float line = smoothstep(-.25, .05, past) * smoothstep(.75, .1, past), tufts = smoothstep(.0, .5, past) * smoothstep(3.4, .4, past) * smoothstep(.38, .66, fine.g * .7 + grain.g * .4 + .12 * smoothstep(2., .3, past));
+    c = mix(c, uFresh.rgb * (.30 + dot(c, vec3(.45))) * (.65 + .7 * fine.r), max(line * .85, tufts * .75) * uFresh.w);
+  }
+  return shadeFinish(c, p);
+}
+#define shadeFinish healFinish
+#endif
+`;
 
 export function groundMaterial(painted: Painted): ShaderMaterial {
   groundUniforms.uColour.value = painted.colour.texture; groundUniforms.uRelief.value = painted.relief.texture;

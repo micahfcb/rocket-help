@@ -4,7 +4,8 @@ import type { Ev, Found, Hint, LevelState, Phase, PlaceId, V3 } from "../../cont
 import type { HudHandle, HudProps } from "../api.ts";
 import { has, img, preload, PLAY_PICTURES } from "../img.ts";
 import { uiSound } from "../sound.ts";
-import { keepStill, speak, talking, HINT_LINES, MOUTH_LINES, NAMES, PRESENT_LINES, WHO_LINES, BEE_LINES, BOAT_LINES, MILL_LINES, GLASS_LINES, PIT_LINES, BALL_LINES, CHILD_LINES } from "../voice.ts";
+import { keepStill, onlyThis, speak, talking, HINT_LINES, MOUTH_LINES, NAMES, PRESENT_LINES, WHO_LINES, BEE_LINES, BOAT_LINES, MILL_LINES, GLASS_LINES, PIT_LINES, BALL_LINES, CHILD_LINES } from "../voice.ts";
+import { RescueSteps, type Rescue } from "../steps.tsx";
 import { hasBoss, hidePicture, housePicture, level, placePictures, smallPlanet, stepPicture } from "../pictures.ts";
 import { placeRules, type PlaceRules } from "../../sim/places.ts";
 import { lineAt } from "../../sim/bosses/hose.ts";
@@ -106,6 +107,8 @@ const LOOKS = 4.5, LOOKS_CLIMB = 3;
 const SNOW = -4.7;
 /** Whoever has the rock for the scissors sees only that for this part of the sign. Then the arrow to the free place comes too. */
 const ROCK_FIRST = .55;
+/** What a house covers, in metres around its foot and over the ground. And how high the hand goes up along the smoke until it is over the roof. */
+const HOUSE_R = 1.35, HOUSE_H = 2.9, SMOKE_UP = [2, 3, 4, 5, 6, 7.5, 9];
 /** The last party: seconds without a tap until the hand shows once more that the friends can be tapped, and until it shows the button to the map. */
 const JOKES = 9, HOME = 20;
 /** The button to the map does nothing for so long after it has come, and after a tap on a friend, in milliseconds. */
@@ -134,6 +137,7 @@ export function Hud(props: HudProps) {
   return (
     <div ref={root} className="hud" data-phase="none">
       <div className="hurt-edge" />
+      <div className="heat-edge" aria-hidden="true"><i /><i /><i /><i /></div>
       <div className="boss-row" aria-hidden="true"><div className="strip">{[0, 1, 2].map((i) => <span key={i} className="heart">{pic("heart-off")}{pic("heart-boss", "full")}</span>)}</div></div>
       <div className="status">
         <div className="strip hearts">{Array.from({ length: MAX_HEARTS }, (_, i) => (
@@ -144,6 +148,7 @@ export function Hud(props: HudProps) {
         ))}</div>
         <div className="gauge">{pic("gauge", "base")}{pic("gauge-fire", "firelight")}<canvas />
           <span className="window"><img alt="" className="goal" /></span>{pic("small-glass", "glass")}
+          <span className="flames" aria-hidden="true"><i><img src={img("flame-strip")} alt="" /></i><i><img src={img("flame-strip")} alt="" /></i><i><img src={img("flame-strip")} alt="" /></i></span>
         </div>
       </div>
 
@@ -177,7 +182,7 @@ export function Hud(props: HudProps) {
       <div className="cargo" aria-hidden="true">{[0, 1, 2].map((i) => <img key={i} src={img("gift")} alt="" />)}</div>
       <div className="flyers" />
       <div className="brief" aria-hidden="true">
-        <span className="do">{pic("port", "rim")}<span className="cinema"><img alt="" className="scene" /><img alt="" className="after" /></span><span className="key" hidden><img alt="" /><img alt="" className="item" /></span><i className="lights"><i /><i /></i><span className="reds"><i /><i /></span><Twin /><FreePlace /><Beats /><b /></span>
+        <span className="do">{pic("port", "rim")}<span className="cinema"><img alt="" className="scene" /><img alt="" className="after" /></span><span className="key" hidden><img alt="" /><img alt="" className="item" /></span><i className="lights"><i /><i /></i><span className="reds"><i /><i /></span><Twin /><FreePlace /><Beats /><svg className="around" viewBox="0 0 100 100"><path d="M52 82C86 80 96 52 83 21" /><path className="tip" d="M71 28 82 14 94 27" /></svg><RescueSteps onReady={engine.rescuer} /><b /></span>
         {pic("glove", "glove")}
       </div>
       <div className="go-arrow" aria-hidden="true"><i /></div>
@@ -205,6 +210,7 @@ function createHud(live: { current: HudProps }) {
   let burning: V3 | null = null, /** The pile of leaves or the carrot that matters now. */ heap: Heap | null = null, rode = false, later: { line: string; after: number } | null = null;
   let /** Race track: the car that stood at red, by its fire, and seconds since it went on through a green light. */ stood = -1, away = 9, reds = 0;
   let /** Pink tree: seconds since the picture about the mirrors has come, and whether water has hit one since. */ lookedFor = 0, fooled = false, /** The last party: seconds since the last joke, when it was, and when the button to the map has come. */ quiet = 0, joked = 0, homeAt = 0, sent = false, friendAt = -1;
+  let /** Shows the two pictures. React keeps them. */ rescue: ((what: Rescue) => void) | null = null, heated = -1;
   let emptied = false, hole = "", cargo = 0, looks: string[] = [], brief: ReturnType<typeof createBrief>, bossRow: ReturnType<typeof createBossRow>, rules: PlaceRules | null = null, unit = 7;
   const way = createWay(), sign = { el: null! as HTMLElement, tip: null! as HTMLElement, edge: null as Edge | null, x: 0, y: 0, turn: 0, free: null as Free | null, wide: 0, target: null as V3 | null };
 
@@ -349,6 +355,14 @@ function createHud(live: { current: HudProps }) {
     if (dry === seen.dry) return;
     seen.dry = dry;
     is(controls.water, "drained", dry);
+  }
+
+  /** The last seconds before the planet is too hot: the edges of the picture glow, the small planet at the top burns and beats, faster and faster. Nothing lies over the middle. */
+  function showHeat(s: LevelState) {
+    const hot = s.phase === "planet" || s.phase === "inside" ? s.tooHot ?? 0 : 0, step = hot > 0 ? 1 + Math.min(3, Math.floor(hot * 4)) : 0;
+    if (step === heated) return;
+    if (step && heated <= 0) wake($(".status"), 15e3);
+    heated = step; root.dataset.heat = step ? String(step) : "";
   }
 
   function showGauge(s: LevelState) {
@@ -586,6 +600,24 @@ function createHud(live: { current: HudProps }) {
     el.animate([{ transform: at(carry.x, carry.y, 1), easing: "ease-out" }, { transform: at((carry.x + x) / 2, Math.min(carry.y, y) - 9 * unit, 1.4, 14), offset: .5, easing: "ease-in" }, { transform: at(x, y, .6) }], { duration: 480 }).onfinish = () => el.remove();
   }
 
+  /** A house stands between the eye and this place. The eye flies behind and above the rocket, as in `inView`. */
+  function behindHouse(p: V3, s: LevelState): boolean {
+    const up = norm(s.rocket.pos), eye = add(add(s.rocket.pos, tangent(s.rocket.view ?? s.rocket.nose, up), -7.4), up, 6.7), way = add(p, eye, -1), high = rules!.def.homes ? rules!.def.homes.high * 2 : HOUSE_H;
+    return rules!.def.houses.some((h) => {
+      const foot = surfacePoint(rules!.def, h.dir), out = norm(foot);
+      // Not at its own wall: a fire in front of a house, or on its roof, is seen.
+      for (let k = .3; k < .97; k += .035) { const q = add(add(eye, way, k), foot, -1), over = q[0] * out[0] + q[1] * out[1] + q[2] * out[2]; if (over > 0 && over < high && Math.hypot(...add(q, out, -over)) < HOUSE_R) return true; }
+      return false;
+    });
+  }
+  /** The fire, or, when a house hides it, its smoke over the roof. A tap there means the fire too. */
+  function flameOrSmoke(p: V3, s: LevelState): V3 {
+    if (s.phase !== "planet" || !behindHouse(p, s)) return p;
+    const up = norm(p);
+    for (const m of SMOKE_UP) { const q = add(p, up, m), at = live.current.project?.(q); if (at && at[1] > .1 && !behindHouse(q, s)) return q; }
+    return p;
+  }
+
   function anchor(hint: Pointing, s: LevelState): [number, number] | null {
     const side = live.current.settings.side === "left" ? -1 : 1;
     const inStage = (el: HTMLElement) => centerIn(el, root);
@@ -604,7 +636,7 @@ function createHud(live: { current: HudProps }) {
       case "slot": return inStage(controls[`slot${Math.max(0, s.slots.findIndex((x) => x?.kind === rules!.needs))}` as Hold]);
       case "root": return world(nearest(s.fires.filter((f) => f.size > 0 && !isUnder(f)))?.pos);
       // A little above the ground, in the flames, as the sign at the edge sees it.
-      case "real": case "flame": return world(nearest(s.fires.filter((f) => f.size > 0 && !hidden(s, f) && !isUnder(f)).map((f) => ({ pos: s.phase === "planet" ? add(f.pos, norm(f.pos), 1) : f.pos })).filter((f) => s.phase !== "planet" || inView(f.pos, s, seenAt)))?.pos);
+      case "real": case "flame": { const f = nearest(s.fires.filter((f) => f.size > 0 && !hidden(s, f) && !isUnder(f)).map((f) => ({ pos: s.phase === "planet" ? add(f.pos, norm(f.pos), 1) : f.pos })).filter((f) => s.phase !== "planet" || inView(f.pos, s, seenAt))); return f ? world(flameOrSmoke(f.pos, s)) : null; }
       case "present": return world(nearest(s.things.filter((t) => t.kind === "present" && inView(t.pos, s, seenAt)))?.pos);
       case "melt": case "ribbon": case "wax": return inStage(controls.fire);
       case "eyes": case "paper": case "nozzle": case "rinse": case "line": case "scrub": case "test": case "gears": case "belly": case "leaves": case "gap": case "fill": case "soak": case "douse": case "stew": case "drink": case "tickle": return inStage(controls.water);
@@ -923,6 +955,7 @@ function createHud(live: { current: HudProps }) {
   }
 
   function showHint(s: LevelState, dt: number) {
+    if (brief.rescues || (s.phase === "climb" && s.tip === "wake")) { hintFor = null; hand.hide(); return; }
     // Nobody has followed the sign at the edge: the hand taps on it. Nothing else can be done without that.
     signAge = sign.edge && !s.goal ? signAge + dt : 0;
     // The large picture explains. Only at the start, and while a boss is open, does the hand show the real button at the same time.
@@ -960,6 +993,7 @@ function createHud(live: { current: HudProps }) {
     showWhy(s);
     if (!s.boss || !tall(s.boss.id)) bossRow.step(s, dt, live.current.project, rules.boss.size[1] + .5, unit, live.current.settings.calm);
     showGauge(s);
+    showHeat(s);
     showLight(s, dt);
     if (s.phase === "launch") {
       if (Math.abs(s.launchRing - seen.ring) > .003) { drawLaunch(launchCanvas, px.launch, s.launchRing, s.launchBest); seen.ring = s.launchRing; }
@@ -1019,7 +1053,8 @@ function createHud(live: { current: HudProps }) {
       case "empty": emptied = true; once(controls.water, "dry"); if (live.current.settings.effects) speak("Out of water!", 6000); break;
       case "refill": learn("refill"); if (ev.full) once(controls.water, "brim"); break;
       case "fireSmaller": learn("root"); break;
-      case "hurt": once($(".hearts"), "jolt"); if (s.boss?.id === "clock" || s.boss?.id === "umbrella" || s.boss?.id === "boot" || s.boss?.id === "pot" || s.boss?.id === "glove") brief.hit(); break;
+      case "bump": if (s.phase === "climb" && s.tip === "wake") brief.bite(); break;
+      case "hurt": if (ev.by === "monster") brief.bite(); once($(".hearts"), "jolt"); if (s.boss?.id === "clock" || s.boss?.id === "umbrella" || s.boss?.id === "boot" || s.boss?.id === "pot" || s.boss?.id === "glove") brief.hit(); break;
       case "jam": if (s.phase === "climb") brief.bounce(); break;
       case "lineWet": if (live.current.settings.effects) speak("You stopped it!", 1500); break;
       case "lineJump": { const at = live.current.project?.(ev.pos); if (at && live.current.settings.effects && inView(ev.pos, s, seenAt)) speak("The fire jumped! Spray it!", 1500); break; }
@@ -1090,9 +1125,9 @@ function createHud(live: { current: HudProps }) {
     tankCanvas = $(".water canvas"); gaugeCanvas = $(".gauge canvas"); launchCanvas = $(".launch canvas");
     tank = createTank(tankCanvas); tank.jump(1);
     bossRow = createBossRow($(".boss-row"), root, $(".flyers"));
-    brief = createBrief(root, $(".brief"), $(".level-row"));
+    brief = createBrief(root, $(".brief"), $(".level-row"), (what) => rescue?.(what));
     sign.el = $(".way-sign"); sign.tip = $(".way-sign .tip");
-    hand = new HintHand($(".hint-layer"));
+    hand = new HintHand($(".hint-layer"), root);
     void preload(PLAY_PICTURES);
     measure();
     const watch = new ResizeObserver(measure);
@@ -1100,8 +1135,8 @@ function createHud(live: { current: HudProps }) {
     const leave = () => release();
     addEventListener("blur", leave);
     document.addEventListener("visibilitychange", leave);
-    return () => { keepStill(false); watch.disconnect(); removeEventListener("blur", leave); document.removeEventListener("visibilitychange", leave); release(); };
+    return () => { keepStill(false); onlyThis(false); watch.disconnect(); removeEventListener("blur", leave); document.removeEventListener("visibilitychange", leave); release(); };
   }
 
-  return { mount, press, follow, home, homeDown, handle: { frame, event, release } satisfies HudHandle };
+  return { mount, press, follow, home, homeDown, rescuer: (set: (what: Rescue) => void) => { rescue = set; }, handle: { frame, event, release } satisfies HudHandle };
 }

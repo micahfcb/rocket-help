@@ -4,12 +4,13 @@ import { look } from "../shade.ts";
 import { CELL } from "./maps.ts";
 import { BALL, type Pool } from "./pool.ts";
 import type { Solids } from "./solids.ts";
+import { WaterTint } from "./wear.ts";
 
-/** How much a tier draws: `many` scales counts, `flames` is cards for each fire, `soft` and `behind` are slots. */
-export const DETAIL: Record<Tier, { many: number; flames: number; soft: number; behind: number }> = {
-  low: { many: 0.42, flames: 2, soft: 150, behind: 36 },
-  mid: { many: 0.7, flames: 3, soft: 260, behind: 64 },
-  high: { many: 1, flames: 4, soft: 384, behind: 96 },
+/** How much a tier draws: `many` scales counts, `flames` is cards for each fire, `soft` and `behind` are slots, `trail` are slots for the bits behind the engine. */
+export const DETAIL: Record<Tier, { many: number; flames: number; soft: number; behind: number; trail: number }> = {
+  low: { many: 0.42, flames: 2, soft: 150, behind: 36, trail: 48 },
+  mid: { many: 0.7, flames: 3, soft: 260, behind: 64, trail: 56 },
+  high: { many: 1, flames: 4, soft: 384, behind: 96, trail: 84 },
 };
 
 const CONFETTI: V3[] = [[0.9, 0.08, 0.1], [0.02, 0.32, 0.8], [0.95, 0.55, 0.03], [0.05, 0.5, 0.16], [0.75, 0.12, 0.5], [0.9, 0.86, 0.75]];
@@ -23,6 +24,10 @@ export class Emit {
   calm = false;
   /** Colour of the dark smoke over a flame. */
   readonly smoke: V3 = [0.040, 0.040, 0.050];
+  /** The look of the water that the rocket sprays. Water of the planet (geysers, fountains) never wears it. */
+  readonly tint = new WaterTint();
+  /** True while the bits come from the water of the rocket. */
+  own = false;
   private seed = 1234567;
   /** Two directions along the surface of the last `frame` call. */
   private readonly t = [1, 0, 0];
@@ -93,7 +98,7 @@ export class Emit {
   /** One drop of water with a given speed. */
   drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
     const b = this.front.start(this.rnd() < 0.25 ? CELL.drops : CELL.drop, x, y, z);
-    b.size = b.cell === CELL.drops ? size * 2.6 : size; b.from = 1; b.life = life; b.r = 0.5; b.g = 0.85; b.b = 1; b.opacity = 0.95; b.drag = 0.25; b.gravity = 9; b.stretch = -0.10;
+    b.size = b.cell === CELL.drops ? size * 2.6 : size; b.from = 1; b.life = life; b.r = 0.5; b.g = 0.85; b.b = 1; b.opacity = 0.95; b.drag = 0.25; b.gravity = 9; b.stretch = -0.10; this.tint.dress(b);
     b.vx = vx; b.vy = vy; b.vz = vz; this.front.add(this.now);
   }
   /** Water that hits something: torn sheets, then drops. */
@@ -101,12 +106,12 @@ export class Emit {
     this.frame(n);
     for (let i = this.count(sheets); i > 0; i--) {
       const b = this.front.start(CELL.sheet + (this.rnd() < 0.5 ? 0 : 1), p[0] + n[0] * 0.12, p[1] + n[1] * 0.12, p[2] + n[2] * 0.12);
-      b.size = this.range(0.6, 1.05) * (0.6 + 0.5 * power); b.from = 0.35; b.life = this.range(0.24, 0.4); b.r = 0.62; b.g = 0.88; b.b = 1; b.opacity = 0.82; b.drag = 2.2; b.gravity = 7; b.stretch = 0.09;
+      b.size = this.range(0.6, 1.05) * (0.6 + 0.5 * power); b.from = 0.35; b.life = this.range(0.24, 0.4); b.r = 0.62; b.g = 0.88; b.b = 1; b.opacity = 0.82; b.drag = 2.2; b.gravity = 7; b.stretch = 0.09; if (this.own) this.tint.dress(b, 0.6);
       this.throwBit(this.front, n, this.range(1.6, 3.2) * power, this.range(2, 4) * (0.5 + 0.5 * power), 0.12); this.front.add(this.now);
     }
     for (let i = this.count(drops); i > 0; i--) {
       const b = this.front.start(this.rnd() < 0.3 ? CELL.drops : CELL.drop, p[0] + n[0] * 0.15, p[1] + n[1] * 0.15, p[2] + n[2] * 0.15);
-      b.size = b.cell === CELL.drops ? this.range(0.25, 0.45) : this.range(0.07, 0.17); b.from = 1; b.life = this.range(0.35, 0.7); b.r = 0.55; b.g = 0.86; b.b = 1; b.opacity = 0.95; b.drag = 0.4; b.gravity = 11; b.stretch = -0.09;
+      b.size = b.cell === CELL.drops ? this.range(0.25, 0.45) : this.range(0.07, 0.17); b.from = 1; b.life = this.range(0.35, 0.7); b.r = 0.55; b.g = 0.86; b.b = 1; b.opacity = 0.95; b.drag = 0.4; b.gravity = 11; b.stretch = -0.09; if (this.own) this.tint.dress(b);
       this.throwBit(this.front, n, this.range(0.8, 3.6) * (0.5 + 0.5 * power), this.range(2, 5.2) * (0.55 + 0.5 * power), 0.1); this.front.add(this.now);
     }
   }
@@ -200,6 +205,14 @@ export class Emit {
           this.frame(n);
           const b = this.front.start(CELL.star, p[0], p[1], p[2]); b.size = this.range(0.26, 0.5) * (0.8 + 0.3 * k); b.from = 0.5; b.life = this.range(0.55, 0.95); b.angle = this.range(-0.6, 0.6); b.spin = this.range(-3, 3); b.glow = 0.55; b.r = 2.1; b.g = 1.25; b.b = 0.16; b.drag = 3.2; b.gravity = 2.4;
           this.throwBit(this.front, n, this.range(2, 6) * k, this.range(1, 6) * k); this.front.add(this.now);
+        }
+        break;
+      case "bump": // it does not hurt: a round cream puff and a few small stars, no flash, no spark, nothing red
+        for (let i = this.count(7 * k, this.steamy); i > 0; i--) this.puff(p, n, 1.2 * k, 2.6 * k, this.range(-0.8, 1.6), 0.65, 1.2, 0.45, 0.9);
+        for (let i = 4; i > 0; i--) {
+          this.frame(n);
+          const b = this.front.start(CELL.sweet, p[0], p[1], p[2]); b.size = this.range(0.36, 0.5); b.from = 0.6; b.life = this.range(0.7, 0.95); b.angle = this.range(-0.5, 0.5); b.spin = this.range(-2, 2); b.glow = 0.8; b.r = 1.1; b.g = 0.95; b.b = 0.45; b.drag = 3; b.gravity = 1.5;
+          this.throwBit(this.front, n, this.range(3, 4.6) * k, this.range(1, 3) * k); this.front.add(this.now);
         }
         break;
       case "shock":

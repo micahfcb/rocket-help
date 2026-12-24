@@ -39,7 +39,7 @@ export class Water {
     const target = full < DROPS ? 0 : Math.min(1, full * (1 - air * 0.75 * (1 - cough)) * (0.97 + 0.03 * Math.sin(now * 40)) + 0.06);
     this.pressure = target; this.lands = 0;
     if (jet) { if (jet.kind === "water" || ribbon.flying) ribbon.remember(jet, target, now); }
-    const line = ribbon.line, last = ribbon.parts * 4;
+    const line = ribbon.line, last = ribbon.parts * 4; emit.own = true;
 
     if (ribbon.flying) {
       // Drops leave the outer half of the jet and keep its speed.
@@ -78,10 +78,11 @@ export class Water {
       if (this.drip <= 0) {
         const left = full / DROPS; this.drip = emit.range(0.16, 0.34) * (1 - 0.7 * left); this.drips++;
         const f = jet!.from, t = jet!.to, l = Math.hypot(t[0] - f[0], t[1] - f[1], t[2] - f[2]) || 1, v = emit.range(0.5, 1.5) * (1 + 3.2 * left) / l;
-        const b = emit.front.start(8, f[0], f[1], f[2]); b.size = emit.range(0.17, 0.25); b.from = 0.6; b.life = 1.1; b.r = 0.55; b.g = 0.88; b.b = 1; b.opacity = 0.98; b.drag = 0.1; b.gravity = 8; b.stretch = -0.07;
+        const b = emit.front.start(8, f[0], f[1], f[2]); b.size = emit.range(0.17, 0.25); b.from = 0.6; b.life = 1.1; b.r = 0.55; b.g = 0.88; b.b = 1; b.opacity = 0.98; b.drag = 0.1; b.gravity = 8; b.stretch = -0.07; emit.tint.dress(b);
         b.vx = (t[0] - f[0]) * v; b.vy = (t[1] - f[1]) * v; b.vz = (t[2] - f[2]) * v; emit.front.add(now);
       }
     } else this.drip = 0.05;
+    emit.own = false;
 
     for (const s of this.spots) {
       if (s.wet <= 0.01) continue;
@@ -90,6 +91,9 @@ export class Water {
     }
     for (const r of this.rings) { r.age += dt; const t = r.age / 0.5; if (t < 1) this.decals.add(MARK.ripple, r.pos[0], r.pos[1], r.pos[2], r.n[0], r.n[1], r.n[2], 0.25 + 0.95 * (1 - (1 - t) ** 3), 0.24 * (1 - t), 0.2 * (1 - t) + 0.05, r.age * 0.1 + 0.3); }
   }
+
+  /** Water of the rocket lands near here now. */
+  at(p: V3) { const { line, parts, flying } = this.ribbon, o = parts * 4; return flying && Math.hypot(line[o] - p[0], line[o + 1] - p[1], line[o + 2] - p[2]) < 2.5; }
 
   /** The water runs into the nearest wet mark, or starts a new one where the driest was. */
   private soak(p: V3, n: V3, amount: number) {

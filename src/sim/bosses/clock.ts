@@ -16,7 +16,7 @@ import type { BossState, Found, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
 import { because } from "../goal.ts";
 import { clamp, ease, lerp, smooth } from "../math.ts";
-import { beaten } from "../phases/boss.ts";
+import { arena, beaten } from "../phases/boss.ts";
 import { hurt, type World } from "../world.ts";
 import { act, type BossRules } from "./boss.ts";
 
@@ -94,6 +94,8 @@ export const clock: BossRules = {
 
   step(w, input) {
     const s = w.s, b = s.boss!, v = b.v, o = own(w), r = s.rocket, st = STAGES[Math.min(2, b.stage)];
+    // Longer signs for a slow player do not make the fight longer: it rests only half as long between them.
+    const short = arena(w).signs.steps ? 0.5 : 1, pause = st.idle * short;
     v.wrong = Math.max(0, v.wrong - STEP / 1.8);
     o.wet = input.water && (v.locked || b.act === "stomp") ? Math.min(1, o.wet + STEP / SLIPS / 2) : Math.max(0, o.wet - STEP * 0.8);
     if (b.act !== "idle" && b.act !== "sign") o.bells = 0; else if (!input.water) o.bells = Math.max(0, o.bells - STEP);
@@ -125,17 +127,17 @@ export const clock: BossRules = {
         }
         if (b.t < b.len) break;
         o.first = false; o.stomps--;
-        if (o.stomps > 0) { rest(b); act(b, "idle", HOP); }
-        else if (o.soft) { rest(b); act(b, "idle", st.idle); }
+        if (o.stomps > 0) { rest(b); act(b, "idle", HOP * short); }
+        else if (o.soft) { rest(b); act(b, "idle", pause); }
         else { act(b, "open", st.open + w.tune.openMore); o.full = 0; o.loose = 0; o.early = null; w.events.push({ e: "bossOpen" }); }
         break;
       case "open":
         if (doorOpen(b) && (o.early || o.loose >= 1)) { const tool = o.early ?? "water"; strike(w, b); w.events.push({ e: "bossHit", tool, stage: b.stage, pos: gears(b) }); break; }
         if (b.t < b.len) break;
-        rest(b); act(b, "idle", st.idle);
+        rest(b); act(b, "idle", pause);
         break;
       case "gurgle":
-        if (b.t >= b.len) { rest(b); act(b, "idle", st.idle * 0.6); }
+        if (b.t >= b.len) { rest(b); act(b, "idle", pause * 0.6); }
         break;
       case "hurt":
         if (b.t < b.len) break;

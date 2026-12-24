@@ -27,6 +27,14 @@ export type Controls = {
 export function createControls(area: HTMLElement, buttons: Buttons): Controls {
   let finger = -1, x = 0, y = 0, dx = 0, dy = 0, downAt = 0, moved = 0, skip = 0, pressed = false, tapped = false, startX = 0, startY = 0;
   const keys = new Set<string>();
+  /** Water and fire held together: the one that was pressed last works, so a thumb that rests on the other button never blocks it. */
+  let wasWater = false, wasFire = false, fireLast = false;
+  const jets = (water: boolean, fire: boolean) => {
+    if (water && !wasWater) fireLast = false;
+    if (fire && !wasFire) fireLast = true;
+    wasWater = water; wasFire = fire;
+    return { water: water && !(fire && fireLast), fire: fire && !(water && !fireLast) };
+  };
 
   const down = (e: PointerEvent) => {
     if (e.button > 0 || finger !== -1 || (e.target as Element).closest?.("button, [role=button], [data-screen]")) return;
@@ -65,7 +73,7 @@ export function createControls(area: HTMLElement, buttons: Buttons): Controls {
       const on = (code: string) => keys.has(code);
       return {
         ...(tap ? { tap, sign: true } : {}), dx: dx / steps, dy: dy / steps, touch: finger !== -1, hold: [hx, hy],
-        water: buttons.water || on("Space"), fire: buttons.fire || on("KeyJ"),
+        ...jets(buttons.water || on("Space"), buttons.fire || on("KeyJ")),
         slots: [buttons.slots[0] || on("KeyK"), buttons.slots[1] || on("KeyL"), buttons.slots[2] || on("Semicolon")],
         launch: buttons.launch || on("Space") || on("Enter") || (c.skips && skip > 0),
       };

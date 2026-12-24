@@ -1,8 +1,9 @@
 /** After the boss: collect presents, give them to the children, the planet celebrates, the children offer a power. */
-import type { Power, V3 } from "../../contract.ts";
+import type { Gift, V3 } from "../../contract.ts";
 import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { byHand } from "../goal.ts";
 import { airRadius, surfacePoint, surfaceRadius } from "../ground.ts";
+import { offerFor } from "../looks.ts";
 import { angle, clamp01, cross, dist, ease, norm, rotate, scale, smooth, tangent, toward, turn } from "../math.ts";
 import { mirrorsOutside } from "../mirrors.ts";
 import { CARRY_AFTER, GIVE_R, PARTY_TIME, PRESENT_TIME } from "../tuning.ts";
@@ -11,6 +12,10 @@ import { reached } from "./globe.ts";
 import { along, createOrbit, gather, lead, moveOrbit, showOrbit, type Orbit } from "./orbit.ts";
 
 const GIVE_GAP = 0.28;
+/** Who has nothing to give and does not steer for this long is flown to the next present. */
+const FETCH_AFTER = 2.5;
+/** The half of the globe around the village, in radians, with a little room. And metres between two presents that are enough. */
+const HOME_HALF = 1.45, ROOM = 7, APART = 3;
 const LEAD_AFTER = 1.2, LEAD_FROM = 9; // seconds, metres
 /** The last party of all: the friends come one after the other from FRIENDS on, one each FRIEND_EVERY, and after READY the button to the map is there. The party goes on until somebody presses it. */
 const FRIENDS = 2.5, FRIEND_EVERY = 0.5, READY = 8;
@@ -25,11 +30,11 @@ export const presents: PhaseRules = {
     s.things = []; s.fires = [];
     showOrbit(w, p.orbit);
     if (def.friends) { s.star = true; s.hall = undefined; s.mirrors = mirrorsOutside(w).map((m) => ({ ...m, on: 0 })); }
-    // Near every child floats one present, a short way off. So the way to a present leads to a child.
+    // Near every child floats one present, a short way off. So the way to a present leads to a child. For a child on the far side it floats on the way there.
     def.kids.forEach((kid, i) => {
       const away = rotate(tangent(def.arrive.heading, kid.dir), kid.dir, w.rnd.range(-Math.PI, Math.PI));
       const by = norm(rotate(kid.dir, norm([kid.dir[1] * away[2] - kid.dir[2] * away[1], kid.dir[2] * away[0] - kid.dir[0] * away[2], kid.dir[0] * away[1] - kid.dir[1] * away[0]]), w.rnd.range(0.22, 0.42)));
-      const dir = besideHill(w, by), t = addThing(w, "present", scale(dir, airRadius(def, dir) + HOVER * 0.9), 0.8, i % 6);
+      const dir = nearHome(w, besideHill(w, by), [...p.homes.values()].map((h) => h.dir)), t = addThing(w, "present", scale(dir, airRadius(def, dir) + HOVER * 0.9), 0.8, i % 6);
       p.homes.set(t.id, { dir, age: i });
     });
     s.presents = { held: 0, given: 0, total: def.kids.length };
@@ -93,6 +98,20 @@ function besideHill(w: World, dir: V3): V3 {
   return hill && along(dir, hill.dir) < least ? norm(rotate(hill.dir, norm(cross(hill.dir, tangent(dir, hill.dir))), least / GLOBE_R)) : dir;
 }
 
+/** All presents float on the half of the globe where the village is. One from the far side comes to the edge of it, on its own side. And no two float in one place. */
+function nearHome(w: World, dir: V3, others: V3[]): V3 {
+  const def = w.rules.def, home = norm((def.party ?? def.arrive).dir);
+  const side = norm(cross(home, dir)), room = (d: V3) => Math.min(ROOM, ...others.map((o) => along(o, d)));
+  if (angle(home, dir) <= HOME_HALF && room(dir) >= APART) return dir;
+  let best = dir, most = -1;
+  // The nearest free place to where it was.
+  for (const turned of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8]) for (const out of [0, 0.22, 0.44]) {
+    const d = besideHill(w, norm(rotate(rotate(home, side, Math.min(HOME_HALF, angle(home, dir)) - out), home, turned))), free = room(d);
+    if (angle(home, d) <= Math.PI / 2 && free > most + 0.01) { most = free; best = d; }
+  }
+  return best;
+}
+
 /** The planet is saved: the rocket flies home by itself and hovers over the village, so that everybody sees who is glad. */
 function flyHome(w: World, p: Party) {
   const o = p.orbit, to = w.rules.def.party ?? w.rules.def.arrive, goal = norm(to.dir);
@@ -110,10 +129,20 @@ function flyHome(w: World, p: Party) {
   showOrbit(w, o);
 }
 
-/** Which child gets the present: the tapped one, else the nearest without one. Who does not steer is flown there. */
+/** Which child gets the present: the tapped one, else the nearest without one. Who does not steer is flown there, and with empty hands to the next present. */
 function bring(w: World, p: Party) {
   const s = w.s, kids = w.rules.def.kids, given = s.kidsGiven!, far = (i: number) => along(p.orbit.dir, kids[i].dir);
-  if (s.presents.held === 0) { s.give = null; if (s.goal?.kind === "kid") s.goal = null; return; }
+  if (s.presents.held === 0) {
+    s.give = null;
+    // There is nothing to give: the way goes on to a present. A tapped child shows its own one.
+    const asked = s.goal?.kind === "kid" ? kids[s.goal.id!].dir : null;
+    if (asked) s.goal = null;
+    if (!s.goal && (asked || p.free >= FETCH_AFTER)) {
+      const near = s.things.filter((t) => t.kind === "present").sort((a, b) => along(asked ?? p.orbit.dir, norm(a.pos)) - along(asked ?? p.orbit.dir, norm(b.pos)))[0];
+      if (near) s.goal = { kind: "present", pos: near.pos, id: near.id, t: 0 };
+    }
+    return;
+  }
   let kid = s.goal?.kind === "kid" ? s.goal.id! : s.give && !given.includes(s.give.kid) ? s.give.kid : -1;
   // The mark stays with a child until another one is clearly nearer. So it never flickers.
   if (s.goal?.kind !== "kid") kids.forEach((_, i) => { if (!given.includes(i) && (kid < 0 || far(i) < far(kid) - (i === kid ? 0 : 2))) kid = i; });
@@ -130,12 +159,8 @@ function guide(w: World, p: Party) {
   if (near && along(p.orbit.dir, near) > LEAD_FROM) lead(w, p.orbit, near);
 }
 
-/** The first two powers of the place that the player does not have yet. The other one is offered again later. */
-export function offer(w: World): [Power, Power] {
-  const has = w.s.setup.powers, left = w.rules.offers.filter((p) => !has.includes(p));
-  const all = left.length >= 2 ? left : [...left, ...w.rules.offers.filter((p) => has.includes(p))];
-  return [all[0], all[1]];
-}
+/** Two gifts of the children: see looks.ts. */
+export const offer = (w: World): [Gift, Gift] => offerFor(w.rules.offers, w.s.setup);
 
 export const gift: PhaseRules = {
   enter(w) { w.s.offer = offer(w); w.s.party = 1; },

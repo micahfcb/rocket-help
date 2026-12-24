@@ -51,11 +51,19 @@ export function keepStill(yes: boolean): void {
   still = yes;
   const next = waiting;
   waiting = null;
-  if (!yes && next?.true()) speak(next.line, next.again);
+  if (!yes && next?.true()) { const was = alone; alone = false; speak(next.line, next.again); alone = was; }
 }
+
+/** While the picture of a danger stands (the monster wakes, the planet gets too hot, a fight that goes nowhere), only its own line is said. */
+let alone = false;
+export function onlyThis(yes: boolean): void { alone = yes; }
+/** A danger that has no picture: its line is said to the end, and nothing cuts it off. */
+let until = 0;
+export function speakToTheEnd(line: string, again: number, ms = 2400): void { until = 0; speak(line, again); until = performance.now() + ms; }
 
 /** Only voices that are installed on the device. Text never goes to a server. */
 export function speak(line: string, again = 8000, /** Asked after a warning: is the line still right? Without it the line is dropped. */ isTrue?: () => boolean): void {
+  if (alone || performance.now() < until) return;
   if (still) { if (isTrue) waiting = { line, again, true: isTrue }; return; }
   if (!allowed || !("speechSynthesis" in window)) return;
   const voice = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith("en"))

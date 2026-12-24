@@ -44,7 +44,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     case "launch": return s.launchRing > 0.02 ? null : "launch";
     case "climb":
       if (!k.done.steer) return "steer";
-      if (s.tip === "melt" || s.tip === "wax" || s.tip === "beam" || s.tip === "signal" || s.tip === "mirror") return null; // the picture of flame on ice says it
+      if (s.tip === "wake" || s.tip === "melt" || s.tip === "wax" || s.tip === "beam" || s.tip === "signal" || s.tip === "mirror") return null; // the picture of flame on ice says it
       if (!input.water && s.jet.aimOn && s.fires.some((f) => f.size > 0)) return "water";
       return !k.done.pickup && s.things.some((t) => t.kind === w.rules.needs && t.pos[1] > s.rocket.pos[1] && t.pos[1] < s.rocket.pos[1] + 45) ? "pickup" : null;
     case "planet": case "inside": {

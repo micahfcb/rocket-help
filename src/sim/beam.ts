@@ -22,6 +22,8 @@ export const fogPower = (f: Fire) => 1 - (1 - IN_FOG) * (f.fog ?? 0);
 const AGAIN = 6;
 /** Without a light for this long, or this near (metres) to a fire that has none: the picture shows the lighthouse again. */
 const LOST = 2, NEAR = 12;
+/** So long with a dark lamp while something burns: nobody has understood the picture, and the lamp turns to the nearest fire by itself. */
+const HELPS = 12;
 
 type Light = { /** Somebody has used the light. */ knows: boolean; tapped: number; out: number; lost: number; /** The rocket stood at this fire when somebody turned the light away from it. */ left: number | null };
 const own = (w: World) => w.own.beam as Light;
@@ -72,6 +74,7 @@ export function stepBeam(w: World) {
     f.fog = clamp01(was + (on ? -STEP / MELTS : f.size > 0 ? STEP / BACK : 0));
     if (on && was > 0 && f.fog === 0) w.events.push({ e: "fogGone", fire: f.source!, pos: f.pos });
   }
+  if (all.length && !s.beam!.on && o.lost > HELPS) { const f = nearest(s, all)!; s.beam = { on: true, to: f.source!, dir: norm(f.pos) }; o.out = o.lost = 0; w.events.push({ e: "beam", pos: f.pos }); }
   // The lamp is dark, or the light is elsewhere. The picture of the lighthouse comes once more, and stays until somebody taps.
   const near = nearest(s, all), dark = !!near && near.fog! > 0.5 && dist(near.pos, s.rocket.pos) < NEAR;
   o.lost = dark || !s.beam!.on ? o.lost + STEP : 0;

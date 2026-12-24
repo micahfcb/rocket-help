@@ -2,8 +2,9 @@
 import type { Found, Input, Thing, V3 } from "../../contract.ts";
 import { ARENA_X, ARENA_Y, STEP } from "../../contract.ts";
 import { because } from "../goal.ts";
-import { clamp, dist, ease, norm } from "../math.ts";
+import { clamp, dist, ease, norm, toward } from "../math.ts";
 import { steerAcross, type Across } from "../steer.ts";
+import { LONGER, fresh, met, miss, type Patience } from "../patience.ts";
 import { HOLD_R, SHOT_SPEED } from "../tuning.ts";
 import { addThing, carry, drop, fillHold, full, go, holds, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
 import { LAND_BIG, sizeOf } from "./climb-plan.ts";
@@ -20,8 +21,15 @@ const OTHERS: Found[] = ["land", "star", "ornament", "wheel"];
 
 export type Arena = { across: Across; /** Openings in which the player had nothing that works. */ lack: number; was: boolean; drift: number; count: number; moving: Map<number, { vel: V3; age: number; y: number; /** Where it waits during an opening. */ wait?: [number, number] }>; talk: number; /** Seconds until the next heart may come. */ heart: number;
   /** Attacks since the last opening, openings since the last hit, and whether a heart went since the last sign. */ missed: number; unused: number; hit: boolean;
-  /** The player has not found the trick again: the picture of it is back, until the next opening. */ lost: boolean };
+  /** The player has not found the trick again: the picture of it is back, until the next opening. */ lost: boolean;
+  /** Metres per second to the side, after a push. */ shove: number;
+  /** Seconds since the last hit on the boss, or since the last help. Above 0 in `help`: the pictures of the loss page are there for so long. */ dull: number; help: number;
+  /** Signs without an opening after them, and openings without a hit. `tried`: an attack has come and no opening since. `opened`: seconds of the opening that nobody has hit yet. */ signs: Patience; opens: Patience; tried: boolean; opened: number;
+  /** Seconds since the last hit, and of the whole fight. `worn`: one of them is over. `tired`: the boss waits longer now, see `tire`. */ dry: number; all: number; worn: boolean; tired: boolean; /** How much of the last seconds some button was pressed while the boss was closed, 0 to 1. */ mash: number };
 export const arena = (w: World) => w.own.arena as Arena;
+/** A soft push to the side, away from what pushed. The player keeps the controls. */
+const SHOVE = 9;
+export function shove(w: World, away: number) { const a = arena(w); a.shove = (Math.abs(a.across.x) > ARENA_X - 2.5 ? -Math.sign(a.across.x) : Math.sign(away) || 1) * SHOVE; }
 
 export const bossIntro: PhaseRules = {
   enter(w) {
@@ -29,7 +37,7 @@ export const bossIntro: PhaseRules = {
     s.things = []; s.fires = []; s.opening = null; s.shots = [];
     s.hearts = s.maxHearts; s.tank = 1; r.safe = 0;
     r.pos = [0, -1, 0]; r.up = [0, 1, 0]; r.nose = [0, 0, -1]; r.view = undefined;
-    w.own.arena = { lack: 0, was: false, across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0, missed: 0, unused: 0, hit: false, lost: false } satisfies Arena;
+    w.own.arena = { lack: 0, was: false, across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0, missed: 0, unused: 0, hit: false, lost: false, shove: 0, dull: 0, help: 0, signs: fresh(), opens: fresh(), tried: false, opened: 0, dry: 0, all: 0, worn: false, tired: false, mash: 0 } satisfies Arena;
     s.boss = w.rules.boss.start(w);
   },
   step(w, input) {
@@ -55,7 +63,10 @@ export const boss: PhaseRules = {
     aim(w, input);
     fire(w, input);
     drift(w, a);
+    wait(w, a);
+    tire(w, a, input);
     remind(w, a);
+    rescue(w, a);
   },
 };
 
@@ -84,6 +95,42 @@ function remind(w: World, a: Arena) {
     else if (e.e === "bossSign" && (a.missed >= LOST || a.unused >= LOST || a.hit)) { a.lost = a.missed >= LOST || a.lost; a.unused = 0; a.hit = false; w.rules.boss.forget?.(w); }
   }
 }
+/** These come before the real chance, and nobody can open the boss with them. */
+const NO_CHANCE = new Set(["fake", "gunk", "sting"]);
+/**
+ * The boss waits for a slow player. Two signs without an opening: every sign from now on is longer, and so is the time to fly aside. Two openings without a hit: every opening is longer.
+ * Signs get longer once, because each one costs time too, and openings twice. It never gets faster again in this fight.
+ */
+function wait(w: World, a: Arena) {
+  const t = w.tune, b = w.s.boss!;
+  for (const e of w.events) {
+    if (e.e === "bossAttack" && !NO_CHANCE.has(e.what)) a.tried = true;
+    else if (e.e === "bossOpen") { a.tried = false; met(a.signs); a.opened = b.len; }
+    else if (e.e === "bossHit") { a.opened = 0; a.tried = false; met(a.signs); met(a.opens); }
+    else if (e.e === "bossSign") {
+      if (a.opened) { const was = a.opens.steps; miss(a.opens); if (a.opens.steps > was && !a.tired && a.mash < MASHES) t.openMore += a.opened * (LONGER - 1); a.opened = 0; }
+      if (a.tried) { const was = a.signs.steps; miss(a.signs, 1); a.tried = false; if (a.signs.steps > was && !w.rules.boss.steady && a.mash < MASHES) { const more = b.len * (LONGER - 1); t.signMore += more; b.len += more; } }
+    }
+  }
+}
+/** After so many seconds without a hit, or of the whole fight, the boss is worn out for the rest of it, and every opening stays for REST longer, so there is time to try, to look at the pictures and to try again. A hit ends the opening at once, so this costs no time. */
+const TIRED = 20, LONG = 60, REST = 12;
+/** Whoever presses the buttons all the time, also when nothing is open, gets no longer openings: this much of the time, over about so many seconds. */
+const MASHES = 0.7, MASH_TIME = 6;
+function tire(w: World, a: Arena, input: Input) {
+  a.all += STEP; a.dry = w.events.some((e) => e.e === "bossHit") ? 0 : a.dry + STEP; a.worn ||= a.dry >= TIRED || a.all >= LONG;
+  if (w.rules.boss.signActs.includes(w.s.boss!.act) || w.s.boss!.act === "idle") a.mash += (Number(input.water || input.fire || input.slots.some(Boolean)) - a.mash) * (STEP / MASH_TIME);
+  const tired = a.worn && a.mash < MASHES;
+  if (tired !== a.tired) { a.tired = tired; w.tune.openMore += tired ? REST : -REST; }
+}
+/** So long without a hit on the boss, and the two pictures of the loss page come for a moment. Not while a place is locked. And again after the same time. */
+const STUCK_AFTER = 45, STUCK_SHOWS = 6;
+function rescue(w: World, a: Arena) {
+  if (w.events.some((e) => e.e === "bossHit")) a.dull = a.help = 0;
+  else if (a.help > 0) { a.help = Math.max(0, a.help - STEP); a.dull = 0; }
+  else { a.dull += STEP; if (a.dull >= STUCK_AFTER && !warns(w)) a.help = STUCK_SHOWS; }
+  w.s.stuck = a.help > 0;
+}
 /** The boss file calls this when the last stage is done. */
 export const beaten = (w: World) => go(w, "bossOut");
 
@@ -91,6 +138,12 @@ function move(w: World, input: Input) {
   const a = arena(w).across, r = w.s.rocket;
   const g = w.s.goal, to = input.at ?? g?.pos;
   steerAcross(a, input, GAIN, ARENA_X, ARENA_Y, 26, to ? [to[0], to[1]] : null);
+  const own = arena(w);
+  if (own.shove) {
+    a.x = clamp(a.x + own.shove * STEP, -ARENA_X, ARENA_X); a.vx += own.shove;
+    if (!to) a.tx = clamp(a.tx! + own.shove * STEP, -ARENA_X, ARENA_X);
+    own.shove = toward(own.shove, 0, STEP * SHOVE * 2);
+  }
   if (g?.kind === "spot" && g.t > 0.8) w.s.goal = null;
   r.pos = [a.x, a.y, 0];
   // The nose leads into the turn, and looks a little at the boss.

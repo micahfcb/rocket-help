@@ -21,7 +21,8 @@ import type { BossState, Shot, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
 import { clamp, clamp01, dist, ease, toward } from "../math.ts";
 import { LAND_BIG, sizeOf } from "../phases/climb-plan.ts";
-import { beaten } from "../phases/boss.ts";
+import { slower } from "../patience.ts";
+import { arena, beaten } from "../phases/boss.ts";
 import { addThing, drop, hurt, type World } from "../world.ts";
 import { act, type BossRules } from "./boss.ts";
 
@@ -58,9 +59,9 @@ type Wave = { from: V3; t: number; len: number };
 type Own = { age: number; sent: number; faked: boolean; met: boolean; done: boolean; hit: boolean; admired: boolean; shield: number; waves: Map<number, Wave> };
 const own = (w: World) => w.own.unicorn as Own;
 const wheels = (w: World) => w.s.shots.filter((b) => b.kind === "rainbow");
-/** After a loss it blows one wheel at a time. After two, the wheels are slower. */
+/** After a loss it blows one wheel at a time. After two, the wheels are slower, and also for whoever has missed them. */
 const wavesOf = (w: World) => (w.s.boss!.v.fake || w.s.setup.losses > 0 ? 1 : STAGES[Math.min(2, w.s.boss!.stage)].waves);
-const flightOf = (w: World) => (w.s.setup.losses > 1 ? FLIGHT + 0.6 : FLIGHT);
+const flightOf = (w: World) => (w.s.setup.losses > 1 ? FLIGHT + 0.6 : FLIGHT) * slower(arena(w).signs);
 const easy = (w: World) => w.s.setup.losses > 0 || own(w).age > TIRED;
 
 export const unicorn: BossRules = {

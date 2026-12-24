@@ -82,6 +82,10 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 | Moment | Sound |
 |---|---|
 | the rocket is hurt | a dull dent and a whistle that falls. Everything else steps back for half a second |
+| the egg pushes its rock into the rocket (`bump`) | `eggNudge`: rubber, "b-wip", and it goes up. No metal, no falling whistle |
+| the planet is almost too hot (`state.tooHot`) | one round tone that repeats faster, from every 1.5 s to every 0.45 s. It stops in the same frame as the value |
+| the space monster wakes (tip `wake`, or its eyes open) | a snort, a sleepy "huh?", and a short call that goes up. The snoring stops |
+| a look is put on | `looks.ts`: six figures made of sounds that are there already. Water begins with a drop, a trail with air. `ui("gold")` plays one, and the event `power` with a look does too |
 | the last heart | two soft knocks every 3 s, silent while the boss gives a sign |
 | the boss is hurt | a crack, a chime that climbs with each stage, a silly groan |
 | water on a fire | the hiss follows how fast the fire shrinks |
@@ -129,7 +133,7 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 
 | Part | Opus / AAC in kB | Loaded |
 |---|---|---|
-| game, music, egg | 496 / 498 | first play of pink |
+| game, music, egg | 497 / 499 | first play of pink |
 | ice, letters | 131 / 139 | when ice starts |
 | red, unicorn | 150 / 160 | when red starts |
 | green, hose | 145 / 154 | when green starts |

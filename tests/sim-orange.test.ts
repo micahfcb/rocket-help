@@ -37,12 +37,15 @@ test("water on the fire holds it, and water on a line that smokes stops the line
     assert.ok(wet || held || fire.size < 4, `line ${line}, side ${turn}`);
   }
 });
-test("water that starts 5.5 s after the first smoke still stops the first line. A later line gives 5 s", () => {
+test("water that starts 5.5 s after the first smoke still stops the first line. A later line gives 5 s, and after two lost lines half as much again", () => {
   for (const turn of [0, 1.5, 3, 4.5]) {
     const g = planet(), l = () => g.s.lines![0], middle = mix(chimneyOf(def, l().from), chimneyOf(def, l().to), 0.5); g.run(30, cool(g), () => l().smoke > 0); g.run(5.4, cool(g)); assert.ok(l().smoke < 1); stand(g, middle, 9, turn);
     const ev = [...g.run(1 / 60, press({ water: true, tap: middle })), ...g.run(4, () => { g.s.heat = 0; g.s.tank = 1; return WATER; })]; assert.ok(!ev.some((e) => e.e === "lineJump" && e.line === 0) && !l().burnt, `side ${turn}`);
   }
-  const g = planet(), f = g.s.fires[0]; g.run(60, () => { g.s.housesLost = []; return cool(g)(); }, () => f.roof === 1); let t = 0; g.run(60, () => { g.s.housesLost = []; if (g.s.lines![1].smoke > 0) t += 1 / 60; return cool(g)(); }, () => g.s.lines![1].burnt); assert.ok(t > 4.9 && t < 5.2, `${t} s`);
+  for (const [lost, least, most] of [[0, 4.9, 5.2], [1, 7.4, 7.7], [2, 11.1, 11.4]]) {
+    const g = planet(), f = g.s.fires[0]; g.run(60, () => { g.s.housesLost = []; return cool(g)(); }, () => f.roof === 1); g.s.fires.forEach((x, i) => { if (i) x.size = 0; });
+    g.w.own.lines = { missed: 0, steps: lost }; let t = 0; g.run(60, () => { g.s.housesLost = []; if (g.s.lines![1].smoke > 0) t += 1 / 60; return cool(g)(); }, () => g.s.lines![1].burnt); assert.ok(t > least && t < most, `${t} s`);
+  }
 });
 test("held water puts out a roof fire from every side", () => {
   for (const n of [0, 1, 2]) for (const turn of [0, 1.2, 2.4, 3.6, 4.8]) for (const metres of [5, 12]) {
@@ -116,7 +119,7 @@ test("climb: a piece of a street jams the hungry shell. It hurts nobody, and not
   for (const losses of [0, 1]) {
     const g = at("climb", { ...ORANGE, losses }); let shut = 0; const shell = () => g.s.things.find((t) => t.kind === "snapper");
     let near = 0;
-    const ev = g.run(22, () => { const t = shell(); if (t && t.pos[1] - g.s.rocket.pos[1] < 11) { near++; for (const q of g.s.things) assert.ok(q.kind !== "land" || q.skin === 1 || q.pos[1] < g.s.rocket.pos[1] || q.pos[1] - t.pos[1] > 3, "no land that nobody can take"); } if (t) shut = Math.max(shut, t.alert); return t ? press({ touch: true, at: [t.pos[0], g.s.rocket.pos[1], t.pos[2]] }) : IDLE; });
+    const ev = g.run(25, () => { const t = shell(); if (t && t.pos[1] - g.s.rocket.pos[1] < 11) { near++; for (const q of g.s.things) assert.ok(q.kind !== "land" || q.skin === 1 || q.pos[1] < g.s.rocket.pos[1] || q.pos[1] - t.pos[1] > 3, "no land that nobody can take"); } if (t) shut = Math.max(shut, t.alert); return t && t.pos[1] - g.s.rocket.pos[1] < 14 ? press({ touch: true, at: [t.pos[0], g.s.rocket.pos[1], t.pos[2]] }) : press({ touch: true, at: [0, g.s.rocket.pos[1], 0] }); });
     assert.equal(count(ev, "jam"), 1); assert.ok(near > 200); assert.ok(shut > 0); assert.ok(!ev.some((e) => e.e === "hurt" && e.by !== "monster")); assert.ok(g.s.slots.some((q) => q?.kind === "land"));
   }
 });

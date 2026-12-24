@@ -3,7 +3,7 @@ import { Breaths } from "./breaths.ts";
 import type { Air, BossSound, Levels, Live, MakeLive, PlaceSound } from "./kinds.ts";
 import type { Player } from "./music/player.ts";
 import { clamp01, far, mix, surface } from "./scale.ts";
-import type { Voices } from "./voices.ts";
+import type { Voice, Voices } from "./voices.ts";
 
 const FLYING: ReadonlySet<Phase> = new Set(["climb", "arrive", "planet", "enter", "inside", "exit", "bossIntro", "boss", "bossOut", "presents", "gift"]);
 const HEARTS_COUNT: ReadonlySet<Phase> = new Set(["climb", "planet", "inside", "boss"]);
@@ -49,6 +49,9 @@ export class Beds {
   private size = { id: -1, was: 0 };
   private nextGurgle = 0;
   private nextHeart = 0;
+  private nextHot = 0;
+  private hot: Voice | null = null;
+  private snore: Voice | null = null;
   private readonly breaths: Breaths;
   private readonly voices: Voices;
   private readonly player: Player;
@@ -78,6 +81,15 @@ export class Beds {
     this.nextHeart = this.time + 3;
   }
 
+  /** The last seconds before the planet is too hot: one round tone, again and again, from every 1.5 s to every 0.45 s. As soon as a fire is out it stops, also in the middle of the tone. */
+  private tooHot(h: number) {
+    if (h <= 0) { this.voices.stop(this.hot, 0.04); this.hot = null; this.nextHot = 0; return; }
+    if (this.time < this.nextHot) return;
+    this.hot = this.voices.play("tooHot", { group: "danger", note: this.player.step(4), gain: mix(0.85, 1.1, clamp01(h)) });
+    this.voices.duck("music", 5, 0.3); this.voices.duck("action", 4, 0.25); this.voices.duck("world", 4, 0.25);
+    this.nextHot = this.time + mix(1.5, 0.45, clamp01(h));
+  }
+
   /** When nothing burns outside, the cave is the next goal. It breathes, and the ear finds it: louder when the nose points there. */
   private cave(s: LevelState, place: PlaceSound | null) {
     const o = s.opening, goal = !!o && !HIDES.has(place?.place.opening.kind ?? "") && s.phase === "planet" && !s.fires.some((f) => f.size > 0 && !f.adrift);
@@ -103,6 +115,7 @@ export class Beds {
     this.fires(s);
     this.cave(s, place);
     this.lastHeart(s);
+    this.tooHot(s.tooHot ?? 0);
     this.breaths.update(s, wayIn(s, place));
     this.rocket(s);
     this.air(s, place);
@@ -229,6 +242,9 @@ export class Beds {
   /** The climb: things rush past, and the monster snores until somebody comes too close. */
   private passing(s: LevelState) {
     const r = s.rocket.pos;
+    // The rules say when to fly around it. That is for the next one above.
+    let next = -1, least = 80;
+    if (s.tip === "wake") for (const t of s.things) if (t.kind === "monster" && t.pos[1] - r[1] > 0 && t.pos[1] - r[1] < least) { least = t.pos[1] - r[1]; next = t.id; }
     for (const t of s.things) {
       const dy = t.pos[1] - r[1], was = this.side.get(t.id), dx = t.pos[0] - r[0];
       if (dy < 20 && dy > -4) this.side.set(t.id, dy);
@@ -237,12 +253,13 @@ export class Beds {
         if (near > 0.1) this.voices.play("whoosh", { group: "world", gain: 0.35 + 0.75 * near, pan: dx / 9, rate: (0.75 + 0.35 * Math.random()) / Math.sqrt(Math.max(0.7, t.r)) });
         this.lastWhoosh = this.time;
       }
-      if (t.kind !== "monster" || dy < -2 || dy > 30) continue;
-      if (t.alert > 0.3 && !this.awake.has(t.id)) {
+      if (t.kind !== "monster" || dy < -2 || (dy > 30 && t.id !== next)) continue;
+      if ((t.alert > 0.3 || t.id === next) && !this.awake.has(t.id)) {
         this.awake.add(t.id);
-        this.voices.play("wake", { group: "danger", pan: dx / 12 });
-      } else if (t.alert < 0.1 && this.time > this.nextSnore) {
-        this.voices.play("snore", { group: "boss", gain: mix(1, 0.3, dy / 30), pan: dx / 12 });
+        this.voices.stop(this.snore, 0.05); this.snore = null;
+        this.voices.play("wake", { group: "danger", pan: dx / 12 }); this.voices.duck("music", 7, 1.3); this.voices.duck("world", 5, 1.3); this.voices.duck("reward", 5, 1.3);
+      } else if (t.alert < 0.1 && !this.awake.has(t.id) && t.id !== next && this.time > this.nextSnore) {
+        this.snore = this.voices.play("snore", { group: "boss", gain: mix(1, 0.3, dy / 30), pan: dx / 12 });
         this.nextSnore = this.time + 2.9;
       }
     }

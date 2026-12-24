@@ -192,6 +192,32 @@
 @keyframes last-heart { 0%, 100% { opacity: .14; } 50% { opacity: .42; } }
 .calm .hurt-edge.last { opacity: .28; }
 .calm .hurt-edge.flash { opacity: .8; animation: hurt-flash .95s ease-out !important; }
+/* Soon the planet is too hot. Four strips of light at the edges, and nothing over the middle. --beat: how fast it beats. */
+.hud[data-heat="1"] { --beat: 1.15s; --glow: .62; } .hud[data-heat="2"] { --beat: .9s; --glow: .78; } .hud[data-heat="3"] { --beat: .68s; --glow: .9; } .hud[data-heat="4"] { --beat: .5s; --glow: 1; }
+.heat-edge { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; pointer-events: none; }
+.heat-edge i { position: absolute; display: none; }
+.hud:is([data-heat="1"], [data-heat="2"], [data-heat="3"], [data-heat="4"]) .heat-edge { opacity: var(--glow); }
+.hud:is([data-heat="1"], [data-heat="2"], [data-heat="3"], [data-heat="4"]) .heat-edge i { display: block; animation: heat-glow var(--beat) ease-in-out infinite; }
+.heat-edge i:nth-child(1), .heat-edge i:nth-child(2) { left: 0; right: 0; height: 15%; }
+.heat-edge i:nth-child(3), .heat-edge i:nth-child(4) { top: 0; bottom: 0; width: 9%; }
+.heat-edge i:nth-child(1) { top: 0; background: linear-gradient(to bottom, #ffe07a, #ff9a24 11%, rgba(255, 98, 10, .84) 27%, rgba(255, 74, 6, .3) 56%, rgba(255, 60, 0, 0)); }
+.heat-edge i:nth-child(2) { bottom: 0; background: linear-gradient(to top, #ffe07a, #ff9a24 11%, rgba(255, 98, 10, .84) 27%, rgba(255, 74, 6, .3) 56%, rgba(255, 60, 0, 0)); }
+.heat-edge i:nth-child(3) { left: 0; background: linear-gradient(to right, #ffe07a, #ff9a24 11%, rgba(255, 98, 10, .84) 27%, rgba(255, 74, 6, .3) 56%, rgba(255, 60, 0, 0)); }
+.heat-edge i:nth-child(4) { right: 0; background: linear-gradient(to left, #ffe07a, #ff9a24 11%, rgba(255, 98, 10, .84) 27%, rgba(255, 74, 6, .3) 56%, rgba(255, 60, 0, 0)); }
+@keyframes heat-glow { 0%, 100% { opacity: .55; } 45% { opacity: 1; } }
+/* One message at a time: the red of the last heart waits. */
+.hud:is([data-heat="1"], [data-heat="2"], [data-heat="3"], [data-heat="4"]) .hurt-edge.last:not(.flash) { animation: none; opacity: 0; }
+/* The small planet stands in flames and beats. */
+.gauge .flames { position: absolute; inset: 0; opacity: 0; transition: opacity .4s; }
+.gauge .flames i { position: absolute; display: none; bottom: 9%; width: 44%; height: 49%; overflow: hidden; transform-origin: 50% 100%; }
+.gauge .flames i:nth-child(1) { left: 4%; rotate: -14deg; } .gauge .flames i:nth-child(2) { left: 28%; bottom: 2%; scale: 1.2; z-index: 1; } .gauge .flames i:nth-child(3) { left: 52%; rotate: 14deg; }
+.gauge .flames img { left: 0; top: 0; height: 100%; width: 1000%; max-width: none; animation: burn .95s steps(10) infinite; }
+.gauge .flames i:nth-child(2) img { animation-delay: -.4s; } .gauge .flames i:nth-child(3) img { animation-delay: -.7s; }
+.hud:is([data-heat="1"], [data-heat="2"], [data-heat="3"], [data-heat="4"]) .gauge { z-index: 2; transform-origin: 12% 12%; animation: gauge-hot var(--beat) ease-in-out infinite; }
+.hud:is([data-heat="1"], [data-heat="2"], [data-heat="3"], [data-heat="4"]) .gauge .flames { opacity: 1; }
+.hud:is([data-heat="1"], [data-heat="2"], [data-heat="3"], [data-heat="4"]) .gauge .flames i { display: block; }
+@keyframes gauge-hot { 0%, 100% { transform: scale(1.06); } 45% { transform: scale(1.26); } }
+.calm .heat-edge i { animation: none !important; } .calm .hud:is([data-heat="1"], [data-heat="2"], [data-heat="3"], [data-heat="4"]) .gauge { animation: none; transform: scale(1.25); }
 .heart.land .full, .heart.land > :first-child { animation: heart-land .35s ease-out; }
 @keyframes heart-land { 0% { transform: scale(1.5); } }
 .boss-row { position: absolute; left: 0; top: 0; width: 0; height: 0; }
@@ -322,6 +348,37 @@
 .left-hand .hud[data-phase="inside"] .brief.at-low:has(.do:is([data-show="do-peek"], [data-show="do-carrot"])) { right: auto; left: calc(var(--safe-l) + var(--u) * 24); top: calc(var(--safe-t) + var(--u) * 20); }
 .hud .brief:is([data-boss="umbrella"], [data-boss="boot"], [data-boss="pot"]).at-low { right: calc(var(--safe-r) + var(--u) * 50); }
 .left-hand .hud .brief:is([data-boss="umbrella"], [data-boss="boot"], [data-boss="pot"]).at-low { right: auto; left: calc(var(--safe-l) + var(--u) * 50); }
+/* The two pictures of the page after a loss, in the place of one: first the upper one, then the lower one. */
+.do .two, .do .around { display: none; }
+.do[data-show="rescue"] :is(.rim, .cinema, .key) { visibility: hidden; }
+.do[data-show="rescue"] .two { position: absolute; inset: 0; display: block; }
+.do[data-show="rescue"] .two :is(.rim, .cinema) { visibility: visible; }
+.do .two .socket { position: absolute; width: 58%; left: -3%; top: -4%; animation: my-turn 5.6s ease-in-out infinite; }
+.do .two .socket + .socket { left: 45%; top: 39%; animation-delay: -2.8s; }
+.do .two .socket::before { content: ""; position: absolute; inset: -9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 214, 110, .95) 80%, rgba(255, 170, 50, .4) 90%, transparent); opacity: 0; animation: my-light 5.6s ease-in-out infinite; animation-delay: inherit; }
+.do .two .after { animation: put-out 2.8s linear infinite; opacity: 1; }
+/* Under the marks at the top. */
+.hud[data-phase="boss"] .brief:has(.do[data-show="rescue"]).at-right { top: calc(var(--safe-t) + var(--u) * 15) !important; }
+.hud[data-phase="boss"] .brief:has(.do[data-show="rescue"]).at-left { top: calc(var(--safe-t) + var(--u) * 22) !important; }
+.left-hand .hud[data-phase="boss"] .brief:is([data-boss="light"], [data-boss="glove"]):has(.do[data-show="rescue"]).at-left { top: calc(var(--safe-t) + var(--u) * 17) !important; }
+/* The words stand in the free corner, so that they never lie on a button. */
+.hud .brief .do[data-show="rescue"] b { left: 17%; right: auto; top: 70%; width: min-content; transform: translateX(-50%); white-space: normal; text-align: center; font-size: calc(var(--u) * 5.8); line-height: 1.02; }
+.hud .brief.at-low .do[data-show="rescue"] b { left: 13%; font-size: calc(var(--u) * 5); }
+/* A phone is low: the pictures shrink, so the tools beside them stay free. */
+.hud .brief.at-low .do[data-show="rescue"] { width: calc(var(--u) * 27); height: calc(var(--u) * 27); }
+.hud[data-phase="boss"] .brief.at-low:has(.do[data-show="rescue"]) { top: calc(var(--safe-t) + var(--u) * 19) !important; }
+.hud[data-phase="boss"] .brief.at-low:has(.do[data-show="rescue"]) .do { translate: calc(var(--u) * -6) 0; }
+.left-hand .hud[data-phase="boss"] .brief.at-low:has(.do[data-show="rescue"]) .do { translate: calc(var(--u) * 2) 0; }
+.calm .do .two .socket, .calm .do .two .socket::before { animation: none; }
+/* The way around the monster. */
+.do[data-show="do-wake"] .around { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 calc(var(--u) * .35) #06240f) drop-shadow(0 0 calc(var(--u) * .35) #06240f); }
+.do .around path { stroke: #6dff5c; stroke-width: 5.4; stroke-dasharray: 90; animation: way-around 2.8s linear infinite; }
+.do .around .tip { animation-name: way-tip; }
+@keyframes way-around { 0%, 4% { stroke-dashoffset: 90; } 30%, 100% { stroke-dashoffset: 0; } }
+@keyframes way-tip { 0%, 29.5% { stroke-dashoffset: 91; } 35%, 100% { stroke-dashoffset: 0; } }
+.calm .do .around path { animation: none; }
+/* Too hot: the picture burns too. */
+.do[data-hot="yes"]::before { content: ""; position: absolute; inset: -11%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 150, 30, .95) 78%, rgba(255, 90, 10, .5) 89%, transparent); animation: heat-glow .8s ease-in-out infinite; }
 .brief.at-low .do { width: calc(var(--u) * 33); height: calc(var(--u) * 33); }
 .do { position: relative; width: calc(var(--u) * 42); height: calc(var(--u) * 42); }
 .do .rim { left: -5%; top: -5%; width: 110%; height: 110%; }
@@ -370,7 +427,7 @@
 .do:is([data-show="hands-off"], [data-show="get-ready"]) b { font-size: calc(var(--u) * 9); color: #fff; -webkit-text-stroke-color: #c0142a; -webkit-text-stroke-width: calc(var(--u) * 2.2); }
 .do[data-show="try-go"] b { font-size: calc(var(--u) * 9); color: #d9ffd9; }
 /* Pink tree: the real flame has smoke and light, and the one in the glass is only a picture. */
-.do:not([data-bare="twin"]) .twin, .do:not([data-bare="free"]) .free-place { display: none; }
+.do:not([data-bare="twin"]) > .twin, .do:not([data-bare="free"]) > .free-place { display: none; }
 .twin, .free-place { position: absolute; inset: 11%; border-radius: 50%; overflow: hidden; }
 .twin span { position: absolute; }
 .twin .real { left: 1%; top: 26%; width: 60%; height: 58%; }
@@ -472,8 +529,8 @@
 .do[data-count="1"] .reds i:first-child { background: url("../img/button-done.webp") center / 100%; }
 @keyframes next-red { 50% { scale: 1.14; background: radial-gradient(circle at 38% 30%, #ffd9d0, #ff4b3e 42%, #b01028); box-shadow: 0 0 calc(var(--u) * 1.8) rgba(255, 80, 60, .95); } }
 /* The clock: the picture counts with the real one. The foot comes down when it does. */
-.do .beats { display: none; }
-.do[data-show="try-aside"] .beats { display: flex; }
+.do > .beats { display: none; }
+.do[data-show="try-aside"] > .beats { display: flex; }
 .do[data-show="try-aside"] .after { animation: none; }
 .do[data-beat="4"] .after { opacity: 1; }
 .do:is([data-beat="1"], [data-beat="2"], [data-beat="3"], [data-beat="4"]) .beats i:nth-of-type(1), .do:is([data-beat="2"], [data-beat="3"], [data-beat="4"]) .beats i:nth-of-type(2), .do:is([data-beat="3"], [data-beat="4"]) .beats i:nth-of-type(3) { background: radial-gradient(circle at 38% 30%, #ffd0c8, #ff4a4a 45%, #b4102c); box-shadow: 0 0 calc(var(--u) * 1.8) rgba(255, 70, 70, .95); scale: 1.12; }

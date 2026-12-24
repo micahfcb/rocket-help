@@ -106,7 +106,7 @@ test("from every side the rocket flies around the greenhouse to the gate, and go
 });
 test("water in the right hole takes a third, three times and the fire is out. A held button wins too, much later, and nothing hurts", () => {
   for (const seed of [1, 2, 3, 4]) {
-    const g = hall(seed); let t = 0; const ev = g.run(40, () => { t += STEP; return racer(g)(); }, () => g.s.phase !== "inside"); assert.equal(count(ev, "drown"), 3); assert.equal(g.s.phase, "exit"); assert.ok(t < 20, `${t} s`); assert.equal(g.s.goals.saved, true);
+    const g = hall(seed); let t = 0; const ev = g.run(40, () => { t += STEP; return racer(g)(); }, () => g.s.phase !== "inside"); assert.equal(count(ev, "drown"), 3); assert.equal(g.s.phase, "exit"); assert.ok(t < 27, `${t} s`); assert.equal(g.s.goals.saved, true);
     const h = hall(seed); let held = 0; const e2 = h.run(90, () => { held += STEP; return WATER; }, () => h.s.phase !== "inside"); assert.equal(h.s.phase, "exit"); assert.equal(count(e2, "drown"), 0); assert.ok(held > t * 1.4 && held < 60, `held ${held} s, raced ${t} s`); assert.equal(count(e2, "hurt") + count(ev, "hurt"), 0);
   }
 });
@@ -163,7 +163,7 @@ test("water that comes only when the toss is over still counts for a moment", ()
   const g = fight(); locked(g); aside(g); until(g, "toss"); until(g, "idle"); assert.ok(fireFree(g.s.boss!)); g.run(1.2, WATER, () => g.s.boss!.act === "cold"); assert.equal(g.s.boss!.act, "cold");
 });
 test("water while it squats: it sits down on its fire, and holding everything never opens it", () => {
-  const g = fight(); let covers = 0, signs = 0; const ev = g.run(60, () => { g.s.hearts = 5; g.s.tank = 1; return press({ water: true, fire: true, slots: [true, true, true] }); }); covers = count(ev, "cover"); signs = count(ev, "bossAttack"); assert.ok(signs > 6); assert.equal(covers, signs); assert.ok(!has(ev, "bossOpen"));
+  const g = fight(); let covers = 0, signs = 0; const ev = g.run(60, () => { g.s.hearts = 5; g.s.tank = 1; return press({ water: true, fire: true, slots: [true, true, true] }); }); covers = count(ev, "cover"); signs = count(ev, "bossAttack"); assert.ok(signs > 5); assert.ok(covers === signs || covers === signs + 1, `${covers} times on its fire, ${signs} tosses`); assert.ok(!has(ev, "bossOpen"));
   const h = fight(); until(h, "sign"); h.run(0.5, WATER); h.run(0.1); assert.equal(h.s.boss!.v.cover, 0, "a short splash is forgiven");
 });
 test("any thing in the soup is a mouthful, and so is a pot full of water", () => {

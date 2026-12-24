@@ -1,9 +1,10 @@
-import type { AudioApi, Ev, LevelState, Phase, Tool, V3 } from "../contract.ts";
+import type { AudioApi, Ev, LevelState, Look, Phase, Tool, V3 } from "../contract.ts";
 import { Beds } from "./beds.ts";
 import type { BossSound, Levels, PlaceSound } from "./kinds.ts";
 import { Mixer } from "./mixer.ts";
 import { celebration as pinkParty, climb, loss, title, win } from "./music/pieces.ts";
 import { Player } from "./music/player.ts";
+import { isLook, putOn } from "./looks.ts";
 import { clamp01 } from "./scale.ts";
 import { Voices, type Play, type Voice } from "./voices.ts";
 
@@ -180,7 +181,9 @@ export class Director {
         this.voices.play("cheer", { group: "reward", at: t + 2.35, gain: 0.9, rate: 1.09, pan: 0.4 });
         break;
       }
-      case "power": this.voices.play("power", { group: "reward", rate: 2 ** (p.key / 12) }); this.voices.play("cheer", { group: "reward", at: this.ctx.currentTime + 1, gain: 0.9 }); mix.duck("music", 7, 1.3); break;
+      case "power":
+        if (isLook(e.power)) { putOn(e.power, this.voices, p); this.voices.play("cheer", { group: "reward", at: this.ctx.currentTime + 0.65, gain: 0.9 }); mix.duck("music", 7, 1.3); break; } // no new power, so not the great chord
+        this.voices.play("power", { group: "reward", rate: 2 ** (p.key / 12) }); this.voices.play("cheer", { group: "reward", at: this.ctx.currentTime + 1, gain: 0.9 }); mix.duck("music", 7, 1.3); break;
       case "thaw": case "flood": case "cut": case "meet": case "breath":
         if (!told && e.e === "cut") this.say("getOrnament", "reward", { gain: 1.2 });
         break;
@@ -228,8 +231,10 @@ export class Director {
     }
   }
 
-  ui(sound: Parameters<AudioApi["ui"]>[0]) {
+  /** `sound` may also be the name of a look that the player puts on. */
+  ui(sound: Parameters<AudioApi["ui"]>[0] | Look) {
     const p = this.player;
+    if (isLook(sound)) { putOn(sound, this.voices, p); return; }
     switch (sound) {
       case "tap": this.voices.play("tap", { group: "screen", note: p.tone(84) }); break;
       case "back": this.voices.play("back", { group: "screen", note: p.tone(79) }); break;

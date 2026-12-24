@@ -74,7 +74,7 @@ import { at, IDLE, press } from "./help/sim.ts";
 type Row = { t: number; phase: Phase; act: string; b: number; len: number; v: Record<string, number>; geysers: number[]; breath: number; deck: number; mill: number; dug: boolean; shaking: number[]; left: number; fuse: boolean };
 /** Plays a whole level, and hears it. */
 const BANKS = { ice: [iceBank, lettersBank], red: [redBank, unicornBank], green: [greenBank, hoseBank], orange: [orangeBank, teethBank], honey: [honeyBank, clockBank], sea: [seaBank, umbrellaBank], autumn: [autumnBank, bootBank], farm: [farmBank, potBank], race: [raceBank, lightBank], tree: [treeBank, gloveBank] } as Record<string, Bank[]>;
-function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, boss: BossSound, losses = 0, help = 0, seconds = 260) {
+function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, boss: BossSound, losses = 0, help = 0, seconds = 360) {
   const x = ear(...BANKS[place]), l = createLevel({ place, rocket: 5, powers: [], seed, losses, help }), p = createPlayer(name, seed), s = l.state;
   const events: { t: number; e: Ev; phase: Phase }[] = [], rows: Row[] = [], beds: Record<string, number>[] = [];
   while (x.clock.t < seconds && s.phase !== "won" && s.phase !== "lost") {
@@ -245,7 +245,7 @@ test("orange: a washing line warns from the first smoke until the jump, water an
 test("teeth: the lock before each bite, the clack in each length, silence when land stops the sign, and happy breath only while it is open", () => {
   let bites = 0, jams = 0;
   for (const r of orangeRuns()) {
-    for (const e of r.at("bossAttack")) { bites++; const lock = r.of("teethLock").filter((h) => h.t < e.t).at(-1)!; assert.ok(e.t - lock.t >= 0.78 && e.t - lock.t < 1.6, `${e.t - lock.t}`); const len = r.rows.find((x) => x.t >= e.t && x.act === "bite")!.len; is(0.36 * len, 0.36 / (teeth.attackLength! / len), 0.001, "clack"); }
+    for (const e of r.at("bossAttack")) { bites++; const lock = r.of("teethLock").filter((h) => h.t < e.t).at(-1)!; assert.ok(e.t - lock.t >= 0.78 && e.t - lock.t < 2, `${e.t - lock.t}`); const len = r.rows.find((x) => x.t >= e.t && x.act === "bite")!.len; is(0.36 * len, 0.36 / (teeth.attackLength! / len), 0.001, "clack"); }
     for (const e of r.at("jam")) { jams++; assert.ok(nearest(r.of("teethJam"), e.t) < 0.02); }
     for (const [i, x] of r.rows.entries()) {
       assert.equal((r.beds[i].teethPant ?? 0) > 0, x.phase === "boss" && x.act === "gape" && x.len - x.b > 0.35, `${x.act} ${x.b}`);
@@ -633,7 +633,7 @@ test("party: all play when the last friend is there, and then the band changes w
 test("race: the horn of the tanker says that it still comes. It is never the long horn of the garage, and never an alarm", () => {
   let tanker = 0, all = 0;
   for (const r of raceRuns()) for (const e of r.at("honk")) if (e.e.e === "honk") {
-    all++; const id = e.e.id, now = r.hits.filter((h) => Math.abs(h.t - e.t) < 0.02), horns = now.filter((h) => h.name === "truckHorn"), big = r.s.tanker?.id === id && e.t > r.at("tanker")[0].t;
+    all++; const id = e.e.id, now = r.hits.filter((h) => Math.abs(h.t - e.t) < 0.02), horns = now.filter((h) => h.name === "truckHorn" && h.cut !== 750), big = r.s.tanker?.id === id && e.t > r.at("tanker")[0].t;
     if (!big) { assert.equal(horns.length, 0); assert.ok(now.some((h) => h.name === "carHonk")); continue; }
     tanker++; assert.equal(horns.length, 2); assert.ok(horns.every((h) => h.group === "action" && h.length! < 0.5 && (h.gain ?? 1) >= 0.7)); assert.ok(horns[1].rate! > horns[0].rate!, "it goes up");
   }

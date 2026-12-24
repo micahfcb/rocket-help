@@ -36,7 +36,7 @@ FILES = {
     "nebula": (640, 62, "plain"), "stars": (512, 42, "plain"), "sun": (320, 50, "plain", 640, 60),
     "caustic": (128, 30, "plain"),
     "flame-strip": (720, 52, "plain", 1300, 56),
-    **{f"try-{n}": (240, 62, "round", 480, 56) for n in ("spray", "spray-low", "lake", "bonk", "throw")}, **{f"do-{n}": (240, 62, "round", 480, 56) for n in ("climb", "cave", "give")},
+    **{f"try-{n}": (240, 62, "round", 480, 56) for n in ("spray", "spray-low", "lake", "bonk", "throw")}, **{f"do-{n}": (240, 62, "round", 480, 56) for n in ("climb", "cave", "give", "wake", "wake-low")},
     # The same steps on the ice planet.
     **{f"ice-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-eyes", "try-cut", "do-climb", "do-chunk", "do-melt", "do-cave", "do-flood", "do-wash", "do-wash-low", "do-give")},
     # And on the red one.

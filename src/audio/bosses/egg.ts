@@ -1,6 +1,6 @@
 import { drum, figure, ground, hold, sing, tune, type Score } from "../music/score.ts";
 import { egg as bank } from "../banks/egg.ts";
-import type { BossSound } from "../kinds.ts";
+import type { BossSound, MakeLive } from "../kinds.ts";
 
 const MARCH = tune("C4 .75 C4 .25 Eb4 .5 C4 .5 G4 1 Gb4 1 F4 .75 F4 .25 Ab4 .5 F4 .5 C5 1 B4 1 C5 .5 Ab4 .5 F4 .5 D4 .5 Eb4 .5 C4 .5 Ab3 .5 G3 .5 C4 1 G3 1 C4 1 - 1");
 
@@ -26,8 +26,19 @@ const music: Score = {
   ],
 };
 
+/** The rock that the egg runs into goes on and nudges the rocket. All other bumps in this fight are rocks that break, and they keep the hard sound. */
+const live: MakeLive = (v) => ({
+  step() {},
+  event(e, s) {
+    const b = s.boss, r = s.rocket.pos;
+    if (e.e !== "bump" || (b?.act !== "open" && b?.act !== "attack") || Math.abs(e.pos[0] - r[0]) > 4 || Math.abs(e.pos[1] - r[1]) > 4) return false;
+    v.play("eggNudge", { group: "action", rank: 5, at: v.now + 0.05, pan: (e.pos[0] - r[0]) / 16 }); v.duck("boss", 6, 0.35); v.duck("music", 4, 0.35);
+    return true;
+  },
+});
+
 export const egg: BossSound = {
-  bank, music,
+  bank, music, live,
   intro: { sound: "eggIntro", after: 0.05 },
   // A fake has its own sound, so that good ears can tell it apart.
   sign: (what) => (/fake|feint|trick/i.test(what) ? "eggFake" : "eggSnort"),

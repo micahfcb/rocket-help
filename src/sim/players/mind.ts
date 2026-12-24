@@ -34,6 +34,8 @@ export function noticed(m: Mind, s: LevelState, what: string, extra = 0) {
   if (t === undefined) m.seen.set(what, t = s.time);
   return s.time - t >= m.k.late + extra;
 }
+/** Seconds in a long opening until somebody who has not tried anything thinks again. */
+export const THINKS = 4;
 export function dreaming(m: Mind) {
   m.dream -= STEP;
   if (m.dream < -1.2 / Math.max(0.01, m.k.dreams) * 0.5) m.dream = m.k.dreams > 0 ? m.rnd.range(0.3, 0.9) : 0;

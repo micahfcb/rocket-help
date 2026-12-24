@@ -16,6 +16,14 @@ function snort(r: Rng, s: number, from: number, to: number): Sig {
 
 export const egg: Recipe[] = [
   {
+    // Its rock nudges the rocket. Rubber: "b-wip!" It goes up and wobbles, and there is no metal and no falling whistle in it. Nothing is lost.
+    name: "eggNudge", lufs: -14,
+    make(r) {
+      const s = 0.38, f = (t: number) => geo([0, 520], [0.05, 370], [0.34, 760])(t) * (1 + 0.09 * Math.exp(-5 * t) * Math.sin(2 * Math.PI * 21 * t));
+      return fade(mix(s, [low(gain(noise(s, r), hit(0.002, 0.05)), 1300), 0.9], [sine(s, f, hit(0.004, 0.33)), 1], [sine(s, (t) => 2 * f(t), hit(0.004, 0.2)), 0.35], [sine(s, (t) => 3 * f(t), hit(0.004, 0.1)), 0.15]), 0.001, 0.07);
+    },
+  },
+  {
     // It walks on nothing. A stomp, the shell knocks, and the air gives way under it.
     name: "eggStep", takes: 2, lufs: -18,
     make(r) {

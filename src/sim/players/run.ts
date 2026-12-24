@@ -63,7 +63,7 @@ function createJudge(s: LevelState) {
   };
 }
 
-export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Phase; slots?: Found[]; /** Ends when this phase begins. */ stop?: Phase; watch?: (e: Ev, t: number) => void } = {}): Round {
+export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Phase; slots?: Found[]; /** Ends when this phase begins. */ stop?: Phase; watch?: (e: Ev, t: number, s: LevelState) => void } = {}): Round {
   let level = opts.from ? null : createLevel(setup);
   if (!level) {
     const w = createWorld(setup, placeRules(setup.place));
@@ -75,12 +75,12 @@ export function playRound(name: PlayerName, setup: LevelSetup, opts: { from?: Ph
   const judge = createJudge(s); out.decisions = judge.all;
   let live = 0;
   while (s.time < LIMIT) {
-    if (s.phase === "gift" && s.t > 1) level.choose(s.offer![setup.seed % 2] as Power);
+    if (s.phase === "gift" && s.t > 1) level.choose(s.offer![setup.seed % 2]);
     const events = level.step(player(s));
     judge.look(events);
     out.phases[s.phase] = (out.phases[s.phase] ?? 0) + STEP;
     for (const e of events) {
-      opts.watch?.(e, s.time);
+      opts.watch?.(e, s.time, s);
       out.events[e.e] = (out.events[e.e] ?? 0) + 1;
       if (e.e === "hurt") out.hurtBy[e.by] = (out.hurtBy[e.by] ?? 0) + 1;
       if (s.phase === "climb" && e.e === "pickup" && e.kind !== "sprinkle" && e.kind !== "racecar") out.picks++;

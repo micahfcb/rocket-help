@@ -42,6 +42,8 @@ export type Style = {
   /** The last picture: metres over the ground and behind the middle of the village, height of the point it looks at, lens, and from which side, in radians. */
   win: { high: number; back: number; at: number; fov: number; turn: number; /** From the village (0) to the head of the sleeping animal (1): the middle of the picture. */ lean?: number };
   turn: Record<"climb" | "globe" | "inside" | "boss", V3>;
+  /** The fight takes place before cream and gold: cool light on the edge of the rocket (0 to 1), a thin dark line around it, and cool shade in the air behind it (0 to 1). */
+  apart?: { edge: string; edgePower: number; line: string; shade: string; shadePower: number };
 };
 const FLOATS = ["land0", "land1", "land2", "wheel", "star", "ornament0", "ornament1", "ornament2", "present0", "present1", "present2", "racecar", "icechunk", "shell0", "shell1", "shell2", "monster", "kid0", "kid1"];
 const VILLAGE = ["house0", "house1", "house2", "house0burned", "house1burned", "house2burned", "lamp", "fence", "bridge", "well", "tree0", "tree1", "tree2", "tree0far", "tree1far", "tree2far", "bush0", "bush1", "rock0", "rock1", "rock2", "rim0", "rim1", "rim2", "flower0", "flower1"];
@@ -88,7 +90,7 @@ const COLD: Style = {
   ground: { climb: "#1a4a7a", globe: "#9cc4d2", inside: "#0c2a3a", boss: "#1c4a5c" }, light: { climb: "#ffd0a0", globe: "#ffdcb0", inside: "#8fe8ff", boss: "#b0fff0" },
   horizon: { middle: [-6, -48, -72], scale: 2.7, rim: 1.5, color: "#a8f0e4", light: [-0.42, 0.45, -0.78], dim: 0.75, still: true },
   win: { high: 5.6, back: 15, at: 0.9, fov: 38, turn: 0.95 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.2, -0.5, 0.5], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 /** Golden dusk. The sun stands low in the west, over the tail of the sleeping animal: its flank and the houses glow, and long shadows run over the sand. */
 const DRY: Style = {
@@ -97,7 +99,7 @@ const DRY: Style = {
   ground: { climb: "#5a2a4a", globe: "#a8543a", inside: "#4a2a20", boss: "#4a1a24" }, light: { climb: "#ffb070", globe: "#ffc080", inside: "#ffcc98", boss: "#ff9a6a" },
   horizon: { middle: [5, -47, -72], scale: 2.7, rim: 1.5, color: "#ff9a4a", light: [0.12, 0.5, -0.86], dim: 0.4 },
   win: { high: 7, back: 18.5, at: 1.6, fov: 40, turn: -1.2, lean: 0.42 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0.3, 1.2, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.0, 0.9, -0.3], globe: [0.3, 1.2, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 /** A bright pearl morning after rain. The sun comes from the left and lights the front of the giant present. */
 const WET: Style = {
@@ -106,7 +108,7 @@ const WET: Style = {
   ground: { climb: "#2a5a5a", globe: "#6f9a5a", inside: "#2a3420", boss: "#24402a" }, light: { climb: "#fff0d0", globe: "#fff0d0", inside: "#ffd9a0", boss: "#fff0d0" },
   horizon: { middle: [5, -47, -72], scale: 2.7, rim: 0.5, color: "#f4ffe4", light: [-0.55, 0.62, 0.3], dim: 1 },
   win: { high: 8, back: 19, at: 1.8, fov: 40, turn: -0.5, lean: 0.38 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.3, -0.35, -0.25], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 /** The blue hour: the sun is gone, the moon stands high at the left, and the city lights itself. */
 const DUSKY: Style = {
@@ -115,7 +117,7 @@ const DUSKY: Style = {
   ground: { climb: "#2a3470", globe: "#3a4a80", inside: "#4a2f22", boss: "#1c2450" }, light: { climb: "#ffc080", globe: "#ffb870", inside: "#ffb870", boss: "#ffb870" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 0.8, color: "#ffa060", light: [-0.5, 0.6, 0.35], dim: 0.4 },
   win: { high: 8, back: 18, at: 1.8, fov: 40, turn: 0.1 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.5, 0.2, 0.9], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 /** Very late gold: the sun stands low behind the hill of cells and shines through everything that is made of wax. */
 const AMBER: Style = {
@@ -124,7 +126,8 @@ const AMBER: Style = {
   ground: { climb: "#4a2f5a", globe: "#a8683a", inside: "#6a3410", boss: "#7a4a34" }, light: { climb: "#ffc880", globe: "#ffc870", inside: "#ffc060", boss: "#ffc870" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1.2, color: "#ffc060", light: [-0.5, 0.6, -0.1], dim: 0.7 },
   win: { high: 8, back: 18, at: 1.8, fov: 40, turn: 0.15 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.2, 0.3, -0.6], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  apart: { edge: "#6cc8ff", edgePower: 0.95, line: "#1c1450", shade: "#3a1c4c", shadePower: 0.28 },
 };
 /** Milky moonlight over the sea. The full moon stands in front of the arriving rocket, so rocks and boats are dark shapes before bright water. */
 const MOONY: Style = {
@@ -133,7 +136,7 @@ const MOONY: Style = {
   ground: { climb: "#2a5a8a", globe: "#5aa0c8", inside: "#3a7088", boss: "#4a8cb0" }, light: { climb: "#e8f6ff", globe: "#e8f6ff", inside: "#ffd9a0", boss: "#e8f6ff" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#d0ecff", light: [-0.5, 0.6, -0.1], dim: 0.8 },
   win: { high: 9, back: 20, at: 2.7, fov: 42, turn: 0.12 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [0.9, 0.5, 0.7], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 /** The low sun stands behind the wood, on the right of the mill in the first view: the sails glow, and long shadows come toward the player. */
 const WINDY: Style = {
@@ -142,7 +145,8 @@ const WINDY: Style = {
   ground: { climb: "#3a4a50", globe: "#6a6a48", inside: "#5a5a44", boss: "#6a5a44" }, light: { climb: "#ffd8a0", globe: "#ffd098", inside: "#ffd098", boss: "#ffd098" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#ffd090", light: [-0.5, 0.6, -0.1], dim: 0.7 },
   win: { high: 9.5, back: 18.5, at: 2.7, fov: 42, turn: -0.25, lean: 0.42 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.15, 0.6, 0.35], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  apart: { edge: "#6cc8ff", edgePower: 0.9, line: "#08202e", shade: "#2a4046", shadePower: 0.28 },
 };
 /** Noon. The sun stands high on the left behind the arriving rocket: the panes of the greenhouse flash, and all shadows are short. */
 const SUNNY: Style = {
@@ -151,7 +155,7 @@ const SUNNY: Style = {
   ground: { climb: "#3a5a5a", globe: "#6a7a44", inside: "#7a9a5a", boss: "#6a7a44" }, light: { climb: "#fff0d0", globe: "#fff4dc", inside: "#fff4dc", boss: "#fff4dc" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#d8f0ff", light: [-0.5, 0.6, -0.1], dim: 0.8 },
   win: { high: 9.0, back: 18.6, at: 2.4, fov: 42, turn: 3.1, lean: 0.35 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.2, -0.9, 0.1], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 /** A dry afternoon. The sun comes from the left, a little from behind, half high: every ripple has a side in the shade, and the shadows run to the right over the road. */
 const DUSTY: Style = {
@@ -160,16 +164,19 @@ const DUSTY: Style = {
   ground: { climb: "#5a5a50", globe: "#a87c44", inside: "#7a6a50", boss: "#a87c44" }, light: { climb: "#ffe6b8", globe: "#ffe2b0", inside: "#ffe2b0", boss: "#ffe2b0" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#ffe0a8", light: [-0.5, 0.6, -0.1], dim: 0.8 },
   win: { high: 8.8, back: 19.6, at: 1.5, fov: 42, turn: 3.2 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.0, 1.1, 0.8], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  apart: { edge: "#6cc8ff", edgePower: 0.85, line: "#0c1834", shade: "#33405c", shadePower: 0.25 },
 };
 /** Deep night. A pale moon stands low at the left, in front of the arriving rocket: the backs of the branches have a silver edge, their other side is deep blue, and all warm light comes from lamps and fires. */
 const STARRY: Style = {
+  /** Only on the rocket. The arena itself is calm enough, so there is no shade. */
+  apart: { edge: "#7cccff", edgePower: 0.75, line: "#0e0c34", shade: "#000000", shadePower: 0 },
   cold: false, tree: true, soot: [0.090, 0.078, 0.110], models: [...TREE, ...TREEIN, ...FLOATS], room: { inside: TREEIN, outside: [] }, trees: [], house: (skin) => `home${skin}`, /* the gold ones stand far from every fire */ skins: [2, 1, 0, 2, 0, 1], moods: TREE_MOODS, sun: { axis: [-0.50, -0.64, -0.58], rise: 0.62 },
   sky: { deep: "#050822", cool: "#2a3a9a", ice: "#ffe0b0", violet: "#5a4ab8", rose: "#e080a8" },
   ground: { climb: "#4a2a5a", globe: "#6a2a5a", inside: "#4a4a6a", boss: "#5a2a50" }, light: { climb: "#ffd0a0", globe: "#ffd0a0", inside: "#ffd0a0", boss: "#ffd0a0" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1.2, color: "#ff9ac8", light: [-0.5, 0.6, -0.1], dim: 0.6 },
   win: { high: 9, back: 19, at: 2.4, fov: 42, turn: 0.1, lean: 0.38 },
-  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+  turn: { climb: [1.3, 0.1, -0.8], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY, autumn: WINDY, farm: SUNNY, race: DUSTY, tree: STARRY };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

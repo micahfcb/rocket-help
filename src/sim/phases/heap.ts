@@ -1,6 +1,7 @@
 /**
  * Vegetable planet, the last fire: a compost heap at the end of the greenhouse, with three holes. It is the phase "inside" without a tunnel, and nothing can hurt here.
- * The fire looks out of one hole for some seconds, dives again, and the carrot of the next hole wiggles. Water in that hole takes a third of the fire. Water on the fire while it looks out works too, but slowly: the heap is wet and warm, and it hides again soon.
+ * The fire looks out of one hole for some seconds, dives again, and the carrot of the next hole wiggles. Water in that hole takes a third of the fire. Water on the fire while it looks out works too, but slowly: the heap is wet and warm. While water hits it, it stays until this third is gone.
+ * It waits for the player: each time it has dived and nobody has hit it, it looks out longer and runs slower. It never gets faster again.
  * In the end the greatest fountain of all lifts the rocket out through the open roof.
  */
 import type { V3 } from "../../contract.ts";
@@ -10,19 +11,27 @@ import { arrives, digOwn, setHole, startHoles, wetHoles } from "../dig.ts";
 import { clamp, clamp01, ease, mix, norm, smooth, tangent, toward } from "../math.ts";
 import { shrink, type Spot, type Touch } from "../spray.ts";
 import { fall, fling } from "./deck.ts";
+import { fresh, met, miss, slower, type Patience } from "../patience.ts";
 import { go, type World } from "../world.ts";
 
 /** The rocket begins this far from the middle of the hall, and never comes nearer to the holes than BEFORE, and never farther to a side than BESIDE: so all three carrots stay in the picture. */
 const START = 7.5, BEFORE = 7, BESIDE = 6;
 /** Seconds: it looks out, for a shorter time after a fountain, and it runs to the next hole. It goes down and comes up in UNDER. */
 const LOOKS = 3.2, SHORT = 1.8, RUN = 2.6, UNDER = 0.3;
+/** For whoever misses it, both get longer, up to so many seconds. After a lost round it begins one step slower. */
+const LOOKS_MOST = 8, RUN_MOST = 4.5, STEPS = 3;
+/** Water that stops for so long, in seconds, holds it no more: a child that only taps the button holds it too. Less than HURT of its size is no hit. */
+const GRIP = 2, HURT = 0.05;
 /** Its size is three thirds. While it looks out, water works only this well. What is left after a fountain and smaller than LITTLE goes out with it. */
 const THIRD = 5 / 3, HIDES = 0.35, LITTLE = 0.6;
 /** The end, in seconds: the roof opens, the fountain comes, and the rocket flies on. */
 const ROOF = 1, ON_TOP = 4.1, LEAVES = 5, HIGH = 8;
 
-type Own = { act: "look" | "run"; t: number; len: number; from: V3; drops: Map<number, V3> };
+type Own = { act: "look" | "run"; t: number; len: number; from: V3; drops: Map<number, V3>; pace: Patience; /** Its size when it came out here, and what it has lost since it dived the last time. */ whole: number; lost: number; was: number; /** Seconds since water hit it. */ dry: number };
 const own = (w: World) => w.own.heap as Own;
+const looks = (o: Own) => Math.min(LOOKS_MOST, LOOKS * slower(o.pace));
+/** Seconds that the fire needs to the next hole now. */
+export const heapRun = (w: World) => Math.max(RUN * w.tune.growSlow, Math.min(RUN_MOST, RUN * slower(own(w).pace)));
 
 export function enterHeap(w: World) {
   const s = w.s, holes = w.rules.def.inside.heap!.holes, at = Math.floor(w.rnd() * holes.length);
@@ -30,7 +39,8 @@ export function enterHeap(w: World) {
   startHoles(w, holes.length); setHole(w, at, { open: 1 });
   s.fires[0].pos = holes[at]; s.fires[0].under = 0; s.digs = undefined;
   s.heap = { at, left: 3, roof: 0 };
-  w.own.heap = { act: "look", t: 0, len: LOOKS + 0.8, from: holes[at], drops: new Map() } satisfies Own;
+  const pace = fresh(s.setup.losses > 0 ? 1 : 0), size = s.fires[0].size;
+  w.own.heap = { act: "look", t: 0, len: LOOKS * slower(pace) + 0.8, from: holes[at], drops: new Map(), pace, whole: size, lost: 0, was: size, dry: 9 } satisfies Own;
 }
 /** The rocket stays before the heap. */
 export const beforeHeap = (w: World, x: number, z: number): [number, number] => [clamp(x, -BESIDE, BESIDE), Math.max(z, Math.max(...w.rules.def.inside.heap!.holes.map((p) => p[2])) + BEFORE)];
@@ -47,20 +57,29 @@ export function stepHeap(w: World, touch: Touch, aimed: Spot | null): boolean {
   const s = w.s, o = own(w), holes = w.rules.def.inside.heap!.holes, f = s.fires[0], h = s.heap!;
   wetHoles(w, touch, aimed, holes);
   o.t += STEP;
+  // It waits for a slow child, so it does not grow here.
+  f.size = Math.min(f.size, o.was); o.lost += o.was - f.size; o.was = f.size;
+  o.dry = touch?.tool === "water" && f.wet > 0.05 ? 0 : o.dry + STEP;
+  // Water holds it until this third is gone, and then it is scared at once.
+  const third = o.whole - f.size >= THIRD, holds = o.dry < GRIP && !third;
   f.under = toward(f.under ?? 0, o.act === "run" ? 1 : 0, STEP / UNDER);
-  if (f.size > 0 && o.act === "look" && o.t >= o.len) {
+  if (f.size > 0 && o.act === "look" && (third || (o.t >= o.len && !holds))) {
+    if (o.lost < HURT) miss(o.pace, STEPS, 1); else met(o.pace);
+    o.lost = 0;
     const free = holes.map((_, i) => i).filter((i) => i !== h.at), to = free[Math.floor(w.rnd() * free.length)];
     w.events.push({ e: "dive", id: f.id, pos: f.pos }, { e: "wiggle", hole: to, pos: holes[to] });
     // A mole puts the carrot back.
     setHole(w, h.at, { open: 0 }); setHole(w, to, { wiggle: 0.05 });
     o.act = "run"; o.t = 0; o.from = f.pos; f.under = 0.51; f.wet = f.miss = 0; s.heap = { ...h, at: to };
   } else if (f.size > 0 && o.act === "run") {
-    const p = clamp01(o.t / (RUN * w.tune.growSlow)), to = holes[h.at];
+    const p = clamp01(o.t / heapRun(w)), to = holes[h.at];
     f.pos = mix(o.from, to, p); setHole(w, h.at, { wiggle: Math.max(0.05, p) });
     if (p === 1) {
       const wet = arrives(w, h.at, to);
-      o.act = "look"; o.t = 0; o.len = wet ? SHORT : LOOKS; f.pos = to;
+      o.act = "look"; o.t = 0; o.dry = 9; o.len = wet && o.pace.steps === 0 ? SHORT : looks(o); f.pos = to;
       if (wet) shrink(w, f, f.size < THIRD + LITTLE ? 99 : THIRD); else w.events.push({ e: "surface", id: f.id, pos: to });
+      if (wet) o.lost = THIRD;
+      o.whole = o.was = f.size;
       if (s.goal?.kind === "hole") s.goal = null;
     }
   }

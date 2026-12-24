@@ -245,6 +245,16 @@ function scorch(w: World) {
   });
 }
 
+/** Seconds until the planet is too hot when nobody does anything: the fires that are small now grow and count too. */
+function untilHot(w: World, all: number): number {
+  const s = w.s, grows = w.rules.growEvery * w.tune.growSlow, need = (1 - s.heat) * all * HEAT_TIME * w.tune.heatSlow;
+  const big = s.fires.flatMap((f) => { const b = w.burns.get(f.id)!; return b.spark || f.size === 0 ? [] : [{ most: b.most, from: Math.max(0, b.most - 0.01 - f.size) * grows + (w.calm.get(f.id) ?? 0) }]; }).sort((a, b) => a.from - b.from);
+  let t = 0, sum = 0, got = 0;
+  for (const f of big) { if (got + (f.from - t) * sum >= need) break; got += (f.from - t) * sum; t = f.from; sum += f.most; }
+  return sum ? t + (need - got) / sum : Infinity;
+}
+/** So long before the end the screens warn. */
+const TOO_HOT = 15;
 /** Never while water runs: who sprays is never punished for it. The planet gets too hot while fires stay at full size. With every fire at full size it takes HEAT_TIME, with fewer it takes longer. */
 function heat(w: World) {
   const s = w.s;
@@ -252,6 +262,9 @@ function heat(w: World) {
   for (const f of s.fires) { const b = w.burns.get(f.id)!; if (b.spark) continue; all += b.most; if (f.size >= b.most - 0.01) full += b.most; }
   s.heat = clamp01(s.heat + (full ? (STEP * full) / all / HEAT_TIME / w.tune.heatSlow : -STEP / 8));
   if (s.jet.on && s.jet.kind === "water" && !w.dry) s.heat = Math.min(s.heat, 0.97);
+  // It comes softly. A fire that goes out ends it at once, and so does the last big one that gets smaller.
+  const warn = full ? clamp01(1 - untilHot(w, all) / TOO_HOT) : 0;
+  s.tooHot = Math.min(warn, (s.tooHot ?? 0) + STEP);
   if (s.heat >= 1) lose(w, "heat", "heat");
 }
 

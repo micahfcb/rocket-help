@@ -74,9 +74,15 @@ test("one of five is real, never the one in the middle. Nothing opens while some
   const seen = new Set<number>(); for (let seed = 1; seed <= 40; seed++) seen.add(calm(planet(seed)).s.lids!.hot); assert.deepEqual([...seen].sort(), [0, 1, 3, 4]);
   const g = planet(); assert.equal(g.s.lids!.signs, 0); g.run(1); assert.equal(g.s.lids!.signs, 0); stand(g, lidGate(def, g.s.lids!.hot), 0.2, 0); give(g, "star"); g.run(2, press({ slots: [true, false, false], at: lidOf(def, g.s.lids!.hot).pos })); assert.equal(g.s.phase, "planet"); assert.ok(g.s.opening!.open < 1);
 });
-test("the smoke of the real one is there at once, the second sign after 5 s, the third after 10 s. A wrong guess brings the next one", () => {
-  const g = calm(planet()); assert.equal(g.s.lids!.signs, 1); g.run(5.2); assert.equal(g.s.lids!.signs, 2); g.run(5); assert.equal(g.s.lids!.signs, 3);
+test("the smoke of the real one is there at once, near the top the second sign comes after 5 s, the third after 10 s. A wrong guess brings the next one", () => {
+  const g = calm(planet()); assert.equal(g.s.lids!.signs, 1); stand(g, def.opening.gate!, 0, 0); g.run(5.2); assert.equal(g.s.lids!.signs, 2); g.run(5); assert.equal(g.s.lids!.signs, 3);
   const h = calm(planet()), wrong = ALL.find((i) => i !== h.s.lids!.hot)!; stand(h, lidGate(def, wrong), 0.2, 0); const ev = h.run(3, press({ fire: true, at: lidOf(def, wrong).pos }), () => h.s.lids!.signs! > 1); assert.ok(h.s.lids!.signs! > 1); assert.ok(!has(ev, "hurt"));
+});
+test("the seconds of the signs do not run while the rocket is far from the top. Once they run, they go on when it leaves again", () => {
+  const g = calm(planet()), far = (metres: number) => stand(g, top, metres, 0), away = () => flat(norm(g.s.rocket.pos), top);
+  far(36); for (let i = 0; i < 12; i++) { g.run(1); assert.ok(away() > 14, `${away()} m`); assert.equal(g.s.lids!.signs, 1); }
+  stand(g, def.opening.gate!, 0, 0); g.run(1); assert.ok(away() < 14); assert.equal(g.s.lids!.signs, 1);
+  far(36); g.run(4.2); assert.ok(away() > 14); assert.equal(g.s.lids!.signs, 2); g.run(5); assert.equal(g.s.lids!.signs, 3);
 });
 test("a star cuts the string of the real ball at once, and flame opens it too: then the way in is there", () => {
   for (const by of ["star", "flame"] as const) {
@@ -122,7 +128,7 @@ test("the place stands still for more than a second before every blow, and from 
   }
 });
 test("whoever stays on the place is hit, whoever goes aside sees the palm, and water into it is a hit. After two blows the next one goes past", () => {
-  const g = fight(); let hits = 0, row = 0, most = 0; for (let n = 0; n < 9; n++) { g.s.hearts = 5; until(g, "hit"); g.s.rocket.safe = 0; const on = onPlace(g.s.boss!, g.s.rocket.pos[0]), ev = g.run(1.2); assert.equal(has(ev, "hurt"), on); row = on ? row + 1 : 0; hits += on ? 1 : 0; most = Math.max(most, row); g.run(1); } assert.ok(hits >= 4 && most === 2, `${hits}, ${most}`);
+  const g = fight(); let hits = 0, row = 0, most = 0; for (let n = 0; n < 9; n++) { g.s.hearts = 5; until(g, "hit", IDLE, 40); g.s.rocket.safe = 0; const on = onPlace(g.s.boss!, g.s.rocket.pos[0]), ev = g.run(1.2); assert.equal(has(ev, "hurt"), on); row = on ? row + 1 : 0; hits += on ? 1 : 0; most = Math.max(most, row); g.run(1); } assert.ok(hits >= 4 && most === 2, `${hits}, ${most}`);
   const h = fight(); until(h, "sign"); h.run(5, () => { const v = h.s.boss!.v; moveTo(h.w, v.ax > 0 ? v.ax - 4.5 : v.ax + 4.5, 0); return IDLE; }, () => h.s.boss!.act === "open"); assert.equal(h.s.boss!.act, "open"); h.run(0.05); assert.equal(h.s.tip, "palm"); assert.ok(has(h.run(3, WATER, () => h.s.boss!.act === "hurt"), "bossHit")); assert.equal(h.s.boss!.stage, 1);
 });
 test("land between the scissors: the fingers are stuck, nobody is hurt, and one hit does two parts", () => {

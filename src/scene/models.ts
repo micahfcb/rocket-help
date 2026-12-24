@@ -8,7 +8,7 @@
  */
 import {
   Bone, BufferAttribute, BufferGeometry, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
-  MeshLambertMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3, DoubleSide,
+  MeshLambertMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3, DoubleSide, TextureSource, Box2, type WebGLRenderer,
 } from "three";
 import { HONEY } from "./honey.ts";
 import { ICE } from "./ice.ts";
@@ -57,6 +57,8 @@ type PackDef = {
   lit?: boolean;
   /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
   light?: boolean;
+  /** The same on low, for a room that needs its planet beside it. */
+  lightLow?: boolean;
   /** On low these are drawn with the shape of `<name>far` at every distance: fewer cut-out sheets one behind the other. */
   lowFar?: string[];
   /** Its pictures can leave the graphics card and come back while playing (`restModels`, `wakeModels`). "asleep": they come only when they are called. */
@@ -139,7 +141,7 @@ export const PACKS: Record<string, PackDef> = {
   /** Inside the greenhouse. `farm` stays awake beside it: heap, carrots, mole and barrel come from there. Places: `hallPlaces`, `hallPetal` and `createHallFloor` in farm.ts. */
   glasshall: {
     names: ["hallwall0", "hallwall1", "hallcolumn", "hallpetal", "hangpot0", "hangpot1", "potstack", "tomatorack", "pottingtable", "waterrun", "waterstream", "barrelwater", "tapdrop", "leafscatter"],
-    look: { rim: 0.3, snow: 0, thin: 0.45 }, glow: [1.5, 2.6], village: true, fill: [0.10, 0.12, 0.13], hole: true, cut: true, panes: "inside", light: true, swaps: "asleep",
+    look: { rim: 0.3, snow: 0, thin: 0.45 }, glow: [1.5, 2.6], village: true, fill: [0.10, 0.12, 0.13], hole: true, cut: true, panes: "inside", light: true, lightLow: true, swaps: "asleep",
   },
   /** The gigantic pink fir. Rows of branches, the star, mirror glass and the light around the lamps: tree.ts. */
   tree: {
@@ -172,7 +174,10 @@ const materials = new Map<string, Material>();
 const sources = new Map<string, { tier: Tier; color: Texture; relief: Texture }>();
 const loading = new Map<string, Promise<void>>();
 /** For packs that swap: the two files as they came from the net, and the pictures that are unpacked but not on the card yet. */
-type Swap = { files: [Blob, Blob]; tier: Tier; awake: boolean; next: Promise<void> | null; ready: [ImageBitmap, ImageBitmap] | null };
+type Pair = [ImageBitmap, ImageBitmap];
+/** `on`: colour and relief are on the card. `fresh`: what is on its way there, beside the pictures that are shown, and how many of its rows are over. */
+type Swap = { files: [Blob, Blob]; tier: Tier; on: [boolean, boolean]; next: Promise<void> | null; ready: Pair | null; fresh: [Fresh | null, Fresh | null]; broken: number };
+type Fresh = { texture: Texture; from: Texture; rows: number };
 const swaps = new Map<string, Swap>();
 
 const fileUrl = (file: string) => asset(`models/${file}`);
@@ -242,37 +247,71 @@ export function disposeModels(names: string[]): void {
     for (const [name, m] of meshes) if (m.pack === pack) { m.geometry.dispose(); meshes.delete(name); }
     const material = materials.get(pack);
     material?.map?.dispose(); material?.normalMap?.dispose(); material?.dispose();
-    materials.delete(pack); sources.delete(pack); loading.delete(pack); swaps.get(pack)?.ready?.forEach((b) => b.close()); swaps.delete(pack);
+    materials.delete(pack); sources.delete(pack); loading.delete(pack); const s = swaps.get(pack); if (s) dropFresh(s); swaps.delete(pack);
   }
 }
 
-/** Takes the pictures of these packs off the graphics card. Shapes, materials and programs stay, so nothing is built again later. */
-export function restModels(names: string[]): void {
-  for (const pack of new Set(names.map((n) => packOf.get(n)!))) {
-    const s = swaps.get(pack), t = sources.get(pack); if (!s?.awake || !t) continue; s.awake = false;
-    for (const x of [t.color, t.relief]) { x.dispose(); (x.image as ImageBitmap).close?.(); x.image = blank(x === t.color); x.needsUpdate = true; }
-  }
+const swapsOf = (names: string[]) => [...new Set(names.map((n) => packOf.get(n)!))].flatMap((pack) => { const s = swaps.get(pack), t = sources.get(pack); return s && t ? [{ s, pictures: [t.color, t.relief] as const, pack }] : []; });
+const awake = (s: Swap) => s.on[0] && s.on[1];
+/** What is unpacked or on its way, and will not be shown. */
+function dropFresh(s: Swap): void { s.fresh.forEach((f) => f?.texture.dispose()); s.fresh = [null, null]; s.ready?.forEach((b, i) => { if (!s.on[i]) b.close(); }); s.ready = null; }
+/** Takes one picture off the card. A gray or a flat one of 4 x 4 points stands in for it. */
+function away(s: Swap, x: Texture, i: 0 | 1): void { if (!s.on[i]) return; s.on[i] = false; x.dispose(); (x.image as ImageBitmap).close?.(); x.source = standIn(i); x.needsUpdate = true; }
+
+/** Takes the pictures of these packs off the graphics card. Shapes, materials and programs stay, so nothing is built again later. `reliefOnly`: the models stay as they are, only smoother. That makes room for the colours of the next pack. True when it freed something. */
+export function restModels(names: string[], reliefOnly = false): boolean {
+  let freed = false;
+  for (const { s, pictures } of swapsOf(names)) { freed ||= s.on[1]; if (!reliefOnly) { if (s.fresh[0] || s.fresh[1] || s.ready) dropFresh(s); away(s, pictures[0], 0); } away(s, pictures[1], 1); }
+  return freed;
 }
-/** Unpacks the pictures of these packs beside the game. It costs no frame. Call it a moment before `wakeModels`. */
+/** Unpacks the pictures of these packs beside the game. It costs no frame. Call it some seconds before they are needed. */
 export function stirModels(names: string[]): Promise<unknown> {
-  return Promise.all([...new Set(names.map((n) => packOf.get(n)!))].map((pack) => {
-    const s = swaps.get(pack); if (!s || s.awake || s.ready) return null;
-    return (s.next ??= unpackPair(pack, s).then((list) => { s.next = null; if (swaps.get(pack) === s && !s.awake) s.ready = list; else list.forEach((b) => b.close()); }, () => { s.next = null; s.awake = true; })); // a broken file: gray is better than asking in every frame
+  return Promise.all(swapsOf(names).map(({ s, pack }) => {
+    if (awake(s) || s.ready) return null;
+    return (s.next ??= unpackPair(pack, s).then((list) => { s.next = null; if (swaps.get(pack) === s && !awake(s)) s.ready = list; else list.forEach((b) => b.close()); }, () => { s.next = null; if (++s.broken > 3) s.on = [true, true]; })); // no memory or a broken file: it tries again, then at half size, and only then gray is better than waiting for ever
   }));
 }
-/** Puts the pictures back, inside one frame. `upload` sends one to the card at once. False while they are not unpacked yet: ask again in the next frame. */
+/** How far these packs are: "away" as files, "ready" (unpacked), or "there" on the card. */
+export function stateOfModels(names: string[]): "away" | "ready" | "there" { const all = swapsOf(names); return all.every(({ s }) => awake(s)) ? "there" : all.every(({ s }) => awake(s) || s.ready) ? "ready" : "away"; }
+/** Puts the pictures back, inside one frame. `upload` sends one to the card at once. False while they are not unpacked yet: ask again in the next frame. For the loading screen, and for tests that run faster than time. */
 export function wakeModels(names: string[], upload: (t: Texture) => void): boolean {
   let all = true;
-  for (const pack of new Set(names.map((n) => packOf.get(n)!))) {
-    const s = swaps.get(pack), t = sources.get(pack); if (!s || s.awake || !t) continue;
+  for (const { s, pictures } of swapsOf(names)) {
+    if (awake(s)) continue;
     if (!s.ready) { all = false; void stirModels(names); continue; }
-    [t.color, t.relief].forEach((x, i) => { x.dispose(); (x.image as ImageBitmap).close?.(); x.image = s.ready![i]; x.needsUpdate = true; upload(x); }); s.ready = null; s.awake = true;
+    const list = s.ready; pictures.forEach((x, i) => { if (s.on[i]) { list[i].close(); return; } x.dispose(); x.source = new TextureSource(list[i]); x.needsUpdate = true; upload(x); s.on[i] = true; }); s.ready = null; dropFresh(s);
   }
   return all;
 }
-const unpackPair = (pack: string, s: Swap) => Promise.all([unpackPicture(s.files[0]), unpackPicture(s.files[1], !!PACKS[pack].light && s.tier === "mid")]);
+/** Points of a picture that go to the card in one frame: about 5 ms on a fast computer, 30 ms on a slow tablet. */
+const STRIP = 1 << 19;
+/** Sends one strip of the colours (`relief` false) or of the reliefs to the card, beside what is shown. True when all of them are there and shown. Call it once in each frame. */
+export function pourModels(names: string[], relief: boolean, renderer: WebGLRenderer, show: boolean): boolean {
+  const i = relief ? 1 : 0, all = swapsOf(names).filter(({ s }) => !s.on[i]); let sent = false, whole = true;
+  for (const { s, pictures } of all) {
+    if (!s.ready) { void stirModels(names); if (!s.on[i]) whole = false; continue; }
+    const image = s.ready[i]; let f = s.fresh[i];
+    if (!f) { // room for the whole picture, still empty
+      const texture = pictures[i].clone(); texture.source = new TextureSource(image); texture.source.dataReady = false; texture.needsUpdate = true; renderer.initTexture(texture); f = s.fresh[i] = { texture, from: new Texture(image), rows: 0 }; sent = true;
+    }
+    if (f.rows < image.height) {
+      if (sent) { whole = false; continue; }
+      const next = Math.min(image.height, f.rows + Math.ceil(STRIP / image.width)); f.texture.mipmapsAutoUpdate = next === image.height;
+      renderer.copyTextureToTexture(f.from, f.texture, new Box2(new Vector2(0, f.rows), new Vector2(image.width, next)), new Vector2(0, f.rows)); f.texture.mipmapsAutoUpdate = true; /* or the shown picture would not find its memory */ f.rows = next; sent = true; if (next < image.height) whole = false;
+    }
+  }
+  if (!whole || !show) return whole;
+  for (const { s, pictures } of all) {
+    // The shown picture takes over the source of the new one, and with it the memory on the card. Nothing is sent again.
+    const x = pictures[i], f = s.fresh[i]; if (!f) continue; x.dispose(); x.source = f.texture.source; x.source.dataReady = true; (x as { version: number }).version++; renderer.initTexture(x); f.texture.dispose(); s.fresh[i] = null; s.on[i] = true; if (awake(s)) s.ready = null;
+  }
+  return true;
+}
+const unpackPair = (pack: string, s: Swap): Promise<Pair> => Promise.all([unpackPicture(s.files[0], s.broken > 1), unpackPicture(s.files[1], s.broken > 1 || (!!PACKS[pack].light && s.tier === "mid") || (!!PACKS[pack].lightLow && s.tier === "low"))]);
 /** Stands in for a picture that is away: gray, or a flat relief. */
 function blank(color: boolean): ImageBitmap { const c = new OffscreenCanvas(4, 4), g = c.getContext("2d")!; g.fillStyle = color ? "#8a8070" : "#8080ff"; g.fillRect(0, 0, 4, 4); return c.transferToImageBitmap(); }
+/** All packs share these two, and they are never closed. */
+const standIns: TextureSource<ImageBitmap>[] = [], standIn = (i: 0 | 1): TextureSource<ImageBitmap> => (standIns[i] ??= new TextureSource(blank(!i)));
 
 /** 0 stands on its feet, 1 flies: the legs swing in and the feet slide up. */
 export function foldLegs(rocketCopy: Object3D, fold: number): void {
@@ -322,8 +361,8 @@ async function unpack(r: Response): Promise<ArrayBuffer> {
 }
 
 async function loadSwapping(pack: string, pictures: string[], tier: Tier): Promise<[ArrayBuffer, Texture, Texture]> {
-  const awake = PACKS[pack].swaps === "awake", [data, ...files] = await Promise.all([get(fileUrl(`${pack}.bin`)).then(unpack), ...pictures.map(download)]) as [ArrayBuffer, Blob, Blob], s: Swap = { files, tier, awake, next: null, ready: null }; swaps.set(pack, s);
-  const [a, b] = awake ? await unpackPair(pack, s) : [blank(true), blank(false)]; return [data, textureOf(a, tier), textureOf(b, tier)];
+  const awake = PACKS[pack].swaps === "awake", [data, ...files] = await Promise.all([get(fileUrl(`${pack}.bin`)).then(unpack), ...pictures.map(download)]) as [ArrayBuffer, Blob, Blob], s: Swap = { files, tier, on: [awake, awake], next: null, ready: null, fresh: [null, null], broken: 0 }; swaps.set(pack, s);
+  const [a, b] = awake ? await unpackPair(pack, s) : [null, null], t: [Texture, Texture] = [textureOf(a ?? standIn(0).data, tier), textureOf(b ?? standIn(1).data, tier)]; if (!awake) t.forEach((x, i) => { x.source = standIn(i as 0 | 1); x.needsUpdate = true; }); return [data, ...t];
 }
 async function download(file: string): Promise<Blob> {
   return (await get(fileUrl(file))).blob();

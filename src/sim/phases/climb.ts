@@ -2,11 +2,12 @@
 import type { Fire, Found, Input, Thing, V3 } from "../../contract.ts";
 import { CLIMB_X, CLIMB_Z, STEP } from "../../contract.ts";
 import { clamp, clamp01, dist, ease, norm, toward } from "../math.ts";
+import { fresh, met, miss, slower, type Patience } from "../patience.ts";
 import { steerAcross, type Across } from "../steer.ts";
 import { CARRIES, STREAM_LONG, STREAM_R, rideStreams } from "../streams.ts";
 import { BESIDE, BOOST, CLIMB_GAIN, CLIMB_SPEED, EMBER, EMBER_AHEAD, EMBER_STAY, HOLD_R, LIFT_TIME, RING_BEST, RING_TIME, SHOT_SPEED, SPRINKLES_PER_BOOST } from "../tuning.ts";
 import { addThing, carry, drop, fillHold, full, go, hurt, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
-import { LAND_BIG, planClimb, sizeOf, type Planned } from "./climb-plan.ts";
+import { LAND_BIG, layout, planClimb, sizeOf, type Planned } from "./climb-plan.ts";
 
 const LIFT_UP = 16; // metres per second, each second
 /** Where the climb begins: the height after LIFT_TIME. */
@@ -61,8 +62,8 @@ export const launch: PhaseRules = {
   },
 };
 
-type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number; /** Seconds beside a rocket with full slots, and where it floats then. */ beside: number; x: number; /** A chunk of ice that flies ahead: seconds left. */ stay: number; /** A buoy: what its fog hides. A thing that came out of the fog: it floats to the rocket. */ hides?: Found; comes?: boolean; /** It does not hurry. */ late?: boolean };
-type Climb = { plan: Planned[]; start: number; length: number; across: Across; slow: number; move: Map<number, Motion>; embers: Map<number, { base: V3; near: number }> };
+type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number; /** Seconds beside a rocket with full slots, and where it floats then. */ beside: number; x: number; /** A chunk of ice that flies ahead: seconds left. */ stay: number; /** A buoy: what its fog hides. A thing that came out of the fog: it floats to the rocket. */ hides?: Found; comes?: boolean; /** It does not hurry. */ late?: boolean; /** So many times as long as usual it stays. */ slow?: number };
+type Climb = { plan: Planned[]; start: number; length: number; across: Across; slow: number; move: Map<number, Motion>; embers: Map<number, { base: V3; near: number }>; /** For whoever has let two buoys or lights go, the next one stays longer. */ pace: Patience };
 
 export const climb: PhaseRules = {
   enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
@@ -87,13 +88,22 @@ export const climb: PhaseRules = {
     spray(w, c, input);
     shoot(w, input);
     for (const t of s.things) meet(w, c, t);
+    warnOf(w, c);
     if (s.climb >= 1) { s.things = []; s.fires = []; s.streams = undefined; go(w, "arrive"); }
   },
 };
 
 function prepare(w: World, start: number) {
-  const plan = planClimb(w.s.setup.losses > 0 ? w.rules.again : w.rules.climb, w.rnd);
-  w.own.climb = { plan, start, length: w.tune.climbTime * CLIMB_SPEED, slow: 0, move: new Map(), embers: new Map(), across: { x: 0, y: 0, vx: 0, vy: 0 } } satisfies Climb;
+  const { beats, flip } = layout(w.rules, w.s.setup.losses), plan = planClimb(beats, w.rnd, flip);
+  w.own.climb = { plan, start, length: w.tune.climbTime * CLIMB_SPEED, slow: 0, move: new Map(), embers: new Map(), across: { x: 0, y: 0, vx: 0, vy: 0 }, pace: fresh() } satisfies Climb;
+}
+/** The sleepy monster: the rocket must have this many seconds before it, also with a boost and in a stream of leaves. So near beside it the way leads into it, and so far it does not any more. */
+const WAKES = 2.6, IN_WAY = 3.4, CLEAR = 4.6;
+/** The monster wakes up and the picture says "Fly around it", as long as the rocket flies straight at it. This is stronger than every other picture. */
+function warnOf(w: World, c: Climb) {
+  const s = w.s, r = s.rocket, was = s.tip === "wake", fast = CLIMB_SPEED * (1 + BOOST) * (s.streams ? 1 + CARRIES : 1);
+  const on = s.things.some((t) => { const dy = t.pos[1] - r.pos[1]; return t.kind === "monster" && !c.move.get(t.id)!.gone && dy > 0 && dy < fast * WAKES + t.r + 1 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < (was ? CLEAR : IN_WAY); });
+  if (on) s.tip = "wake"; else if (was) s.tip = null;
 }
 /** Puts the planned things in the sky as the rocket comes near. */
 function appear(w: World) {
@@ -171,6 +181,10 @@ function meet(w: World, c: Climb, t: Thing) {
     if (t.kind === "snapper") snap(w, c, t, m);
   } else if (t.kind === "sprout") { if (dy < EMBER_AHEAD + 1) sprout(w, c, t, m, dy);
   } else if (m.stay > 0 && dy < EMBER_AHEAD + 1) {
+    if (hasLamp(t) && m.hides && t.kind !== "mirrorball") {
+      if (!m.slow) m.stay *= m.slow = slower(c.pace);
+      if (m.stay <= STEP) miss(c.pace);
+    }
     m.stay -= STEP; s.tip = m.stay > 0 ? (t.kind === "waxlump" ? "wax" : !hasLamp(t) ? "melt" : t.kind === "mirrorball" ? (s.things.some((x) => x.kind === "mirrorball" && c.move.get(x.id)?.hides && x.lit! < 1) ? "mirror" : null) : t.lit! < 1 ? (t.kind === "buoy" ? "beam" : "signal") : null) : null;
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 22, 0];
   }
@@ -188,7 +202,7 @@ function meet(w: World, c: Climb, t: Thing) {
   if (t.kind === "waxlump" && t.steam) t.steam = Math.max(0, t.steam - STEP * 0.5);
   if (t.kind === "monster" && !m.gone) {
     const side = Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]);
-    if (dy > 0 && dy < 26 && side < 4.2) t.alert = Math.min(1, t.alert + STEP / 1.5);
+    if (dy > 0 && dy < (s.tip === "wake" ? 70 : 26) && side < 4.2) t.alert = Math.min(1, t.alert + STEP / 1.5);
     else t.alert = Math.max(0, t.alert - STEP / 2);
   }
   m.base = [m.base[0] + m.vel[0] * STEP, m.base[1] + m.vel[1] * STEP, m.base[2] + m.vel[2] * STEP];
@@ -250,7 +264,7 @@ export function lightBuoy(w: World, id: number) {
   const c = w.own.climb as Climb, t = w.s.things.find((x) => x.id === id)!, m = c.move.get(id)!;
   t.lit = 1; w.events.push(t.kind === "buoy" ? { e: "beam", pos: t.pos } : { e: "signalRed", signal: -1, pos: t.pos });
   if (t.kind === "signal") spill(w, c, [t.pos[0] * 0.5, t.pos[1], t.pos[2]], 5);
-  const kind = m.hides!; m.hides = undefined; m.stay = Math.min(m.stay, LIT_STAY);
+  const kind = m.hides!; m.hides = undefined; m.stay = Math.min(m.stay, LIT_STAY); met(c.pace);
   const gift = addThing(w, kind, [t.pos[0], t.pos[1] - 1.5, t.pos[2]], sizeOf(kind)); float(w, c, gift); c.move.get(gift.id)!.comes = true;
 }
 

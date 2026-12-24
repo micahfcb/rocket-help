@@ -63,4 +63,6 @@ export const SPRITE_COLUMNS = 4, SPRITE_ROWS = 5;
 export const CELL = {
   puff: 0, puffs: 4, wide: 4, wisp: 5, wisps: 2, glow: 7, drop: 8, sheet: 9, sheets: 2, drops: 11,
   star: 12, ring: 13, flash: 14, ember: 15, flake: 16, splat: 17, beam: 18, bow: 19,
+  /** Not in the picture: the shader draws these from numbers. */
+  stick: 20, sweet: 21, bubble: 22,
 } as const;

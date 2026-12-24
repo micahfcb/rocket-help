@@ -13,7 +13,7 @@ const page = new EventTarget();
 Object.assign(globalThis, { addEventListener: page.addEventListener.bind(page), removeEventListener: page.removeEventListener.bind(page), requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
 const { createControls } = await import("../src/game/input.ts");
 const { createLoop } = await import("../src/game/loop.ts");
-const { afterLoss, afterWin, helpFor, loadProgress, nextPlace, saveProgress, setupFor, stops } = await import("../src/game/progress.ts");
+const { afterLoss, afterWear, afterWin, helpFor, loadProgress, mapAt, nextPlace, saveProgress, setupFor, stops } = await import("../src/game/progress.ts");
 
 const pointer = (type: string, pointerId: number, clientX: number, clientY: number, target: unknown = { closest: () => null }) => {
   const e = new Event(type); Object.defineProperties(e, { target: { value: target } });
@@ -34,6 +34,11 @@ test("input: the steering finger is followed by its own id, a second finger chan
 test("input: water, a weapon and steering at the same time", () => {
   const { send, c, buttons } = hands(); send("pointerdown", 1, 100, 400); buttons.water = true; buttons.slots[1] = true; send("pointermove", 1, 140, 400);
   const i = c.read(1); assert.ok(i.water && i.slots[1] && i.dx > 0); c.dispose();
+});
+test("input: water and fire together: the one that was pressed last works, and the other one comes back", () => {
+  const { c, buttons } = hands(), now = () => { const i = c.read(1); return [i.water, i.fire]; };
+  buttons.water = true; assert.deepEqual(now(), [true, false]); buttons.fire = true; assert.deepEqual(now(), [false, true]); assert.deepEqual(now(), [false, true]);
+  buttons.fire = false; assert.deepEqual(now(), [true, false]); buttons.water = false; buttons.fire = true; now(); buttons.water = true; assert.deepEqual(now(), [true, false]); c.dispose();
 });
 test("input: a finger that starts on a button does not steer", () => {
   const { send, c } = hands(); send("pointerdown", 1, 100, 400, { closest: () => ({}) }); send("pointermove", 1, 300, 400); assert.equal(c.read(1).dx, 0); c.dispose();
@@ -89,4 +94,22 @@ test("quiet help: gentler after two losses in a row, harder after three wins, an
   p = afterWin(p, "pink", GOALS, "tank"); assert.equal(helpFor(p), 0); assert.equal(setupFor(p, "pink", 1).losses, 0);
   p = afterWin(afterWin(p, "pink", GOALS, "tank"), "pink", GOALS, "tank"); assert.equal(helpFor(p), 1);
   assert.deepEqual(setupFor(p, "pink", 1).powers, ["tank"], "powers stay");
+});
+test("saving: after the six powers a win keeps the look and puts it on, and a tap on the rocket page takes it off again", () => {
+  let p = loadProgress(); assert.deepEqual([p.looks, p.wear], [[], {}]);
+  p = afterWin(p, "pink", GOALS, "gold"); p = afterWin(p, "ice", GOALS, "stars"); p = afterWin(p, "red", GOALS, "candy"); p = afterWin(p, "red", GOALS, "candy");
+  assert.deepEqual([p.powers, p.looks, p.wear], [[], ["gold", "stars", "candy"], { water: "candy", trail: "stars" }]);
+  assert.deepEqual(setupFor(p, "pink", 1).wear, p.wear); assert.deepEqual(setupFor(p, "pink", 1).looks, p.looks);
+  assert.deepEqual(afterWear(p, "candy").wear, { trail: "stars" }); assert.deepEqual(afterWear(p, "gold").wear, { water: "gold", trail: "stars" }); assert.equal(afterWear(p, "bubbles"), p, "only what he owns");
+  const now = loadProgress(); saveProgress(p); assert.deepEqual([loadProgress().looks, loadProgress().wear], [p.looks, p.wear]); saveProgress(now);
+});
+test("saving: a save without looks loads and keeps everything, and a broken one loses only what is broken", () => {
+  const now = loadProgress(), { looks: _l, wear: _w, last: _p, ...old } = { ...now, rocket: 2, powers: ["tank", "heart"], saved: { pink: GOALS } };
+  saveProgress(old as unknown as typeof now); let p = loadProgress(); assert.deepEqual([p.rocket, p.powers, p.saved, p.looks, p.wear, p.last], [2, ["tank", "heart"], { pink: GOALS }, [], {}, undefined]);
+  saveProgress({ ...old, looks: ["gold", "nonsense", "gold"], wear: { water: "rainbow", trail: "gold" }, last: "nowhere" } as unknown as typeof now); p = loadProgress(); assert.deepEqual([p.rocket, p.looks, p.wear, p.last], [2, ["gold"], {}, undefined]);
+  saveProgress({ ...old, looks: "x", wear: null } as unknown as typeof now); p = loadProgress(); assert.deepEqual([p.rocket, p.looks, p.wear], [2, [], {}]); saveProgress(now);
+});
+test("the map opens on the next planet, and after all are saved on the last played one, never on the first again", () => {
+  let p = loadProgress(); assert.equal(mapAt(p), "pink"); p = afterWin(p, "pink", GOALS, "tank"); assert.equal(mapAt(p), "ice");
+  for (const place of finished()) p = afterWin(p, place, GOALS, "tank"); assert.equal(nextPlace(p), null); assert.equal(mapAt(p), finished()[finished().length - 1]); assert.equal(mapAt({ ...p, last: "sea" }), "sea");
 });

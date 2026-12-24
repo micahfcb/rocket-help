@@ -1,9 +1,11 @@
-import type { Found, LevelState, Phase, PlaceId } from "../../contract.ts";
+import type { BossId, Found, LevelState, Phase, PlaceId } from "../../contract.ts";
+import { turnFor } from "../hand.ts";
 import { has, img } from "../img.ts";
-import { bossPictureOr, hidePicture, stepPicture } from "../pictures.ts";
+import { bossPictureOr, hidePicture, rescueLine, stepPicture } from "../pictures.ts";
+import type { Rescue } from "../steps.tsx";
 import { ARENA_X } from "../../contract.ts";
 import { HALF } from "../../sim/bosses/glove.ts";
-import { speak } from "../voice.ts";
+import { onlyThis, speak, speakToTheEnd } from "../voice.ts";
 import { centerIn } from "./motion.ts";
 
 type Part = NonNullable<LevelState["part"]>;
@@ -92,7 +94,15 @@ const CARDS = {
   ballWax: { show: "do-ball-wax", line: "Open the ball with fire!", words: "Open it!", key: "fire", seconds: 3 },
   hall: { show: "do-hall", or: "do-real", line: "Three fires! Only one has smoke. Spray it!", words: "Find the smoke!", tap: [.26, .6], seconds: 3.6 },
   turned: { show: "do-hall", or: "do-real", line: "They moved! Look again! Where is the smoke?", words: "Look again!", tap: [.26, .6], seconds: 3.4 },
+  // Two dangers that belong to no step. Each is stronger than the picture of the step.
+  /** On the climb: the space monster opens its eyes. */ wake: { show: "do-wake", line: "It wakes up! Fly around it!", words: "Fly around it!", seconds: 3.2 },
+  /** On the planet: the last seconds before it is too hot. */ heat: { show: "try-spray", line: "It gets too hot! Spray the fire!", words: "Spray the fire!", tap: [.64, .5], seconds: 4 },
 } satisfies Record<string, Card>;
+/** A long time without a hit on the boss: the two pictures of the page after a loss. The rules say how long. */
+const RESCUE: Card = { show: "rescue", line: "", words: "Try this!", seconds: 9 };
+/** The climb explains the monster on the first two planets, and everywhere to who has flown into it. */
+const NEW_HERE = new Set<PlaceId>(["pink", "ice"]);
+let bitten = false;
 
 /** The layers of the giant present, a line that smokes, and the two searches: as soon as it is done, the picture is wrong and makes room for the next. */
 const LAYERS = new Set<Card>([CARDS.ribbon, CARDS.paper, CARDS.take, CARDS.box, CARDS.line, CARDS.window, CARDS.lump, CARDS.lid, CARDS.test, CARDS.wax, CARDS.buoy, CARDS.light, CARDS.stream, CARDS.pile, CARDS.mill, CARDS.next, CARDS.gap, CARDS.sprout, CARDS.carrot, CARDS.peek, CARDS.row, CARDS.signal, CARDS.missed, CARDS.stopped, CARDS.garage, CARDS.tanker, CARDS.twice, CARDS.twins, CARDS.mirror, CARDS.ball, CARDS.ballTest, CARDS.ballWax, CARDS.hall, CARDS.turned]);
@@ -205,8 +215,9 @@ export const rainbowNear = (s: LevelState): boolean => s.phase === "climb" && s.
 /** The unicorn is behind its wings for a moment already. */
 export const hides = (s: LevelState): boolean => s.boss?.id === "unicorn" && s.boss.act === "idle" && (s.boss.v.hide ?? 0) > .9 && s.boss.t > .8;
 
-/** The teeth: the mouth stands wide open, before the bite and after it. A rock jams it now. */
-export const gapes = (s: LevelState): boolean => s.boss?.id === "teeth" && ((s.boss.act === "sign" && s.boss.t > .4) || (s.boss.act === "gape" && s.boss.t < s.boss.len - .35));
+/** The teeth: the mouth stands wide open, before the bite and after it. A rock jams it now.
+ * With two teeth out it bites through a rock that comes too early: then the button waits for the open mouth. */
+export const gapes = (s: LevelState): boolean => s.boss?.id === "teeth" && ((s.boss.act === "sign" && s.boss.t > .4 && s.boss.stage < 2) || (s.boss.act === "gape" && s.boss.t < s.boss.len - .35));
 /** Race track: what stands at a red light and still burns. Water works on it now. At green a car may stop behind another one for a moment: that does not count. */
 export const stands = (s: LevelState) => { const c = s.cars && s.signals!.some((x) => x.red > 0) && [...s.cars, ...(s.tanker ? [s.tanker] : [])].find((x) => x.brake === 1 && burns(s, x)); return c ? s.fires.find((f) => f.id === c.id) : undefined; };
 const burns = (s: LevelState, c: { id: number }) => s.fires.some((f) => f.id === c.id && f.size > .02);
@@ -243,9 +254,16 @@ const holds = (s: LevelState, kind: Found) => s.slots.some((x) => x?.kind === ki
 /** The hose spits or stabs: no picture then, only the way out. */
 const DODGE = new Set(["gunk", "sting", "laser", "hurt"]);
 
+/** The last seconds before the planet is too hot. With an empty tank the way to the water comes first. */
+const tooHot = (s: LevelState) => (s.tooHot ?? 0) > 0 && (s.phase === "planet" || s.phase === "inside") && s.tank > .04;
+
 /** Which step it is now. */
 function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean, /** A car that stood at red got away. */ missed: boolean): Card | null {
   const fight = FIGHTS[boss];
+  // Only one message at a time: these three win over every lesson. They never meet: one is on the climb, one on the planet, one in a fight.
+  if (s.phase === "climb" && s.tip === "wake") return NEW_HERE.has(s.setup.place) || bitten ? CARDS.wake : null;
+  if (tooHot(s)) return CARDS.heat;
+  if (s.stuck && s.phase === "boss") return RESCUE;
   switch (s.part) {
     case "boss":
       if (!fight) return null;
@@ -298,24 +316,31 @@ function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean
   }
 }
 
-export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement) {
+export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement, /** Fills or empties the two pictures. */ rescue: (what: Rescue) => void) {
   const box = el.querySelector<HTMLElement>(".do")!, stops = [...row.querySelectorAll<HTMLElement>(".leg")];
-  let bounced = false, missed = false, /** Where the picture stands, and whether it has made room already. */ put: string | null = null, moved = false, part: Part | "" = "", left = 0, again = AGAIN, spoke = false, clue = false, boss = "", place: PlaceId | "" = "", now: Card | null = null, /** The step of this moment, shown or not. */ step: Card | null = null, run: Animation | null = null;
+  let bounced = false, missed = false, woke = false, /** Where the picture stands, and whether it has made room already. */ put: string | null = null, moved = false, part: Part | "" = "", left = 0, again = AGAIN, spoke = false, clue = false, boss = "", place: PlaceId | "" = "", now: Card | null = null, /** The step of this moment, shown or not. */ step: Card | null = null, run: Animation | null = null;
 
   /** Steps that were explained since the start of the level. */
   const told = new Set<Card>();
   /** What lies in the button that the rules name. */ let right: Found | undefined;
   /** Seconds since a card that comes each time was closed. */ let rest = 9, signs = 0, stage = 0, act = "", /** The button that is down. */ held: "water" | "fire" = "water";
 
-  /** Long words are wider than the picture. Near the edge of the screen they move inward: they begin and end where the gauge at the top begins. */
+  /** The words and the hand of the picture. Long words are wider than the picture. Near the edge of the screen they move inward: they begin and end where the gauge at the top begins. */
   function fit() {
     const text = box.querySelector<HTMLElement>("b")!, gauge = root.querySelector<HTMLElement>(".gauge")!, edge = gauge.getBoundingClientRect().left - root.getBoundingClientRect().left + gauge.offsetWidth / 12, half = text.offsetWidth / 2, middle = el.offsetLeft + box.offsetLeft + box.offsetWidth / 2;
-    text.style.marginLeft = el.classList.contains("at-low") ? "" : `${Math.round(Math.max(0, edge + half - middle) - Math.max(0, middle + half + edge - root.offsetWidth))}px`;
+    const low = el.classList.contains("at-low"), shift = low ? 0 : Math.round(Math.max(0, edge + half - middle) - Math.max(0, middle + half + edge - root.offsetWidth));
+    text.style.marginLeft = low ? "" : `${shift}px`;
+    const hand = el.querySelector<HTMLElement>(".glove")!, move = box.dataset.show === "let-go" ? "lift" : box.dataset.show === "get-ready" ? "rise" : "tap";
+    if (hand.hidden) return;
+    // Measured without the movement of the picture, which has only begun.
+    const x = low ? el.offsetLeft + box.offsetLeft + text.offsetLeft : middle + shift - half, y = el.offsetTop + box.offsetTop + text.offsetTop, tip: [number, number] = [el.offsetLeft + hand.offsetLeft + hand.offsetWidth * .42, el.offsetTop + hand.offsetTop + hand.offsetHeight * .02];
+    hand.style.rotate = `${turnFor(tip, hand.offsetWidth, move, [[x, y, x + text.offsetWidth, y + text.offsetHeight]], [root.offsetWidth, root.offsetHeight])}deg`;
   }
 
   function open(b: Card, calm: boolean, voice: boolean) {
     run?.cancel(); run = null; now = b;
-    box.dataset.show = b.show;
+    box.dataset.show = b.show; box.dataset.hot = b === CARDS.heat ? "yes" : "";
+    rescue(b === RESCUE ? { boss: boss as BossId, place: place as PlaceId } : null);
     const name = b.or && !has(`${place}-${b.show}`) ? stepPicture(b.or, place as PlaceId) : stepPicture(b.show, place as PlaceId), own = has(name), next = b.then ? stepPicture(b.then, place as PlaceId) : `${name}-low`;
     box.dataset.film = has(next) ? "two" : "";
     // Without a picture the button itself is the picture, or the traffic light.
@@ -337,12 +362,14 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     fit();
     if (!calm) el.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1.06)", opacity: 1, offset: .6 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "ease-out" });
     // The sign of the glove has said it already, at its first moment.
-    if (voice && b !== FIGHTS.glove!.bare) speak(b.line, 4000, () => left > 0 && now === b);
+    onlyThis(false);
+    if (voice && b !== FIGHTS.glove!.bare) speak(b === RESCUE ? rescueLine(boss as BossId) : b.line, 4000, () => left > 0 && now === b);
+    onlyThis(b === CARDS.wake || b === CARDS.heat || b === RESCUE);
   }
 
   /** It flies to its place in the row at the top, so that the row explains itself. */
   function close(calm: boolean) {
-    left = 0;
+    left = 0; onlyThis(false);
     const stop = stops.find((s) => s.dataset.stop === part);
     let to = "scale(.7)";
     if (stop && !calm) {
@@ -350,7 +377,7 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
       to = `translate(${(mx + (a - mx) * k - x).toFixed(1)}px, ${(row.offsetTop + (b - row.offsetTop) * k - y).toFixed(1)}px) scale(.12)`;
     }
     run = el.animate([{ transform: "none", opacity: 1 }, { transform: to, opacity: stop && !calm ? .85 : 0 }], { duration: calm ? 200 : 460, easing: "cubic-bezier(.5,0,.8,.5)" });
-    run.onfinish = () => { el.classList.remove("on"); run = null; if (stop) { stop.classList.remove("ping"); void stop.offsetWidth; stop.classList.add("ping"); } };
+    run.onfinish = () => { el.classList.remove("on"); run = null; if (now === RESCUE) rescue(null); if (stop) { stop.classList.remove("ping"); void stop.offsetWidth; stop.classList.add("ping"); } };
   }
 
   /** The drawing of the glove shows what is on the snow: its sign, the width and the place of the red part, and to which side it is free. */
@@ -373,6 +400,10 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     hit() { const fight = FIGHTS[boss]; if (fight && !fight.again) { told.delete(fight.first); if (fight.bare) told.delete(fight.bare); } },
     /** A pile has caught fire, or the fire has come out of its hole: the picture comes again with the next leaves that smoke, or the next carrot that wiggles. Or a car went through at green: the next light has its turn. */
     again() { told.delete(CARDS.pile); told.delete(CARDS.carrot); told.delete(CARDS.missed); told.delete(CARDS.twice); missed = true; },
+    /** It has flown into the space monster. */
+    bite() { bitten = true; },
+    /** The two pictures for a fight that goes nowhere are there: no hand then, they show enough. */
+    get rescues() { return left > 0 && now === RESCUE; },
     /** `side`: where it has room, when that is not the free side of the hand. "low" is the middle of a low phone, beside the buttons. */
     step(s: LevelState, dt: number, bossId: string, calm: boolean, voice: boolean, side: "left" | "right" | "low" | null = null, /** A washing line smokes in view. */ burning = false) {
       right = s.slots[s.right ?? -1]?.kind;
@@ -397,7 +428,12 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
       if (s.boss?.id === "glove" && s.boss.stage !== stage) { stage = s.boss.stage; told.delete(FIGHTS.glove!.bare!); }
       // Nobody has met the fire yet: the picture comes with every second sign.
       if (s.boss && s.boss.act !== act) { act = s.boss.act; const fight = FIGHTS[boss]; if (act === "intro") signs = 0; else if (act === fight?.again && s.tip !== "horn" && !s.boss.v.back && ++signs % 2 === 0) { told.delete(fight.first); if (fight.bare) told.delete(fight.bare); } }
-      const old = !!now && (LAYERS.has(now) || (!!s.wind && now === CARDS.fires) || ((s.tip === "stream" || s.tip === "sprout" || s.tip === "signal" || s.tip === "mirror") && now === CARDS.climb) || (s.tip === "hole" && now === CARDS.fires)), idle = s.idle ?? 0, card = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning, missed), playing = PLAYED.has(s.phase);
+      // Each time the monster wakes, the planet gets too hot or the fight stands still, it is told again.
+      const wakes = s.phase === "climb" && s.tip === "wake", hot = tooHot(s), lost = !!s.stuck && s.phase === "boss", danger = wakes || hot || lost;
+      if (!wakes) told.delete(CARDS.wake); if (!hot) told.delete(CARDS.heat); if (!lost) told.delete(RESCUE);
+      if (wakes && !woke && voice && !NEW_HERE.has(place as PlaceId) && !bitten) speakToTheEnd(CARDS.wake.line, 1500);
+      woke = wakes;
+      const old = !!now && (danger || now === CARDS.wake || now === CARDS.heat || LAYERS.has(now) || (!!s.wind && now === CARDS.fires) || ((s.tip === "stream" || s.tip === "sprout" || s.tip === "signal" || s.tip === "mirror") && now === CARDS.climb) || (s.tip === "hole" && now === CARDS.fires)), idle = s.idle ?? 0, card = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning, missed), playing = PLAYED.has(s.phase);
       // The warning is over: its picture may stay, but it does not begin now.
       const b = left <= 0 && s.boss?.id === "clock" && s.boss.act === "stomp" ? null : card;
       step = b;
@@ -410,6 +446,7 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
         // A new step waits until the picture before it has been read. A boss does not wait.
         if (b.always ? left <= 0 && (b !== now || rest > (b === FIGHTS[boss]?.letGo ? .3 : 4)) : !told.has(b) && !b.later && (left <= 0 || s.boss || old)) { told.add(b); run?.cancel(); aside(); open(b, calm, voice); }
         // Two chances went by: explain the fight once more, from the start.
+        else if (danger) { if (hot && left <= 0 && idle >= again) { again += EVERY; run?.cancel(); aside(); open(b, calm, voice); } }
         else if (s.clue && !clue) { const fight = FIGHTS[boss]; if (fight) { told.delete(fight.open); if (fight.rinse) told.delete(fight.rinse); } if (b !== fight?.open && b !== fight?.rinse) open(b, calm, voice); }
         else if (left <= 0 && idle >= STUCK && !spoke && SEARCH.has(b)) { spoke = true; run?.cancel(); aside(); open(b, calm, voice); }
         else if (left <= 0 && idle >= STUCK && !spoke) { spoke = true; if (voice && s.boss?.act !== "hit") speak(b.line, 4000, () => step === b && act !== "hit"); }

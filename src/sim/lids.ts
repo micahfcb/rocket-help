@@ -29,7 +29,7 @@ const SOFT = 1.3, WASH = 0.7, OPENS = 0.6, HARD = 10;
 const SHOT: Record<Found, number> = { wheel: 1, star: 0.5, ornament: 0.34, land: 0.34 };
 /** The bee yawns. So long nothing else opens. */
 const YAWN = 1.5;
-/** Pink tree: seconds until the second and the third sign. Each wrong guess brings the next one at once. */
+/** Pink tree: seconds until the second and the third sign, from the moment at which the rocket comes within LEAD_R of the top. Each wrong guess brings the next one at once. */
 const SIGN_TIMES = [5, 10];
 /** How clearly the real ball differs, by the number of its signs. */
 const SIGN_TELL = [0.4, 0.55, 0.8, 1];
@@ -42,7 +42,7 @@ const LEAD_TIME = 2, LEAD_R = 14;
 export const LID_LOW = 1.5;
 export const LID_R = 1.6;
 
-type Own = { /** The lid that the player means, or -1. */ now: number; wrong: number; clock: number; found: boolean; yawn: number; gifts: number[]; /** The rocket has gone to the front by itself, or the player was quicker. */ led: boolean };
+type Own = { /** The lid that the player means, or -1. */ now: number; wrong: number; clock: number; /** Pink tree: seconds since the rocket came near the balls, 0 before. It goes on when the rocket leaves again. */ seen: number; found: boolean; yawn: number; gifts: number[]; /** The rocket has gone to the front by itself, or the player was quicker. */ led: boolean };
 const own = (w: World) => w.own.lids as Own;
 const balls = (w: World) => w.rules.def.opening.kind === "balls";
 /** What one shot does here. A star cuts the string of a ball at once. */
@@ -85,7 +85,7 @@ export const lids: HideRules = {
     const n = w.rules.def.comb!.lids.length, from = Math.floor(w.rnd() * 3);
     // Not the lid in the middle of the first look: he should compare.
     let hot = Math.floor(w.rnd() * (n - 1)); if (hot >= 2) hot++;
-    w.own.lids = { now: -1, wrong: 0, clock: 0, found: false, yawn: 0, gifts: [], led: false } satisfies Own;
+    w.own.lids = { now: -1, wrong: 0, clock: 0, seen: 0, found: false, yawn: 0, gifts: [], led: false } satisfies Own;
     w.s.lids = { hot, at: null, tell: TELL, ...(balls(w) && { signs: 0 }), all: Array.from({ length: n }, (_, i) => ({ open: 0, soft: 0, steam: 0, wet: 0, who: (i + from) % 3 })) };
     return w.rules.def.opening.dir;
   },
@@ -115,7 +115,7 @@ export const lids: HideRules = {
   step(w, touch) {
     const s = w.s, o = own(w), def = w.rules.def, calm = quiet(w), r = norm(s.rocket.pos), q = s.lids!;
     o.yawn = Math.max(0, o.yawn - STEP);
-    if (calm && !o.found) o.clock += STEP;
+    if (calm && !o.found) { o.clock += STEP; if (o.seen > 0 || flat(r, def.opening.dir) < LEAD_R) o.seen += STEP; }
     const at = (calm ? s.goal?.kind !== "cave" || o.found : s.goal?.kind === "lid") && o.now >= 0 && closed(w, o.now) && flat(r, lidGate(def, o.now)) < NEAR ? o.now : null, near = touch && o.now >= 0 && o.yawn === 0 && !o.found && Math.hypot(...add(touch.at, lidOf(def, o.now).pos, -1)) < LID_R;
     q.all.forEach((x, i) => {
       const on = near && i === o.now, wash = on && touch.tool === "water", heat = on && touch.tool === "fire", hot = i === q.hot, was = x.wet;
@@ -138,7 +138,7 @@ export const lids: HideRules = {
 
 /** Pink tree: the balls light up when nothing burns outside, and the real one shows its signs one after the other. */
 function signs(w: World, o: Own, calm: boolean) {
-  const s = w.s, was = s.lids!.signs!, n = !calm ? was : Math.max(was, 1 + Math.min(2, Math.max(o.wrong, SIGN_TIMES.filter((t) => o.clock >= t).length)));
+  const s = w.s, was = s.lids!.signs!, n = !calm ? was : Math.max(was, 1 + Math.min(2, Math.max(o.wrong, SIGN_TIMES.filter((t) => o.seen >= t).length)));
   if (n === was || o.found) return;
   if (was === 0) w.events.push({ e: "balls", pos: s.opening!.pos });
   s.lids = { ...s.lids!, signs: n }; w.events.push({ e: "sign", n, pos: lidOf(w.rules.def, s.lids!.hot).pos });

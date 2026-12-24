@@ -8,6 +8,7 @@ import { GLOBE_R, STEP } from "../contract.ts";
 import { byHand } from "./goal.ts";
 import { flat, groundNormal, surfacePoint } from "./ground.ts";
 import { angle, clamp01, cross, dist, norm, rotate, smooth, toward } from "./math.ts";
+import { fresh, met, miss, slower, type Patience } from "./patience.ts";
 import { shrink, type Ground, type Spot, type Touch } from "./spray.ts";
 import { LEAP_WET, SPRAY_PER_SIZE } from "./tuning.ts";
 import type { World } from "./world.ts";
@@ -29,8 +30,8 @@ export const HOLE_STOP = 6.6;
 const REACH_HOLE = 11, POINTS = 0.3, FINGER = 2;
 
 export type Dig = NonNullable<World["s"]["digs"]>[number];
-type Own = { /** The trick has worked, and no fire has come out since. */ knows: boolean; /** The picture came once: a fire has dived. */ seen: boolean };
-export const digOwn = (w: World) => (w.own.dig ??= { knows: false, seen: false }) as Own;
+type Own = { /** The trick has worked, and no fire has come out since. */ knows: boolean; /** The picture came once: a fire has dived. */ seen: boolean; /** For whoever has missed two carrots the humps run slower. */ pace: Patience };
+export const digOwn = (w: World) => (w.own.dig ??= { knows: false, seen: false, pace: fresh() }) as Own;
 
 /** The hole number `i`: on the ground. */
 export const holePos = (def: PlaceDef, i: number): V3 => surfacePoint(def, def.holes![i].dir);
@@ -115,12 +116,13 @@ export function stepDigs(w: World, touch: Touch, aimed: Spot | null) {
     if (hit) { f.wet = Math.max(f.wet, 0.6 * hit); shrink(w, f, (hit * TAKES * STEP) / SPRAY_PER_SIZE); }
     if (f.size === 0) { b.act = "done"; b.air = false; setHole(w, d.to, { wiggle: 0 }); continue; }
     const waits = d.p > WAITS && flat(s.rocket.pos, to) > FAR && flat(s.rocket.pos, f.pos) > FAR;
-    const p = waits ? d.p : Math.min(1, d.p + (STEP * (1 - SLOWS * hit)) / (RUN * w.tune.growSlow)), from = b.way?.kind === "dive" && b.way.times === 1 ? EARLY : LATE;
+    const p = waits ? d.p : Math.min(1, d.p + (STEP * (1 - SLOWS * hit)) / (RUN * w.tune.growSlow * slower(digOwn(w).pace))), from = b.way?.kind === "dive" && b.way.times === 1 ? EARLY : LATE;
     const dir = digAt(def, d, p); f.pos = surfacePoint(def, dir); f.normal = groundNormal(def, dir);
     if (p > from) { if (d.p <= from) w.events.push({ e: "wiggle", hole: d.to, pos: to }); setHole(w, d.to, { wiggle: Math.max(0.05, (p - from) / (1 - from)) }); }
     if (p < 1) { keep.push({ ...d, p }); continue; }
     b.act = ""; b.air = false; b.t = 0;
-    if (arrives(w, d.to, to)) { shrink(w, f, 99); continue; }
+    if (arrives(w, d.to, to)) { met(digOwn(w).pace); shrink(w, f, 99); continue; }
+    miss(digOwn(w).pace);
     f.size = Math.min(MOST, f.size + GROWS); b.first = f.size;
     w.events.push({ e: "surface", id: f.id, pos: to });
   }

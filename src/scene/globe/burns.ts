@@ -1,5 +1,5 @@
 /** Burnt ground. Each patch belongs to a fire of the place. A creeping fire draws its patch out into a trail, a leaping one starts a new patch where it lands. */
-import { Vector4 } from "three";
+import { Color, Vector4 } from "three";
 import { GLOBE_R, type LevelState, type PlaceDef, type V3 } from "../../contract.ts";
 import { surfaceRadius } from "../../sim/ground.ts";
 import { groundUniforms, SCORCHES } from "./ground.ts";
@@ -23,10 +23,20 @@ export function threatAt(state: LevelState, place: PlaceDef, i: number): number 
   return way === "leap" ? (first ? 0 : 0.35 + 0.65 * breath) : f.size > 0 ? 0 : breath;
 }
 
+/** What grows back where the front of the healing ground runs: grass, snow, sand, leaves or foam of this planet. */
+const FRESH: Record<string, string> = { pink: "#ffd4f0", ice: "#e4f6ff", red: "#ffe0a8", green: "#a8f07a", orange: "#e2ecff", honey: "#fff0a8", sea: "#c8fff0", autumn: "#ffe08a", farm: "#b4ee6c", race: "#ffdca0", tree: "#f2faff" };
+/** The front waits until the eye has landed, starts slowly under the rocket, and is round the planet after 5 seconds. */
+const HEAL_WAIT = 0.35, HEAL_TIME = 4.6;
+const healed = (t: number) => { const k = Math.min(1, Math.max(0, (t - HEAL_WAIT) / HEAL_TIME)); return k <= 0 ? -1 : GLOBE_R * 3.5 * (0.45 * k + 0.55 * k * k); };
+
 export function createBurns(place: PlaceDef) {
-  const patches: Patch[] = [];
+  const patches: Patch[] = [], heal = groundUniforms.uHeal.value, fresh = groundUniforms.uFresh.value, tint = new Color(FRESH[place.id] ?? "#ffffff"), at = place.arrive.dir;
+  heal.set(at[0], at[1], at[2], -1); fresh.set(tint.r, tint.g, tint.b, 0);
   for (let i = 0; i < SCORCHES; i++) { groundUniforms.uScorch.value[i].set(0, 1, 0, 0); groundUniforms.uScorchTo.value[i].set(0, 1, 0, 0); }
-  return (state: LevelState) => {
+  return (state: LevelState, calm = false) => {
+    // The boss is beaten: the ground heals once, from the place where the rocket lands.
+    const over = state.phase === "gift" || state.phase === "won" || state.party > 0, front = state.phase === "presents" && !over ? healed(state.t) : over ? 99 : -1;
+    heal.w = front; fresh.w = over || front < 0 ? 0 : (calm ? 0.45 : 0.8) * Math.min(1, Math.max(0, (GLOBE_R * 3.5 - front) / 8));
     state.fires.forEach((f, i) => {
       if (f.source === undefined && !place.fires[i]) return;
       const source = f.source ?? i, def = place.fires[source], way = def?.way; if (!def || f.size <= 0.02 || f.roof !== undefined || way?.kind === "drive") return; // in a chimney it burns no ground

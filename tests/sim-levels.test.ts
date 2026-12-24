@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Ev, LevelState, PlaceId } from "../src/contract.ts";
 import { CLIMB_X, CLIMB_Z } from "../src/contract.ts";
 import { createLevel } from "../src/sim/level.ts";
-import { LAND_BIG, planClimb, type Planned } from "../src/sim/phases/climb-plan.ts";
+import { LAND_BIG, layout, planClimb, type Planned } from "../src/sim/phases/climb-plan.ts";
 import { ORDER, finished, placeRules, written } from "../src/sim/places.ts";
 import { PLAYERS, createPlayer } from "../src/sim/players/players.ts";
 import { playRound, setupOf } from "../src/sim/players/run.ts";
@@ -37,10 +37,11 @@ function way(plan: Planned[], need: string, seconds: number) {
 
 for (const place of written()) {
   const rules = placeRules(place);
-  for (const [name, beats, seconds] of [["climb", rules.climb, 40], ["again", rules.again, 25]] as const) {
+  for (const [name, losses, seconds] of [["climb", 0, 40], ["second try", 1, 25], ["third try", 2, 25], ["fourth try", 3, 25]] as const) {
+    const { beats, flip } = layout(rules, losses);
     test(`${place}, ${name}: 400 seeds, each has a way through and the needed thing twice`, () => {
       for (let seed = 0; seed < 400; seed++) {
-        const plan = planClimb(beats, createRnd(seed)), { least, got } = way(plan, rules.needs, seconds);
+        const plan = planClimb(beats, createRnd(seed), flip), { least, got } = way(plan, rules.needs, seconds);
         assert.ok(least >= 2, `seed ${seed}: no way through`); assert.ok(got >= 2, `seed ${seed}: ${got} x ${rules.needs}`);
         // The row of race cars crosses from edge to edge, and comes in from outside.
         for (const p of plan) if (!(p.kind === "racecar" && p.stay)) assert.ok(Math.abs(p.x) <= CLIMB_X && Math.abs(p.z) <= CLIMB_Z && p.y < seconds * CLIMB_SPEED);

@@ -9,6 +9,8 @@ import { GLOBE_R, STEP } from "../contract.ts";
 import { put } from "./fires.ts";
 import { flat, surfacePoint } from "./ground.ts";
 import { angle, clamp01, cross, dist, norm, rotate, scale, tangent, toward } from "./math.ts";
+import { fresh, met, miss, slower, type Patience } from "./patience.ts";
+import { SEE_SIDE } from "./tuning.ts";
 import type { Spot } from "./spray.ts";
 import type { World } from "./world.ts";
 
@@ -43,12 +45,12 @@ const SHOWN = 2;
 /** So many seconds without anything useful, and the picture of the leaves comes back. */
 const QUIET = 4;
 
-type Own = { /** Seconds since the wind turned. */ turned: number; signs: number; /** The rocket has been at the mill since the wind turned, and ever. */ asked: boolean; been: boolean; /** Somebody has made a pile safe, and none has burnt since. */ knows: boolean; /** The first pile is wet or burnt, or the wind has turned. */ later: boolean; /** The pile that a held button means, -1 without water, -2 none. */ held: number; /** Seconds since the marks came. */ marks: number; /** Leaves smoke and the player does nothing: the picture is back until no leaves smoke here. */ again: boolean };
+type Own = { /** Seconds since the wind turned. */ turned: number; signs: number; /** The rocket has been at the mill since the wind turned, and ever. */ asked: boolean; been: boolean; /** Somebody has made a pile safe, and none has burnt since. */ knows: boolean; /** The first pile is wet or burnt, or the wind has turned. */ later: boolean; /** The pile that a held button means, -1 without water, -2 none. */ held: number; /** Seconds since the marks came. */ marks: number; /** Leaves smoke and the player does nothing: the picture is back until no leaves smoke here. */ again: boolean; /** For whoever has lost two piles the next ones smoke longer. */ pace: Patience };
 const own = (w: World) => w.own.wind as Own;
 
 export function startWind(w: World) {
   const def = w.rules.def.wind!, n = def.axes.length, to = Math.floor(w.rnd() * n), next = (to + 1 + Math.floor(w.rnd() * (n - 1))) % n;
-  w.own.wind = { turned: LEAVES, signs: 0, asked: false, been: false, knows: false, later: false, held: -1, marks: 0, again: false } satisfies Own;
+  w.own.wind = { turned: LEAVES, signs: 0, asked: false, been: false, knows: false, later: false, held: -1, marks: 0, again: false, pace: fresh() } satisfies Own;
   w.s.wind = { axis: def.axes[to], to, next, cap: 0, left: def.first, ask: 0 };
   w.s.piles = w.rules.def.piles!.map(() => ({ smoke: 0, wet: 0, burnt: false, next: 0 }));
 }
@@ -109,17 +111,17 @@ export function stepWind(w: World, touch: { tool: "water" | "fire"; at: V3; powe
     const mark = ask > 0 && way === s.wind!.next && !!big?.size && open(w, i) ? 1 : 0, next = toward(p.next, mark, STEP / MARKS);
     if (p.burnt || p.wet === 1) return next === p.next ? p : { ...p, next };
     const hit = touch && dist(touch.at, pos) < NEAR ? touch : null, wet = hit?.tool === "water" ? Math.min(1, p.wet + (STEP * hit.power) / WETS) : p.wet;
-    if (wet === 1) { o.knows = o.later = true; w.events.push({ e: "pileWet", pile: i, pos }); return { ...p, next: 0, smoke: 0, wet }; }
+    if (wet === 1) { o.knows = o.later = true; met(o.pace); w.events.push({ e: "pileWet", pile: i, pos }); return { ...p, next: 0, smoke: 0, wet }; }
     const blown = way === s.wind!.to && !!big?.size && o.turned >= LEAVES && !w.burns.get(big.id)?.air, lit = hit?.tool === "fire";
     let smoke = p.smoke;
     if (lit) smoke += STEP / LIGHTS;
     else if (hit) smoke -= STEP / WETS;
-    else if (blown && (far < SEES || smoke < WAITS)) smoke += STEP / (o.later ? SMOKES : FIRST) / w.tune.growSlow;
+    else if (blown && (far < SEES || smoke < WAITS)) smoke += STEP / (o.later ? SMOKES : FIRST) / w.tune.growSlow / slower(o.pace);
     else if (!blown) smoke -= STEP / COOLS;
     smoke = clamp01(smoke);
     if (smoke > 0 && p.smoke === 0) w.events.push({ e: "pileSmoke", pile: i, pos });
     if (smoke === 1) {
-      o.knows = false; o.later = true;
+      o.knows = false; o.later = true; if (!lit) miss(o.pace);
       const f = put(w, def.piles![i].dir, SMALL, fire, { most: MOST });
       s.fires = [...s.fires, f]; w.events.push({ e: "pileBurn", pile: i, pos });
       return { smoke: 1, wet: 0, burnt: true, next: 0 };
@@ -147,12 +149,20 @@ function blow(w: World, o: Own, burns: boolean) {
   s.wind = { ...was, axis, to, next, cap, left };
 }
 
+/** So far away a fire fills no picture any more, metres along the ground. */
+const FAR = 15;
+/** In front of the camera, and not beyond the horizon. */
+function inPicture(w: World, at: V3): boolean {
+  const r = w.s.rocket, up = norm(r.pos), d = flat(up, at);
+  return d < 3 || (d < FAR && angle(tangent(at, up), tangent(r.view ?? r.nose, up)) < SEE_SIDE);
+}
 /** One picture at a time: the mill while its cap swings for the first times, and else the pile that smokes near the rocket. */
 function tipNow(w: World, o: Own, burns: boolean): World["s"]["tip"] {
   const s = w.s, def = w.rules.def, smokes = s.piles!.some((_, i) => smokesHere(w, i));
   o.again = smokes && (o.again || (s.idle ?? 0) > QUIET);
   if (!burns) return null;
   if (s.wind!.left <= def.wind!.sign && o.signs <= SHOWN && !o.been) return "mill";
-  if (smokes && (!o.knows || o.again)) return "pile";
+  // One order at a time: while a fire burns in the picture, it is the fire.
+  if (smokes && (!o.knows || o.again) && !s.fires.some((f) => f.size > 0 && inPicture(w, f.pos))) return "pile";
   return null;
 }

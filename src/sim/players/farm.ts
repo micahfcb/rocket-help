@@ -6,7 +6,7 @@ import { holesOf } from "../dig.ts";
 import { norm, dist, tangent } from "../math.ts";
 import { placeRules } from "../places.ts";
 import { bearing, dragTo, flyTo, letGo } from "./finger.ts";
-import { noticed, type Mind } from "./mind.ts";
+import { THINKS, noticed, type Mind } from "./mind.ts";
 
 /** How surely it does what a picture says. */
 const PICTURE = 0.35;
@@ -15,7 +15,11 @@ const PICTURE = 0.35;
 export function raceFire(m: Mind, s: LevelState, i: Input): boolean {
   const { k, rnd, h } = m, def = placeRules(s.setup.place).def, r = s.rocket, inside = s.phase === "inside";
   const runs = inside ? s.holes!.findIndex((x) => x.wiggle > 0) : (s.digs!.map((d) => ({ to: d.to, d: dist(s.fires.find((f) => f.id === d.id)!.pos, r.pos) })).filter((d) => d.d < 16).sort((a, b) => a.d - b.d)[0]?.to ?? -1);
-  if (runs < 0) { m.hole = undefined; return false; }
+  if (runs < 0) {
+    // The fire looks out somewhere else now: the slow finger has to find it again.
+    if (inside && k.every && m.hole !== undefined) { m.fire = -1; for (const f of s.fires) m.seen.delete(`fire${f.id}`); }
+    m.hole = undefined; return false;
+  }
   const key = inside ? `run${s.heap!.at}` : `run${runs}`, wiggles = s.holes![runs].wiggle > 0;
   if (m.hole !== runs) { m.hole = runs; for (const x of [key, "wiggle"]) m.seen.delete(x); m.trick = null; }
   if (!noticed(m, s, key, -k.late / 2)) return true;
@@ -55,6 +59,7 @@ export function trickPot(m: Mind, s: LevelState, i: Input): boolean {
     if (Math.abs(m.dodge.x - r.pos[0]) > 0.4) dragTo(h, s, i, m.dodge.x, r.pos[1], 30); else letGo(h);
     return true;
   }
+  if (b.act === "idle" && b.v.after > 0 && !m.trick && noticed(m, s, `again${m.signs}`, THINKS)) { m.seen.delete(`again${m.signs}`); m.trick = rnd() < Math.min(1, k.lures * 0.8 + PICTURE); }
   if (b.act === "idle") { if (m.trick && b.v.after > 0) i.water = true; else if (rnd() < k.waste * STEP * 2) i.water = true; return i.water; }
   if (b.act === "open") {
     if (b.t < 2 * STEP) m.uses = rnd() < Math.min(1, k.uses + PICTURE);

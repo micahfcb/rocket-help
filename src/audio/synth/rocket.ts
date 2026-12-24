@@ -113,13 +113,22 @@ export const rocket: Recipe[] = [
     },
   },
   {
-    // It opens its eyes: "Hm? ... rrrOH!"
+    // It wakes up: a wet snort, a sleepy "huh?", and then one short clear call that means "around it!". The call goes up, so it is no "ouch".
     name: "wake", lufs: -15,
     make(r) {
-      const s = 1.5;
-      const hm = voice(0.32, geo([0, 130], [0.3, 215]), swell(0.05, 0.08, 0.18), [[0, "m"]], r, { size: 0.75, tilt: 1700 });
-      const oh = voice(0.95, geo([0, 118], [0.25, 240], [0.9, 150]), swell(0.12, 0.3, 0.5), [[0, "u"], [0.25, "a"], [0.9, "o"]], r, { size: 0.65, rough: 0.8, breath: 0.2, tilt: 2200 });
-      return fade(room(mix(s, [level(hm), 0.8], [sat(level(oh), 2), 1, 0.45]), 0.2, 1.1, 1, 2800, 0.2), 0.003, 0.2);
+      const s = 1.34, n = noise(0.36, r, "pink"), flap = (t: number) => 0.4 + 0.6 * Math.max(0, Math.sin(2 * Math.PI * (27 * t + 16 * t * t))), g = swell(0.03, 0.08, 0.22);
+      const nose = mix(0.36, [gain(band(n, geo([0, 620], [0.36, 380]), 2), (t) => g(t) * flap(t)), 1.6], [gain(band(n, geo([0, 1500], [0.36, 900]), 2.2), (t) => g(t) * flap(t)), 1.1]);
+      const huh = voice(0.46, geo([0, 150], [0.16, 165], [0.44, 292]), swell(0.07, 0.14, 0.22), [[0, "u"], [0.2, "a"], [0.44, "u"]], r, { size: 0.72, breath: 0.35, tilt: 1900 });
+      const call = mix(0.32, [sat(sine(0.32, geo([0, 440], [0.09, 660]), swell(0.012, 0.09, 0.2)), 2), 1], [sine(0.32, geo([0, 880], [0.09, 1320]), swell(0.012, 0.06, 0.18)), 0.4]);
+      return fade(room(mix(s, [sat(level(nose), 2), 0.75], [level(huh), 1, 0.42], [level(call), 0.75, 0.98]), 0.14, 0.9, 0.5, 3000, 0.1), 0.003, 0.08);
+    },
+  },
+  {
+    // The planet gets too hot. One round, warm "bong" that lifts a little. It repeats faster and never gets sharper. The tone is narrow, so it comes through the noise of the water.
+    name: "tooHot", lufs: -15, note: 79,
+    make(r) {
+      const s = 0.34, up = geo([0, 715], [0.05, 784]);
+      return fade(mix(s, [sine(s, up, hit(0.014, 0.3)), 1], [sine(s, (t) => 2 * up(t), hit(0.012, 0.17)), 0.38], [sine(s, (t) => 3 * up(t), hit(0.01, 0.08)), 0.12], [low(gain(noise(s, r), hit(0.008, 0.02)), 1500), 0.12]), 0.002, 0.07);
     },
   },
   {

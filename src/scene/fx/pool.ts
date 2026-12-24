@@ -34,6 +34,8 @@ const vertexShader = /* glsl */ `
 #define GLOW ${CELL.glow.toFixed(1)}
 #define RING ${CELL.ring.toFixed(1)}
 #define BEAM ${CELL.beam.toFixed(1)}
+#define STICK ${CELL.stick.toFixed(1)}
+#define BUBBLE ${CELL.bubble.toFixed(1)}
 ${FX_VERTEX}
 attribute vec4 a0, a1, a2, a3, a4;
 uniform vec2 uCells;
@@ -54,6 +56,7 @@ void main() {
   p += curl * age * vec3(sin(age * 3.1 + a3.z * 5.), sin(age * 2.3 + a3.z * 9.) * .4, cos(age * 2.7 + a3.z * 7.));
   float grown = 1. - (1. - t) * (1. - t) * (1. - t);
   float size = a3.y * mix(a4.w, 1., grown);
+  if (a3.x >= STICK && a3.x < BUBBLE) size *= smoothstep(1., .72, t);   // sticks and stars of a trail get small, they never crumble
   vec4 view = viewMatrix * vec4(p, 1.);
   vec2 corner = position.xy * size;
   if (a4.z != 0.) {
@@ -80,6 +83,8 @@ void main() {
   vKind = ball ? 2. : step(18.5, cell);
   // Light does not tear: glows, beams and rings thin out as a whole.
   if (cell == GLOW || cell == RING || cell == BEAM) vFade = vec3(-1., opacity * (1. - t) * (1. - t), 1. - glow);
+  // Sugar sticks, round stars and soap bubbles are drawn from numbers: sharp, and whole until the end.
+  if (cell >= STICK) { vFade = vec3(-1., opacity * (cell < BUBBLE ? 1. : smoothstep(1., .78, t)), 1. - glow); vKind = cell - STICK + 3.; vUv = position.xy; }
   vec3 col = a2.rgb, lit = col, dark = col;
   if (glow < .99) {
     float party = partyAt(p);
@@ -101,7 +106,26 @@ void main() {
 const fragmentShader = /* glsl */ `
 uniform sampler2D uSprites;
 varying vec2 vUv; varying vec3 vLit, vDark; varying vec3 vFade; varying float vKind, vSoft;
+vec4 stick(vec2 p) {
+  float d = length(vec2(p.x, max(abs(p.y) - .32, 0.))); float a = smoothstep(.155, .125, d);
+  return vec4(mix(vDark, vLit, .35 + .65 * smoothstep(.13, -.02, abs(p.x + .035))) * a, a);
+}
+vec4 sweet(vec2 p) {
+  // Distance to a star with five points, then rounded.
+  const vec2 k = vec2(.809017, -.587785); vec2 q = vec2(abs(p.x), p.y); q -= 2. * max(dot(k, q), 0.) * k; q -= 2. * max(dot(vec2(-k.x, k.y), q), 0.) * vec2(-k.x, k.y); q.x = abs(q.x); q.y -= .40;
+  vec2 e = .52 * vec2(-k.y, k.x) - vec2(0., 1.); float h = clamp(dot(q, e) / dot(e, e), 0., .40), d = length(q - e * h) * sign(q.y * e.x - q.x * e.y);
+  float a = smoothstep(.065, .035, d); return vec4(mix(vDark, vLit, smoothstep(.05, -.09, d)) * (.80 + .30 * smoothstep(.03, -.12, d)) * a, a);
+}
+vec4 bubble(vec2 p) {
+  float r = length(p), rim = smoothstep(.28, .45, r), skin = smoothstep(.495, .47, r); rim *= rim;
+  // Oil colours run around the skin. Two windows shine in it.
+  vec3 c = mix(vLit, vLit.gbr, .5 + .5 * sin(atan(p.y, p.x) * 2. + r * 9. + vFade.z * 6.));
+  float glint = smoothstep(.10, .05, length((p - vec2(-.17, .21)) * vec2(1., 1.5))) + .5 * smoothstep(.05, .02, length(p - vec2(.21, -.22)));
+  // The rim covers what is behind it. Over snow a thin rim would only add light to white, and nobody would see the bubble.
+  return vec4(c * mix(vec3(1.), c, rim * .6) * (rim * .95 + .10) + glint, min(1., rim * .95 + .07 + glint * .6)) * skin;
+}
 void main() {
+  if (vKind > 2.5) { gl_FragColor = (vKind > 4.5 ? bubble(vUv) : vKind > 3.5 ? sweet(vUv) : stick(vUv)) * vFade.y; return; }
   vec3 m = texture2D(uSprites, vUv).rgb;
   // Fire breaks up along its folds, so it ends ragged. Clouds thin out from the outside.
   if (vKind > 1.5) { m.g = mix(m.g, m.b, .6); m.b = smoothstep(.15, .85, m.b); }
@@ -127,6 +151,9 @@ export class Pool {
   private hi = -1;
   private readonly range = { start: 0, count: 0 };
   limit: number;
+  /** Slots after the limit that never push out the others. For bits that come all the time. */
+  private extra = 0;
+  private nextExtra = 0;
 
   constructor(readonly size: number, material: ShaderMaterial, order: number) {
     this.limit = size;
@@ -157,6 +184,13 @@ export class Pool {
     this.write(i, now); this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i);
   }
 
+  /** The same, into the slots of `extra`. */
+  addExtra(now: number) {
+    if (!this.extra) return;
+    const i = this.limit + this.nextExtra; this.nextExtra = (this.nextExtra + 1) % this.extra;
+    this.write(i, now); this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i);
+  }
+
   write(i: number, now: number) {
     const d = this.data, o = i * STRIDE, b = this.bit;
     d[o] = b.x; d[o + 1] = b.y; d[o + 2] = b.z; d[o + 3] = now;
@@ -177,8 +211,8 @@ export class Pool {
     this.buffer.needsUpdate = true; this.lo = Infinity; this.hi = -1;
   }
 
-  setLimit(n: number) {
-    this.limit = Math.min(n, this.size); this.geometry.instanceCount = this.limit; if (this.next >= this.limit) this.next = 0;
+  setLimit(n: number, extra = 0) {
+    this.limit = Math.min(n, this.size); this.extra = Math.min(extra, this.size - this.limit); this.nextExtra = 0; this.geometry.instanceCount = this.limit + this.extra; if (this.next >= this.limit) this.next = 0;
   }
   /** Draws and sends the first n slots only. */
   show(n: number) { this.mesh.visible = n > 0; this.geometry.instanceCount = n; if (n) { this.lo = 0; this.hi = n - 1; this.flush(); } }

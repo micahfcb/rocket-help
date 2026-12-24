@@ -162,9 +162,9 @@ export const HONEY_MOODS: Record<MoodName, Mood> = {
     shade: "#eee4ff", light: "#fff0d0", grade: [1.0, 1.12, 0.36, 1.06], nebula: "#000000", nebulaPower: 0, dust: 0.9, dustColor: "#ffd890", glow: 0.17,
   },
   boss: {
-    sun: "#ffc060", sunPower: 4.6, sunFrom: [-0.62, 0.42, 0.40], sky: "#9a8ad0", skyPower: 0.95, bounce: "#c07838", bouncePower: 0.55,
+    sun: "#ffc060", sunPower: 3.7, sunFrom: [-0.62, 0.42, 0.40], sky: "#9a8ad0", skyPower: 0.95, bounce: "#c07838", bouncePower: 0.55,
     rim: "#ffe0a0", rimPower: 1.9, haze: "#9a5a50", hazePower: 0.6, hazeSun: "#ffb050", hazeSunPower: 0.8, fog: [0.010, 26, 0.55],
-    shade: "#f0e4ff", light: "#fff2d8", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#ffc890", nebulaPower: 1, dust: 0.9, dustColor: "#ffd878", glow: 0.17,
+    shade: "#f0e4ff", light: "#fff2d8", grade: [0.98, 1.1, 0.34, 0.97], nebula: "#ffc890", nebulaPower: 1, dust: 0.9, dustColor: "#ffd878", glow: 0.17,
   },
   // The flowers are lamps now, and the sun lies on the horizon.
   party: {
@@ -217,9 +217,9 @@ export const AUTUMN_MOODS: Record<MoodName, Mood> = {
     shade: "#e0f4f4", light: "#fff2dc", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#000000", nebulaPower: 0, dust: 0.6, dustColor: "#ffe0a0", glow: 0.16,
   },
   boss: {
-    sun: "#ffc07a", sunPower: 5.0, sunFrom: [-0.76, 0.38, 0.30], sky: "#8ab4b4", skyPower: 0.8, bounce: "#8a6038", bouncePower: 0.5,
+    sun: "#ffc07a", sunPower: 4.4, sunFrom: [-0.76, 0.38, 0.30], sky: "#8ab4b4", skyPower: 0.8, bounce: "#8a6038", bouncePower: 0.5,
     rim: "#ffdca0", rimPower: 2.4, haze: "#d8a068", hazePower: 0.62, hazeSun: "#ffc078", hazeSunPower: 0.8, fog: [0.030, 46, 0.80],
-    shade: "#e2f2f4", light: "#fff2dc", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#ffd0a0", nebulaPower: 0.8, dust: 0.7, dustColor: "#ffd890", glow: 0.15,
+    shade: "#e2f2f4", light: "#fff2dc", grade: [1.0, 1.12, 0.34, 0.90], nebula: "#ffd0a0", nebulaPower: 0.8, dust: 0.7, dustColor: "#ffd890", glow: 0.15,
   },
   party: {
     sun: "#ffc88c", sunPower: 4.4, sunFrom: [0.42, 0.40, -0.62], sky: "#88b4c4", skyPower: 0.85, bounce: "#6a6450", bouncePower: 0.5,
@@ -240,9 +240,9 @@ export const RACE_MOODS: Record<MoodName, Mood> = {
   },
   inside: { ...MOODS.inside },
   boss: {
-    sun: "#ffd9a8", sunPower: 6.0, sunFrom: [-0.62, 0.50, 0.52], sky: "#5f8fe6", skyPower: 0.98, bounce: "#9a7a60", bouncePower: 0.45,
+    sun: "#ffd9a8", sunPower: 5.3, sunFrom: [-0.62, 0.50, 0.52], sky: "#5f8fe6", skyPower: 0.98, bounce: "#9a7a60", bouncePower: 0.45,
     rim: "#ffeccc", rimPower: 2.0, haze: "#b8b4b0", hazePower: 0.5, hazeSun: "#ffe0b4", hazeSunPower: 0.7, fog: [0.006, 60, 0.50],
-    shade: "#dfe8ff", light: "#fff6e8", grade: [1.04, 1.16, 0.26, 1.04], nebula: "#ffe0b0", nebulaPower: 0.7, dust: 0.8, dustColor: "#ffe0a0", glow: 0.14,
+    shade: "#dfe8ff", light: "#fff6e8", grade: [1.02, 1.16, 0.26, 0.95], nebula: "#ffe0b0", nebulaPower: 0.7, dust: 0.8, dustColor: "#ffe0a0", glow: 0.14,
   },
   party: {
     sun: "#ffd0a0", sunPower: 5.6, sunFrom: [-0.42, 0.42, 0.62], sky: "#6a88e0", skyPower: 0.95, bounce: "#9a7468", bouncePower: 0.45,

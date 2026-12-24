@@ -30,7 +30,7 @@ export function createGeysers(at: Matrix4[]): { mesh: Mesh; update(state: LevelS
           for (int i = 0; i < 2; i++) { float grid = x * (i == 0 ? 3.1 : 4.3) + float(i) * .4, c = floor(grid), r1 = fract(sin(c * 41.3 + float(i) * 9.) * 437.5), t = fract(uTime * (1.5 + r1) + r1 * 7.); vec2 d = vec2((fract(grid) - .5) / (i == 0 ? 3.1 : 4.3), y - .15 - (1.1 + 1.7 * r1) * (.35 + .65 * k) * 4. * t * (1. - t)); hop = max(hop, smoothstep(.10, .06, length(d))); }
           hop *= smoothstep(1.0, .8, abs(x) + y * -.1); jet = mix(jet, max(water, hop), vBoil); crown *= 1. - vBoil; mist = mix(mist, exp(-x * x * .7) * smoothstep(1., .3, h) * smoothstep(.25, .7, a.r) * .55, vBoil); n = mix(n, .5, vBoil); froth = max(foam * water, hop * .45);
         }
-        float alpha = clamp(jet * .95 + crown * .8 + mist, 0., 1.) * smoothstep(0., .03, h); if (alpha < .01) discard;
+        float alpha = clamp(jet * .95 + crown * .8 + mist, 0., 1.) * smoothstep(0., .03, h) * smoothstep(1., .72, h + (n - .5) * .16); if (alpha < .01) discard;
         vec3 nn = normalize(vec3(clamp(x / max(body, .2), -1., 1.) + (b.r - .5), .3 + (a.g - .5), .8)); float lit = clamp(dot(nn, vL) * .6 + .45, 0., 1.);
         vec3 c = mix(vec3(.16, .42, .52), vec3(.92, .97, 1.), lit * (.45 + .6 * n)) * (.50 + mix(vC, vec3(vC.g), .7) * .16) + vec3(.02, .16, .20) * (1. - lit);
         c = mix(c, mix(vec3(.01, .30, .42) * (.7 + .5 * vQ.y), vec3(.75, 1.05, 1.1), froth), vBoil * clamp(jet * 1.2, 0., 1.));

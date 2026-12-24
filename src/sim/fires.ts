@@ -19,6 +19,7 @@ import { GLOBE_R, STEP } from "../contract.ts";
 import { dive } from "./dig.ts";
 import { chimneyOf, groundNormal, surfacePoint, surfaceRadius } from "./ground.ts";
 import { add, angle, clamp01, cross, mix, norm, rotate, scale, smooth, tangent } from "./math.ts";
+import { fresh, met, miss, slower, type Patience } from "./patience.ts";
 import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, LEAP_WET, LINE_FIRST, LINE_JUMP, LINE_SIGN, LINE_WETS, KNOT, KNOT_MOST, WETS, RELIGHT, SPARK } from "./tuning.ts";
 import type { World } from "./world.ts";
 
@@ -149,6 +150,10 @@ export function wetRibbon(w: World, at: V3) {
 }
 
 type Line = NonNullable<World["s"]["lines"]>[number];
+/** For whoever has lost two lines the next ones smoke longer. */
+const linePace = (w: World) => (w.own.lines ??= fresh()) as Patience;
+/** How long each line smokes. It is set when the smoke begins, so that one warning always runs evenly. */
+const lineSigns = (w: World) => (w.own.lineSigns ??= []) as number[];
 const setLine = (w: World, i: number, more: Partial<Line>) => { w.s.lines = w.s.lines!.map((x, n) => (n === i ? { ...x, ...more } : x)); };
 const middleOf = (w: World, l: Line): V3 => mix(chimneyOf(w.rules.def, l.from), chimneyOf(w.rules.def, l.to), 0.5);
 
@@ -166,17 +171,18 @@ function roofs(w: World, f: Fire, b: Burn, houses: number[], wait: number) {
   }
   if (!l || l.wet) return;
   if (f.size === 0) { if (l.smoke > 0) setLine(w, i, { smoke: 0 }); return; }
-  const held = f.wet > 0.1 || w.calm.has(f.id), sign = b.mark === 0 ? LINE_FIRST : LINE_SIGN;
+  const held = f.wet > 0.1 || w.calm.has(f.id), signs = lineSigns(w);
   if (l.smoke === 0) {
     if (!held) b.t += STEP / w.tune.growSlow;
     if (b.t < wait) return;
-    setLine(w, i, { smoke: STEP / sign }); w.events.push({ e: "lineSmoke", line: i, pos: middleOf(w, l) });
+    signs[i] = (b.mark === 0 ? LINE_FIRST : LINE_SIGN) * slower(linePace(w));
+    setLine(w, i, { smoke: STEP / signs[i] }); w.events.push({ e: "lineSmoke", line: i, pos: middleOf(w, l) });
     return;
   }
-  const smoke = clamp01(l.smoke + (held ? -STEP / 1.5 : STEP / sign / w.tune.growSlow));
+  const smoke = clamp01(l.smoke + (held ? -STEP / 1.5 : STEP / (signs[i] ?? LINE_SIGN) / w.tune.growSlow));
   if (smoke === 0) b.t = wait / 2;
   if (smoke < 1) { setLine(w, i, { smoke }); return; }
-  setLine(w, i, { smoke: 1, burnt: true }); b.act = "air"; b.t = 0; b.air = true; f.wet = f.miss = 0;
+  setLine(w, i, { smoke: 1, burnt: true }); b.act = "air"; b.t = 0; b.air = true; f.wet = f.miss = 0; miss(linePace(w));
   w.events.push({ e: "lineJump", line: i, pos: f.pos });
 }
 /** Water lands on a washing line that smokes: no fire goes along it any more. */
@@ -185,7 +191,7 @@ export function wetLines(w: World, at: V3) {
     if (l.smoke === 0 || l.wet || l.burnt) return;
     const a = chimneyOf(w.rules.def, l.from), c = chimneyOf(w.rules.def, l.to);
     if (![0.35, 0.5, 0.65, 0.8].some((k) => angle(norm(at), norm(mix(a, c, k))) * GLOBE_R < LINE_WETS)) return;
-    setLine(w, i, { wet: true, smoke: 0 }); w.events.push({ e: "lineWet", line: i, pos: middleOf(w, l) });
+    met(linePace(w)); setLine(w, i, { wet: true, smoke: 0 }); w.events.push({ e: "lineWet", line: i, pos: middleOf(w, l) });
   });
 }
 

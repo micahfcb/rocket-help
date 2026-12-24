@@ -191,7 +191,7 @@ test("quiet help: a short climb after one loss, longer openings and slower fires
 
 test("presents: ten kids, every gift counts, and the goal needs all", () => {
   const g = at("presents"); assert.equal(g.s.presents.total, 10);
-  g.run(PRESENT_TIME * 2, IDLE, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift"); assert.equal(g.s.goals.allPresents, false);
+  g.s.things = g.s.things.slice(1); g.run(PRESENT_TIME * 3, IDLE, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift"); assert.equal(g.s.goals.allPresents, false);
 });
 test("presents: who catches one and then touches nothing is flown to the nearest child, and the state says which", () => {
   let flown = 0;
@@ -217,5 +217,5 @@ test("gift: two different new powers, one is taken, then the level is won", () =
   const g = at("gift"); const [a, b] = g.s.offer!; assert.notEqual(a, b);
   g.level.choose("nonsense" as Power); g.run(0.1); assert.equal(g.s.phase, "gift");
   g.level.choose(a); const ev = g.run(0.1); assert.ok(has(ev, "won")); assert.equal(g.s.phase, "won");
-  assert.ok(!offer(at("gift", { powers: [a] }).w).includes(a), "the other one comes again"); assert.ok(offer(at("gift", { powers: [a] }).w).includes(b));
+  assert.ok(!offer(at("gift", { powers: [a as Power] }).w).includes(a), "the other one comes again"); assert.ok(offer(at("gift", { powers: [a as Power] }).w).includes(b));
 });

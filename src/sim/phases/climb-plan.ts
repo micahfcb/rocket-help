@@ -1,4 +1,4 @@
-/** The climb as a list of beats. `at` is the time in seconds at normal speed, and a little below 0 is over the launch pad. x runs from -7 to 7 (mirrored by the seed), z from -4 to 4. */
+/** The climb as a list of beats. `at` is the time in seconds at normal speed, and a little below 0 is over the launch pad. x runs from -7 to 7 (some tries are mirrored, see `layout`), z from -4 to 4. */
 import type { Found, ThingKind } from "../../contract.ts";
 import { CLIMB_X, CLIMB_Z } from "../../contract.ts";
 import { clamp } from "../math.ts";
@@ -52,9 +52,21 @@ const BALL_X = { 2: 5.6, 3: 4.6 };
 /** So many cars in a row that crosses the way, and metres between two of them. */
 const ROW = 4, ROW_GAP = 5.2;
 
-/** Turns the beats into things. The seed mirrors the whole climb and moves everything a little. */
-export function planClimb(beats: Beat[], rnd: Rnd): Planned[] {
-  const flip = rnd() < 0.5 ? -1 : 1, out: Planned[] = [];
+type Laid = { side: 1 | -1; moves: number[]; climb: Beat[]; again: Beat[] };
+/** The climb of this try. After each loss the monster waits on the other side and at another height, so that no try looks like the one before. */
+export function layout(rules: Laid, losses: number): { beats: Beat[]; flip: 1 | -1 } {
+  type Put = Extract<Beat, { put: ThingKind }>;
+  const isMonster = (b: Beat) => "put" in b && b.put === "monster", beats = losses > 0 ? rules.again : rules.climb, m = beats.find(isMonster) as Put;
+  const side = losses % 2 ? -rules.side : rules.side, flip = side * m.x > 0 ? 1 : -1;
+  const by = losses ? rules.moves[(losses - 1) % rules.moves.length] - m.at : 0, lane = Math.sign(m.x);
+  // What it guards is right behind it, on the same side. Sprinkles show the quiet way past it.
+  const moved = beats.map((b) => (isMonster(b) || ("put" in b && b.x === m.x && b.at > m.at && b.at < m.at + 1) ? { ...b, at: b.at + by } : b));
+  return { flip, beats: [...moved, { at: m.at + by - 1.7, trail: 8, x: -lane, to: -lane * 3.6 }, { at: m.at + by - 0.1, trail: 6, x: -lane * 3.6, to: -lane * 2.4 }] };
+}
+
+/** Turns the beats into things. `flip` -1 mirrors the whole climb, and the seed moves everything a little. */
+export function planClimb(beats: Beat[], rnd: Rnd, flip: 1 | -1 = 1): Planned[] {
+  const out: Planned[] = [];
   const put = (at: number, kind: ThingKind, x: number, z: number, skin = 0, loose = 0.7) => out.push({
     y: at * CLIMB_SPEED, kind, skin, r: sizeOf(kind, skin),
     x: clamp(flip * x + rnd.range(-loose, loose), -CLIMB_X, CLIMB_X), z: clamp(z + rnd.range(-loose, loose), -CLIMB_Z, CLIMB_Z),

@@ -10,18 +10,18 @@ type Mark = { on: boolean; label: string; src: string; big?: boolean; /** What e
 
 /** Three round pictures: the planet is saved, no house burned, every child got a present.
     What is done shines and has a green check. What is not done shows the rocket doing it, as at the start of that part of the level, and beside it what it is for. */
-export function GoalMarks({ place, goals, className = "", still }: { place: PlaceId; goals: Goals; className?: string; /** No film: the map loads less. */ still?: boolean }) {
+export function GoalMarks({ place, goals, className = "", plain }: { place: PlaceId; goals: Goals; className?: string; /** On the map: each goal is its own large thing, done or not: the planet, a house, a present. What is open has an empty place for the check. */ plain?: boolean }) {
   const marks: Mark[] = [
-    { on: goals.saved, label: "Planet saved", src: smallPlanet(place, "saved"), big: true, todo: "spray" },
+    { on: goals.saved, label: "Planet saved", src: smallPlanet(place, plain && !goals.saved ? "burning" : "saved"), big: true, todo: "spray" },
     { on: goals.noHouseLost, label: "No house burned", src: housePicture(place), todo: "spray" },
     { on: goals.allPresents, label: "All presents given", src: img("gift"), todo: "give" },
   ];
   return (
     <ul className={`goals ${className}`}>{marks.map((m) => (
-      <li key={m.label} className={m.on ? "won" : "open"} aria-label={`${m.label}: ${m.on ? "yes" : "not yet"}`}>
-        {m.on
-          ? <><i className="halo" /><img src={img("slot")} alt="" className="rim" /><img src={m.src} alt="" className={`goal-picture ${m.big ? "globe" : ""}`} /><img src={img("small-glass")} alt="" className="rim" /><img src={img("button-done")} alt="" className="check" /></>
-          : <><ActionPicture of={m.todo} place={place} still={still} /><img src={m.src} alt="" className="prize" /></>}
+      <li key={m.label} className={m.on ? "won" : plain ? "wanted" : "open"} aria-label={`${m.label}: ${m.on ? "yes" : "not yet"}`}>
+        {m.on || plain
+          ? <><i className="halo" /><img src={img("slot")} alt="" className="rim" /><img src={m.src} alt="" className={`goal-picture ${m.big ? "globe" : ""}`} /><img src={img("small-glass")} alt="" className="rim" />{m.on ? <img src={img("button-done")} alt="" className="check" /> : <i className="check" />}</>
+          : <><ActionPicture of={m.todo} place={place} /><img src={m.src} alt="" className="prize" /></>}
       </li>
     ))}</ul>
   );

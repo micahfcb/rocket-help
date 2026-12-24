@@ -15,7 +15,7 @@ import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./f
 import { openPresent, trickHose } from "./green.ts";
 import { findLid, trickClock } from "./honey.ts";
 import { meltFalls, meltIce, trickLetters } from "./ice.ts";
-import { dreaming, noticed, type Mind } from "./mind.ts";
+import { THINKS, dreaming, noticed, type Mind } from "./mind.ts";
 import { findWindow, trickTeeth } from "./orange.ts";
 import { trickUnicorn } from "./red.ts";
 import { lookForLight, trickUmbrella } from "./sea.ts";
@@ -25,7 +25,7 @@ import { DIGGY, SKILLS, STRONG_WAITER, WAITER, WINDY, type Skill, type Skilled }
 export type Player = (s: LevelState) => Input;
 export const LAZY = ["none", "masher", "tapper", "collector"] as const;
 export type PlayerName = (typeof LAZY)[number] | Skilled | "waiter" | "strong waiter" | keyof typeof WINDY | keyof typeof DIGGY;
-export const PLAYERS: PlayerName[] = [...LAZY, "sloppy", "beginner", "weak", "average", "strong", "shooter", "planner"];
+export const PLAYERS: PlayerName[] = [...LAZY, "slow", "sloppy", "beginner", "weak", "average", "strong", "shooter", "planner"];
 
 export function createPlayer(name: PlayerName, seed: number): Player {
   const rnd = createRnd(seed * 7919 + 13);
@@ -36,6 +36,7 @@ export function createPlayer(name: PlayerName, seed: number): Player {
     case "collector": return collector(rnd);
     case "waiter": return person(WAITER, rnd);
     case "strong waiter": return person(STRONG_WAITER, rnd);
+    case "slow": return oneFinger(SKILLS.slow.every, person(SKILLS.slow, rnd));
     default: return person(name in DIGGY ? DIGGY[name as keyof typeof DIGGY] : name in WINDY ? WINDY[name as keyof typeof WINDY] : SKILLS[name as Skilled], rnd);
   }
 }
@@ -108,6 +109,22 @@ function wanted(s: LevelState, worth: (t: Thing) => number): Thing | null {
 }
 
 // ------------------------------------------------------------ people
+
+/** One finger that never steers: `every` seconds lie between a tap or a new press and the next one. A tap somewhere else lets go of the button. */
+function oneFinger(every: number, wants: Player): Player {
+  let last = -every, water = false, fire = false;
+  return (s) => {
+    const i = wants(s), free = s.time - last >= every - 1e-6;
+    i.touch = false; i.at = undefined;
+    if (s.phase === "launch") return i;
+    const slot = i.slots.some((x) => x), act = !!i.tap || slot || i.launch;
+    if (act && !free) { i.tap = undefined; i.slots = [false, false, false]; i.launch = false; }
+    if (act && free) { last = s.time; i.water = i.fire = false; }
+    else if ((i.water && !water) || (i.fire && !fire)) { if (free) last = s.time; else i.water = i.fire = false; }
+    water = i.water; fire = i.fire;
+    return i;
+  };
+}
 
 function person(k: Skill, rnd: Rnd): Player {
   const m: Mind = {
@@ -298,6 +315,8 @@ function boss(m: Mind, s: LevelState, i: Input) {
     if (b.act === rules.boss.openAct) m.uses = rnd() < k.uses;
     if (b.act === "idle") { m.lure = rnd() < Math.min(1, k.lures + (s.tip === "hide" ? 0.35 : 0) + m.signs * (k.learns ?? 0.12)); m.pick = rnd() < 0.5 + k.uses * 0.5; }
   }
+  // Whoever has not tried anything in the first seconds of a long opening thinks again, and so does whoever sees the two pictures of the rescue.
+  if (b.act === rules.boss.openAct && !m.uses && b.t >= THINKS && b.t % THINKS < STEP) m.uses = rnd() < k.uses + (s.stuck ? 0.35 : 0);
   if (rules.boss.id === "letters" && trickLetters(m, s, i)) return;
   if (rules.boss.id === "unicorn" && trickUnicorn(m, s, i)) return;
   if (rules.boss.id === "hose" && trickHose(m, s, i)) return;

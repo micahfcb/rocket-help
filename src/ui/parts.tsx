@@ -17,7 +17,7 @@ export function Screen({ name, children, className = "" }: { name: string; child
 type PressProps = {
   label: string;
   onPress(): void;
-  sound?: UiSound;
+  /** null: the page plays its own sound. */ sound?: UiSound | null;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -32,7 +32,7 @@ export function Press({ label, onPress, sound = "tap", className = "", style, ch
   return (
     <button
       ref={el} type="button" aria-label={label} aria-pressed={on} aria-disabled={disabled} className={`press ${className}`} style={style}
-      onPointerDown={() => { down(true); uiSound(disabled ? "blocked" : sound); }}
+      onPointerDown={() => { down(true); if (disabled) uiSound("blocked"); else if (sound) uiSound(sound); }}
       onPointerUp={() => down(false)} onPointerCancel={() => down(false)} onPointerLeave={() => down(false)}
       onClick={() => { if (!disabled && performance.now() - openedAt > GUARD_MS) onPress(); }}
     >{children}</button>

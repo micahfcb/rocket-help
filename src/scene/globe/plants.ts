@@ -97,7 +97,7 @@ function growth(shape: BufferGeometry, spots: Spot[], place: PlaceDef, colors: s
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
       #include <dithering_pars_fragment>
-      ${SHADE} varying vec3 vC, vW;
+      ${SHADE} ${GROUND_LIGHT} varying vec3 vC, vW;
       void main() { gl_FragColor = vec4(shadeFinish(vC, vW), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
