@@ -65,18 +65,37 @@ const party: Score = {
   ],
 };
 
+/** Seconds of the count before a breath in. The flames are low 0.3 s after it, so a child that follows the ear has 0.7 s. */
+const PICKUP = 0.4;
 /** The animal that sleeps around the planet, the rainbow fires, the springs, and the sneeze. */
 const live: MakeLive = (v, player) => {
-  let heart = 0, sneezed = false, next = 0;
+  let heart = 0, sneezed = false, next = 0, was = 0, called = false, wide = 0, slept = true;
   /** How loud the animal is here: it is everywhere, most at its nose, and all around in its belly. */
-  const loud = (s: { phase: string; opening: { pos: [number, number, number] } | null; rocket: { pos: [number, number, number] } }) =>
-    s.phase === "inside" || s.phase === "enter" ? 1 : s.phase === "presents" ? 0.35 : s.phase === "planet" || s.phase === "arrive" ? mix(0.55, 1, 1 / (1 + ((s.opening ? far(s.opening.pos, s.rocket.pos) : 30) / 9) ** 2)) : 0;
+  const loud = (s: { phase: string; party: number; opening: { pos: [number, number, number] } | null; rocket: { pos: [number, number, number] } }) =>
+    s.phase === "inside" || s.phase === "enter" ? 1 : s.phase === "presents" ? (s.party > 0.55 ? 0 : 0.35) : s.phase === "planet" || s.phase === "arrive" ? mix(0.55, 1, 1 / (1 + ((s.opening ? far(s.opening.pos, s.rocket.pos) : 30) / 9) ** 2)) : 0;
   return {
-    step(s, _dt, time) {
+    step(s, dt, time) {
       const b = s.breath ?? 0, l = loud(s), belly = s.phase === "inside", into = clamp01(-b), out = clamp01(b);
       // The breath in is the time for water, so it is the louder and brighter one. In the belly both come through skin.
-      v.bed("snoreIn", "world", l * into ** 0.7 * 1.25, 0.82 + 0.3 * into, belly ? 1300 : 2200 + 6000 * into);
-      v.bed("snoreOut", "world", l * out ** 0.8, 0.88 + 0.2 * out, belly ? 900 : 1500 + 2500 * out);
+      v.bed("snoreIn", "boss", l * into ** 0.6 * 2.3, 0.82 + 0.3 * into, belly ? 1300 : 2200 + 6000 * into);
+      v.bed("snoreOut", "boss", l * out ** 0.8, 0.88 + 0.2 * out, belly ? 900 : 1500 + 2500 * out);
+
+      // The count before the turn: two notes that climb, and the third one is the breath in. A moment later the flames duck.
+      // The turn is seen coming, because water and waiting change how fast the animal breathes.
+      const left = b > 0 && b < was ? (b * dt) / (was - b) : 9;
+      if (left > 1) called = false;
+      if (!called && left < PICKUP && (s.phase === "planet" || belly) && s.fires.some((f) => f.size > 0)) {
+        called = true;
+        // Music, wind and water step back for the count: this is the clock of the planet.
+        v.duck("music", 8, 1.6); v.duck("world", 5, 1.2); v.duck("action", 4, 1); v.duck("reward", 6, 1);
+        for (const [i, n] of [0, 2].entries()) v.play("mallet.72", { group: "boss", rank: 5, note: player.step(n), gain: belly ? 2 : 2.8, at: v.now + (i * left) / 2 });
+      }
+      was = b;
+      // The mouth opens wide only when nothing burns outside. When the party reaches the animal, it wakes up with a yawn.
+      const open = s.phase === "planet" ? s.opening?.open ?? 0 : 0;
+      if (open > 0.5 && wide <= 0.5) v.play("yawn", { group: "action", gain: mix(0.45, 1, 1 / (1 + (far(s.opening!.pos, s.rocket.pos) / 9) ** 2)) });
+      wide = open;
+      if (slept && s.phase === "presents" && s.party > 0.55) { slept = false; v.play("yawn", { group: "reward", rate: 0.8, rank: 5 }); }
 
       let rainbow = 0;
       if (s.phase === "climb") for (const f of s.fires) if (f.rainbow && f.size > 0) rainbow = Math.max(rainbow, clamp01(1.3 / (1 + (far(f.pos, s.rocket.pos) / 9) ** 2)));
@@ -86,15 +105,16 @@ const live: MakeLive = (v, player) => {
       v.bed("springs", "world", spring < 0.12 ? 0 : spring);
 
       if (belly && time > heart) { v.play("bigHeart", { group: "world", gain: 0.8 }); heart = time + 1.9; }
-      if (s.phase === "exit" && !sneezed) { sneezed = true; v.play("sneeze", { group: "action", rank: 5 }); }
+      if (s.phase === "exit" && s.t >= 0.18 && !sneezed) { sneezed = true; /* it blows at 0.9 s, with the picture */ v.play("sneeze", { group: "action", rank: 5 }); }
     },
     event(e, s) {
       if (e.e === "breath") {
         const l = loud(s);
         if (!l || v.now < next) return true;
         next = v.now + 0.4;
-        if (e.into) v.play("snort", { group: "action", gain: l, rate: s.phase === "inside" ? 0.75 : 0.95 + 0.1 * Math.random() });
-        if (s.phase !== "inside") v.play("chimes", { group: "world", gain: e.into ? 1 : 0.6, rate: 2 ** (player.key / 12), pan: Math.random() * 0.8 - 0.4 });
+        if (e.into && s.fires.some((f) => f.size > 0)) v.play("mallet.72", { group: "boss", rank: 5, note: player.step(4), gain: s.phase === "inside" ? 2.2 : 3 });
+        if (e.into) v.play("snort", { group: "boss", rank: 5, gain: l * 2.2, rate: s.phase === "inside" ? 0.75 : 0.95 + 0.1 * Math.random() });
+        if (s.phase !== "inside") v.play("chimes", { group: "boss", gain: e.into ? 1 : 0.6, rate: 2 ** (player.key / 12), pan: Math.random() * 0.8 - 0.4 });
         return true;
       }
       // The puff of all colours comes on top of the usual end of a fire.
@@ -104,7 +124,6 @@ const live: MakeLive = (v, player) => {
   };
 };
 
-/** Prepared, and not in the list of index.ts yet: the planet is not open. */
 export const red: PlaceSound = {
   place, planet, inside, party, live, bank,
   // Warm dust low in the air.

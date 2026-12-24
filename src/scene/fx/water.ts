@@ -27,6 +27,7 @@ export class Water {
   private readonly rings = Array.from({ length: 4 }, () => ({ pos: [0, 0, 0] as V3, n: [0, 1, 0] as V3, age: 9 }));
   private readonly p: V3 = [0, 0, 0];
   private readonly up: V3 = [0, 1, 0];
+  private readonly above: V3 = [0, 1, 0];
 
   constructor(private readonly ribbon: JetRibbon, private readonly emit: Emit, private readonly decals: Decals, private readonly fires: Fires) {}
 
@@ -58,8 +59,10 @@ export class Water {
         this.lands = power * (1 - root * 0.6);
         this.hit += dt * 15 * (root > 0.2 ? 0.55 : 1);
         while (this.hit > 1) { this.hit -= 1; emit.splash(p, n, 0.62 * power + 0.1, 1.5, 4); if (emit.rnd() < 0.35 * emit.many && root < 0.2) emit.mist(p, n, 0.9 + 0.5 * power, 0.32); }
-        this.soak(p, n, dt * power);
-        this.ring -= dt; if (this.ring < 0) { this.ring = 0.26; const r = this.rings.reduce((a, b) => (b.age > a.age ? b : a)); r.age = 0; r.pos[0] = p[0]; r.pos[1] = p[1]; r.pos[2] = p[2]; r.n[0] = n[0]; r.n[1] = n[1]; r.n[2] = n[2]; }
+        // Marks belong on ground, also on a steep hill (0.40 is the steepest of all planets). Water on a wall, a boss or something that flies leaves none.
+        const u = this.above; emit.up(p, u); const ground = n[0] * u[0] + n[1] * u[1] + n[2] * u[2] > 0.35;
+        if (ground) this.soak(p, n, dt * power);
+        this.ring -= dt; if (ground && this.ring < 0) { this.ring = 0.26; const r = this.rings.reduce((a, b) => (b.age > a.age ? b : a)); r.age = 0; r.pos[0] = p[0]; r.pos[1] = p[1]; r.pos[2] = p[2]; r.n[0] = n[0]; r.n[1] = n[1]; r.n[2] = n[2]; }
       } else {
         // Nothing there: the jet opens into rain.
         this.hit += dt * 26 * emit.many; const i = last - 4, k = 9 / (Math.hypot(line[last] - line[i], line[last + 1] - line[i + 1], line[last + 2] - line[i + 2]) || 1);
@@ -101,7 +104,7 @@ export class Water {
     for (const f of this.fires.list) {
       if (f.size < 0.1 || f.miss < 0.1) continue;
       // The part of the jet that is nearest to the upper half of the flame.
-      const h = tall(f.size) * 0.7, x = f.pos[0] + f.normal[0] * h, y = f.pos[1] + f.normal[1] * h, z = f.pos[2] + f.normal[2] * h; let at = 0, d = 1e9;
+      const h = tall(f.size) * f.stand * 0.7, x = f.pos[0] + f.normal[0] * h, y = f.pos[1] + f.normal[1] * h, z = f.pos[2] + f.normal[2] * h; let at = 0, d = 1e9;
       for (let i = 0; i < ribbon.parts; i++) { const o = i * 4, l = Math.hypot(line[o] - x, line[o + 1] - y, line[o + 2] - z); if (l < d) { d = l; at = o; } }
       if (d > 3) continue;
       this.pass += dt * (6 + 26 * f.miss) * emit.many;

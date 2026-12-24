@@ -10,7 +10,7 @@ export const redRules: PlaceRules = {
   needs: "ornament",
   growEvery: 24,
   hiding: mouth,
-  gentle: { hearts: 4, tank: 5, sign: 0.4, open: 0.8, heat: 2, sparks: true, lookBack: true },
+  gentle: { hearts: 4, tank: 5, sign: 0.7, open: 1, heat: 2, sparks: true, lookBack: true },
   offers: ["split", "tank", "slot", "heart", "reach", "magnet"],
   climb: [
     { at: -0.7, trail: 5, x: 0, to: 0 },

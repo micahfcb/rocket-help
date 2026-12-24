@@ -31,6 +31,7 @@ const FRONT = 4.2, FRONT_HIGH = 2, WALL = 7.6, WALL_BOX = 6.6;
 /** Tools touch the present within this many metres of the middle of its front. */
 export const FRONT_R = 3.4;
 const FLOAT_HIGH = 3.6;
+const TIPS = ["ribbon", "paper", "box"] as const;
 /** Metres from the place where the rocket works: to the right, and toward the present. */
 const ASIDE = 4.6, CLOSER = 1.6;
 
@@ -49,22 +50,22 @@ function beside(w: World): V3 {
   return norm(add(add(up, cross(way, up), ASIDE / GLOBE_R), way, CLOSER / GLOBE_R));
 }
 /** While it is closed, the present is a soft wall. */
-export const wallOf = (w: World): { pos: V3; r: number } | null => { const o = own(w); return !o || o.on > 2 ? null : { pos: w.rules.def.opening.dir, r: o.on === 2 ? WALL_BOX : WALL }; };
+export const wallOf = (w: World): { dir: V3; r: number } | null => { const o = own(w); return !o || o.on > 2 ? null : { dir: w.rules.def.opening.dir, r: o.on === 2 ? WALL_BOX : WALL }; };
 
 /** A thing that was shot touches the front. True when it did something. */
-export function hitLayer(w: World, tool: Tool): boolean {
+export function hitLayer(w: World, tool: Found): boolean {
   const o = own(w);
-  if (o.on > 2 || o.plays || tool === "water" || tool === "fire") return false;
+  if (o.on > 2 || o.plays) return false;
   work(w, o, SHOT[tool][o.on], tool);
   return true;
 }
-function work(w: World, o: Gift, by: number, _tool: Tool) {
+function work(w: World, o: Gift, by: number, tool: Tool) {
   if (o.plays || o.on > 2 || by <= 0) return;
   o.work = clamp01(o.work + by);
   const L = w.s.opening!.layers!, now = [...L] as typeof L; now[o.on] = Math.max(now[o.on], o.work * MOVES[o.on]); w.s.opening!.layers = now;
   if (o.work < 1) return;
   o.plays = true; o.work = 0;
-  w.events.push({ e: "cut", pos: frontOf(w) });
+  w.events.push({ e: "layer", layer: o.on, tool, pos: frontOf(w) });
 }
 
 export const present: HideRules = {
@@ -73,7 +74,9 @@ export const present: HideRules = {
     w.own.gift = { on: 0, work: 0, plays: false, tool: 0, age: 0 } satisfies Gift;
     return w.rules.def.opening.dir;
   },
-  spot: (w) => (own(w).on > 2 ? null : { pos: frontOf(w), r: FRONT_R }),
+  spot: (w) => (own(w).on > 2 ? null : { pos: frontOf(w), r: FRONT_R, any: true }),
+  wall: wallOf,
+  hit: hitLayer,
   smoke: (w) => (quiet(w) ? 0.55 : 0.3) + 0.15 * own(w).on,
   step(w, touch) {
     const s = w.s, o = own(w), op = s.opening!;
@@ -88,6 +91,8 @@ export const present: HideRules = {
     op.layers = L;
     if (o.plays && L[o.on] >= (o.on === 2 ? 1 : NEXT)) { o.plays = false; o.on++; }
     offer(w, o);
+    // The picture of the right tool, once nothing burns outside. The button works from everywhere: see `toOpen` in goal.ts.
+    s.tip = o.on < 3 && !o.plays && quiet(w) ? TIPS[o.on] : null;
     return o.on > 2 ? (quiet(w) ? 1 : 0.9) : 0;
   },
 };

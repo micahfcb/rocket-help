@@ -55,7 +55,6 @@
 /* ------------------------------------------------ controls, lower right */
 /* The origin of this box is the middle of the water tank. */
 .controls { position: absolute; right: calc(var(--safe-r) + var(--u) * 19); bottom: calc(var(--safe-b) + var(--u) * 17); width: 0; height: 0; --side: 1; transition: transform .45s var(--ease-out), opacity .3s; }
-.controls { isolation: isolate; } /* A button that glows comes to the front of the others, but never over the hand. */
 .left-hand .controls { right: auto; left: calc(var(--safe-l) + var(--u) * 19); --side: -1; }
 /* With a third thing the group moves in, so that its button stays on the screen. */
 .hud.three .controls { right: calc(var(--safe-r) + var(--u) * 22); }
@@ -128,6 +127,7 @@
 .hud .ctl.slot.empty { pointer-events: none; }
 .hud .ctl.slot.empty .body { opacity: 0; transform: scale(.5); }
 /* The boss is open: this one now. */
+.controls { isolation: isolate; } /* A button that glows comes to the front of the others, but never over the hand. */
 .ctl.right { z-index: 2; }
 .hud .ctl.right .body { animation: right-now .62s ease-in-out infinite; }
 .ctl.right .body::before { opacity: 1; inset: -30%; background: radial-gradient(closest-side, #fff6c8 60%, rgba(255, 214, 70, .85) 74%, rgba(255, 190, 30, 0)); }
@@ -246,6 +246,7 @@
 .leg .what { inset: 14%; width: 72%; height: 72%; object-fit: contain; filter: grayscale(.7) brightness(.72); transition: filter .4s; }
 .leg[data-stop="cave"] .what { border-radius: 50%; object-fit: cover; }
 .leg[data-stop="boss"] .what { inset: 5%; width: 90%; height: 90%; }
+.leg[data-stop="boss"] .what[src*="boss-unicorn"] { border-radius: 50%; } /* Its wings reach the edge of the picture. */
 .leg.now { transform: scale(1.3); margin: 0 calc(var(--u) * .8); z-index: 1; }
 .leg.now .what { filter: none; }
 .leg.done .what { filter: brightness(.8); }

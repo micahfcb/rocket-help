@@ -132,6 +132,19 @@ export async function cost(runs = 7, name = "whole level, by a scripted player",
   return { middle: rows.map((r) => r.worst).sort((a, b) => a - b)[Math.floor(runs / 2)], rows };
 }
 
+/**
+ * How well the breath of the sleeping animal is heard: the same level twice, once with a silent animal. In dB, in the best band.
+ * `count`: the two notes and the snort, from 0.4 s before the turn until the flames are low. `breath`: the breath in itself.
+ */
+export async function breath(name = "red: whole level", seconds = 95) {
+  const loud = await record(SCENES[name](), seconds), quiet = await record(SCENES[name](), seconds, undefined, true, undefined, ["snoreIn", "snoreOut", "snort", "chimes", "mallet.72"]);
+  const s = SCENES[name](), rows: { at: number; phase: string; count: number; breath: number }[] = [];
+  const power = (x: Sig, hz: number) => { let n = 0; for (const v of band(x, hz, 1.6)) n += v * v; return 10 * Math.log10(n / x.length + 1e-12); };
+  const over = (a: number, b: number) => r1(Math.max(...[315, 500, 800, 1250, 2000, 3150].map((hz) => power(part(loud.mix, a, b), hz) - power(part(quiet.mix, a, b), hz))));
+  for (let i = 0; i / 60 < seconds - 2; i++) for (const e of s.step(i / 60)) if (e.e === "breath" && e.into) rows.push({ at: r1(i / 60), phase: s.state.phase, count: over(i / 60 - 0.4, i / 60 + 0.35), breath: over(i / 60 + 0.4, i / 60 + 1.6) });
+  return rows;
+}
+
 /** Sends the last recording, or a scene, to a small server on the desk, to look at it with other tools. */
 export async function send(url: string, name?: string) {
   const t = name ? await record(SCENES[name](), SCENES[name]().seconds) : last!;

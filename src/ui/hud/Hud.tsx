@@ -11,7 +11,7 @@ import { centerIn, fly, once } from "./motion.ts";
 import { drawGauge, drawLaunch, type Dial } from "./rings.ts";
 import { createTank } from "./tank.ts";
 import { HintHand, type Pointing } from "./hint.ts";
-import { createBrief, hides, STOPS, STUCK } from "./brief.ts";
+import { createBrief, hides, rainbowNear, STOPS, STUCK } from "./brief.ts";
 import { createBossRow, landHit, takeHit } from "./blows.ts";
 import { createWay, edgeFor, inView, placeSign, type Edge, type Free } from "./way.ts";
 
@@ -31,12 +31,10 @@ const AWAY = new Set<Phase>(["gift", "won", "lost"]);
 const ones = (n: number): number => { let k = 0; for (; n; n &= n - 1) k++; return k; };
 
 /** What a boss does between its warning and its blow. */
-const WARNS = new Set(["sign", "attack", "slash", "bite", "charge", "blow"]);
+const WARNS = new Set(["sign", "attack", "slash", "bite", "charge", "blow", "aim", "sting", "gunk", "laser"]);
 
 const LEARNED_BY: Partial<Record<Ev["e"], Hint>> = { launch: "launch", pickup: "pickup", give: "give" };
 
-/** Metres at which the flame reaches the ice. */
-const FLAME_REACH = 7;
 
 /** Seconds that the sign waits before the hand shows that it can be tapped. */
 const SIGN_PATIENCE = 4;
@@ -249,7 +247,7 @@ function createHud(live: { current: HudProps }) {
   /** An empty tank says it: it drips, the glass blinks, and the sign points to the lake. */
   function showDry(s: LevelState) {
     // The rules name the button that works now. Held flame flies to the ice by itself, so it glows from everywhere.
-    const wants = !armed ? null : s.goal?.kind === "melt" ? "fire" : s.wants ?? null;
+    const wants = !armed ? null : s.goal?.kind === "melt" ? "fire" : s.wants ?? (rainbowNear(s) ? "water" : null);
     if (wants !== seen.wants) { seen.wants = wants; is(controls.fire, "right", wants === "fire"); is(controls.water, "right", wants === "water"); }
     const dry = armed && (emptied || s.tank <= .001 || s.why === "empty") && s.tank < .55;
     emptied = dry;
@@ -284,7 +282,7 @@ function createHud(live: { current: HudProps }) {
       total += ones(all); lit += ones(burning);
       total = fires = Math.min(MAX_PIPS, Math.max(fires, total)); lit = Math.min(lit, total);
     } else if (kind === "gifts" && s.phase === "presents") { sign = "gift"; total = Math.min(MAX_PIPS, s.presents.total); lit = Math.round((s.presents.given / Math.max(1, s.presents.total)) * total); }
-    else if (kind === "boss" && s.boss && wide(s.boss.id)) { sign = "heart-boss"; total = 3; lit = Math.max(0, 3 - s.boss.stage); }
+    else if (kind === "boss" && s.boss && tall(s.boss.id)) { sign = "heart-boss"; total = 3; lit = Math.max(0, 3 - s.boss.stage); }
     const key = `${sign}${lit}/${total}`;
     if (key !== seen.pips) {
       pips.forEach((p, i) => { p.hidden = i >= total; if (sign === "heart-boss" && i === lit && p.classList.contains("on")) once(p, "crack"); is(p, "on", i < lit); if (sign) { p.querySelector<HTMLImageElement>(".lit")!.src = img(sign); p.querySelector<HTMLImageElement>(".off")!.src = img(sign === "heart-boss" ? "heart-off" : `${sign}-off`); } });
@@ -382,6 +380,8 @@ function createHud(live: { current: HudProps }) {
     carry.x = at[0] * root.offsetWidth + side * 11.5 * unit; carry.y = at[1] * root.offsetHeight - (5 + bob) * unit;
     el.style.transform = `translate(${carry.x.toFixed(1)}px, ${carry.y.toFixed(1)}px)`;
   }
+  /** The hearts of these bosses stand under the hearts of the rocket: over their head they would lie on eyes or on the horn. */
+  const tall = (id: string) => id === "letters" || id === "unicorn";
   /** A boss as wide as a word: its eyes are where the hearts over the head and the large picture of other bosses stand. */
   const wide = (id: string) => id === "letters";
 
@@ -432,7 +432,6 @@ function createHud(live: { current: HudProps }) {
       case "present": return world(nearest(s.things.filter((t) => t.kind === "present" && inView(t.pos, s, live.current.project!)))?.pos);
       case "melt": return inStage(controls.fire);
       case "eyes": return inStage(controls.water);
-      case "ice": return world(icy(s) ?? undefined);
       case "smoke": case "goIn": return s.opening && inFrame(s.opening.pos, s) ? world(s.opening.pos) : null; // behind the horizon the sign shows the way
       case "pickup": {
         // First what the boss needs. The big rocks of the fight cannot be caught.
@@ -453,9 +452,6 @@ function createHud(live: { current: HudProps }) {
     }
   }
 
-  /** The ice that flame opens: the thin place in the lake, or the waterfall. On the climb a chunk comes to the rocket. */
-  const icy = (s: LevelState): V3 | null => (s.phase === "planet" ? s.opening?.pos ?? null : s.phase === "inside" ? rules!.def.inside.falls?.pos ?? null : null);
-  const near = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const inFrame = (p: V3, s: LevelState) => (s.phase === "planet" ? inView(p, s, live.current.project!) : !!live.current.project?.(p));
 
   /** What helps now, when the rules say nothing: the rocket has done nothing useful for some seconds. */
@@ -468,7 +464,8 @@ function createHud(live: { current: HudProps }) {
     if (s.wants === "water") return "water";
     // It hides from the water, or the fire ducks when the water rests: the hand lets go of the button.
     if (s.boss && hides(s)) return "calm";
-    if (s.tip === "breath") return s.jet.on && hintAge < 5 ? "calm" : null;
+    if (s.tip === "breath" && s.jet.on) return hintAge < 5 ? "calm" : null;
+    if (rainbowNear(s)) return "water";
     if (s.tip === "gate") return null;
     if (s.hint || (s.idle ?? 0) < STUCK || s.goal) return s.hint;
     switch (s.part) {
@@ -501,7 +498,8 @@ function createHud(live: { current: HudProps }) {
     if (live.current.learned[hintFor as Hint] && hintAge < 8 && (s.idle ?? 0) < STUCK) return;
     const at = anchor(hintFor, s);
     if (!at) { hand.hide(); return; }
-    if (hand.show(hintFor, at, live.current.settings.calm) && live.current.settings.effects && !brief.on && !talking() && s.tip !== "breath" && !(rules!.boss.water && s.boss && hintFor === "water")) { const hint = hintFor; speak(hint === "eyes" && s.boss && s.boss.stage > 0 ? "Spray both eyes!" : (s.breath !== undefined && MOUTH_LINES[hint]) || HINT_LINES[hint as Hint], 8000, () => hintFor === hint); }
+    if (hand.show(hintFor, at, live.current.settings.calm) && live.current.settings.effects && !brief.on && !talking() && s.tip !== "breath" && !(rules!.boss.water && s.boss && (hintFor === "water" || hintFor === "calm" || hintFor === "refill"))) { // there the large picture speaks
+      const hint = hintFor; speak(hint === "eyes" && s.boss && s.boss.stage > 0 ? "Spray both eyes!" : (s.breath !== undefined && MOUTH_LINES[hint]) || HINT_LINES[hint as Hint], 8000, () => hintFor === hint); }
   }
 
   function frame(s: LevelState, dt: number) {
@@ -510,15 +508,15 @@ function createHud(live: { current: HudProps }) {
     // The picture on the sign, where no smoke shows the way in: the thin ice, or the mouth of the animal.
     if (s.opening && (s.opening.glow || s.breath !== undefined) && hole !== s.setup.place) { hole = s.setup.place; $<HTMLImageElement>(".way-sign .hole").src = img(stepPicture(s.opening.glow ? "do-melt" : "do-cave", hole)); }
     // From the moment the boss has chosen its place until the blow, its warning must be heard.
-    keepStill(!!s.boss?.v.locked && WARNS.has(s.boss.act));
+    // The unicorn shows its wave from the first moment, so there the whole sign stays still.
+    keepStill(!!s.boss && WARNS.has(s.boss.act) && (!!s.boss.v.locked || s.boss.id === "unicorn"));
     if (live.current.settings.side !== seen.side) { seen.side = live.current.settings.side; hintFor = null; if (sign.edge) sign.free = room(); }
     if (s.phase !== seen.phase) { seen.phase = s.phase; showPhase(s); }
     if (s.hearts !== seen.hearts || s.maxHearts !== seen.max) showHearts(s);
     showSlots(s);
     showDry(s);
     showWhy(s);
-    // Over the head, and over a horn that has to be seen.
-    if (!s.boss || !wide(s.boss.id)) bossRow.step(s, dt, live.current.project, rules.boss.size[1] + (rules.boss.water ? 1.7 : .5), unit, live.current.settings.calm);
+    if (!s.boss || !tall(s.boss.id)) bossRow.step(s, dt, live.current.project, rules.boss.size[1] + .5, unit, live.current.settings.calm);
     showGauge(s);
     showLight(s, dt);
     if (s.phase === "launch") {

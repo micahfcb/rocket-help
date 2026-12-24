@@ -5,7 +5,7 @@ import type { Pointing } from "./hud/hint.ts";
 export const HINT_LINES: Record<Exclude<Pointing, "sign">, string> = {
   steer: "Point where to fly!", launch: "Hold, then let go!", water: "Hold to spray!", root: "Aim down low!", refill: "Let go. It fills!",
   smoke: "The fire is hiding in the cave!", goIn: "Tap the cave!", pickup: "Tap it to catch it!", slot: "Throw it now!", dodge: "Hide behind a rock!", give: "Tap a kid!",
-  flame: "Tap a fire!", present: "Tap a present!", melt: "Melt the ice with fire!", eyes: "Spray its eyes!", ice: "Tap the ice!", calm: "Let go!",
+  flame: "Tap a fire!", present: "Tap a present!", melt: "Melt the ice with fire!", eyes: "Spray its eyes!", calm: "Let go!",
 };
 /** The way in is the mouth of a sleeping animal. */
 export const MOUTH_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in its tummy!", goIn: "Tap the mouth!" };

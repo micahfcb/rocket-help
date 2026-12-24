@@ -38,8 +38,14 @@ const BLUE: Mood = {
   rim: "#8cb4ff", rimPower: 1.5, haze: "#27408c", hazePower: 0.6, hazeSun: "#e07a4a", hazeSunPower: 0.5, fog: [0.02, 11, 0.6],
   shade: "#d8e0ff", light: "#ffe6c0", grade: [0.98, 1.1, 0.32, 1.06], nebula: "#8a9cff", nebulaPower: 0.8, dust: 0.5, dustColor: "#ffcc80", glow: 0.2,
 };
-type ViewMood = MoodName | "dawn" | "dusk" | "blue";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE };
+/** Late gold, a proposal for the honey planet: a low amber sun from behind shines through wax and honey, and the shade is cool plum. */
+const GOLD: Mood = {
+  sun: "#ffc060", sunPower: 5.0, sunFrom: [-0.62, 0.36, -0.5], sky: "#8a86c8", skyPower: 0.95, bounce: "#c07838", bouncePower: 0.5,
+  rim: "#ffe0a0", rimPower: 1.5, haze: "#7a5030", hazePower: 0.55, hazeSun: "#ffc060", hazeSunPower: 0.8, fog: [0.02, 12, 0.6],
+  shade: "#f0e6ff", light: "#fff2d4", grade: [1.0, 1.1, 0.34, 1.04], nebula: "#d89878", nebulaPower: 0.75, dust: 1.1, dustColor: "#ffd878", glow: 0.17,
+};
+type ViewMood = MoodName | "dawn" | "dusk" | "blue" | "gold";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -54,14 +60,16 @@ type Cell = {
   sleeper?: { breath?: number; mouth?: number; awake?: number; bare?: boolean };
   /** The same plain globe as paved ground of the city. */
   city?: boolean;
+  /** The same globe as ground of wax. */
+  honey?: boolean;
   /** Lamps: longitude, latitude, height (with `city`) or x, y, z, then power and color. At most six. */
   spots?: [number, number, number, number, string][];
   /** The play camera: where the rocket is (longitude, latitude), which way it flies (0 north, 90 east), and more height. */
   play?: { lon: number; lat: number; way: number; hover?: number };
   /** The camera of the last picture of the red planet, and which part of the picture to show: left, top, width, height (0 to 1). */
   last?: [number, number, number, number];
-  /** Things on the globe: name, longitude, latitude, turn. */
-  stand?: [string, number, number, number?, number?][];
+  /** Things on the globe: name, longitude, latitude, turn, size, height. */
+  stand?: [string, number, number, number?, number?, number?][];
   /** Extra models beside the first one. */
   more?: { name: string; at: [number, number, number]; turn?: number; size?: number }[];
 };
@@ -72,6 +80,8 @@ type Sheet = { cells: Cell[]; tints?: string[]; mood?: ViewMood; tier?: Tier; si
 /** The low sun over the red globe: long shadows, but the village stays in the light. */
 const SUN_AXIS: [number, number, number] = [0.548, -0.813, 0.194], SUN_RISE = 0.42;
 
+/** Over the honey globe the sun stands ahead and to the left of a rocket that flies north at the front, so it shines through the wax. */
+const GOLD_AXIS: [number, number, number] = [-0.86, -0.42, 0.28];
 const canvas = document.querySelector("canvas")!, label = document.getElementById("t")!;
 const canvasTier = (new URLSearchParams(location.search).get("tier") ?? "mid") as Tier;
 const picture = createPicture(canvas, canvasTier);
@@ -89,8 +99,8 @@ function setMood(name: ViewMood) {
 
 const dirOf = (lon: number, lat: number) => { const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180; return new Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); };
 /** Plain sand with layers, only for judging things that stand on it. The real ground is made in src/scene/globe. */
-function redGlobe(city = false): Mesh {
-  const g = new IcosahedronGeometry(GLOBE_R, 48), p = g.attributes.position, colors = new Float32Array(p.count * 3), a = new Color(city ? "#8a5a52" : "#a86a48"), b = new Color(city ? "#c08a68" : "#d9a878"), d = new Color(city ? "#553450" : "#70404c"), c = new Color();
+function redGlobe(city = false, honey = false): Mesh {
+  const g = new IcosahedronGeometry(GLOBE_R, 48), p = g.attributes.position, colors = new Float32Array(p.count * 3), a = new Color(honey ? "#a07038" : city ? "#8a5a52" : "#a86a48"), b = new Color(honey ? "#dcb068" : city ? "#c08a68" : "#d9a878"), d = new Color(honey ? "#5a3430" : city ? "#553450" : "#70404c"), c = new Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) / GLOBE_R, y = p.getY(i) / GLOBE_R, z = p.getZ(i) / GLOBE_R, n = noise3(x * 5 + 9, y * 5 + 9, z * 5 + 9) * 0.65 + noise3(x * 15 + 9, y * 15 + 9, z * 15 + 9) * 0.35;
     c.copy(a).lerp(b, Math.min(1, Math.max(0, (n - 0.3) * 2.4))).lerp(d, Math.max(0, 0.36 - n) * 1.6); c.toArray(colors, i * 3);
@@ -102,7 +112,9 @@ function redGlobe(city = false): Mesh {
 
 /** The orange city: the big bay window on a house. "town0+shut", "+fire" (burned curtains that move), or open with "+cat", "+bather", "+baker". */
 const BAY: Record<string, [number, number, number]> = { town0: [0.03, 1.22, 0.81], town1: [0, 1.06, 0.77], town2: [-0.66, 0.8, 0.66], town3: [-0.62, 1.42, 0.77], bay: [0, 0, 0] }, ROD = [0.43, 0.99, 0.375];
-const parts = (full: string) => { const [name, plus] = full.split("+"); return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
+/** The hill of cells on the honey planet: turn and height of the eight lids, in degrees. "combhill+25" shows a hot lid on 2 and an open one on 5. */
+const LIDS = [[-76, 23], [-38, 21], [0, 23], [38, 21], [76, 23], [-54, 55], [0, 54], [54, 55]], LID_R = 5.46, LID_Y = -0.6;
+const parts = (full: string) => { const [name, plus] = full.split("+"); if (name === "combhill") return [name, "lid", "lidhot", "lidopen"]; return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
 function hangBay(house: Object3D, name: string, how: string) {
   const at = BAY[name];
   if (name !== "bay") { const b = models.model("bay"); b.position.set(...at); house.add(b); }
@@ -112,6 +124,13 @@ function hangBay(house: Object3D, name: string, how: string) {
     half.position.set(at[0] + s * ROD[0], at[1] + ROD[1], at[2] + ROD[2]); half.scale.x = open; if (how === "fire") half.rotation.z = s * 0.05; house.add(half);
   }
   if (how !== "shut" && how !== "fire") { const c = models.model(how); c.position.set(at[0], at[1] + 0.1, at[2] + 0.23); house.add(c); }
+}
+
+function putLids(hill: Object3D, how: string) {
+  LIDS.forEach(([turn, high], i) => {
+    const l = models.model(how[0] === String(i) ? "lidhot" : how[1] === String(i) ? "lidopen" : "lid"), n = dirOf(turn, high), x = new Vector3(0, 1, 0).cross(n).normalize();
+    l.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, new Vector3().crossVectors(n, x), n)); l.position.copy(n).multiplyScalar(LID_R); l.position.y += LID_Y; hill.add(l);
+  });
 }
 
 async function sheet(o: Sheet): Promise<string> {
@@ -124,24 +143,24 @@ async function sheet(o: Sheet): Promise<string> {
   const notes: string[] = [];
   for (const [i, c] of o.cells.entries()) {
     setMood(c.mood ?? o.mood ?? "globe");
-    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.sleeper || c.city ? 1 : 0; look.uAxis.value.set(...SUN_AXIS); look.uRise.value = SUN_RISE; look.uParty.value.w = c.party ?? 0;
+    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.sleeper || c.city || c.honey ? 1 : 0; look.uAxis.value.set(...(c.honey ? GOLD_AXIS : SUN_AXIS)); look.uRise.value = c.honey ? 0.5 : SUN_RISE; look.uParty.value.w = c.party ?? 0;
     const stage: Object3D[] = [];
     const add = (full: string) => {
       const [name, plus] = full.split("+"); let m: Object3D;
       if (/^(town|storey)/.test(name)) { const [one] = models.instanced(name, 1); one.setMatrixAt(0, new Matrix4()); one.setColorAt(0, new Color(c.tint ?? tints[turnOf++ % tints.length])); one.frustumCulled = false; m = new Group().add(one); } else m = models.model(name);
       stage.push(m); scene.add(m);
-      if (plus) hangBay(m, name, plus);
+      if (name === "combhill") putLids(m, plus ?? ""); else if (plus) hangBay(m, name, plus);
       return m;
     };
     for (let k = 0; k < SPOTS; k++) {
       const q = c.spots?.[k], at = look.uSpot.value[k]; if (!q) { at.set(0, -9999, 0, 0); continue; }
-      const p = c.city ? dirOf(q[0], q[1]).multiplyScalar(GLOBE_R + q[2]) : new Vector3(q[0], q[1], q[2]); at.set(p.x, p.y, p.z, q[3]); look.uSpotColor.value[k].set(q[4]);
+      const p = c.city || c.honey ? dirOf(q[0], q[1]).multiplyScalar(GLOBE_R + q[2]) : new Vector3(q[0], q[1], q[2]); at.set(p.x, p.y, p.z, q[3]); look.uSpotColor.value[k].set(q[4]);
     }
     let first: Object3D, done = () => {};
-    if (c.sleeper || c.city) {
-      first = redGlobe(c.city); stage.push(first); scene.add(first);
+    if (c.sleeper || c.city || c.honey) {
+      first = redGlobe(c.city, c.honey); stage.push(first); scene.add(first);
       if (c.sleeper && !c.sleeper.bare) { const s = createSleeper(); s.pose(c.sleeper.breath ?? 0, c.sleeper.mouth ?? 0, c.sleeper.awake ?? 0, o.time ?? 1); stage.push(s.root); scene.add(s.root); done = s.dispose; }
-      for (const [name, lon, lat, turn = 0, size = 1] of c.stand ?? []) { const m = add(name), u = dirOf(lon, lat); m.position.copy(u).multiplyScalar(GLOBE_R); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), u); m.rotateY((turn * Math.PI) / 180); m.scale.setScalar(size); }
+      for (const [name, lon, lat, turn = 0, size = 1, up = 0] of c.stand ?? []) { const m = add(name), u = dirOf(lon, lat); m.position.copy(u).multiplyScalar(GLOBE_R + up); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), u); m.rotateY((turn * Math.PI) / 180); m.scale.setScalar(size); }
     } else if (c.kids) {
       const kids = createKids(c.kids.map((k): KidPlace => ({ body: k.body, color: k.color, scarf: k.scarf, matrix: new Matrix4().makeRotationY(((k.turn ?? 0) * Math.PI) / 180).setPosition(k.x ?? 0, 0, k.z ?? 0) })));
       c.kids.forEach((k, n) => kids.act(n, k.act)); for (let t = 0; t < 1; t += 0.1) kids.update(0.1);

@@ -1,7 +1,7 @@
 /** The burning planet: fly around it, put the fires out, find the way in to the hidden one. */
-import type { Input, V3 } from "../../contract.ts";
+import type { Found, Input, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
-import { lightFires, stepFires } from "../fires.ts";
+import { lightFires, runs, stepFires, wetRibbon } from "../fires.ts";
 import { lean } from "../fly.ts";
 import { byHand } from "../goal.ts";
 import { GATE_R } from "../hiding.ts";
@@ -22,6 +22,9 @@ const SHOW_TIME = 1.5;
 /** The tank refills at once over a lake, and this far over its shore, in radians. */
 const SHORE = 0.07;
 
+/** A shot finds the present from this far, and this far beside the nose (radians). */
+const SHOT_FAR = 15, SHOT_SIDE = 1.1;
+
 type Globe = { orbit: Orbit; toys: Map<number, { dir: V3; heading: V3; left: number }>; quiet: number; show: number };
 
 export const arrive: PhaseRules = {
@@ -31,7 +34,7 @@ export const arrive: PhaseRules = {
     lightFires(w);
     const way = w.rules.hiding.start?.(w) ?? def.opening.dir;
     const { high, gate } = def.opening, pos = add(surfacePoint(def, way), way, high ?? 0);
-    // A mouth looks along the ground, to the place where the rocket waits.
+    // A mouth and the present look along the ground, to the place where the rocket waits.
     s.opening = { pos, normal: gate ? tangent(gate, norm(way)) : groundNormal(def, way), smoke: 0.35, open: 0 };
     if (def.sleeper) s.breath = 0;
     s.geysers = def.geysers?.map(() => 0);
@@ -57,7 +60,7 @@ export const planet: PhaseRules = {
     moveOrbit(w, o, input, easeOff(w, ground));
     const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), w.rules.hiding.spot?.(w));
     // Before the mouth the nose looks into it.
-    const gate = w.rules.def.opening.gate, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
+    const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
     lean(o.f, o.dir, look, REACH, STEP, input.water || input.fire);
     if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
     s.dry = w.dryTime / Math.max(STEP, s.t);
@@ -66,6 +69,7 @@ export const planet: PhaseRules = {
     if (s.geysers) stepGeysers(w, o.dir);
     growFires(w);
     stepFires(w);
+    if (touch?.tool === "water" && s.ribbons) wetRibbon(w, touch.at);
     for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
     scorch(w);
     heat(w);
@@ -73,7 +77,7 @@ export const planet: PhaseRules = {
     const op = s.opening!, open = w.rules.hiding.step(w, touch);
     op.open = open;
     turnToWay(w, g, input);
-    if (gate) drawIn(w, o, gate, input);
+    if (way) drawIn(w, o, way, input);
     op.smoke += ((w.rules.hiding.smoke?.(w) ?? (s.fires.every((f) => f.size === 0) ? 1 : 0.35)) - op.smoke) * ease(1.5, STEP);
     if (open >= 1 && (gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
     toys(w, g, input);
@@ -129,7 +133,8 @@ function scorch(w: World) {
   const s = w.s, houses = w.rules.def.houses, by = houses.map(() => 0);
   // Each fire works on one house at a time: the nearest that still stands.
   for (const f of s.fires) {
-    if (f.size === 0 || f.wet > 0.1 || w.burns.get(f.id)?.air) continue;
+    // A fire on a ribbon eats the ribbon first. The house is safe until it comes to the end.
+    if (f.size === 0 || f.wet > 0.1 || w.burns.get(f.id)?.air || runs(w, f)) continue;
     let near = -1, d = HOUSE_RISK;
     houses.forEach((h, i) => {
       const far = along(norm(f.pos), h.dir);
@@ -161,11 +166,13 @@ function heat(w: World) {
 
 /** On a planet the found things are toys: they fly, roll, and come back. Nothing is used up where nothing needs them. */
 function toys(w: World, g: Globe, input: Input) {
-  const s = w.s, o = g.orbit, i = trigger(w, input);
+  const s = w.s, o = g.orbit, i = trigger(w, input), spot = w.rules.hiding.hit ? w.rules.hiding.spot?.(w) : null;
   if (i >= 0) {
     const kind = s.slots[i]!.kind, id = w.nextId++;
-    s.shots.push({ id, kind, pos: s.rocket.pos, vel: scale(o.f.nose, SHOT_SPEED[kind]), mine: true });
-    g.toys.set(id, { dir: o.dir, heading: o.f.nose, left: 1.1 });
+    // It finds the spot that the nose almost points at.
+    const to = spot && along(o.dir, norm(spot.pos)) < SHOT_FAR && Math.abs(turn(o.f.nose, tangent(norm(spot.pos), o.dir), o.dir)) < SHOT_SIDE ? tangent(norm(spot.pos), o.dir) : o.f.nose;
+    s.shots.push({ id, kind, pos: s.rocket.pos, vel: scale(to, SHOT_SPEED[kind]), mine: true });
+    g.toys.set(id, { dir: o.dir, heading: to, left: 1.1 });
     w.events.push({ e: "shoot", tool: kind, pos: s.rocket.pos });
   }
   for (const b of s.shots) {
@@ -175,6 +182,7 @@ function toys(w: World, g: Globe, input: Input) {
     t.heading = tangent(t.heading, t.dir);
     b.vel = scale(t.heading, v);
     b.pos = mix(surfacePoint(w.rules.def, t.dir), scale(t.dir, o.height), b.kind === "wheel" ? 0.2 + 0.8 * Math.max(0, t.left - 0.8) / 0.3 : 0.8);
+    if (spot && along(t.dir, norm(spot.pos)) < 1.2) { w.events.push({ e: "bump", pos: spot.pos }); w.rules.hiding.hit!(w, b.kind as Found); t.left = 0; }
     if (t.left <= 0) g.toys.delete(b.id);
   }
   s.shots = s.shots.filter((b) => g.toys.has(b.id));

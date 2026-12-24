@@ -48,6 +48,8 @@ export const LEAP_SIGN = 2.8; // it draws breath
 export const LEAP_WET = 0.75; // water works this well meanwhile. Who stays on it puts it out before it leaps
 export const LEAP_TIME = 1.3;
 export const LEAP_HIGH = 3.4;
+export const KNOT = 1.4, KNOT_MOST = 2; // the flame that a fire on a ribbon leaves at a bow
+export const WETS = 1.3; // metres: water this near to a ribbon makes it wet
 export const SPARK = 1;
 export const RELIGHT = 0.6; // size of a flame that a neighbour lit again
 export const GIVE_UP = 0.35; // a fire this small goes out: so one full tank is enough for the biggest one

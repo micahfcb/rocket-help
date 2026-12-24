@@ -44,7 +44,8 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       return !k.done.pickup && s.things.some((t) => t.kind === w.rules.needs && t.pos[1] > s.rocket.pos[1] && t.pos[1] < s.rocket.pos[1] + 45) ? "pickup" : null;
     case "planet": case "inside": {
       // The picture of flame on ice (`state.tip`) names the tool. No hint may name another one.
-      if (s.tip === "melt" || s.tip === "flood") return null;
+      if (s.tip === "melt" || s.tip === "flood" || s.tip === "ribbon" || s.tip === "paper") return null;
+      if (s.tip === "box") return holds(w, "wheel") ? null : "pickup";
       if (input.water && s.tank === 0) return "refill";
       if (feeds(w, input)) return "water";
       if (s.fires.some((f) => f.miss > 0.6)) return "root";
@@ -60,6 +61,13 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       const b = s.boss!, rules = w.rules.boss;
       if (rules.water && (s.tip === "meet" || b.act === rules.openAct)) return input.water ? null : "water";
       // It hides from the water, also from quick taps: let go of the button.
+      if (rules.bends) {
+        if (s.rocket.gunk > 0) return input.water ? null : "water";
+        if (b.act === "aim" && input.water) return "refill"; // it washes the ball away: let go
+        if (s.tip === "bend") return holds(w, w.rules.needs) ? "slot" : null;
+        if (rules.signActs.includes(b.act)) return k.done.dodge ? null : "dodge";
+        return !holds(w, w.rules.needs) && s.things.some((t) => t.kind === w.rules.needs && t.pos[2] === 0) ? "pickup" : null;
+      }
       if (rules.water && b.act === "idle" && b.t > 2.5) return "refill";
       if (rules.water) return null; // it needs no found thing
       if (rules.signActs.includes(b.act)) return k.done.dodge ? null : "dodge";

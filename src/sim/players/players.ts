@@ -8,6 +8,7 @@ import { placeRules } from "../places.ts";
 import { createRnd, type Rnd } from "../rng.ts";
 import { HOUSE_RISK } from "../tuning.ts";
 import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./finger.ts";
+import { openPresent, trickHose } from "./green.ts";
 import { meltFalls, meltIce, trickLetters } from "./ice.ts";
 import { dreaming, noticed, type Mind } from "./mind.ts";
 import { trickUnicorn } from "./red.ts";
@@ -157,6 +158,7 @@ function fight(m: Mind, s: LevelState, i: Input) {
   const burning = s.fires.filter((f) => f.size > 0);
   if (!burning.length) {
     if (!s.opening) return;
+    if (s.opening.layers) { if (!openPresent(m, s, i)) search(m, s, i); return; }
     if (s.opening.glow && s.opening.open < 1) { if (!meltIce(m, s, i)) search(m, s, i); return; }
     // No fire outside. The smoke shows the way in, once it is over the horizon.
     const at = bearing(s, s.opening.pos);
@@ -277,6 +279,7 @@ function boss(m: Mind, s: LevelState, i: Input) {
   }
   if (rules.boss.id === "letters" && trickLetters(m, s, i)) return;
   if (rules.boss.id === "unicorn" && trickUnicorn(m, s, i)) return;
+  if (rules.boss.id === "hose" && trickHose(m, s, i)) return;
   const sees = noticed(m, s, "act"), slot = s.slots.findIndex((x) => x?.kind === need);
 
   if (k.waste > 0 && b.act !== rules.boss.openAct && rnd() < k.waste * STEP) i.slots[rnd() < 0.5 ? 0 : 1] = true;
@@ -307,7 +310,7 @@ function boss(m: Mind, s: LevelState, i: Input) {
     return;
   }
   // Quiet moments: catch what drifts by, and stand where the charge should go.
-  const thing = s.things.find((t) => !(t.kind === "land" && t.skin === LAND_BIG) && (t.kind === need ? slot < 0 || !k.plans : !k.plans));
+  const thing = s.things.find((t) => !(t.kind === "land" && t.skin === LAND_BIG) && t.kind !== "drop" && !(t.kind === "ornament" && t.skin === 1) && (t.kind === need ? slot < 0 || !k.plans : !k.plans));
   if (thing && m.pick && Math.abs(thing.pos[0]) < 9.5 && noticed(m, s, `drift${thing.id}`)) { dragTo(h, s, i, thing.pos[0], thing.pos[1], 30); return; }
   if (rules.boss.id === "egg" && m.lure) {
     const rock = s.things.filter((t) => t.kind === "land" && t.skin === LAND_BIG).sort((a, c) => Math.abs(a.pos[0] - r.pos[0]) - Math.abs(c.pos[0] - r.pos[0]))[0];

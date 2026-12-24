@@ -6,6 +6,7 @@
  */
 import { Group, HalfFloatType, Vector3, WebGLRenderTarget, type Camera, type Mesh, type Scene, type WebGLRenderer } from "three";
 import type { Fire, FxApi, Jet, Opening, Shot, Tier, V3 } from "../../contract.ts";
+import { breathUniforms } from "../globe/breath.ts";
 import { look } from "../shade.ts";
 import { Blobs } from "./blobs.ts";
 import { Decals } from "./decals.ts";
@@ -241,6 +242,8 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
     update(dt) {
       emit.now += dt; fxLook.uNow.value = emit.now; camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld);
       flames.begin(); decals.begin(); held.begin(); blobs.begin();
+      // Only the animal that sleeps outside breathes, and its smoke comes out of its nose. Other planets leave the old value in uBreath.
+      const breathes = nostrils && !lidded && look.uGlobe.value > 0.5; fires.air(breathes ? breathUniforms.uBreath.value : 0, breathes ? nostrils![0] : null);
       fires.update(dt); water.update(jetNow, dt); ribbon.build(emit.now, eye);
       throwFire(dt); burnEngine(dt); smokeColumn(dt); flyShots(dt); moreAir(dt);
       if (ribbon.flying && water.pressure > 0.2 && jetNow) { const f = jetNow.from, h = held.start(CELL.glow, f[0], f[1], f[2]); h.size = 0.55 * water.pressure; h.glow = 0.7; h.r = 0.8; h.g = 1.15; h.b = 1.4; h.opacity = 0.7; held.add(emit.now); }

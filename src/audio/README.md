@@ -55,14 +55,12 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 |---|---|
 | ice | A geyser rumbles for a second before it jumps. Ice hisses under flame, cracks at each fifth, then breaks. |
 | letters | They call "B, O, S, S" from left to right, and the tune is mixed up when they change places. The sign rises, a **glint** says that the side is chosen (1.5 s or more before a blade that can hurt), then the slash. Wet eyes squeak higher until they shut. The letter that can be cut calls its own note. |
-| red (prepared) | The planet snores with `state.breath`. A snort and chimes mark each breath in, which is the time for water. |
-| unicorn (prepared) | A deep breath and three rising lamps before each wheel of fire. The fake only giggles. The lamp whistles higher while water hits it. The wings shake for 0.95 s before she leaves. |
+| red | The planet snores with `state.breath`, and that is its clock. While something burns, two notes climb 0.4 s before each breath in, and the third note and a snort are the turn itself. The flames are low 0.3 s later. Music, wind and water step back for this count. The mouth opens with a yawn, and the animal stops snoring when the party wakes it up. |
+| unicorn | A deep breath and three rising lamps before each wheel of fire. The fake only giggles. The lamp whistles higher while water hits it. The wings shake for 0.95 s before she leaves. |
 | hose (prepared) | Ticks look for the rocket, then **one clear tone climbs for 1.2 s** while the line stands still, then the beam. A golden ring and "oh-oh" when the beam comes back. |
 | teeth (prepared) | A breath in while the spring winds up, three hard clicks when the place is sure, then the bite. Happy panting while they hang open. |
 
 `bosses/letters.ts` keeps a copy of two rules, because an import of the rules would run in a circle. A test compares them.
-
-**Red and the unicorn are not in the game yet.** To open them, add `red` to `PLACES` and `unicorn` to `BOSSES` in `index.ts`.
 
 **Green, orange, the hose and the teeth have music and act sounds only.** The files export everything but the layout and the sounds of the place (`live`). `lab/acts.ts` plays the acts with the times of the cast until the rules exist. The comments in `bosses/hose.ts` and `bosses/teeth.ts` say which events they expect.
 
@@ -89,6 +87,7 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
 - `node --test tests/audio-places.test.ts` plays whole levels of ice and red, and checks that warnings come early enough.
 - `node --test tests/audio-later.test.ts` checks the hose and the teeth, and that every planet and boss sounds different in its first three seconds.
+- `lab.breath()` measures how far the count and the breath in stand over everything else on red.
 - `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them.
 - In the console of `sound.html`: `await lab.files()`, `lab.moments()`, `lab.tunes()`, `lab.session()`, `lab.cues()`, `lab.feels()`, `lab.cost()`.
 - `lab.cost()` gives the worst frame of several runs. One run alone says more about the computer than about the game. `lab/drawn.ts` stands in for the picture there.
@@ -115,7 +114,7 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 |---|---|---|
 | game, music, egg | 496 / 498 | first play of pink |
 | ice, letters | 131 / 139 | when ice starts |
-| red, unicorn | 148 / 158 | when red starts, once it is open |
+| red, unicorn | 150 / 160 | when red starts |
 | green, hose | 127 / 136 | later |
 | orange, teeth | 114 / 121 | later |
 

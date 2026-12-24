@@ -46,7 +46,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
 
 - `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
-- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet` or `horn`. A rule sets it only until the trick has worked.
+- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend` or `nozzle`. A rule sets it only until the trick has worked.
 - `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow. Flame on a fire makes the water button glow.
 
 **Water always works.** Whoever holds the button near a fire puts it out:
@@ -57,7 +57,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - No fire waits out the water. Before a leap it only shrinks a little slower.
 - `tests/hold-water.test.ts` holds the button near every fire of every planet, from all sides.
 
-**Flame always works on the ice that has to open.** While `state.tip` is `melt` or `flood`, a held flame button takes the rocket there and melts it:
+**Flame always works on the ice that has to open.** While `state.tip` is `melt` or `flood`, a held flame button takes the rocket there and melts it. The ribbon (`ribbon`, flame) and the paper (`paper`, water) of the giant present work in the same way:
 
 - It works from every place, also when the thin place is over the horizon. Flame never means a fire in that time.
 - `tip` and `wants` name flame then, and `hint` names no other tool. In the cave the picture rests while water runs, and 3 s after it.
@@ -66,6 +66,12 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 **An open boss can always be hit.** Who has no thing that works finds one beside the rocket, and takes it with a short stay (`serve` in `phases/boss.ts`). In pink this begins with the second time.
 
 `PlaceRules.gentle` makes a place easier: hearts, tank, longer signs and openings, slower heat. The first two planets have it.
+
+## The green planet
+
+- **Ribbons:** a fire with the way `fuse` runs along its ribbon and leaves a small flame at every bow. Water on it, or before it, stops it. `state.ribbons` says how far it is. A house is safe until the ribbon is burnt.
+- **The present** (`present.ts`): three layers, and the right tool opens each at once. Most other tools work slowly. The first tap or button press from anywhere brings the rocket to the working place. Who has no star or wheel finds one there.
+- **The hose** (`bosses/hose.ts`): a glass ball in the thin line sends the beam back, and then water into the nozzle counts. Water while it aims washes the ball away: so holding the button never wins.
 
 ## Add a place
 

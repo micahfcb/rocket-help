@@ -10,7 +10,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"
 
 # name: (width for the tablet, quality, kind, width for sharp screens or 0, its quality). "part" gets a soft shade, "glass" and "light" keep only their light.
 FILES = {
-    **{f"button-{n}": (300, 76, "part", 640, 74) for n in ("play", "next", "check", "again")},
+    **{f"button-{n}": (280, 70, "part", 640, 74) for n in ("play", "next", "check", "again")},
     **{f"button-{n}": (150, 78, "part", 310, 76) for n in ("rocket", "map", "settings", "back", "left", "right", "redo")},
     "button-pause": (96, 80, "part", 190, 78),
     "button-done": (60, 80, "part", 120, 80), **{f"tool-{n}": (130, 78, "part", 250, 76) for n in ("wheel", "star", "ornament", "land")}, "kid": (110, 78, "face", 210, 76),
@@ -22,22 +22,22 @@ FILES = {
     "heart-boss": (84, 80, "part", 160, 78), "heart-big": (300, 66, "plain", 560, 66), "gold": (80, 78, "thing", 150, 78),
     "gauge": (150, 80, "part", 294, 78), "gauge-fire": (120, 50, "light"),
     "plate": (360, 80, "part"), "strip": (330, 80, "part"),
-    "port": (420, 66, "part", 900, 62), "switch-on": (150, 80, "part", 300, 76), "switch-off": (150, 80, "part", 300, 76),
+    "port": (420, 60, "part", 900, 62), "switch-on": (150, 80, "part", 300, 76), "switch-off": (150, 80, "part", 300, 76),
     **{f"rocket{i}": (300, 74, "plain", 420, 74) for i in range(1, 6)},
     **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house", "red-house")},
     "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
     **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
     **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose", "teeth")},
     "glove": (130, 78, "part", 256, 76), "pointer": (156, 74, "part", 310, 72),
-    "nebula": (760, 74, "plain"), "stars": (512, 60, "plain"), "sun": (400, 58, "plain", 640, 60),
-    "caustic": (128, 46, "plain"),
-    "flame-strip": (720, 60, "plain", 1300, 56),
+    "nebula": (640, 62, "plain"), "stars": (512, 42, "plain"), "sun": (400, 58, "plain", 640, 60),
+    "caustic": (128, 30, "plain"),
+    "flame-strip": (720, 52, "plain", 1300, 56),
     **{f"try-{n}": (240, 62, "round", 480, 56) for n in ("spray", "spray-low", "lake", "bonk", "throw")}, **{f"do-{n}": (240, 62, "round", 480, 56) for n in ("climb", "cave", "give")},
     # The same steps on the ice planet.
     **{f"ice-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-eyes", "try-cut", "do-climb", "do-chunk", "do-melt", "do-cave", "do-flood", "do-wash", "do-wash-low", "do-give")},
     # And on the red one.
     **{f"red-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-meet", "try-horn", "do-climb", "do-puff", "do-breath", "do-breath-low", "do-cave", "do-gate", "do-wash", "do-wash-low", "do-calm", "do-calm-low", "do-give")},
-    "title": (800, 72, "part", 1600, 66), "title-fire": (330, 40, "light"),
+    "title": (800, 66, "part", 1600, 66), "title-fire": (300, 34, "light"),
 }
 
 
@@ -82,7 +82,7 @@ def thing(im):
 
 
 def planet_spec(name):
-    return (250, 56, "plain", 560, 60) if name.endswith("dark") else (380, 62, "plain", 820, 56)
+    return (250, 56, "plain", 560, 60) if name.endswith("dark") else (370, 54, "plain", 820, 56)
 
 
 def off(im):

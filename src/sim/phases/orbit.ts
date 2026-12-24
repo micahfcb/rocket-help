@@ -3,7 +3,7 @@ import type { Input, V3 } from "../../contract.ts";
 import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { REACH, burnRadius } from "../tuning.ts";
 import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fly.ts";
-import { byHand, fireAt, iceFor, stopBefore } from "../goal.ts";
+import { byHand, fireAt, toOpen, stopBefore } from "../goal.ts";
 import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import type { Ground } from "../spray.ts";
@@ -30,6 +30,8 @@ export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number)
     flyToward(o.f, o.dir, left < 0 ? o.f.nose : tangent(dir, o.dir), left, spec, STEP);
   } else fly(o.f, input, o.dir, spec, STEP);
   o.f.vel = keepOff(w, o.f.vel, (p) => { const dir = norm(p); return { d: along(o.dir, dir), way: tangent(dir, o.dir) }; }, o.dir);
+  const shut = w.s.phase === "planet" ? w.rules.hiding.wall?.(w) : null;
+  if (shut && !leaves(o, shut)) o.f.vel = slide(o.f.vel, along(o.dir, shut.dir), tangent(shut.dir, o.dir), shut.r, o.dir);
   const v = len(o.f.vel);
   if (v > 1e-4) o.dir = norm(rotate(o.dir, norm(cross(o.dir, o.f.vel)), (v * STEP) / (GLOBE_R + HOVER)));
   carry(o.f, o.dir);
@@ -40,11 +42,12 @@ export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number)
 const MOUTH_R = 4;
 /** Where the player wants to go: under the finger, or to the tapped goal. */
 export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null {
-  const ice = iceFor(w, input);
-  if (ice && (!byHand(input) || (input.at && fireAt(w.s, input.at)))) return { pos: ice, stop: REACH - 0.3 };
+  const ice = toOpen(w, input);
+  if (ice && (!byHand(input) || (input.at && fireAt(w.s, input.at)))) { const gate = w.rules.hiding.wall?.(w) && w.rules.def.opening.gate; return gate ? { pos: scale(gate, GLOBE_R), stop: 0 } : { pos: ice, stop: REACH - 0.3 }; }
   const g = w.s.goal, gate = w.rules.def.opening.gate, way = w.s.opening;
   // The way in through a mouth, held or tapped: the rocket waits before it, and does not fly over the head.
-  if (gate && way && w.s.phase === "planet" && (input.at ? dist(input.at, way.pos) < MOUTH_R : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };
+  const shut = w.rules.hiding.wall?.(w), waits = shut || w.rules.def.opening.kind === "mouth";
+  if (gate && way && waits && w.s.phase === "planet" && (input.at ? (shut ? along(norm(input.at), shut.dir) < shut.r : dist(input.at, way.pos) < MOUTH_R) : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };
   if (input.at) { const f = fireAt(w.s, input.at); return f ? { pos: f.pos, stop: REACH - 0.3 } : { pos: input.at, stop: 0 }; }
   return g && !byHand(input) ? { pos: g.pos, stop: stopBefore(w, g) } : null;
 }
@@ -52,12 +55,18 @@ export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null 
 export function keepOff(w: World, vel: V3, see: (p: V3) => { d: number; way: V3 }, up: V3): V3 {
   for (const f of w.s.fires) {
     if (f.size === 0 || w.burns.get(f.id)?.air) continue;
-    const { d, way } = see(f.pos), wall = burnRadius(f.size) + 1.1, into = vel[0] * way[0] + vel[1] * way[1] + vel[2] * way[2];
-    if (d > wall + 0.6 || into <= -1) continue;
-    const side = cross(way, up), turnTo = Math.sign(vel[0] * side[0] + vel[1] * side[1] + vel[2] * side[2]) || 1;
-    vel = add(add(vel, way, -into - Math.max(0, wall - d) * 4), side, turnTo * Math.max(0, into) * 0.7);
+    const { d, way } = see(f.pos);
+    vel = slide(vel, d, way, burnRadius(f.size) + 1.1, up);
   }
   return vel;
+}
+/** Flies away from the closed present: nothing holds it. */
+const leaves = (o: Orbit, shut: { dir: V3; r: number }) => { const way = tangent(shut.dir, o.dir), v = o.f.vel; return along(o.dir, shut.dir) >= shut.r - 0.2 && v[0] * way[0] + v[1] * way[1] + v[2] * way[2] <= 0; };
+function slide(vel: V3, d: number, way: V3, wall: number, up: V3): V3 {
+  const into = vel[0] * way[0] + vel[1] * way[1] + vel[2] * way[2];
+  if (d > wall + 0.6 || into <= -1) return vel;
+  const side = cross(way, up), turnTo = Math.sign(vel[0] * side[0] + vel[1] * side[1] + vel[2] * side[2]) || 1;
+  return add(add(vel, way, -into - Math.max(0, wall - d) * 4), side, turnTo * Math.max(0, into) * 0.7);
 }
 /** Writes the flight into the state. */
 export function showOrbit(w: World, o: Orbit) {

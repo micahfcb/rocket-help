@@ -36,6 +36,8 @@ export type BossRules = {
   signActs: string[];
   /** Water counts in the opening, and not a found thing. */
   water?: boolean;
+  /** The found thing turns its attack back, and that opens it (`state.tip` "bend"). Water counts after that. */
+  bends?: boolean;
   /** Openings without the needed thing in which nothing comes yet. Without it: it always comes at once. */
   serve?: number;
 };

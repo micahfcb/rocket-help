@@ -3,8 +3,8 @@ import type { Fire, Input, V3 } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { endLeap } from "./fires.ts";
 import { SPLASH_R, deep, feltBreath, waterPower } from "./breath.ts";
-import { byHand, fireAt, iceFor } from "./goal.ts";
-import { clamp, clamp01, dist, ease, mix, toward, turn } from "./math.ts";
+import { byHand, fireAt, toOpen } from "./goal.ts";
+import { clamp, clamp01, dist, ease, mix, scale, toward, turn } from "./math.ts";
 import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, LOOK_R, LOOK_SIDE, SEE_R, SEE_SIDE, PULL_ALONG, PULL_SIDE, REACH, SPRAY_PER_SIZE, rootRadius } from "./tuning.ts";
 import { pump, type World } from "./world.ts";
 
@@ -14,7 +14,7 @@ export type Seen = { d: number; b: number };
 export type Ground = { see(p: V3): Seen; at(d: number, b: number): { pos: V3; normal: V3 } };
 
 /** Something else that flame works on: thin ice, a frozen waterfall. The light pull helps there too. */
-export type Spot = { pos: V3; r: number };
+export type Spot = { pos: V3; r: number; /** Water works there too, and it stands up: the jet ends at `pos` and not on the ground. */ any?: boolean };
 /** While flame runs, the nose looks for a spot this near. */
 const SPOT_LOOK = 7;
 
@@ -32,7 +32,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   const free = !s.goal && !byHand(input), kept = !input.water ? 0 : asked > 0 ? asked : w.onFire && s.fires.some((f) => f.id === w.onFire && f.size > 0) ? w.onFire : free ? nextFire(w, ground) : 0;
   const only = free && kept > 0;
   let best: Fire | null = null, seen: Seen = { d: 0, b: 0 }, cost = Infinity;
-  const ice = iceFor(w, input);
+  const ice = toOpen(w, input);
   for (const f of ice ? [] : s.fires) {
     if (f.size === 0 || w.burns.get(f.id)?.air || (only && f.id !== kept)) continue;
     const at = ground.see(f.pos);
@@ -42,9 +42,10 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   }
   w.onFire = !input.water ? 0 : only ? kept : best?.id ?? kept;
   let onSpot = false;
-  if (spot && !input.water) {
+  const wants = s.goal?.kind === "melt" || (!!spot?.any && s.goal?.kind === "cave");
+  if (spot && (!input.water || (spot.any && (!kept || wants)))) {
     const at = ground.see(spot.pos);
-    if (at.d < far + 1.5 && Math.abs(at.b) < PULL_SIDE + 0.35 && at.d + Math.abs(at.b) * 6 - (s.goal?.kind === "melt" ? 8 : 0) < cost) { best = null; seen = at; onSpot = true; }
+    if (at.d < far + 1.5 && Math.abs(at.b) < PULL_SIDE + 0.35 && at.d + Math.abs(at.b) * 6 - (wants ? 8 : 0) < cost) { best = null; seen = at; onSpot = true; }
   }
   const pull = best || onSpot, b = pull ? clamp(seen.b, -PULL_SIDE, PULL_SIDE) : 0;
   const d = pull ? clamp(seen.d, near, far) : REACH;
@@ -86,9 +87,9 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   }
 
   // With nothing left that burns, the nose finds the thin ice by itself.
-  if (spot && !ice && (flame || s.goal?.kind === "melt" || s.tip === "melt")) { const at = ground.see(spot.pos); if (at.d < (s.goal?.kind === "melt" ? LOOK_R : Math.min(look?.d ?? SPOT_LOOK, SPOT_LOOK)) && Math.abs(at.b) < LOOK_SIDE) look = at; }
+  if (spot && !ice && (flame || wants || s.tip === "melt" || (spot.any && !look))) { const at = ground.see(spot.pos); if (at.d < (wants ? LOOK_R : Math.min(look?.d ?? SPOT_LOOK, SPOT_LOOK)) && Math.abs(at.b) < LOOK_SIDE) look = at; }
 
-  const land = ground.at(d, b), r = s.rocket;
+  const land = onSpot && spot!.any ? { pos: spot!.pos, normal: scale(s.rocket.nose, -1) } : ground.at(d, b), r = s.rocket;
   const from: V3 = [r.pos[0] + r.nose[0] * 1.1, r.pos[1] + r.nose[1] * 1.1, r.pos[2] + r.nose[2] * 1.1];
   // The landing point follows with a little weight.
   const to = s.jet.on ? mix(s.jet.to, land.pos, ease(16, STEP)) : land.pos;

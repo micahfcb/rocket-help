@@ -144,6 +144,7 @@ export type ThingKind = Found
   | "block" | "plant" // letter blocks (skin 0 to 3: B, O, S, S), and a space plant with stalks that a star cuts. `alert` 1: cut
   | "feather" // dark, and with `alert` 0 to 1 it turns white and fluffy: the clue of the red planet
   | "drop" // a ball of lake water that floats: it puts out what it touches, or washes the rocket
+  | "lamp" // green planet, climb: a small lamp with a red beam. The beam ends at `aim`. A glass ball (an ornament with skin 1) sends it back, and the lamp bursts
   | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
 
 /** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
@@ -162,6 +163,8 @@ export type Thing = {
   glow?: number;
   /** Found things while all slots are full: 0 to 1, how long the rocket has been beside it. At 1 it is swapped in. Draw it as a filling bubble. */
   hold?: number;
+  /** Kind "lamp": where its beam ends. Without it the lamp is dark. */
+  aim?: V3;
 };
 
 export type Shot = { id: number; kind: Tool | "gunk" | "laser" | "rainbow"; pos: V3; vel: V3; mine: boolean;
@@ -247,8 +250,11 @@ export type LevelState = {
   puddles?: { pos: V3; size: number }[];
   /** 0 to 1 for each of PlaceDef.geysers: how high it stands now. Over 0.5 it fills the tank of a rocket that flies through. */
   geysers?: number[];
-  /** Fires that run along a ribbon (`way.kind` "fuse"), one entry each. `fire` is the entry of PlaceDef.fires, `burnt` how many metres of the ribbon are black, counted from its start along the ground, and `front` says that it burns on right now. */
-  ribbons?: { fire: number; burnt: number; front: boolean }[];
+  /**
+   * Fires that run along a ribbon (`way.kind` "fuse"), one entry each. `fire` is the entry of PlaceDef.fires, `burnt` how many metres of the ribbon are black, counted from its start along the ground,
+   * and `front` says that it burns on right now. `cut`: water has made the ribbon wet this many metres from its start, and the fire stops there. Null: nowhere yet.
+   */
+  ribbons?: { fire: number; burnt: number; front: boolean; cut: number | null }[];
   /** The frozen waterfall of PlaceDef.inside.falls: 0 frozen, 1 melted. Then its flood is a pool. */
   falls?: number;
   /**
@@ -289,6 +295,11 @@ export type LevelState = {
     | "gate" // red planet: the rocket waits before the mouth, and slips in at the next breath
     | "meet" // winged unicorn: spray the wave of rainbow fire
     | "horn" // winged unicorn on its perch: spray the horn
+    | "ribbon" // green planet: flame on the ribbon of the present, or a star
+    | "paper" // water on the paper
+    | "box" // a wheel into the wooden box
+    | "bend" // hose: a glass ball into the thin line, shot or by standing behind the one that floats there
+    | "nozzle" // dizzy hose: water into the open nozzle
     | null;
 };
 
@@ -323,6 +334,10 @@ export type Ev =
   | { e: "thaw"; pos: V3 } | { e: "flood"; pos: V3 } | { e: "cut"; pos: V3 }
   /** The sleeping animal begins to breathe in (`into`) or out. A wave of rainbow fire was put out by water: steam, a rainbow, and spray on the wings. */
   | { e: "breath"; into: boolean } | { e: "meet"; pos: V3 }
+  /** Green planet: a layer of the present gives way (0 ribbon, 1 paper, 2 box) and falls by itself. The fire on a ribbon reaches a bow and leaves a flame. Water has cut a ribbon. */
+  | { e: "layer"; layer: number; tool: Tool; pos: V3 } | { e: "knot"; source: number; pos: V3 } | { e: "ribbonWet"; source: number; pos: V3 }
+  /** A glass ball sends a red beam back: a flash on the ball. On the climb the lamp bursts, in the fight the hose is dizzy next. */
+  | { e: "bent"; pos: V3 }
   | { e: "give"; pos: V3; left: number }
   | { e: "party" }
   | { e: "power"; power: Power }

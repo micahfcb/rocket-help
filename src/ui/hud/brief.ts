@@ -69,6 +69,7 @@ const AGAIN = 14, EVERY = 12;
 
 /** Metres to a burning lump on the climb: from here on water reaches it. */
 const RAINBOW_NEAR = 13;
+export const rainbowNear = (s: LevelState): boolean => s.phase === "climb" && s.fires.some((f) => f.rainbow && f.size > 0 && f.pos[1] > s.rocket.pos[1] && f.pos[1] < s.rocket.pos[1] + RAINBOW_NEAR);
 /** The unicorn is behind its wings for a moment already. */
 export const hides = (s: LevelState): boolean => s.boss?.act === "idle" && (s.boss.v.hide ?? 0) > .9 && s.boss.t > .8;
 
@@ -83,7 +84,7 @@ function cardFor(s: LevelState, boss: string): Card | null {
       // It hides behind its wings, as long as water runs.
       if (fight.calm && s.boss) return hides(s) ? fight.calm : s.tip === "meet" || (s.boss.stage === 0 && !s.boss.v.wet) ? fight.first : null;
       return (s.boss?.stage ?? 0) > 0 && fight.more ? (s.tip === "eyes" ? fight.more : null) : fight.first;
-    case "climb": return s.tip === "melt" ? CARDS.chunk : s.fires.some((f) => f.rainbow && f.size > 0 && f.pos[1] > s.rocket.pos[1] && f.pos[1] < s.rocket.pos[1] + RAINBOW_NEAR) ? CARDS.puff : CARDS.climb;
+    case "climb": return s.tip === "melt" ? CARDS.chunk : rainbowNear(s) ? CARDS.puff : CARDS.climb;
     case "cave":
       if (s.phase === "inside") return s.tip === "flood" ? CARDS.flood : s.falls === 1 ? CARDS.wash : CARDS.inside;
       return s.tip === "melt" ? CARDS.melt : s.tip === "gate" ? CARDS.gate : s.opening?.glow ? CARDS.hole : s.breath !== undefined ? CARDS.mouth : CARDS.cave;

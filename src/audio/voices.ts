@@ -133,6 +133,8 @@ export class Voices {
     this.list.push(voice);
     return voice;
   }
+  /** Everything in a group steps back for a moment, so that something else is heard. */
+  duck(group: Group, db: number, seconds: number) { this.mixer.duck(group, db, seconds); }
   /** Ends one sound early, softly. */
   stop(v: Voice | null, seconds = 0.08) { if (v && v.end > this.ctx.currentTime) this.cutOff(v, this.ctx.currentTime, seconds); }
 

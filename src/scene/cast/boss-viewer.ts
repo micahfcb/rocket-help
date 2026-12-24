@@ -1,8 +1,8 @@
 /** The workshop light for the bosses of the later planets. Only for development. Each boss has its own small viewer file that says what to play. */
-import { CircleGeometry, Color, ConeGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3 } from "three";
+import { CircleGeometry, Color, ConeGeometry, Mesh, type Object3D, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3 } from "three";
 import type { BossId, BossState, Tier, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
-import { MOODS, applyMood } from "../moods.ts";
+import { MOODS, applyMood, type Mood } from "../moods.ts";
 import { createPicture } from "../picture.ts";
 import { finish, look, setEnv, setShadeDetail } from "../shade.ts";
 import { createSpace } from "../space.ts";
@@ -17,14 +17,15 @@ export type Setup = {
   id: string; load(tier: Tier, from?: string): Promise<void>; create(): BossActor; uniforms: { uFace: { value: Color } }; stand: V3; fields: Fields; len: Record<string, number>; before: Record<string, string>; play: Beat[]; middle?: V3;
   /** What the rules would do: moves the boss and its numbers. `live` is false for the act before the one in the picture. */
   rules(s: BossState, rocket: V3, time: number): void; /** Hidden in black pictures. */ magic: string;
+  /** Another light than the usual one for a fight, the two colors that metal mirrors (ground, light), and things that stand there instead of the open sky. */ mood?: Mood; env?: [string, string]; stage?(): Object3D[];
 };
 
 export async function bossViewer(o: Setup): Promise<void> {
   const query = new URLSearchParams(location.search), tier = (query.get("tier") ?? "high") as Tier, label = document.getElementById("t")!; setShadeDetail(tier === "low");
   const pic = createPicture(document.querySelector("canvas")!, tier), space = createSpace(tier), scene = new Scene(), camera = new PerspectiveCamera(26, 1.6, 0.1, 400), calls = { n: 0, tris: 0 }, FACE = o.uniforms.uFace.value.clone();
-  space.bake(pic.renderer); scene.add(space.group); space.turn(0.2, 2.2, 0); const ship = new Mesh(new ConeGeometry(0.55, 1.9, 12), finish(new MeshLambertMaterial({ color: "#e8ecf4" }))); scene.add(ship);
+  space.bake(pic.renderer); scene.add(space.group); const stage = o.stage?.() ?? []; if (stage.length) scene.add(...stage); space.turn(0.2, 2.2, 0); const ship = new Mesh(new ConeGeometry(0.55, 1.9, 12), finish(new MeshLambertMaterial({ color: "#e8ecf4" }))); scene.add(ship);
   const white = new Mesh(new CircleGeometry(300, 24), new MeshBasicMaterial({ color: "#cfd4dd", depthWrite: false })); white.renderOrder = -9;
-  const light = (on: boolean) => { const m = MOODS.boss; pic.glow = applyMood(m, m, 0, space.uniforms, null); o.uniforms.uFace.value.copy(FACE); setEnv(space.makeEnv(pic.renderer, new Color("#3a1a3a"), new Color("#ff7a5a")).texture); if (!on) { for (const c of [look.uSky, look.uSunColor, look.uBounce, look.uRimColor, o.uniforms.uFace]) c.value.setScalar(0); setEnv(null); } };
+  const light = (on: boolean) => { const m = o.mood ?? MOODS.boss, sky = o.env ?? ["#3a1a3a", "#ff7a5a"]; pic.glow = applyMood(m, m, 0, space.uniforms, null); o.uniforms.uFace.value.copy(FACE); setEnv(space.makeEnv(pic.renderer, new Color(sky[0]), new Color(sky[1])).texture); if (!on) { for (const c of [look.uSky, look.uSunColor, look.uBounce, look.uRimColor, o.uniforms.uFace]) c.value.setScalar(0); setEnv(null); } };
   /** The same view as the boss fight in src/scene/camera.ts. `shift` makes room for the buttons. */
   const gameEye = (r: V3, aspect: number, shift = 0) => {
     const t = Math.tan((13 * Math.PI) / 180), back = Math.min(48, Math.max(12.5 / (t * aspect), 7.2 / t)); camera.fov = 26; camera.aspect = aspect; camera.position.set(r[0] * 0.125, r[1] * 0.2 + 3.4, back); camera.lookAt(r[0] * 0.125, r[1] * 0.16 + 0.5, -7);
@@ -43,14 +44,14 @@ export async function bossViewer(o: Setup): Promise<void> {
   };
   const wait = (blob: Blob): Promise<string> => new Promise((done) => { const r = new FileReader(); r.onload = () => done((r.result as string).split(",")[1]); r.readAsDataURL(blob); });
   const paper = (n: number, l: Look) => {
-    const [w, h] = l.size ?? [640, 400], cols = l.cols ?? Math.min(4, n), out = new OffscreenCanvas(w * cols, h * Math.ceil(n / cols)), g = out.getContext("2d")!, dark = l.look === "shadow"; pic.resize(w, h, 1); light(!dark); look.uGlobe.value = 0; look.uParty.value.w = 0; if (dark) scene.add(white); space.group.visible = !dark;
+    const [w, h] = l.size ?? [640, 400], cols = l.cols ?? Math.min(4, n), out = new OffscreenCanvas(w * cols, h * Math.ceil(n / cols)), g = out.getContext("2d")!, dark = l.look === "shadow"; pic.resize(w, h, 1); light(!dark); look.uGlobe.value = 0; look.uParty.value.w = 0; if (dark) scene.add(white); space.group.visible = !dark; for (const x of stage) x.visible = !dark;
     return {
       draw(i: number, star: BossActor, view: View, r: V3, s: BossState) {
         eyeOf(view, r, w / h, s); ship.visible = !dark && typeof view === "string"; if (dark) { white.position.copy(camera.position).add(new Vector3(0, 0, -120).applyQuaternion(camera.quaternion)); white.quaternion.copy(camera.quaternion); star.root.traverse((x) => { if (x.name === o.magic) x.visible = false; }); }
         pic.draw(scene, camera); pic.draw(scene, camera); calls.n = pic.renderer.info.render.calls; calls.tris = pic.renderer.info.render.triangles; const x = (i % cols) * w, y = Math.floor(i / cols) * h; g.drawImage(pic.renderer.domElement, x, y, w, h);
         if (dark) { const d = g.getImageData(x, y, w, h); for (let k = 0; k < d.data.length; k += 4) { const on = d.data[k] + d.data[k + 1] + d.data[k + 2] < 420; d.data[k] = d.data[k + 1] = d.data[k + 2] = on ? 12 : 214; } g.putImageData(d, x, y); }
       },
-      done() { scene.remove(white); space.group.visible = true; label.textContent = `${calls.n} calls, ${calls.tris} triangles`; return out.convertToBlob({ type: "image/jpeg", quality: 0.92 }).then(wait); },
+      done() { scene.remove(white); space.group.visible = true; for (const x of stage) x.visible = true; label.textContent = `${calls.n} calls, ${calls.tris} triangles`; return out.convertToBlob({ type: "image/jpeg", quality: 0.92 }).then(wait); },
     };
   };
   const sheet = async (l: Look & { cells: Cell[] }) => { const p = paper(l.cells.length, l); for (const [i, c] of l.cells.entries()) { const star = o.create(); star.setCalm(!!l.calm); scene.add(star.root); const s = run(star, c); p.draw(i, star, c.view ?? "game", c.rocket ?? [2.5, -1, 0], s); star.dispose(); } return p.done(); };

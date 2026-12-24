@@ -19,6 +19,7 @@ export function targetsOf(s: LevelState): Target[] {
   if (s.phase === "planet") {
     if (s.opening) out.push({ kind: def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
     for (const l of def.lakes) if (!l.frozen) out.push({ kind: "lake", pos: surfacePoint(def, l.dir) });
+    for (const t of s.things) if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     def.geysers?.forEach((g, i) => out.push({ kind: "geyser", pos: surfacePoint(def, g.dir), id: i }));
   } else if (s.phase === "presents") {
     for (const t of s.things) if (t.kind === "present") out.push({ kind: "present", pos: t.pos, id: t.id });

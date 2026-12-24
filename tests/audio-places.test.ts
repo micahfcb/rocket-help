@@ -84,7 +84,23 @@ test("red: the snore follows the breath, and each turn has a mark", () => {
     }
     const turns = r.at("breath").filter((e) => e.e.e === "breath" && e.e.into && (e.phase === "planet" || e.phase === "inside"));
     assert.ok(turns.length > 3); for (const e of turns) assert.ok(nearest(r.of("snort"), e.t) < 0.02, `turn at ${e.t}`);
+    // A count of two notes comes before the flames duck, so that the ear is earlier than the eye.
+    const notes = r.of("mallet.72").filter((h) => h.group === "boss"), burns = turns.filter((e) => e.phase === "planet" && nearest(notes, e.t) < 0.02);
+    assert.ok(burns.length > 0, "no count at all");
+    const early = burns.map((e) => e.t - Math.max(...notes.filter((h) => h.t < e.t - 0.1).map((h) => h.t)));
+    assert.ok(early.filter((x) => x > 0.25 && x < 0.65).length >= burns.length * 0.8, `counts ${early.map((x) => x.toFixed(2))}`);
   }
+});
+test("red: rainbow lumps puff, the mouth opens with a yawn, one sneeze, and the snore ends when it wakes up", () => {
+  let lumps = 0;
+  for (const r of redRuns()) {
+    for (const e of r.at("fireOut")) if (e.phase === "climb") { lumps++; assert.ok(nearest(r.of("rainbowPuff"), e.t) < 0.02, `lump at ${e.t}`); }
+    assert.ok(r.of("yawn").length >= 2, "the mouth, and waking up"); assert.equal(r.of("yawn").filter((h) => h.group === "reward").length, 1);
+    assert.equal(r.of("sneeze").length, 1);
+    const woke = r.of("yawn").find((h) => h.group === "reward")!.t; for (const [i, x] of r.rows.entries()) if (x.t > woke) assert.ok(!r.beds[i].snoreIn && !r.beds[i].snoreOut);
+    for (const t of starts(r, (x) => x.v.hide > 0.1)) assert.ok(nearest(r.of("wingsClose"), t) < 0.02);
+  }
+  assert.ok(lumps > 0);
 });
 test("unicorn: wheels burn until they are here or out, steam puffs, and the wings warn before they shake", () => {
   let blows = 0, meets = 0, perches = 0;

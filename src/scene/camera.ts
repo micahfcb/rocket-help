@@ -65,7 +65,7 @@ export function createEye(): Eye {
   const q3 = new Vector3(), lead = new Vector3(), before = new Vector3(), speed = new Vector3();
   let phase: Phase | null = null, space: SpaceName = "climb", blend = 0, push = 0, shake = 0, wide = 0, fresh = true, clock = 0, buttons = 1, shift = 0, home: { of: PlaceDef; up: Vector3; way: Vector3; head: Vector3 | null } | null = null;
 
-  const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let follows = false, hand = 1, entered = -1, aside = 0, closer = 0;
+  const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let follows = false, hand = 1, entered = -1, aside = 0, closer = 0, risen = 0;
   /** The place and the way that the eye believes in: behind those of the rocket by a small time. */
   const follow = (dt: number) => {
     u.copy(p).normalize();
@@ -92,6 +92,12 @@ export function createEye(): Eye {
       want.eye.copy(p).addScaledVector(v, -g.back * more).addScaledVector(u, g.high * more).addScaledVector(s, g.side * 0.5 * hand);
       want.at.copy(p).addScaledVector(v, g.ahead).addScaledVector(u, -g.drop).addScaledVector(s, g.side * hand);
       want.up.copy(u); want.fov = g.fov;
+      if (place.opening.kind === "present") {
+        // The box falls open like a flower. From above its shape and the round gate in the middle can be seen.
+        u0.set(...place.opening.dir).normalize(); const to = st.phase === "planet" ? MathUtils.smoothstep(st.opening?.layers?.[2] ?? 0, 0.15, 0.6) * (1 - MathUtils.smoothstep(u.angleTo(u0), 1.05, 1.5)) : 0;
+        risen += (to - risen) * (dt ? 1 - Math.exp(-2.2 * dt) : 1);
+        if (risen > 0.001) { want.eye.addScaledVector(u, 6.5 * risen).addScaledVector(v, -1.5 * risen); want.at.lerp(u0.multiplyScalar(GLOBE_R + 0.6), 0.6 * risen); }
+      }
       if (film.t < FILM.go + FILM.rest + FILM.back) {
         film.t += dt; if (st.phase !== "planet") film.t = 99; else if (st.goal && st.goal.kind !== "cave" && st.goal.kind !== "melt" && film.t < FILM.go + FILM.rest) film.t = Math.max(FILM.go + FILM.rest, 0); // the player wants to go on
         const k = MathUtils.smootherstep(film.t, 0, FILM.go) * (1 - MathUtils.smootherstep(film.t, FILM.go + FILM.rest, FILM.go + FILM.rest + FILM.back)), far = u.angleTo(film.stand);
@@ -113,9 +119,9 @@ export function createEye(): Eye {
         want.eye.copy(s).addScaledVector(v, MathUtils.lerp(10.5, 3.4, k)).addScaledVector(u, MathUtils.lerp(5.2, 6.4, k)); want.at.copy(s).addScaledVector(u, MathUtils.lerp(4.4, -0.6, MathUtils.smoothstep(st.t, 0.7, 1.7))); want.up.copy(u); want.fov = MathUtils.lerp(46, 52, k);
       } else if (st.phase === "gift" || st.phase === "won") {
         // The village that was saved: it stays in the picture between the title and the buttons, and the eye sways a little around it.
-        if (home?.of !== place) home = { of: place, ...villageOf(place), head: place.sleeper ? sleeperPoint(place.sleeper, 0, 1, 2).normalize() : null };
+        if (home?.of !== place) home = { of: place, ...villageOf(place), head: place.sleeper ? sleeperPoint(place.sleeper, 0, 1, 2).normalize() : place.opening.kind === "present" ? new Vector3(...place.opening.dir).normalize() : null };
         const w = styleOf(place).win, a = w.turn - 0.12 + 0.2 * Math.sin(st.t * 0.16), c = Math.cos(a), d = Math.sin(a); u.copy(home.up); v.copy(home.way);
-        if (home.head && w.lean) { u.lerp(home.head, w.lean).normalize(); v.addScaledVector(u, -v.dot(u)).normalize(); } // the animal that woke belongs in the picture
+        if (home.head && w.lean) { u.lerp(home.head, w.lean).normalize(); v.addScaledVector(u, -v.dot(u)).normalize(); } // the animal that woke, or the present, belongs in the picture
         s.crossVectors(v, u);
         want.eye.copy(u).multiplyScalar(GLOBE_R + w.high).addScaledVector(v, -w.back * c).addScaledVector(s, w.back * d); want.at.copy(u).multiplyScalar(GLOBE_R + w.at); want.up.copy(u); want.fov = w.fov;
       }

@@ -10,6 +10,7 @@ import {
   Bone, BufferAttribute, BufferGeometry, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
   MeshLambertMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3,
 } from "three";
+import { HONEY } from "./honey.ts";
 import { ICE } from "./ice.ts";
 import { asset } from "../asset.ts";
 import { BREATH, breathUniforms } from "./globe/breath.ts";
@@ -32,6 +33,8 @@ type PackDef = {
   village?: boolean;
   /** Its cloth moves with the breath of the sleeping animal. */
   breath?: boolean;
+  /** The flag z marks honey and wax (over 0.5) and flying wings (0.3). */
+  honey?: boolean;
   /** The tint of a copy works only where the flag w is about 0.15 (painted walls, curtains), and the lamp light painted on the walls shines. */
   paint?: boolean;
   /** The flag z marks ice: a deep core that changes with the view, see `ICE`. */
@@ -82,13 +85,17 @@ export const PACKS: Record<string, PackDef> = {
       "bay", "curtainL", "curtainR", "burnedL", "burnedR", "cat", "bather", "baker", "stall", "stallfar", "lamppost", "lamppostfar", "washline", "washlinefar", "apple", "landbite"],
     look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true,
   },
+  honey: {
+    names: ["hive0", "combhill", "lid", "lidhot", "lidopen", "drip", "driphot", "bee", "beefly", "lampflower0", "cellfloor0", "dewdrop"],
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.8, 2.8], village: true, honey: true,
+  },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
   attic: {
     names: ["storey0", "storey1", "atticbay", "atticfloor", "atticwall", "horse", "bear", "blocks", "toydrum", "spintop", "chest", "hanglamp"],
     look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true,
   },
   /** Inside the giant present. It loads instead of `green`. `jackbox` has the bones lid, crank, spring and head. */
-  workshop: { names: ["dollhouse", "jackbox", "boxstack", "toyspring", "papertree", "clockwheel"], look: { rim: 0.35, snow: 0 }, glow: [1.6, 2.2], village: true, swaps: "asleep" },
+  workshop: { names: ["dollhouse", "jackbox", "boxstack", "toyspring", "papertree", "clockwheel"], look: { rim: 0.35, snow: 0 }, glow: [1.6, 2.2], village: true, light: true, swaps: "asleep" },
   /** The animal that lies around the red planet. Use `createSleeper` in cast/sleeper.ts: the pack is sculpted lying straight. */
   sleeper: { names: ["sleeper"], look: { rim: 0.35, snow: 0 }, glow: [1.8, 2.6] },
   cast: { names: ["kid0", "kid1", "monster"], look: { rim: 0.5 }, glow: [2, 2] },
@@ -323,7 +330,7 @@ function makeMaterial(pack: string, more?: Change): Material {
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -337,6 +344,7 @@ function makeMaterial(pack: string, more?: Change): Material {
             diffuseColor.rgb *= 1. - .75 * lamp;`);
         if (def.village) livingVillage(s, !!def.breath);
         if (def.paint) painted(s);
+        if (def.honey) honeyed(s);
         if (def.ice) deepIce(s);
         more?.change(s);
       },
@@ -389,6 +397,38 @@ function painted(s: Parameters<Change["change"]>[0]): void {
         diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, paint);
       #endif`)
     .replace("diffuseColor.rgb *= 1. - .75 * lamp;", "diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += vec3(1., .40, .09) * (spill * .30 * mix(uGlow.x, uGlow.y, vParty));");
+}
+
+/** Honey and wax: light goes in and comes out again. The paint says how deep. Wings beat, and strings of honey run. */
+function honeyed(s: Parameters<Change["change"]>[0]): void {
+  s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `
+    if (aFlag.z > .15 && aFlag.z < .45) {
+      float beat = modelMatrix[3].x * 3.;
+      #ifdef USE_INSTANCING
+        beat += instanceMatrix[3].x * 3. + instanceMatrix[3].z * 5.;
+      #endif
+      transformed.y += .42 * max(abs(transformed.x) - .17, 0.) * sin(uTime * 34. + beat);
+    }
+    // A string of honey swells where more of it runs down. Hot honey (it has a glow) runs four times as fast.
+    if (aFlag.z > .5 && aFlag.w > .75) transformed.xz *= 1. + .34 * smoothstep(.2, 1., sin(transformed.y * 7. + uTime * (aFlag.y > .1 ? 7. : 1.6)));
+    #include <project_vertex>`);
+  s.fragmentShader = s.fragmentShader
+    .replace("varying vec4 vFlag; uniform vec2 uGlow;\nvoid main() {", `varying vec4 vFlag; uniform vec2 uGlow;\n${HONEY}\nvoid main() {`)
+    .replace("float lamp = vFlag.y;", "float amber = step(.5, vFlag.z), warm = vFlag.y * amber, lamp = vFlag.y * (1. - amber);")
+    .replace("directLight.direction = normalize(", `
+      if (amber > .5) {
+        vec3 toEye = normalize(vViewPosition), wV = transformNormalByInverseViewMatrix(toEye, viewMatrix), along = toEye * tbn, paint = diffuseColor.rgb;
+        float clear = smoothstep(.62, .86, tex.a);
+        reflectedLight.directDiffuse += honeyLight(paint, clear, wN, wV, vSun, vSunC, wUp, vParty, vMapUv * 16., along.xy / (max(along.z, 0.) + .35), length(vViewPosition));
+        // Fire behind it: only thin places and cracks let it out.
+        totalEmissiveRadiance += warm * mix(uGlow.x, uGlow.y, vParty) * (paint * paint * vec3(1.7, 1.25, .8) + paint * vec3(.10, .03, .0));
+        material.diffuseColor = paint * mix(.62, .14, clear);
+        #ifdef STANDARD
+          material.diffuseContribution = material.diffuseColor; material.specularColor = material.specularColorBlended = vec3(mix(.03, .055, clear));
+        #endif
+        reflectedLight.directDiffuse += honeyShine(wN, wV, wUp, vSun, vSunC, vParty, clear);
+      }
+      directLight.direction = normalize(`);
 }
 
 function deepIce(s: Parameters<Change["change"]>[0]): void {

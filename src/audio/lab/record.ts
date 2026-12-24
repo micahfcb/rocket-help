@@ -24,13 +24,18 @@ export type Take = {
 export type Drive = (d: Director, t: number) => void;
 
 /** Runs a scene through the same code as the game, faster than time. */
-export async function record(scene: Scene | null, seconds: number, drive?: Drive, drawn = true, id: PlaceId = scene?.state.setup.place ?? "pink"): Promise<Take> {
+export async function record(scene: Scene | null, seconds: number, drive?: Drive, drawn = true, id: PlaceId = scene?.state.setup.place ?? "pink", /** Sounds of the group "boss" that stay out. */ mute: string[] = []): Promise<Take> {
   const picture = drawn ? new Drawn() : null;
   const rate = 48000, ctx = new OfflineAudioContext(4, Math.ceil(seconds * rate), rate), out = ctx.createChannelMerger(4);
   out.connect(ctx.destination);
   const mono = (n: number) => { const g = ctx.createGain(); g.channelCount = 1; g.channelCountMode = "explicit"; g.connect(out, 0, n); return g; };
   const d = new Director(ctx, mono(0));
   for (const b of await allBanks(id)) d.voices.add(b);
+  if (mute.length) {
+    const { play, bed } = d.voices;
+    d.voices.play = (n, p) => (mute.includes(n) && p.group === "boss" ? null : play.call(d.voices, n, p));
+    d.voices.bed = (n, g, k, r, c, key = n) => bed.call(d.voices, n, g, mute.includes(key) && g === "boss" ? 0 : k, r, c, key);
+  }
   d.place = setOf(id).place; d.boss = setOf(id).boss;
   const rest = mono(3);
   for (const [g, n] of Object.entries(d.mixer.out)) n.connect(g === "music" ? mono(1) : g === "danger" ? mono(2) : rest);

@@ -34,6 +34,14 @@ export const red: Recipe[] = [
     },
   },
   {
+    // The mouth opens: wet lips part, and warm air comes up out of a deep throat. Slower, it is the yawn of somebody who slept well.
+    name: "yawn", lufs: -18,
+    make(r) {
+      const s = 0.95, g = swell(0.12, 0.4, 0.4);
+      return fade(mix(s, [level(lift(voice(s, geo([0, 130], [0.35, 235], [s, 120]), g, [[0, "m"], [0.15, "o"], [0.4, "a"], [s, "u"]], r, { size: 0.62, breath: 0.6, tilt: 2200 }), 2, 0.4)), 0.8], [gain(band(noise(s, r, "pink"), geo([0, 500], [0.4, 1300], [s, 600]), 1.5), g), 1.3], [patter(s, r, (t) => 40 * Math.exp(-t * 6), 900, 2600, 0.02), 1.2]), 0.003, 0.12);
+    },
+  },
+  {
     // Wind chimes of clay and brass. They swing when the breath turns.
     name: "chimes", takes: 2, lufs: -26,
     make(r) {

@@ -18,6 +18,7 @@ const READY: Record<string, number> = { land0: 4, land1: 6, land2: 4, ornament0:
 const READY_ICE: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, icechunk: 5, block0: 1, block1: 1, block2: 1, block3: 1, plant: 2 };
 /** On the way to the red planet: the dark feather of the clue. */
 const READY_RED: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, feather: 2, drop: 1 };
+const READY_GREEN: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, drop: 1 };
 const SPIN: Record<string, number> = { wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3, heart: 0, block: 0.22, plant: 0, feather: 0, drop: 0 };
 /** The big piece of land is in the way, the small ones can be carried. */
 const roleOf = (kind: string, skin: number): Role | null => (kind === "block" || kind === "plant" || kind === "feather" || kind === "drop" ? null : kind === "icechunk" || kind === "monster" || (kind === "land" && skin % 3 === 1) ? "dodge" : kind === "shell" ? "clue" : "catch");
@@ -33,7 +34,7 @@ const SWEET_MOST = 90;
 let ball: Mesh | null = null;
 const waterBall = () => (ball ??= new Mesh(new SphereGeometry(1, 28, 18), finish(new MeshStandardMaterial({ color: "#38b4ea", roughness: 0.06, emissive: "#0a4a78", emissiveIntensity: 0.7 }), { extra: ROLES.catch }))).clone();
 
-export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(cold?: boolean, dry?: boolean): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
+export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
 
 export function createFloaters(): Floaters {
   const group = new Group(); group.name = "floaters";
@@ -63,15 +64,15 @@ export function createFloaters(): Floaters {
   const empty = () => { monsters.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0; };
   return {
     group, empty,
-    fill(cold = false, dry = false) {
+    fill({ cold, dry, wet } = {}) {
       empty();
       for (let i = 0; i < 3; i++) { const o = thing("land2"); dress("land2", o, "dodge"); o.scale.setScalar(0.85); o.visible = false; cinders.push(o); group.add(o); }
-      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
+      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
     },
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
       for (const t of state.things) {
-        const [x, y, z] = t.pos; if ((t.kind as string) === "lamp") continue; // bounce.ts draws it with its beam
+        const [x, y, z] = t.pos; if (t.kind === "lamp") continue; // bounce.ts draws it with its beam
         if (t.kind === "sprinkle") {
           if (n >= SWEET_MOST) continue;
           const big = place === "climb" ? 2.1 : 1.5;

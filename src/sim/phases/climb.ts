@@ -13,6 +13,8 @@ const LIFT_HIGH = CLIMB_SPEED * (LIFT_TIME - CLIMB_SPEED / LIFT_UP / 2);
 const VIEW = 120; // things exist from this far ahead
 const MELT = 0.7; // seconds of flame until a chunk of ice opens
 const FEATHER_STAY = 4;
+/** The lamp flies this far ahead and its glass ball this far. The beam wanders for LAMP_TIME, and is back at the lamp after LAMP_BACK. Later both fly on slowly, and the ball can be taken. */
+const LAMP_AHEAD = 13, GLASS_AHEAD = 7, LAMP_TIME = 4.2, LAMP_BACK = 0.5;
 const ICE_STAY = 7; // seconds that the first chunk of ice flies ahead
 const FOUND: Record<string, true> = { wheel: true, star: true, ornament: true, land: true };
 
@@ -96,6 +98,7 @@ function appear(w: World) {
     const t = addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin);
     float(w, c, t);
     if (p.stay) c.move.get(t.id)!.stay = ICE_STAY;
+    if (p.kind === "lamp" || p.glass) c.move.get(t.id)!.stay = LAMP_TIME + LAMP_BACK;
   }
 }
 
@@ -140,6 +143,10 @@ function meet(w: World, c: Climb, t: Thing) {
   if (t.kind === "feather") {
     m.stay -= STEP; t.alert = clamp01((FEATHER_STAY - m.stay - 0.8) / 1.4);
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 4, 10, 0];
+  } else if (t.kind === "lamp" || (t.kind === "ornament" && m.stay > 0)) {
+    const ahead = t.kind === "lamp" ? LAMP_AHEAD : GLASS_AHEAD;
+    if (dy < ahead + 1) { m.stay -= STEP; m.vel = [0, m.stay > 0 ? r.speed + (ahead - dy) * 1.5 : r.speed * 0.4, 0]; }
+    if (t.kind === "lamp" && lamp(w, c, t, m)) return;
   } else if (m.stay > 0 && dy < EMBER_AHEAD + 1) {
     m.stay -= STEP; s.tip = m.stay > 0 ? "melt" : null;
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 22, 0];
@@ -157,7 +164,9 @@ function meet(w: World, c: Climb, t: Thing) {
   if (m.wait > 0) return;
   if (t.kind === "sprinkle") {
     if (d < w.tune.pick) take(w, c, t);
-  } else if (FOUND[t.kind] && t.skin !== LAND_BIG) {
+  } else if (t.kind === "ornament" && m.stay > 0) {
+    return; // the glass ball of the lamp: only after the beam
+  } else if (FOUND[t.kind] && (t.kind !== "land" || t.skin !== LAND_BIG)) {
     if (!full(w, t.kind as Found)) { if (d < w.tune.pick + t.r * 0.7) take(w, c, t); }
     else if (beside(w, m, t, dy, d)) take(w, c, t);
   } else if (t.kind === "monster") {
@@ -173,6 +182,23 @@ function meet(w: World, c: Climb, t: Thing) {
       m.vel = [Math.sign(t.pos[0] - r.pos[0] || 1) * 5, 4, 0]; m.wait = 1.5;
     }
   }
+}
+
+/** The clue for the hose: the beam of the lamp wanders over the sky to the glass ball, comes back, and the lamp bursts into sprinkles. True when it is gone. It hurts nobody. */
+function lamp(w: World, c: Climb, t: Thing, m: Motion): boolean {
+  const s = w.s, ball = s.things.find((x) => x.kind === "ornament" && c.move.get(x.id)?.stay && c.move.get(x.id)!.stay > 0), on = LAMP_TIME + LAMP_BACK - m.stay;
+  if (on <= 0) return false;
+  if (!ball || m.stay <= 0) {
+    drop(w, t); c.move.delete(t.id);
+    w.events.push({ e: "cut", pos: t.pos }); spill(w, c, t.pos, 7);
+    return true;
+  }
+  // From its own side over the middle, twice almost, and then to the ball.
+  const side = Math.sign(t.pos[0]) || 1, k = clamp01(on / LAMP_TIME), was = t.aim, wide = Math.cos(k * Math.PI * 2.5) * (1 - k), low = ball.pos[1] - 1.5 * (1 - k);
+  t.aim = k < 1 ? [ball.pos[0] + side * (3 + 2.2 * wide) * (1 - k ** 3), low, ball.pos[2]] : ball.pos;
+  t.alert = clamp01(on / 0.4);
+  if (k === 1 && was && m.stay > LAMP_BACK - STEP * 1.5) w.events.push({ e: "bent", pos: ball.pos });
+  return false;
 }
 
 /** All slots are full: the thing floats beside the rocket for a while. Who flies to it and stays a moment swaps it in. Nobody does that by accident. */

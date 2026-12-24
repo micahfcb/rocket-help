@@ -158,7 +158,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       }
       place = next; style = styleOf(place); nose = place.sleeper ? SLEEPER_AT.nostrils.map(([x, y, z]) => tuple(sleeperPoint(place.sleeper!, x, y, z), [0, 0, 0])) : null; gap = place.opening.kind === "present" ? giftSmoke(place) : null; lights.lamps = true;
       api.missing = await loadKit([`rocket${setup.rocket}`, ...style.models], tier); if (style.room) { restKit(style.room.inside); await stirKit(style.room.outside); wakeKit(style.room.outside, upload); } progress(0.35);
-      hero.use(setup.rocket); floaters.fill(style.cold, style.dry);
+      hero.use(setup.rocket); floaters.fill(style);
       sky.bake(renderer, style.sky); await pause();
       globe?.dispose(); worlds.globe.clear();
       globe = await createGlobe(renderer, place, tier, { map: sky.sky.texture, turn: (sky.uniforms as unknown as { uTurn: { value: unknown } }).uTurn }, pause); worlds.globe.add(globe.group); progress(0.6);
@@ -239,8 +239,8 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         if (space === "globe" && s.party > 0.05) {
           // While the planet celebrates: snow around the rocket (glowing seeds where it is warm), and now and then stars over a house.
           flakes -= dt; if (flakes < 0) {
-            flakes = calm ? 1.6 : style.dry ? 0.4 : 0.55;
-            if (style.dry) { // From roofs and children, one after the other.
+            flakes = calm ? 1.6 : style.dry || style.wet ? 0.4 : 0.55;
+            if (style.dry || style.wet) { // From roofs and children, one after the other.
               const from = [...place.houses, ...place.kids], near = (k: number) => { const d = from[k].dir, q = s.rocket.pos; return d[0] * q[0] + d[1] * q[1] + d[2] * q[2] > 0.6 * GLOBE_R; };
               for (let i = 0; i < from.length; i++) { const k = ++seeds % from.length; if (!near(k)) continue; const d = from[k].dir, r = GLOBE_R + (k < place.houses.length ? 3.4 : 1.4); fx.burst("seeds", [d[0] * r, d[1] * r, d[2] * r], d, 0.8); break; }
             } else { const a = time * 2.4, p = s.rocket.pos, u = unit(p); v.set(...(s.rocket.view ?? s.rocket.nose)); fx.burst("snow", [p[0] + u[0] * 3 + v.x * 5 + Math.sin(a) * 5, p[1] + u[1] * 3 + v.y * 5 + Math.sin(a * 1.7) * 5, p[2] + u[2] * 3 + v.z * 5 + Math.cos(a) * 5], u, 0.8); }
@@ -254,12 +254,11 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     event(ev: Ev, state: LevelState) {
       const up = (p: V3): V3 => { return space === "globe" ? unit(p) : UP; }, front: V3 = [0, 0, 1], r = state.rocket;
       // Events of the green planet. A layer of the present gives way, a beam goes back, a ribbon is wet, the fire leaves a flame at a bow.
-      const x = ev as { e: string; pos?: V3; layer?: number };
-      if (x.e === "layer" && x.pos) { const n = up(x.pos); eye.kick(1, 0.4 + 0.2 * (x.layer ?? 0)); fx?.burst("stars", x.pos, n, 1.2); fx?.burst(x.layer === 1 ? "splash" : "confetti", x.pos, n, 1.6); fx?.burst("poof", x.pos, n, x.layer === 2 ? 1.6 : 0.8); return; }
-      if (x.e === "bent" && x.pos) { const at = beams?.bent(x.pos); crack.start(x.pos, 1.8); fx?.burst("stars", x.pos, UP, 1.2); if (at) { eye.kick(0.4, 0.4); fx?.burst("sparks", at, UP, 1.6); fx?.burst("poof", at, UP, 1.3); fx?.burst("stars", at, UP, 1.6); } return; }
-      if (x.e === "ribbonWet" && x.pos) { fx?.burst("splash", x.pos, up(x.pos), 0.9); fx?.burst("steam", x.pos, up(x.pos), 0.9); return; }
-      if (x.e === "knot" && x.pos) { fx?.burst("sparks", x.pos, up(x.pos), 1.1); return; }
       switch (ev.e) {
+        case "layer": { const n = up(ev.pos); eye.kick(1, 0.4 + 0.2 * ev.layer); fx?.burst("stars", ev.pos, n, 1.2); fx?.burst(ev.layer === 1 ? "splash" : "confetti", ev.pos, n, 1.6); fx?.burst("poof", ev.pos, n, ev.layer === 2 ? 1.6 : 0.8); break; }
+        case "bent": { const at = space === "climb" ? beams?.bent(ev.pos) : null; if (space !== "climb") crack.start(ev.pos, 1.8); fx?.burst("stars", ev.pos, UP, 1.2); if (at) { eye.kick(0.4, 0.4); fx?.burst("sparks", at, UP, 1.6); fx?.burst("poof", at, UP, 1.3); fx?.burst("stars", at, UP, 1.6); } break; }
+        case "ribbonWet": fx?.burst("splash", ev.pos, up(ev.pos), 0.9); fx?.burst("steam", ev.pos, up(ev.pos), 0.9); break;
+        case "knot": fx?.burst("sparks", ev.pos, up(ev.pos), 1.1); break;
         case "launch": eye.kick(0.6 + ev.good * 0.6, 0.4 + ev.good * 0.4); fx?.burst("shock", PAD_FLOOR, UP, 0.7 + ev.good * 0.6); if (ev.good > 0.8) fx?.burst("stars", r.pos, UP, 1); break;
         case "pickup": fx?.burst("stars", ev.pos, up(ev.pos), ev.kind === "sprinkle" ? 0.35 : 0.9); break;
         case "fireOut": if (state.fires.find((f) => f.id === ev.id)?.rainbow) fx?.rainbow(ev.pos); eye.kick(1, 0.25); fx?.burst("steam", ev.pos, up(ev.pos), ev.last ? 1.5 : 1); break;
@@ -274,7 +273,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         }
         case "bossWrong": fx?.burst("poof", ev.pos, front, 0.6); break;
         case "bossDone": eye.kick(1.4, 0.6); if (state.boss) { fx?.burst(wheels ? "confetti" : "shell", state.boss.pos, front, 1.6); fx?.burst("stars", state.boss.pos, front, 1.4); } break;
-        case "bump": eye.kick(0, 0.45); if (hose && space === "boss" && (state.boss?.v.back ?? 0) > 0) { fx?.burst("stars", ev.pos, front, 1.8); fx?.burst("sparks", ev.pos, front, 1.4); crack.start(ev.pos, 2); } // the beam goes back fx?.burst("poof", ev.pos, up(ev.pos), 0.5); break;
+        case "bump": eye.kick(0, 0.45); if (hose && space === "boss" && (state.boss?.v.back ?? 0) > 0) { fx?.burst("stars", ev.pos, front, 1.8); fx?.burst("sparks", ev.pos, front, 1.4); crack.start(ev.pos, 2); } fx?.burst("poof", ev.pos, up(ev.pos), 0.5); break;
         case "hurt": eye.kick(0, 2.6); hero.hit(); fx?.burst("sparks", ev.pos, up(ev.pos), 1.5); fx?.burst("shock", ev.pos, up(ev.pos), 0.8); break;
         case "thaw": eye.kick(0.4, 0.6); fx?.burst("steam", ev.pos, up(ev.pos), 1.8); fx?.burst("splash", ev.pos, up(ev.pos), 1.4); fx?.burst("sparks", ev.pos, up(ev.pos), 1.4); break;
         case "flood": eye.kick(0.3, 0.9); for (const [dx, k] of [[0, 1.8], [-2.4, 1.2]] as const) fx?.burst("splash", [ev.pos[0] + dx, ev.pos[1] + 0.6, ev.pos[2] + 1.4], UP, k); fx?.burst("steam", ev.pos, UP, 1.6); break;
@@ -282,7 +281,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         case "heal": fx?.burst("stars", ev.pos, up(ev.pos), 1.6); break;
         case "wash": fx?.burst("splash", r.pos, r.up, 0.6); break;
         case "give": fx?.burst("confetti", ev.pos, up(ev.pos), 0.8); fx?.burst("stars", ev.pos, up(ev.pos), 0.5); break;
-        case "party": { const p = unit(state.partyFrom), at: V3 = [p[0] * (GLOBE_R + 3), p[1] * (GLOBE_R + 3), p[2] * (GLOBE_R + 3)]; eye.kick(0.8, 0); fx?.burst("confetti", at, p, 1.6); fx?.burst(style.dry ? "seeds" : "snow", at, p, 1.5); break; }
+        case "party": { const p = unit(state.partyFrom), at: V3 = [p[0] * (GLOBE_R + 3), p[1] * (GLOBE_R + 3), p[2] * (GLOBE_R + 3)]; eye.kick(0.8, 0); fx?.burst("confetti", at, p, 1.6); fx?.burst(style.dry || style.wet ? "seeds" : "snow", at, p, 1.5); break; }
       }
     },
     project(p) { v.set(...p).project(eye.camera); return v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 ? null : [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]; },

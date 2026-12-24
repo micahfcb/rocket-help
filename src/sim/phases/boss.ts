@@ -87,9 +87,9 @@ const OPEN_PULL = 20;
 /** The pull to an eye or a stalk: narrow to the side, so that the player chooses, and wide in height, so that the rocket need not climb to it. */
 const SPOT_X = 1.7, SPOT_Y = 6;
 function target(w: World, tool: "spray" | "shot"): { to: V3; on: boolean } {
-  const special = w.rules.boss.aims?.(w, tool), side = (tool === "spray" ? w.rules.boss.water : w.s.boss!.act === w.rules.boss.openAct) ? OPEN_PULL : SPOT_X;
+  const special = w.rules.boss.aims?.(w, tool), all = !!w.rules.boss.bends || (tool === "spray" && !!w.rules.boss.water), side = all || (tool === "shot" && w.s.boss!.act === w.rules.boss.openAct) ? OPEN_PULL : SPOT_X;
   if (special) {
-    const high = tool === "spray" && w.rules.boss.water ? Infinity : SPOT_Y;
+    const high = all ? Infinity : SPOT_Y;
     const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side && Math.abs(a[1] - p[1]) < high).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
     if (near) return { to: near, on: true };
     // Straight ahead: whatever part of the body is there.

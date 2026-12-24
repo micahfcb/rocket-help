@@ -28,6 +28,8 @@ class Burning {
   fly: V3 = [0, 0, 0];
   /** 0 to 1: water worked in the last seconds, and the flame flinches from it right now. */
   tired = 0; flinch = 0;
+  /** On a planet that breathes: height as a part of the usual one, and the way to the mouth along the ground. */
+  stand = 1; to: V3 = [0, 0, 0];
   gulp = 0; steam = 0; smoke = 0; spark = 0; hiss = 0;
   /** Two directions along the ground, for the places of the flames. */
   t: V3 = [1, 0, 0]; b: V3 = [0, 0, 1];
@@ -41,6 +43,11 @@ const PLACES = [
   { turn: 4.6, off: 0.7, high: 0.5, wide: 0.66 },
 ];
 
+/** Under this breath a fire is as low as it gets. The rules call it a real breath in from -0.3 on (DEEP in src/sim/breath.ts), and there it is low already. */
+const LOWEST = -0.42;
+/** Height of a ducked fire as a part of the usual one, and how much wider it gets: the size must stay readable. */
+const LOW = 0.45, BROAD = 0.42;
+
 /** "Up" for the eye of the climb, which looks up the path from below. */
 export const UPSCREEN: V3 = [0, 0.42, 0.908];
 
@@ -52,6 +59,9 @@ export class Fires {
   /** The fire in the belly burns on a comet: its middle is blue. */
   blue = false;
   private readonly top: V3 = [0, 0, 0];
+  private readonly way: V3 = [0, 0, 0];
+  /** The breath of the planet, -1 in to 1 out. `duck` 0 to 1: how low it holds the fires. `rush` 0 to 1: they shoot up again. */
+  private breath = 0; private mouth: V3 | null = null; private duck = 0; private rush = 0;
 
   constructor(private readonly flames: Flames, private readonly decals: Decals, private readonly emit: Emit) {}
 
@@ -79,6 +89,17 @@ export class Fires {
     for (const f of this.list) if (!f.seen) { f.want = 0; f.wet = 0; f.miss = 0; f.breath = 0; f.threat = 0; f.high = 0; }
   }
 
+  /** The planet breathes through `mouth`. Fires on the ground follow it. */
+  air(breath: number, mouth: V3 | null) { this.breath = mouth ? breath : 0; this.mouth = mouth; }
+  private breathe(dt: number) {
+    const k = Math.min(1, Math.max(0, this.breath / LOWEST)), duck = k * k * (3 - 2 * k), up = this.duck - duck; this.duck = duck;
+    this.rush = this.mouth ? Math.min(1, this.rush * Math.exp(-2.6 * dt) + Math.max(0, up) * 1.4) : 0;
+  }
+  private toMouth(f: Burning) {
+    const m = this.mouth, t = f.to, p = f.pos, n = f.normal; if (!m) { t[0] = t[1] = t[2] = 0; return; }
+    const x = m[0] - p[0], y = m[1] - p[1], z = m[2] - p[2], d = x * n[0] + y * n[1] + z * n[2], a = x - n[0] * d, b = y - n[1] * d, c = z - n[2] * d, l = Math.hypot(a, b, c) || 1; t[0] = a / l; t[1] = b / l; t[2] = c / l;
+  }
+
   /** Fire was sprayed on this place. */
   feed(p: V3, dt: number) { for (const f of this.list) if (f.size > 0.1 && Math.hypot(f.pos[0] - p[0], f.pos[1] - p[1], f.pos[2] - p[2]) < 1 + wideOf(f.size)) f.flare = Math.min(1, f.flare + dt * 7); }
   /** The burning fire next to a place, or null. */
@@ -104,7 +125,7 @@ export class Fires {
   }
 
   update(dt: number) {
-    const { emit, flames, decals } = this, now = emit.now; this.hiss = 0; this.tips = 0;
+    const { emit, flames, decals } = this, now = emit.now; this.hiss = 0; this.tips = 0; this.breathe(dt);
     for (const f of this.list) {
       if (f.id < 0) continue;
       const before = f.size;
@@ -121,7 +142,10 @@ export class Fires {
       const p = f.pos, n = f.normal;
 
       if (f.size > 0) {
-        const air = f.high > 0.3 && f.high < 50, pant = f.breath * (0.55 + 0.45 * Math.sin(f.beat)), jitter = 1 + f.wet * 0.10 * Math.sin(now * 37 + f.seed * 30), H = tall(f.size) * (1 + 0.30 * f.flare + 0.5 * pant) * (1 - 0.20 * f.wet * (1 - f.breath)) * (1 - 0.24 * f.flinch * (0.75 + 0.25 * Math.sin(now * 43 + f.seed * 9))) * jitter, R = wideOf(f.size) * (1 + 0.15 * f.flare + 0.22 * pant + 0.2 * f.wet), W = (0.55 + R * 2.1) * 1.32;
+        // The planet breathes in: the fire lies low, broad and dark red, and all of it is pulled to the mouth. Breathes out: it shoots up.
+        const duck = f.high < 0.3 ? this.duck : 0, rush = f.high < 0.3 ? this.rush : 0, blown = 0.9 * duck - 0.16 * Math.max(0, this.breath);
+        f.stand = f.high < 0.3 ? (1 - (1 - LOW) * duck) * (1 + 0.14 * Math.max(0, this.breath) + 0.24 * rush) : 1; this.toMouth(f);
+        const air = f.high > 0.3 && f.high < 50, pant = f.breath * (0.55 + 0.45 * Math.sin(f.beat)), jitter = 1 + f.wet * 0.10 * Math.sin(now * 37 + f.seed * 30), H = tall(f.size) * f.stand * (1 + 0.30 * f.flare + 0.5 * pant) * (1 - 0.20 * f.wet * (1 - f.breath)) * (1 - 0.24 * f.flinch * (0.75 + 0.25 * Math.sin(now * 43 + f.seed * 9))) * jitter, R = wideOf(f.size) * (1 + 0.15 * f.flare + 0.22 * pant + 0.2 * f.wet) * (1 + BROAD * duck), W = (0.55 + R * 2.1) * 1.32;
         f.beat += dt * (6 + 9 * f.breath);
         // Small fires flicker faster than large ones.
         f.phase += dt * (0.62 / Math.sqrt(0.55 + H * 0.32)) * (1 + 0.5 * f.wet + 0.35 * f.flare); if (f.phase > 1) f.phase -= 1;
@@ -134,12 +158,12 @@ export class Fires {
           if (air) { const v = Math.hypot(f.fly[0], f.fly[1], f.fly[2]) || 1; ax = ax * 0.35 - f.fly[0] / v; ay = ay * 0.35 - f.fly[1] / v; az = az * 0.35 - f.fly[2] / v; } // a comet: the tail points back
           const l = Math.hypot(ax, ay, az) || 1; x.ax = ax / l; x.ay = ay / l; x.az = az / l;
           const blow = H * 0.10 * Math.sin(now * (1.3 + i * 0.37) + f.seed * 20 + i * 2);
-          x.bx = f.t[0] * blow; x.by = f.t[1] * blow; x.bz = f.t[2] * blow;
+          const pull = H * blown; x.bx = f.t[0] * blow + f.to[0] * pull; x.by = f.t[1] * blow + f.to[1] * pull; x.bz = f.t[2] * blow + f.to[2] * pull;
           x.height = H * q.high * (1 + 0.10 * Math.sin(now * (2.3 + i) + f.seed * 40 + i)); x.width = W * q.wide * ((i + (f.seed > 0.5 ? 1 : 0)) % 2 ? -1 : 1);
-          x.phase = (f.phase + i * 0.29) % 1; x.seed = (f.seed + i * 0.37) % 1; x.wet = f.wet * (1 - f.breath); x.flare = Math.min(1, f.flare + 0.75 * pant); x.paint = f.rainbow ? PAINT.rainbow + ((i * 0.31 + now * 0.22 + f.seed) % 1) * 0.99 : (this.blue && i % 2 === 0 ? PAINT.engine : PAINT.fire) + 0.45 * cold; x.opacity = 1 - 0.3 * cold * Math.max(0, Math.sin(now * 23 + i * 2 + f.seed * 40)); x.foot = 1; x.head = 1; x.lift = 0.25 + R * 0.7;
+          x.phase = (f.phase + i * 0.29) % 1; x.seed = (f.seed + i * 0.37) % 1; x.wet = f.wet * (1 - f.breath); x.flare = Math.min(1, f.flare + 0.75 * pant + 0.6 * rush) * (1 - duck); x.paint = f.rainbow ? PAINT.rainbow + ((i * 0.31 + now * 0.22 + f.seed) % 1) * 0.99 : (this.blue && i % 2 === 0 ? PAINT.engine : PAINT.fire) + 0.45 * Math.max(cold, duck); x.opacity = 1 - 0.3 * cold * Math.max(0, Math.sin(now * 23 + i * 2 + f.seed * 40)); x.foot = 1; x.head = 1; x.lift = 0.25 + R * 0.7;
           flames.add();
         }
-        if (f.high < 0.3) decals.add(MARK.bed, p[0], p[1], p[2], n[0], n[1], n[2], 0.45 + R * 1.45, (0.75 + 0.5 * f.flare + 0.6 * pant) * (1 - 0.6 * f.wet), 1, f.seed);
+        if (f.high < 0.3) decals.add(MARK.bed, p[0], p[1], p[2], n[0], n[1], n[2], 0.45 + R * 1.45, (0.75 + 0.5 * f.flare + 0.6 * pant) * (1 - 0.55 * duck) * (1 - 0.6 * f.wet), 1, f.seed);
         if (f.wet > 0.02) f.soak = Math.min(1, f.soak + dt * f.wet * 1.5);
 
         if (air) { f.soak = 0; f.wet = 0; for (let i = emit.count(3); i > 0; i--) emit.ember(p, n, 1.4, 1.2, R, 0.1); }
@@ -147,9 +171,9 @@ export class Fires {
         if (f.breath > 0.03) { f.gulp += dt * 16 * f.breath * emit.many; while (f.gulp > 1) { f.gulp -= 1; emit.gulp(p, n, 1.4 + R + f.breath, f.t, f.b); } }
         // Dark smoke from the tips.
         f.smoke += dt * (1.4 + f.size * 0.55) * emit.many * (1 - 0.5 * f.wet);
-        if (f.smoke > 1) { f.smoke -= 1; emit.soot(this.above(p, n, H * 0.72), n, 0.6 + f.size * 0.34, 0.3 + f.size * 0.13); }
-        f.spark += dt * (1.2 + f.size * 1.3 + f.flare * 14) * emit.many;
-        while (f.spark > 1) { f.spark -= 1; emit.ember(this.above(p, n, H * emit.range(0.15, 0.6)), n, 0.8, 1.6 + H * 0.5, R, 0.05 + f.size * 0.012); }
+        if (f.smoke > 1) { f.smoke -= 1; emit.soot(this.above(p, n, H * 0.72), this.pulled(f, duck * 0.8), 0.6 + f.size * 0.34, 0.3 + f.size * 0.13); }
+        f.spark += dt * (1.2 + f.size * 1.3 + f.flare * 14 + duck * 15 + rush * 12) * emit.many;
+        while (f.spark > 1) { f.spark -= 1; emit.ember(this.above(p, n, H * emit.range(0.15, 0.6) * (1 - 0.6 * duck)), this.pulled(f, duck), 0.8 - 0.4 * duck, 1.6 + H * 0.5 + 2.4 * duck, R, 0.05 + f.size * 0.012 + 0.035 * duck); }
 
         // Water at the root: the fire hisses and boils away. First a hard burst, then a steady column.
         if (f.wet > 0.12) {
@@ -168,7 +192,9 @@ export class Fires {
       if (f.size === 0 && f.soak <= 0 && f.cool <= 0 && f.threat <= 0 && !f.seen) f.id = -1;
     }
   }
+  /** The way up, bent down to the ground toward the mouth by `k`. Valid until the next call. */
+  private pulled(f: Burning, k: number) { if (k <= 0) return f.normal; const w = this.way; let l = 0; for (let i = 0; i < 3; i++) { w[i] = f.normal[i] * (1 - 0.96 * k) + f.to[i] * k; l += w[i] * w[i]; } l = Math.sqrt(l); w[0] /= l; w[1] /= l; w[2] /= l; return w; }
   /** The place `h` metres above the root. Valid until the next call. */
   private above(p: V3, n: V3, h: number) { const t = this.top; t[0] = p[0] + n[0] * h; t[1] = p[1] + n[1] * h; t[2] = p[2] + n[2] * h; return t; }
-  clear() { for (const f of this.list) { f.id = -1; f.size = f.want = f.cool = f.soak = 0; f.first = true; } }
+  clear() { this.duck = this.rush = 0; for (const f of this.list) { f.id = -1; f.size = f.want = f.cool = f.soak = 0; f.first = true; } }
 }

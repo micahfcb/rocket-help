@@ -51,10 +51,10 @@ def title():
         a[a[..., 3] < 10] = 0       # the points of nearly clear water mist cost much and show little
         return Image.fromarray(a, "RGBA")
 
-    webp(poster.convert("RGB"), "cover", 48)
+    webp(poster.convert("RGB"), "cover", 44)
     webp(large.resize((round(WIDE * SHARP), round(HIGH * SHARP)), Image.LANCZOS).convert("RGB"), "cover", 46, True)
     layer = rocket(1)
-    webp(layer, "cover-rocket", 58, alpha_quality=60)
+    webp(layer, "cover-rocket", 50, alpha_quality=60)
     webp(rocket(SHARP), "cover-rocket", 50, True, alpha_quality=50)
     for n in ("ornament", "present", "star"):
         t = load(f"poster-{n}"); box = t.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()

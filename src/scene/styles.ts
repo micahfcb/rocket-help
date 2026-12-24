@@ -72,7 +72,7 @@ const WET: Style = {
   sky: { deep: "#0a2a30", cool: "#2f8a80", ice: "#d8f4e4", violet: "#4a7ab0", rose: "#f0c890" },
   ground: { climb: "#2a5a5a", globe: "#6f9a5a", inside: "#2a3420", boss: "#24402a" }, light: { climb: "#fff0d0", globe: "#fff0d0", inside: "#ffd9a0", boss: "#fff0d0" },
   horizon: { middle: [5, -47, -72], scale: 2.7, rim: 0.5, color: "#f4ffe4", light: [-0.55, 0.62, 0.3], dim: 1 },
-  win: { high: 7, back: 17, at: 1.4, fov: 40, turn: 0 },
+  win: { high: 8, back: 19, at: 1.8, fov: 40, turn: -0.5, lean: 0.38 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET };

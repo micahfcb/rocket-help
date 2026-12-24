@@ -63,7 +63,7 @@ export function createRibbons(place: PlaceDef): Ribbons {
   const now = (state: LevelState, i: number) => state.ribbons?.find((r) => r.fire === fuses[i]?.fire);
   return {
     group, count: fuses.length,
-    update(state) { for (let i = 0; i < fuses.length; i++) { const r = now(state, i), b = burnt.value[i]; b.x = r?.burnt ?? 0; b.y += ((r?.front ? 1 : 0) - b.y) * 0.12; const cut = (r as { cut?: number | null } | undefined)?.cut; b.z = cut ?? -9; } },
+    update(state) { for (let i = 0; i < fuses.length; i++) { const r = now(state, i), b = burnt.value[i]; b.x = r?.burnt ?? 0; b.y += ((r?.front ? 1 : 0) - b.y) * 0.12; b.z = r?.cut ?? -9; } },
     front(state, i, out) { const r = now(state, i); if (!r?.front) return false; const line = lines[i], k = Math.min(line.length - 1.001, r.burnt / STEP), a = line[Math.floor(k)], b = line[Math.floor(k) + 1], t = k % 1; out[0] = a.x + (b.x - a.x) * t; out[1] = a.y + (b.y - a.y) * t; out[2] = a.z + (b.z - a.z) * t; return true; },
     dispose() { shape.dispose(); cloth.dispose(); },
   };

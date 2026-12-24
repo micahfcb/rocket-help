@@ -5,9 +5,9 @@
  * back into its own nozzle. It is dizzy and hangs down: now anything hits, and water into the nozzle is the best.
  * Two ways to get a ball into the line: shoot one while the line stands still, or stand so that the ball that floats before the hose is between.
  *
- * Stage 1: laser. Stage 2: gunk, then laser. Stage 3: two lasers, or the spear and then a laser.
+ * Stage 1: laser, and the very first one goes past the rocket. Stage 2: gunk, then laser. Stage 3: a laser, or the spear and then a laser.
  * Gunk takes no heart. It makes the rocket slow, until water runs or a ball of lake water touches it.
- * A shot piece of land takes one beam. Everything else is a funny mistake.
+ * Water washes the ball out of the line again. A shot piece of land takes one beam. Everything else is a funny mistake.
  *
  * Acts: "intro" "idle" "aim" "laser" "gunk" "sting" "dizzy" (the opening) "hurt" "out". The numbers in `v` are metres from `boss.pos`:
  * ax, ay (end of the beam and of the gunk, on the plane of the rocket), tx, ty (the spear), mx, my (the nozzle),
@@ -18,7 +18,7 @@ import { ARENA_X, STEP } from "../../contract.ts";
 import { clamp, dist, ease, smooth } from "../math.ts";
 import { arena, beaten } from "../phases/boss.ts";
 import { LAND_BIG } from "../phases/climb-plan.ts";
-import { addThing, drop, hurt, type World } from "../world.ts";
+import { addThing, drop, holds, hurt, type World } from "../world.ts";
 import { act, type BossRules } from "./boss.ts";
 
 const HOME: V3 = [0, -1.7, -9];
@@ -27,37 +27,46 @@ const HIGH: [number, number] = [0.1, 4.6], LOW: [number, number] = [0.07, 3.64];
 /** The thin line stands still this long before the beam. */
 export const LOCK = 1.2;
 const LASER = 0.9, BURNS = 0.72, BEAM_R = 1.1;
+/** The first beam of a fight lands this far beside the rocket: a look at what it does. */
+const FIRST = 2;
 /** A ball that comes when the beam already runs still turns it, in this first part. The beam is back at the nozzle after BACK. */
 const TURNS = 0.1, BACK = 0.34;
-/** Seconds before the lock in which a shot ball counts too. */
-const EARLY = 0.35;
+/** Seconds before the line stands still in which a shot ball counts too. In the first stage, and after a loss, it counts as soon as the dot is there. */
+const EARLY = 0.5;
 const GUNK = 1.6, GUNK_FIX = 0.45, GUNK_OFF = 0.62, GUNK_HIT = 0.98, GUNK_R = 1.7;
 /** Seconds of water until it is clean, and seconds until it falls off by itself. */
 const WASH = 0.8, FALLS_OFF = 8;
 /** With gunk on it, the rocket flies this much slower. */
 const SLOW = 0.55;
-const STING = 1.7, STING_FIX = 0.45, STING_HIT = 0.64, STING_R = 1.5;
+const STING = 2.2, STING_FIX = 0.3, STING_HIT = 0.64, STING_R = 1.5;
 /** Seconds of water, or of flame, into the open nozzle for one stage. */
 const SWELL = 0.8, SCORCH = 1.4;
 const SHAKE = 0.7, HURT = 1.9;
-/** The ball that floats before the hose: its depth, and how far beside the line it still turns the beam. */
-const GLASS_Z = -3, GLASS_R = 1.05;
+/** The ball that floats before the hose: its depth, and how far beside the line it still turns the beam and rolls into the line, and how far beside the line it rests before the player moves. */
+const GLASS_Z = -3, GLASS_R = 1.05, GLASS_PULL = 1.8, ASIDE = 2.6;
 const TIRED = 70;
+/** Who holds no ball gets this much more time to fly behind the one that floats there. */
+const TO_BALL = 0.5;
+/** Seconds of the water button until the ball in the line is washed away. The last drops of an empty tank do it too. */
+const SOAK = 0.7;
 
 type Plan = "laser" | "gunk" | "sting";
 const STAGES: { idle: number; aim: number; open: number; plans: Plan[][] }[] = [
-  { idle: 1.6, aim: 2.4, open: 3.4, plans: [["laser"]] },
+  { idle: 1.6, aim: 3, open: 3.4, plans: [["laser"]] },
   { idle: 1.4, aim: 2.2, open: 3.2, plans: [["gunk", "laser"]] },
-  { idle: 1.2, aim: 1.9, open: 3.2, plans: [["laser", "laser"], ["sting", "laser"]] },
+  { idle: 1.2, aim: 1.7, open: 3.2, plans: [["laser", "laser"], ["sting", "laser"]] },
 ];
 
 type Own = {
-  age: number; done: boolean;
+  age: number; done: boolean; /** The next beam is the first of the fight. */ first: boolean;
+  /** The trick has worked in this stage: then no picture tells it. */ opened: boolean;
+  /** Seconds of water on the ball in the line. */ soak: number;
   /** What is left of this turn, and how many turns there were. */
   todo: Plan[]; turn: number;
   /** Things by their id: the glass ball, the ball that was shot into the line, a piece of land, and lake water. 0: none. */
   glass: number; ball: number; shield: number; wash: number;
   swing: number; /** Where the glass ball is on its way, 0 to 1. */ path: number;
+  /** Where it rests while the hose aims. */ rest: V3 | null;
 };
 const own = (w: World) => w.own.hose as Own;
 const thing = (w: World, id: number): Thing | undefined => (id ? w.s.things.find((t) => t.id === id) : undefined);
@@ -74,11 +83,13 @@ export const hose: BossRules = {
   size: [2, 4.4],
   introTime: 5.8,
   outTime: 8,
+  water: true,
+  bends: true,
   openAct: "dizzy",
   signActs: ["aim", "sting", "gunk"],
 
   start(w) {
-    w.own.hose = { age: 0, done: false, todo: [], turn: 0, glass: 0, ball: 0, shield: 0, wash: 0, swing: 0, path: 0.1 } satisfies Own;
+    w.own.hose = { age: 0, done: false, first: true, opened: false, soak: 0, todo: [], turn: 0, glass: 0, ball: 0, shield: 0, wash: 0, swing: 0, path: 0.1, rest: null } satisfies Own;
     const b: BossState = {
       id: "hose", pos: HOME, nose: [0, 0, 1], act: "intro", t: 0, len: 2.2, stage: 0,
       v: { ax: 0, ay: 1.7, tx: 0, ty: 1.7, mx: HIGH[0], my: HIGH[1], locked: 0, back: 0, gunk: 0, swell: 0, react: 0, wrong: 0 },
@@ -96,7 +107,7 @@ export const hose: BossRules = {
       const to = lineAt(b, GLASS_Z), k = smooth(b.t / 1.3), ball = thing(w, o.ball); if (ball) ball.pos = [to[0] + 4 * (1 - k), to[1] + 1.6 * (1 - k), GLASS_Z];
       return;
     }
-    if (t < 3.9 + LASER * BACK) { if (b.act !== "laser") { act(b, "laser", LASER); v.back = 1; w.events.push({ e: "bossAttack", what: "laser" }); } return; }
+    if (t < 3.9 + LASER * BACK) { if (b.act !== "laser") { act(b, "laser", LASER); v.back = 1; w.events.push({ e: "bossAttack", what: "laser" }, { e: "bent", pos: thing(w, o.ball)?.pos ?? b.pos }); } return; }
     if (t < 5.3) { if (b.act !== "dizzy") { act(b, "dizzy", 1.4); hang(b); o.ball = away(w, o.ball); w.events.push({ e: "bossOpen" }); } return; }
     if (b.act !== "idle") { act(b, "idle", 1); rise(b); }
   },
@@ -107,9 +118,10 @@ export const hose: BossRules = {
   },
 
   step(w, input) {
-    const s = w.s, b = s.boss!, v = b.v, o = own(w), st = STAGES[Math.min(2, b.stage)], r = s.rocket;
+    const s = w.s, b = s.boss!, v = b.v, o = own(w), st = STAGES[Math.min(2, b.stage)], r = s.rocket, lock = LOCK + w.tune.signMore, early = b.stage === 0 || s.setup.losses ? 9 : EARLY;
     o.age += STEP;
     v.wrong = Math.max(0, v.wrong - STEP / 1.8);
+    s.tip = b.act === "aim" && (!o.opened || s.setup.losses > 0) && !thing(w, o.ball) && (holds(w, "ornament") ? v.locked > 0 || b.len - b.t < lock + early : !!thing(w, o.glass)) ? "bend" : open(b) ? "nozzle" : null;
     gunk(w, o, input.water && !w.dry && s.tank > 0);
     glass(w, o, b);
 
@@ -133,24 +145,29 @@ export const hose: BossRules = {
         break;
       case "aim": {
         const left = b.len - b.t;
-        if (left > LOCK) {
+        if (left > lock) {
           // The dot swings around the rocket, and comes to rest on it.
-          o.swing = clamp((left - LOCK) / Math.max(0.1, b.len - LOCK), 0, 1);
-          const k = ease(9, STEP), x = r.pos[0] + 2.6 * o.swing * Math.sin(b.t * 5), y = r.pos[1] + 1.6 * o.swing * Math.cos(b.t * 4);
+          o.swing = clamp((left - lock) / Math.max(0.1, b.len - lock), 0, 1);
+          const k = ease(9, STEP), x = r.pos[0] + (o.first ? (r.pos[0] > 0 ? -FIRST : FIRST) : 0) + 2.6 * o.swing * Math.sin(b.t * 5), y = r.pos[1] + 1.6 * o.swing * Math.cos(b.t * 4);
           v.ax += (x - b.pos[0] - v.ax) * k; v.ay += (y - b.pos[1] - v.ay) * k;
         } else v.locked = 1;
-        catchBall(w, o, b, left < LOCK + EARLY);
+        catchBall(w, o, b, left < lock + early);
+        // Water washes the ball out of the line. Who lets go of the button in time keeps it.
+        if (input.water) {
+          o.soak += STEP;
+          if (o.soak > SOAK && o.ball) { w.events.push({ e: "bump", pos: thing(w, o.ball)!.pos }); o.ball = away(w, o.ball); }
+        } else o.soak = Math.max(0, o.soak - STEP * 2);
         if (left > 0) break;
-        act(b, "laser", LASER); w.events.push({ e: "bossAttack", what: "laser" });
+        act(b, "laser", LASER); w.events.push({ e: "bossAttack", what: "laser" }); o.first = false;
         if (inLine(w, o, b)) turnBack(w, b);
         break;
       }
       case "laser":
-        if (!v.back && b.t < b.len * TURNS) { catchBall(w, o, b, true); if (inLine(w, o, b)) turnBack(w, b); }
+        if (!v.back && b.t < b.len * TURNS && o.soak < SOAK) { catchBall(w, o, b, true); if (inLine(w, o, b)) turnBack(w, b); }
         if (v.back) {
           if (b.t < b.len * BACK) break;
           o.ball = away(w, o.ball); o.todo = [];
-          hang(b); act(b, "dizzy", st.open + w.tune.openMore + SHAKE); w.events.push({ e: "bossOpen" });
+          o.opened = true; hang(b); act(b, "dizzy", st.open + w.tune.openMore + SHAKE); w.events.push({ e: "bossOpen" });
           break;
         }
         if (b.t < b.len * BURNS) beam(w, o, b);
@@ -225,14 +242,14 @@ function rise(b: BossState) { b.v.mx = HIGH[0]; b.v.my = HIGH[1]; }
 
 /** Starts the next attack of this turn. */
 function begin(w: World, b: BossState, o: Own, aimTime: number) {
-  const next = o.todo.shift() ?? "laser"; v0(b); rise(b);
-  act(b, next === "laser" ? "aim" : next, next === "laser" ? aimTime + w.tune.signMore : (next === "gunk" ? GUNK : STING) + w.tune.signMore * 0.5);
+  const next = o.todo.shift() ?? "laser"; v0(b); rise(b); o.soak = 0;
+  act(b, next === "laser" ? "aim" : next, next === "laser" ? aimTime + w.tune.signMore + (holds(w, "ornament") ? 0 : TO_BALL) : (next === "gunk" ? GUNK : STING) + w.tune.signMore * 0.5);
   w.events.push({ e: "bossSign", what: next });
 }
 
 function burst(w: World, b: BossState) {
   const o = own(w);
-  b.stage++; b.v.swell = 1; o.done = b.stage >= 3; o.todo = []; o.turn = 0;
+  b.stage++; b.v.swell = 1; o.opened = false; o.done = b.stage >= 3; o.todo = []; o.turn = 0;
   o.glass = away(w, o.glass);
   act(b, "hurt", HURT);
 }
@@ -258,7 +275,7 @@ function inLine(w: World, o: Own, b: BossState) {
   const g = thing(w, o.glass), to = lineAt(b, GLASS_Z);
   return !!g && Math.hypot(g.pos[0] - to[0], g.pos[1] - to[1]) < GLASS_R;
 }
-function turnBack(w: World, b: BossState) { b.v.back = 1; const t = thing(w, own(w).ball) ?? thing(w, own(w).glass); w.events.push({ e: "bump", pos: t?.pos ?? w.s.rocket.pos }); }
+function turnBack(w: World, b: BossState) { b.v.back = 1; const t = thing(w, own(w).ball) ?? thing(w, own(w).glass); w.events.push({ e: "bent", pos: t?.pos ?? w.s.rocket.pos }); }
 
 /** The beam goes along the line. A piece of land in it takes it all. */
 function beam(w: World, o: Own, b: BossState) {
@@ -274,16 +291,27 @@ function beam(w: World, o: Own, b: BossState) {
   if (Math.hypot(b.pos[0] + b.v.ax - p[0], b.pos[1] + b.v.ay - p[1]) < BEAM_R) hurt(w, "laser", "boss");
 }
 
-/** Until the trick has worked in this stage, a glass ball floats to and fro before the hose. Later only for somebody who needs it. */
+/** Until the trick has worked in this stage, a glass ball floats to and fro before the hose. Later only for somebody who has no ball, or who needs it. */
 function glass(w: World, o: Own, b: BossState) {
-  const want = !o.done && b.act !== "hurt" && b.act !== "dizzy" && (b.stage === 0 || w.s.setup.losses > 0 || o.age > TIRED);
+  const want = !o.done && b.act !== "hurt" && b.act !== "dizzy" && (b.stage === 0 || w.s.setup.losses > 0 || o.age > TIRED || !holds(w, "ornament") || (o.glass > 0 && b.act !== "idle"));
   if (!want) { if (b.act !== "laser") o.glass = away(w, o.glass); return; }
   const g = thing(w, o.glass) ?? addThing(w, "ornament", [ARENA_X, 1, GLASS_Z], 0.9, 1);
   o.glass = g.id;
-  // It rests while the line stands still, so that nobody loses it from the line at the last moment.
-  if (!(b.act === "aim" && b.v.locked) && b.act !== "laser") o.path = (o.path + STEP / 14) % 1;
-  const a = o.path * Math.PI * 2;
-  g.pos = [4.4 * Math.cos(a), 0.9 + 0.9 * Math.sin(a * 2), GLASS_Z];
+  if (b.act !== "aim" && b.act !== "laser") {
+    o.path = (o.path + STEP / 14) % 1;
+    const a = o.path * Math.PI * 2, k = ease(3, STEP), to: V3 = [4.4 * Math.cos(a), 0.9 + 0.9 * Math.sin(a * 2), GLASS_Z];
+    g.pos = [g.pos[0] + (to[0] - g.pos[0]) * k, g.pos[1] + (to[1] - g.pos[1]) * k, GLASS_Z]; o.rest = null;
+    return;
+  }
+  // It rests while the hose aims, a little beside the rocket. So the player moves, and not the ball.
+  if (!o.rest) {
+    const x = b.pos[0] + b.v.mx + (w.s.rocket.pos[0] - b.pos[0] - b.v.mx) * ((GLASS_Z - b.pos[2]) / -b.pos[2]), off = g.pos[0] - x, side = Math.abs(x) > 2.6 ? -Math.sign(x) : Math.sign(off) || 1;
+    o.rest = [Math.abs(off) > ASIDE && Math.abs(g.pos[0]) < 4.4 ? g.pos[0] : x + side * ASIDE, clamp(g.pos[1], 0.2, 1.6), GLASS_Z];
+  }
+  // Near enough: when the line stands still, the ball rolls into it.
+  const line = lineAt(b, GLASS_Z);
+  if (b.v.locked && Math.hypot(g.pos[0] - line[0], g.pos[1] - line[1]) < GLASS_PULL) o.rest = line;
+  const k = ease(7, STEP); g.pos = [g.pos[0] + (o.rest[0] - g.pos[0]) * k, g.pos[1] + ((o.soak > SOAK ? -3.6 : o.rest[1]) - g.pos[1]) * k, GLASS_Z]; // wet, it sinks
 }
 
 /** Gunk is on the rocket: slow, but not hurt. A ball of lake water comes from the nearer side. */

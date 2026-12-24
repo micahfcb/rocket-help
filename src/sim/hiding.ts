@@ -1,5 +1,5 @@
 /** How a planet hides its last fire: when does the way in open? One implementation for each planet. */
-import type { Dir, V3 } from "../contract.ts";
+import type { Dir, Found, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
 import { onIce, surfacePoint } from "./ground.ts";
 import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
@@ -20,6 +20,10 @@ export type HideRules = {
   spot?(w: World): Spot | null;
   /** How much it smokes, 0 to 1. Without it: a little while something burns outside, and then a lot. */
   smoke?(w: World): number;
+  /** While it is shut, the way in is a soft wall of `r` metres around `dir`. The rocket works on it from `opening.gate`. */
+  wall?(w: World): { dir: Dir; r: number } | null;
+  /** A thing that was shot lands on the spot. True when it did something. */
+  hit?(w: World, tool: Found): boolean;
   /** Seconds without a find until sprinkles lead to the way in. */
   trailAfter?: number;
 };
