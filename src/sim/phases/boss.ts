@@ -87,7 +87,7 @@ const OPEN_PULL = 20;
 /** The pull to an eye or a stalk: narrow to the side, so that the player chooses, and wide in height, so that the rocket need not climb to it. */
 const SPOT_X = 1.7, SPOT_Y = 6;
 function target(w: World, tool: "spray" | "shot"): { to: V3; on: boolean } {
-  const special = w.rules.boss.aims?.(w, tool), all = !!w.rules.boss.bends || (tool === "spray" && !!w.rules.boss.water), side = all || (tool === "shot" && w.s.boss!.act === w.rules.boss.openAct) ? OPEN_PULL : SPOT_X;
+  const special = w.rules.boss.aims?.(w, tool), all = !!w.rules.boss.bends || !!w.rules.boss.jamAct || (tool === "spray" && !!w.rules.boss.water), side = all || (tool === "shot" && w.s.boss!.act === w.rules.boss.openAct) ? OPEN_PULL : SPOT_X;
   if (special) {
     const high = all ? Infinity : SPOT_Y;
     const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side && Math.abs(a[1] - p[1]) < high).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
@@ -133,7 +133,7 @@ function fire(w: World, input: Input) {
     b.pos = [b.pos[0] + b.vel[0] * STEP, b.pos[1] + b.vel[1] * STEP, b.pos[2] + b.vel[2] * STEP];
     if (!b.mine) continue; // the boss file moves and judges its own shots
     if (b.kind === "land" && b.pos[2] < LAND_Z) { gone.add(b.id); rules.placed?.(w, [b.pos[0], b.pos[1], LAND_Z]); continue; }
-    const at = s.boss!.pos;
+    const at = rules.at?.(w) ?? s.boss!.pos;
     if (Math.abs(b.pos[0] - at[0]) < hw + 0.7 && Math.abs(b.pos[1] - at[1]) < hh + 0.7 && Math.abs(b.pos[2] - at[2]) < 1.6) {
       const said = rules.hit(w, b.kind as Found, b.pos);
       if (said === "none") continue;
@@ -188,7 +188,7 @@ function drift(w: World, a: Arena) {
 }
 /** While the boss is open, what beats it is always there: in the slot, or beside the rocket. */
 function serve(w: World, a: Arena) {
-  const s = w.s, need = w.rules.needs, r = s.rocket.pos, lacks = !w.rules.boss.water && s.boss!.act === w.rules.boss.openAct && !holds(w, need);
+  const s = w.s, need = w.rules.needs, r = s.rocket.pos, lacks = !w.rules.boss.water && s.boss!.act === w.rules.boss.openAct && (w.rules.boss.any ? s.slots.every((x) => !x) : !holds(w, need));
   if (lacks && !a.was) a.lack++;
   a.was = lacks;
   const open = lacks && a.lack > (w.rules.boss.serve ?? 0);

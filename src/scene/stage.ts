@@ -7,19 +7,23 @@ import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, 
 import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
 import { GLOBE_R, HOVER } from "../contract.ts";
 import { green } from "../places/green.ts";
+import { honey } from "../places/honey.ts";
 import { ice } from "../places/ice.ts";
+import { orange } from "../places/orange.ts";
 import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
-import { groundNormal, surfacePoint, surfaceRadius } from "../sim/ground.ts";
+import { CAVE_FLOOR, CAVE_HOVER, shaftOf } from "../sim/cave.ts";
+import { chimneyOf, groundNormal, LOOK_AWAY, surfacePoint, surfaceRadius, windowOf } from "../sim/ground.ts";
 import { add, cross, norm, rotate, scale, tangent } from "../sim/math.ts";
 import { GLOBE_VIEW } from "./camera.ts";
 import { step } from "./globe/layout.ts";
+import { styleOf } from "./styles.ts";
 import { createLevel } from "../sim/level.ts";
 import { createPlayer, type Player, type PlayerName } from "../sim/players/players.ts";
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = ({ ice, red, green } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
+const place: PlaceDef = ({ ice, red, green, orange, honey } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
 /** Where the smoke of the hero picture stands, in radians to the right of the view. */
@@ -50,6 +54,19 @@ const beside = (s: LevelState, right: number, up: number, ahead: number): V3 => 
   const r = s.rocket, side = cross(r.view!, r.up); return add(add(add(r.pos, side, right), r.up, up), r.view!, ahead);
 };
 
+/** Fires in chimneys, a smoking line, and the hidden fire behind a curtain. */
+function townMoment(s: LevelState) {
+  s.fires = place.fires.map((f, i) => { const house = (f.way as { houses: number[] }).houses[0]; return { id: i, source: i, roof: house, pos: chimneyOf(place, house), normal: place.houses[house].dir, size: [3, 2.4, 3][i], wet: 0, miss: 0 }; });
+  s.lines = place.fires.flatMap((f, i) => { const { houses } = f.way as { houses: number[] }; return houses.slice(1).map((to, k) => ({ fire: i, from: houses[k], to, smoke: i === 0 && k === 0 ? 0.7 : 0, wet: false, burnt: false })); });
+  s.search = { house: Number(query.get("house") ?? 5), at: null, look: 0, windows: place.houses.map((_, i) => ({ who: i % 3, open: 0 })) }; const w = windowOf(place, s.search.house); s.opening = { pos: w.pos, normal: w.out, smoke: 0.6, open: 0 };
+}
+
+/** The hill of cells with one hot lid. */
+function combMoment(s: LevelState) {
+  s.fires = place.fires.map((_, i) => fireAt(i, [3, 2.4, 3][i] ?? 2)); const all = Array.from({ length: 8 }, () => ({ open: 0, soft: 0, steam: 0, wet: 0, who: -1 }));
+  s.lids = { hot: Number(query.get("hot") ?? 1), at: null, tell: Number(query.get("tell") ?? 0.4), all }; s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 0, open: 0 };
+}
+
 function build(stage: string): LevelState {
   if (stage === "hero" || stage === "globe" || stage === "party") {
     const s = blank(stage === "party" ? "presents" : "planet");
@@ -73,6 +90,9 @@ function build(stage: string): LevelState {
     } else if (stage === "hero" && place.opening.kind === "present") {
       // The first view: the village, and the giant present behind it.
       const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; s.fires = [fireAt(0, 2.6)];
+    } else if (stage === "hero" && (place === orange || place === honey)) {
+      // The first view: the market, and the town on its hill.
+      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else combMoment(s);
     } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
@@ -87,11 +107,15 @@ function build(stage: string): LevelState {
     s.rocket.nose = norm([0.12, 1, 0]); s.rocket.bank = 0.3; s.rocket.speed = 14;
     s.things = [float("wheel", [2.2, y + 9, 0], 0.9), float("land", [-6.5, y + 26, -2], 2.1, 1), float("racecar", [4.6, y + 17, 0], 1.3), float("ornament", [-4.6, y + 11, 1], 0.9), float("shell", [6, y + 34, 1], 1.2), float("star", [-2, y + 36, 0], 0.8),
       ...Array.from({ length: 12 }, (_, i) => float("sprinkle", [Math.sin(i * 0.4) * 3, y + 4 + i * 2.6, 0.6], 0.3, i % 6))];
+    if (place.opening.kind === "lid") s.things.push({ ...float("waxlump", [-2.6, y + 6, 1.5], 1.3), alert: Number(query.get("soft") ?? 0) }, float("waxlump", [3.0, y + 5.4, 1], 1.3, 1));
+    if (place === orange) s.things.push(float("apple", [-3.2, y + 3.5, 1.5], 0.8), float("landbite", [3.4, y + 5, 1], 1.3), { ...float("snapper", [0.2, y + 8, 0], 1.3), alert: Number(query.get("open") ?? 0.9) });
     return s;
   }
   if (stage === "inside") {
-    const s = blank("inside"), cave = query.get("at") !== "tunnel"; s.rocket.pos = cave ? [1.6, -1.7, -49] : [0, 0, -18]; s.rocket.nose = norm(cave ? [-0.15, 0, -1] : [0, 0, -1]); s.rocket.view = s.rocket.nose; s.rocket.up = [0, 1, 0];
+    const s = blank("inside"), cave = query.get("at") !== "tunnel"; s.rocket.pos = place.inside.shaft ? (cave ? [1.4, CAVE_FLOOR + CAVE_HOVER, -7] : [0.6, shaftOf(place).low + 27.5 * Number(query.get("up") ?? 0.35), shaftOf(place).z]) : cave ? [1.6, -1.7, -49] : [0, 0, -18]; s.rocket.nose = norm(cave ? [-0.15, 0, -1] : [0, 0, -1]); s.rocket.view = s.rocket.nose; s.rocket.up = [0, 1, 0]; if (place.inside.shaft && !cave) { s.rocket.nose = [0, 1, 0]; s.rocket.up = [0, 0, 1]; }
     s.fires = place.inside.fires.map((f, i) => ({ id: 10 + i, pos: f.pos, normal: [0, 1, 0], size: f.size, wet: 0.6, miss: 0 }));
+    // Honey rain: one that swells on the ceiling, one that falls, one that has nearly landed.
+    if (place.opening.kind === "lid" && cave) s.things = ([[-3.6, 5.2, -43.4, 0.7], [3.4, 0.4, -44.6, 1], [-4.6, -3.2, -48.4, 1], [5.6, 3.0, -51, 1]] as const).map(([x, y, z, alert], i) => ({ id: 60 + i, kind: "honeydrop", skin: 0, pos: [x, y, z], r: 0.8, alert, aim: [x, CAVE_FLOOR, z] }));
     if (cave) s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[0].pos, hit: [0, 1, 0], kind: "water" };
     return s;
   }
@@ -100,6 +124,8 @@ function build(stage: string): LevelState {
   if (place === ice) s.boss = { id: "letters", pos: [0, 0.4, -9], nose: [0, 0, 1], act: "sign", t: 1, len: 1.9, stage: 0, v: { side: 1, locked: 1, lx: -2.9, ly: 3.4, rx: 1.1, ry: 3.4 } };
   if (place.sleeper) s.boss = { id: "unicorn", pos: [0, 1.1, -9], nose: [0, 0, 1], act: "sign", t: 1, len: 2.6, stage: 0, v: { side: 0, locked: 0, tx: -3, ty: -1, wet: 0, hx: 0, hy: 2.35, bands: 3, dim: 0, fake: 0, hide: 0, react: 0, wrong: 0 } };
   if (place === green) s.boss = { id: "hose", pos: [0, -1.7, -9], nose: [0, 0, 1], act: "aim", t: 1.1, len: 1.9, stage: 0, v: { ax: -3, ay: 0.7, tx: 0, ty: 0, mx: 0, my: 3, locked: 1, back: 0, gunk: 0, swell: 0, react: 0, wrong: 0 } };
+  if (place === orange) s.boss = { id: "teeth", pos: [0, 0.6, -7], nose: [0, 0, 1], act: "sign", t: 1, len: 2.4, stage: 0, v: { tx: -3, ty: -1.2, locked: 1, gone: 0 } };
+  if (place.boss === "clock") s.boss = { id: "clock", pos: [0, 1.1, -7], nose: [0, 0, 1], act: query.get("act") ?? "sign", t: Number(query.get("bt") ?? 1.6), len: 2.6, stage: 0, v: { tx: -3, locked: 0, react: 0, wrong: 0 } };
   s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
   if (place === green) s.things.push(float("ornament", [-2.1, 0.4, -3], 0.75, 1));
   return s;
@@ -120,12 +146,16 @@ const tool = {
     if (name !== "hero" && name !== "party" && name !== "globe") return;
     for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green || kind === "ornament") state.things.push(float(kind, this.point(x, y, far), r, skin));
   },
-  view: GLOBE_VIEW, globe: GLOBE_R,
+  view: GLOBE_VIEW, win: styleOf(place).win, globe: GLOBE_R,
   frame(dt = 1 / 60) { state.time += dt; state.t += dt; scene.render(state, state, 1, dt); return scene.stats(); },
   run(seconds: number) { for (let i = 0; i < seconds * 30; i++) this.frame(1 / 30); return scene.stats(); },
   /** Flies the rocket to another place: metres before the fire `i`, from the side `turn`. */
   fly(i: number, back: number, turn: number, look = 0, high = HOVER) {
     over(state, place.fires[i].dir, back, turn, high); state.rocket.view = rotate(state.rocket.view!, state.rocket.up, look); state.jet.from = add(state.rocket.pos, state.rocket.nose, 1); state.jet.to = state.jet.aim = surfacePoint(place, place.fires[i].dir); state.jet.hit = place.fires[i].dir;
+  },
+  /** Before the window of a house, as the rules put the rocket there. */
+  peek(house: number, who = -1, open = 1) {
+    const w = windowOf(place, house), s = state.search!, u = norm(w.pos); state.rocket.pos = add(add(w.pos, w.out, LOOK_AWAY), u, 0.3); state.rocket.nose = state.rocket.view = scale(w.out, -1); state.rocket.up = u; state.jet.on = false; s.at = house; s.look = 1; s.windows.forEach((x, i) => { x.open = i === house && who >= 0 ? open : 0; if (i === house && who >= 0) x.who = who; });
   },
   /** Flies the rocket near a child. */
   kid(i: number, back = 3, turn = 0) { over(state, place.kids[i].dir, back, turn); },

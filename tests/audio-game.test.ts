@@ -21,7 +21,7 @@ function ear() {
   const voices = {
     get now() { return clock.t; },
     play(name: string, p: Play) { assert.ok(game.sounds[name], name); const h: Hit = { name, t: clock.t, ...p }; hits.push(h); return h; },
-    duck() {},
+    duck() {}, quiet() {},
     stop(h: Hit | null) { if (h) h.stopped ??= clock.t; },
     bed(name: string, _: string, gain: number, _rate = 1, _cut = 0, key = name) { beds[key] = gain; },
   };

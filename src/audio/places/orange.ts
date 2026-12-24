@@ -1,8 +1,12 @@
+import { CAVE_FLOOR, CAVE_HOVER, shaftOf } from "../../sim/cave.ts";
+import { LINE_JUMP } from "../../sim/tuning.ts";
+import { orange as place } from "../../places/orange.ts";
 import { orange as bank } from "../banks/orange.ts";
-import type { PlaceSound } from "../kinds.ts";
+import type { MakeLive, PlaceSound } from "../kinds.ts";
 import { LOOK, LOOK_CHORDS, UP, UP_CHORDS, later } from "../music/motif.ts";
 import { celebration } from "../music/pieces.ts";
 import { drops, drum, figure, ground, hold, sing, swing, tune, type Score } from "../music/score.ts";
+import { clamp01, far, mix } from "../scale.ts";
 
 const night = (text: string) => swing(tune(text));
 /** Fingers snap on two and four. */
@@ -64,8 +68,94 @@ const party: Score = {
   ],
 };
 
-/** Prepared. The layout and `live` (washing lines, windows, doors) are missing until the rules are written. */
-export const orange: Omit<PlaceSound, "place"> = {
-  planet, inside, party, bank,
+/** Who looks out of a window: `who` 0, 1, 2. */
+const WHO = ["whoCat", "whoChild", "whoBaker"];
+/** Parts of the smoke at which the washing line calls again, each time higher. */
+const CALLS = [0.4, 0.72];
+/** The rocket passes this many floors in the stairwell. */
+const FLOORS = 8;
+
+/** Washing lines that smoke, a town of windows, the stairs up to the attic, and the hungry shell on the climb. */
+const live: MakeLive = (v, player) => {
+  const smoke: number[] = [];
+  let look = 0, floor = -1, attic = false, woke = false, wide = 0, stuck = false, snapped = false, nextFlap = 0;
+  const near = (d: number, half: number) => 1 / (1 + (d / half) ** 2);
+  const notes = (steps: number[], from: number, gap: number, gain = 1) => steps.forEach((n, i) => v.play("toy.82", { group: "reward", note: player.step(n) + 12, at: v.now + from + i * gap, gain }));
+  /** A warning is heard behind the planet too. It speaks with the voice of the signs, and the rest steps back. */
+  const call = (rate: number, gain: number) => { v.play("lineSmoke", { group: "danger", rate, gain }); v.duck("music", 9, 0.9); v.duck("world", 7, 0.9); v.duck("action", 6, 0.7); };
+  return {
+    step(s, _, time) {
+      // A kettle sings under the line, higher and higher, until the fire jumps or water comes.
+      let most = 0;
+      for (const [i, l] of (s.phase === "planet" ? s.lines ?? [] : []).entries()) {
+        const now = l.wet || l.burnt ? 0 : l.smoke, was = smoke[i] ?? 0;
+        if (now > was) for (const [k, at] of CALLS.entries()) if (was < at && now >= at) call(1.12 + 0.14 * k, 0.75);
+        most = Math.max(most, now); smoke[i] = now;
+      }
+      v.bed("kettle", "action", most ? 0.35 + 0.55 * most : 0, 0.7 + 0.6 * most, 16000, "lineKettle");
+
+      // The house with the fire: a soft crackle and a burnt curtain, only from near by.
+      const q = s.search, o = s.opening, d = s.phase === "planet" && q && o ? far(o.pos, s.rocket.pos) : 99, close = 1 / (1 + (d / 5.5) ** 4);
+      const calm = !s.fires.some((f) => f.size > 0), g = close > 0.05 ? close * (calm ? 1 : 0.4) : 0;
+      v.bed("fireSmall", "world", g * 0.9, 1.1, 5000, "windowFire");
+      if (g > 0.15 && time > nextFlap) { v.play("curtain", { group: "world", gain: 0.4 + g, rate: 0.9 + 0.25 * Math.random() }); nextFlap = time + 1.1 + 0.9 * Math.random(); }
+      // It looks in: three small steps up, like somebody on tiptoe.
+      const l = q?.at != null ? q.look : 0;
+      for (const [k, at] of [0.15, 0.45, 0.75].entries()) if (look < at && l >= at) v.play("toy.82", { group: "action", note: player.step(k * 2), gain: 0.8 });
+      look = l;
+
+      if (s.phase === "inside") {
+        // Each floor is one step up the scale, with a creak of the stairs.
+        const { low } = shaftOf(place), top = CAVE_FLOOR + CAVE_HOVER, k = clamp01((s.rocket.pos[1] - low - 2) / (top - low - 2.05)), n = Math.floor(k * FLOORS);
+        if (!attic && n > floor) {
+          floor = n;
+          if (n >= FLOORS) { attic = true; v.play("teethSnap", { group: "action", rate: 0.55, gain: 1.6 }); notes([7, 9, 11], 0.12, 0.09); } // the hatch shuts behind the rocket
+          else { v.play("teethSnap", { group: "world", rate: 0.62 + 0.04 * n, gain: 0.8 }); v.play("toy.82", { group: "reward", note: player.step(n), gain: 1.2 }); v.play("vibe.65", { group: "world", note: player.step(n) - 12, gain: 0.8 }); }
+        }
+      }
+      // The toys wake up: somebody winds them, the piano plays by itself, and the horse rocks.
+      if (s.phase === "exit" && !woke) {
+        woke = true;
+        for (let k = 0; k < 7; k++) v.play("keyTick", { group: "action", at: v.now + 0.1 + k * (0.09 - k * 0.005), gain: 2, rate: 0.85 + 0.06 * k });
+        notes([0, 2, 4, 7, 4, 7, 9, 11], 0.55, 0.1, 1.2); v.play("teethBoing", { group: "action", at: v.now + 0.6, gain: 1.1, rate: 1.2 });
+        for (let k = 0; k < 4; k++) v.play("teethSnap", { group: "action", at: v.now + 0.75 + k * 0.24, rate: k % 2 ? 0.75 : 0.6, gain: 0.7 });
+      }
+
+      if (s.phase !== "climb") return;
+      // The hungry shell: it creaks open, and snaps at nothing. A small cousin of the boss, and the ear learns it here.
+      const t = s.things.find((x) => x.kind === "snapper"), open = t?.alert ?? 0, w = t ? near(far(t.pos, s.rocket.pos), 14) : 0, pan = t ? (t.pos[0] - s.rocket.pos[0]) / 16 : 0;
+      if (t && !stuck) {
+        if (Math.floor(open * 6) > Math.floor(wide * 6) && open > 0.2) v.play("keyTick", { group: "world", gain: 1.6 * w, rate: 0.8 + 0.5 * open, pan });
+        if (wide > 0.45 && open < wide - 0.02 && !snapped) { snapped = true; v.play("teethSnap", { group: "boss", gain: 2.2 * w, rate: 1.1, pan }); }
+        if (open > wide) snapped = false;
+      }
+      wide = open;
+    },
+    event(e, s) {
+      switch (e.e) {
+        case "lineSmoke": call(1, 1); return true;
+        case "lineJump": { const g = 0.4 + 0.6 * near(far(e.pos, s.rocket.pos), 12); v.play("whoosh", { group: "action", gain: 2.4 * g, rate: 0.7 / LINE_JUMP }); for (let k = 0; k < 4; k++) v.play("snap", { group: "action", gain: g, rate: 1.1 + 0.12 * k, at: v.now + 0.12 + k * 0.24 }); return true; } // the pegs jump off
+        case "lineWet": v.play("lineWet", { group: "action", rank: 5 }); notes([2, 4, 7], 0.3, 0.09, 1.2); return true;
+        case "who":
+          v.play("windowOpen", { group: "action", rank: 5 }); v.duck("music", 8, 1.5);
+          if (e.who >= 0) { v.play(WHO[e.who % 3], { group: "reward", rank: 5, at: v.now + 0.32 }); return true; }
+          // Found! The fire puffs, and four notes climb.
+          v.play("flare", { group: "action", gain: 0.9, rate: 1.15, at: v.now + 0.15 }); notes([0, 4, 7, 11], 0.3, 0.09, 1.4);
+          return true;
+        case "wander": // it sneaks to another house: small hops
+          v.play("whoosh", { group: "world", gain: 1.2, rate: 1.3 }); for (let k = 0; k < 4; k++) v.play("snap", { group: "world", gain: 0.8, rate: 1.3 + 0.1 * k, at: v.now + 0.1 + k * 0.13 });
+          return true;
+        case "jam":
+          if (s.phase !== "climb") return false;
+          stuck = true; v.play("teethJam", { group: "reward", rank: 5, gain: 1.1, rate: 1.12 }); v.duck("music", 9, 0.9); notes([0, 2, 4, 7], 0.45, 0.08);
+          return true;
+        default: return false;
+      }
+    },
+  };
+};
+
+export const orange: PlaceSound = {
+  place, live, planet, inside, party, bank,
   air: { planet: { sound: "cityAir", gain: 1, rate: 1, cut: 4000 }, inside: { sound: "cityAir", gain: 0.6, rate: 0.8, cut: 900 } },
 };

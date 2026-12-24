@@ -15,7 +15,7 @@ export type Far = {
   dispose(): void;
 };
 
-export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false, /** What lies on the ball and shows from far: the sleeping animal. */ rider: Object3D | null = null): Far {
+export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false, /** What lies on the ball and shows from far: the sleeping animal. */ rider: Object3D | null = null, /** A city: orange roofs where houses stand, and the lights of its streets. */ town = false): Far {
   const group = new Group(), ball = new Group(); group.name = "far"; group.add(ball);
   const u = {
     ...look, uColour: { value: painted.colour.texture }, uRelief: { value: painted.relief.texture }, uMiddle: { value: new Vector3() }, uSize: { value: 1 }, uFlat: { value: 0 },
@@ -23,12 +23,18 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
     uFireDir: { value: Array.from({ length: 3 }, (_, i) => new Vector3(...(fires[i] ?? [0, 0, 0]))) },
   };
   const land = new ShaderMaterial({
-    uniforms: u, dithering: true, defines: icy ? { ICY: 1 } : {},
+    uniforms: u, dithering: true, defines: icy ? { ICY: 1 } : town ? { TOWN: 1 } : {},
     vertexShader: "uniform float uFlat; varying vec3 vD, vW; void main() { vD = position; vec4 w = modelMatrix * vec4(mix(position, normalize(position) * 16., uFlat), 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
       #include <dithering_pars_fragment>
-      ${SHADE} ${RELIEF} varying vec3 vD, vW; uniform samplerCube uColour, uRelief; uniform vec3 uMiddle, uLight, uRimTint, uFireDir[3]; uniform float uCrown, uRim, uDim;
+      ${SHADE} ${RELIEF}
+      #ifdef TOWN
+        #define TOWN_LIGHT 1.
+      #else
+        #define TOWN_LIGHT paint.a
+      #endif
+      varying vec3 vD, vW; uniform samplerCube uColour, uRelief; uniform vec3 uMiddle, uLight, uRimTint, uFireDir[3]; uniform float uCrown, uRim, uDim;
       void main() {
         vec3 d = normalize(vD), out1 = normalize(vW - uMiddle), view = normalize(cameraPosition - vW);
         vec4 paint = textureCube(uColour, d), form = textureCube(uRelief, d);
@@ -36,9 +42,15 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
           // Bare ice: deep water under white cracks, and the light of the hidden fire far below.
           float bare = smoothstep(.35, .65, form.b), slow = texture2D(uNoise, d.xz * 1.3 + d.y).r; paint.rgb = mix(paint.rgb * .8, mix(vec3(.012, .15, .21), vec3(.05, .36, .44), slow) + paint.rgb * .8, bare);
         #endif
+        #ifdef TOWN
+          float roof = smoothstep(.62, .34, form.a), pick = shNoise(d * 9.); paint.rgb = mix(mix(paint.rgb, vec3(.62, .26, .10), .55), mix(vec3(.95, .30, .07), vec3(1., .55, .22), pick), roof);
+        #endif
         vec3 bump = reliefNormal(form, d) - d, n = normalize(out1 + bump * .8);
         float key = max(dot(n, uLight), 0.), edge = 1. - max(dot(out1, view), 0.);
-        vec3 c = paint.rgb * (uSunColor * key * .34 * mix(.5, 1., paint.a) + uSky * (.35 + .4 * form.a) * uDim);
+        vec3 c = paint.rgb * (uSunColor * key * .34 * mix(.5, 1., TOWN_LIGHT) + uSky * (.35 + .4 * form.a) * uDim);
+        #ifdef TOWN
+          c += vec3(1.9, .74, .20) * (paint.a * .75 + pow(paint.a, 3.) * 1.6) * (1. - roof) + vec3(2.4, 1.5, .55) * step(.80, shHash(floor(d * 46.))) * roof * 1.4; c *= 1.35;
+        #endif
         // Burning: hot cracks between dark ground, strongest around the fires.
         vec4 a = texture2D(uNoise, d.xy * 1.7 + d.z * .9), b = texture2D(uNoise, d.yz * 2.9 - d.x + uTime * .008);
         float near = 0.; for (int i = 0; i < 3; i++) near += exp(-distance(d, uFireDir[i]) * distance(d, uFireDir[i]) * 5.);

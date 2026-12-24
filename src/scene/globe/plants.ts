@@ -13,6 +13,9 @@ import { GROUND_LIGHT, groundUniforms } from "./ground.ts";
 import { randomFrom, type Scatter, type Spot } from "./layout.ts";
 import type { Sectors } from "./sectors.ts";
 import { drawnPoint, noise3 } from "./shape.ts";
+import { stand } from "./stand.ts";
+
+export { stand };
 
 /** Colours of flower heads and bushes per place. */
 export const GROWTH = { pink: { flowers: ["#fff3dc", "#ffcf4a", "#ff8a5c", "#b9a4ff"], bush: ["#1f6e6a", "#2f8a72", "#a23a78"], stone: "#8f7488" }, /** Dry gold grass, sage and red stone. */ red: { flowers: ["#ff5a8a", "#ffd070", "#fff0dc"], bush: ["#4f7f70", "#7f8a50", "#5f8272"], stone: "#a85a44" }, /** White, butter and lilac. Red belongs to the ribbon, the toadstools and the lanterns. */ green: { flowers: ["#fffbe8", "#ffe27a", "#d8c4ff", "#fffbe8"], bush: ["#2f7a3a", "#4f9440", "#2f7f62"], stone: "#9aa89a" } };
@@ -152,13 +155,6 @@ export function stoneShape(seed: number, detail = 3): BufferGeometry {
     shade[i * 3] = shade[i * 3 + 1] = shade[i * 3 + 2] = k;
   }
   g.setAttribute("color", new BufferAttribute(shade, 3)); g.computeVertexNormals(); return g;
-}
-
-const standing = new Matrix4(), turnQ = new Quaternion(), toUp = new Quaternion(), Y = new Vector3(0, 1, 0), size = new Vector3();
-/** Puts a thing on the ground, turned around its up axis. */
-export function stand(place: PlaceDef, s: { dir: Spot["dir"]; scale: number; turn: number }, sink = 0, squash = 1): Matrix4 {
-  toUp.setFromUnitVectors(Y, new Vector3(...s.dir)); turnQ.setFromAxisAngle(Y, s.turn);
-  return standing.compose(drawnPoint(place, s.dir, -sink * s.scale), toUp.multiply(turnQ), size.set(s.scale, s.scale * squash, s.scale));
 }
 
 /** Puts a thing on the ground with its front along `toward`. */

@@ -1,5 +1,5 @@
 /** How a planet hides its last fire: when does the way in open? One implementation for each planet. */
-import type { Dir, Found, V3 } from "../contract.ts";
+import type { Dir, Found, Input, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
 import { onIce, surfacePoint } from "./ground.ts";
 import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
@@ -16,18 +16,30 @@ export type HideRules = {
    * fire can melt ice or water can wash something open. Returns how open the way is, 0 to 1. At 1 the rocket can fly in.
    */
   step(w: World, touch: { tool: "water" | "fire"; at: V3; power: number } | null): number;
+  /** The way in is not on the ground at `start`, but here. */
+  place?(w: World): { pos: V3; normal: V3 };
+  /** Where the rocket waits before the way in, when the place alone does not know it. Else: `opening.gate`. */
+  gate?(w: World): Dir;
+  /** Where the view goes when nothing burns outside. Without it: to the way in. */
+  view?(w: World): V3;
   /** Where flame works, for the light pull. */
   spot?(w: World): Spot | null;
   /** How much it smokes, 0 to 1. Without it: a little while something burns outside, and then a lot. */
   smoke?(w: World): number;
   /** While it is shut, the way in is a soft wall of `r` metres around `dir`. The rocket works on it from `opening.gate`. */
   wall?(w: World): { dir: Dir; r: number } | null;
+  /** The way in is in something large that stands on the ground: the rocket flies around it, `r` metres from `dir`. */
+  hill?(w: World): { dir: Dir; r: number };
+  /** Runs before the flight in every step: which of several places the player means now. */
+  aim?(w: World, input: Input): void;
   /** A thing that was shot lands on the spot. True when it did something. */
   hit?(w: World, tool: Found): boolean;
   /** Seconds without a find until sprinkles lead to the way in. */
   trailAfter?: number;
 };
 
+/** Where the rocket waits before the way in. */
+export const gateOf = (w: World): Dir | undefined => w.rules.hiding.gate?.(w) ?? w.rules.def.opening.gate;
 const quiet = (w: World) => w.s.fires.every((f) => f.size === 0);
 
 /** The simple way: a cave that breathes hot smoke, and lets the rocket in when nothing burns outside. */

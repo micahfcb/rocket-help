@@ -50,6 +50,10 @@ export const LEAP_TIME = 1.3;
 export const LEAP_HIGH = 3.4;
 export const KNOT = 1.4, KNOT_MOST = 2; // the flame that a fire on a ribbon leaves at a bow
 export const WETS = 1.3; // metres: water this near to a ribbon makes it wet
+export const LINE_SIGN = 4; // a washing line smokes this long before the fire jumps along it
+export const LINE_JUMP = 1.1;
+export const LINE_WETS = 1.7; // metres: water this near to a smoking line stops it
+export const CHIMNEY = 0.4; // a chimney is made for fire: the house under it burns this much slower
 export const SPARK = 1;
 export const RELIGHT = 0.6; // size of a flame that a neighbour lit again
 export const GIVE_UP = 0.35; // a fire this small goes out: so one full tank is enough for the biggest one

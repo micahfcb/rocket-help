@@ -45,6 +45,8 @@ export type BossSound = {
   /** Seconds of the recorded signs, 1.9 without it. The game stretches them to the length of the act. */
   signLength?(what: string): number;
   attack(what: string): string;
+  /** Seconds of the act for which the attack was recorded. With it, the game stretches the attack to the length of the act. */
+  attackLength?: number;
   live?: MakeLive;
   /** It is open now. Without a sound, `live` does it. `again` repeats while it stays open. */
   open: { sound?: string; again?: string; every?: number };

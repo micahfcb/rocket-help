@@ -28,7 +28,7 @@ export function createGiftWay(place: PlaceDef): Mouth {
   const arrow = createArrow(), dome = new Vector3(...place.opening.dir), foot = new Vector3(0, 2.2, 6.6 * GROW).applyMatrix4(frame);
   return {
     group, arrow: arrow.mesh, glow: new Vector3(2.4 * GROW, 3.1 * GROW, 5 * GROW).applyMatrix4(frame),
-    update(o, call, eye, calm) { if (whole) { const [ribbon, paper, box] = o?.layers ?? [0, 0, 0]; whole.pose({ ribbon, paper, box }); giftHole.value.w = box > 0.3 ? HOLE : 2; } arrow.update(foot, dome, eye, call, calm); },
+    update(o, call, eye, calm) { if (whole) { const [ribbon, paper, box] = o?.layers ?? [0, 0, 0]; whole.pose({ ribbon, paper, box }); giftHole.value.w = box > 0.3 ? HOLE : 2; }  },
     dispose() { arrow.dispose(); whole?.dispose(); },
   };
 }

@@ -56,6 +56,9 @@ test("every other tool that works opens it too, only slower. No tool costs a hea
   for (const layer of [0, 1, 2]) for (const tool of ["wheel", "star", "ornament", "land", "fire"] as const) assert.ok(time(layer, tool), `${tool} on layer ${layer}`);
   assert.ok(time(1, "water")); assert.ok(!time(0, "water")); assert.ok(!time(2, "water"));
 });
+test("the right thing that is shot near the present finds it, also when the nose points away", () => {
+  for (const nose of [0, 1.5, 3.1]) for (const metres of [6, 12]) { const g = calm(planet()); (g.w.own.gift as { on: number }).on = 2; g.s.opening!.layers = [1, 1, 0]; give(g, "wheel"); stand(g, frontOf(g.w), metres, 3, nose); g.run(0.1); let t = 0; assert.ok(has(g.run(2.5, () => press({ slots: [(t += 1 / 60) < 0.2, false, false] })), "layer"), `nose ${nose}, ${metres} m`); }
+});
 test("who has no star or no wheel finds one beside the place, and a tap on it is enough", () => {
   for (const [layer, kind] of [[0, "star"], [2, "wheel"]] as const) {
     const g = calm(planet()); give(g, "ornament", "land"); (g.w.own.gift as { on: number }).on = layer; stand(g, g.w.rules.def.opening.gate!, 0.1, 3); g.run(1); const t = g.s.things.find((x) => x.kind === kind)!; assert.ok(t); assert.ok(dist(t.pos, g.s.rocket.pos) < 7);
@@ -83,7 +86,7 @@ test("climb: the lamp hurts nobody, its beam comes back from the glass ball, and
 
 // ------------------------------------------------------------ the hose
 
-const fight = (stage = 0, seed = 7) => { const g = at("boss", GREEN, seed), b = g.s.boss!; b.stage = stage; g.s.things = []; g.s.slots = g.s.slots.map(() => null); return { ...g, b, v: b.v, o: g.w.own.hose as { first: boolean; todo: string[]; soak: number } }; };
+const fight = (stage = 0, seed = 7) => { const g = at("boss", GREEN, seed), b = g.s.boss!; b.stage = stage; g.s.things = []; g.s.slots = g.s.slots.map(() => null); return { ...g, b, v: b.v, o: g.w.own.hose as { first: boolean; todo: string[]; soak: number; turn: number; opened: boolean } }; };
 type F = ReturnType<typeof fight>;
 const aims = (f: F) => { f.o.first = false; f.o.todo = ["laser"]; f.b.act = "idle"; f.b.t = 9; f.run(0.05); assert.equal(f.b.act, "aim"); return f; };
 
@@ -101,6 +104,27 @@ test("a ball that is shot while the hose aims waits in the line, sends the beam 
     let t = 0; const ev = f.run(5, () => { t += 1 / 60; return t < 0.1 ? press({ slots: [true, false, false] }) : IDLE; }, () => f.b.act === "dizzy"); assert.ok(has(ev, "bent") && has(ev, "bossOpen"), `stage ${stage}, x ${x}`); assert.equal(f.s.hearts, f.s.maxHearts);
     f.run(0.1); assert.equal(f.s.tip, "nozzle"); assert.equal(f.s.wants, "water"); assert.ok(has(f.run(2, WATER), "bossHit"), "the water hits from every place"); assert.equal(f.b.stage, stage + 1);
   }
+});
+test("the picture of the trick is there in every aim until one beam came back in this stage, and after a hit it comes again. With gunk, water glows first, and soon the ball", () => {
+  for (const stage of [0, 1, 2]) for (const gunk of [0, 1]) {
+    const f = fight(stage); give(f, "ornament"); const alone = () => { f.s.things = f.s.things.filter((t) => t.kind !== "ornament"); f.s.hearts = 5; return IDLE; }; // no glass ball helps
+    for (let turn = 0; turn < 3; turn++) {
+      f.run(12, alone, () => f.b.act === "aim"); f.s.rocket.gunk = gunk; f.run(0.05, alone);
+      assert.equal(f.s.tip, "bend", `stage ${stage}, turn ${turn}`); assert.equal(f.s.right, gunk ? -1 : 0); assert.equal(f.s.wants, gunk ? "water" : null);
+      f.run(0.85, alone); assert.equal(f.s.right, 0); assert.equal(f.s.wants, null);
+      f.run(9, () => { if (f.b.act === "aim") assert.equal(f.s.tip, "bend"); return alone(); }, () => f.b.act !== "aim"); f.run(0.95, alone);
+    }
+    f.run(12, alone, () => f.b.act === "aim"); f.o.opened = true; f.run(0.1, alone); assert.equal(f.s.tip, null, "it knows"); f.o.first = false; f.s.rocket.safe = 0;
+    f.run(9, () => { f.s.rocket.safe = 0; return alone(); }, () => f.b.act === "laser" && f.b.t > 0.3); assert.equal(f.o.opened, false, "hit: the picture comes again");
+  }
+});
+test("a ball that is shot at any time while the hose aims waits in the line. Water that cleans the rocket does not wash it away", () => {
+  for (const stage of [0, 1, 2]) for (const x of [-6, 0, 6]) for (let wait = 0; wait < 2; wait += 0.15) {
+    const f = fight(stage); give(f, "ornament"); moveTo(f.w, x, 1); f.o.todo = ["laser"]; f.b.act = "idle"; f.b.t = 9; f.run(1, IDLE, () => f.b.act === "aim"); f.s.things = []; f.run(wait); let t = 0;
+    const ev = f.run(9, () => { t += 1 / 60; return t < 0.1 ? press({ slots: [true, false, false] }) : IDLE; }, () => f.b.act !== "aim" && f.b.act !== "laser"); assert.ok(has(ev, "bent"), `stage ${stage}, x ${x}, after ${wait} s`);
+  }
+  const f = fight(1); give(f, "ornament"); f.o.todo = ["laser"]; f.b.act = "idle"; f.b.t = 9; f.run(1, IDLE, () => f.b.act === "aim"); f.s.rocket.gunk = 1; let t = 0;
+  const ev = f.run(9, () => { t += 1 / 60; return t < 0.1 ? press({ slots: [true, false, false] }) : t < 1.2 ? WATER : IDLE; }, () => f.b.act !== "aim" && f.b.act !== "laser"); assert.ok(has(ev, "wash") && has(ev, "bent"));
 });
 test("whoever has no ball finds one before the hose: it does nothing alone, and works for whoever stands behind it", () => {
   for (const seed of [1, 2, 3, 4]) for (const moves of [false, true]) {
@@ -121,6 +145,14 @@ test("gunk makes slow and never hurts. Water washes it off, and the water button
 });
 test("the spear stands still long enough to fly away from it", () => {
   const f = fight(2); f.o.todo = ["sting"]; f.b.act = "idle"; f.b.t = 9; f.s.rocket.safe = 0; f.run(3, IDLE, () => f.v.locked === 1); let t = 0; const ev = f.run(3, () => { t += 1 / 60; return t < 0.35 ? IDLE : press({ touch: true, at: [f.b.pos[0] + f.v.tx > 0 ? -4 : 4, 0, 0] }); }, () => f.b.act !== "sting"); assert.ok(!has(ev, "hurt"));
+});
+test("the last stage always begins with one spear and then the line. A spear that misses sticks until the act ends", () => {
+  for (const losses of [0, 1]) for (const seed of [1, 2, 3]) {
+    const f = fight(2, seed); f.s.setup.losses = losses; f.o.todo = []; f.o.turn = 0; f.b.act = "idle"; f.b.t = 9; f.s.rocket.safe = 0; const acts: string[] = []; let stuck = 0, hurts = 0;
+    const ev = f.run(9, () => { if (acts.at(-1) !== f.b.act) acts.push(f.b.act); if (f.v.stuck) { stuck++; assert.equal(f.b.act, "sting"); } return f.b.act === "sting" && f.v.locked ? press({ touch: true, at: [f.b.pos[0] + f.v.tx > 0 ? -4 : 4, 0, 0] }) : IDLE; }, () => f.b.act === "aim" && f.b.t > 0.1);
+    hurts += Number(has(ev, "hurt")); assert.deepEqual(acts.filter((x) => x !== "idle"), ["sting", "aim"]); assert.ok(stuck > 30); assert.equal(hurts, 0); assert.equal(f.v.stuck, 0);
+  }
+  const f = fight(2); f.o.todo = ["sting"]; f.b.act = "idle"; f.b.t = 9; f.s.rocket.safe = 0; let stuck = 0; const ev = f.run(4, () => { stuck += f.v.stuck; return IDLE; }, () => f.b.act === "aim"); assert.ok(has(ev, "hurt")); assert.equal(stuck, 0);
 });
 test("wrong tools are only funny, and a shot piece of land takes one beam", () => {
   for (const kind of ["wheel", "star"] as const) { const f = fight(); give(f, kind); f.b.act = "idle"; f.b.t = 0; f.b.len = 9; const hearts = f.s.hearts; let t = 0; const ev = f.run(2, () => tap(0, t += 1 / 60)); assert.ok(has(ev, "bossWrong"), kind); assert.equal(f.b.stage, 0); assert.equal(f.s.hearts, hearts); }

@@ -18,7 +18,7 @@ const START = {
   /** Jaw 0 closed, 1 wide. */ jaw: 0.12, jawL: 0,
   /** Lids 0 open, 1 shut. `gaze` 1 looks at the player, `spin` rolls the eye. */
   lid: 0.3, low: 0.12, eye: 1, lookX: 0, lookY: 0, gaze: 1, spin: 0, browY: 0, browA: 0,
-  tap: 0, /** The spear: a step of its foot, lean to the side, tip to the player, and 1 when it jabs at its target. */ sx: 0, sy: 0, sz: 0, sa: 0, st: 0, jab: 0,
+  tap: 0, /** The spear: a step of its foot, lean to the side, tip to the player, and 1 when it jabs at its target. */ sx: 0, sy: 0, sz: 0, sa: 0, st: 0, jab: 0, /** 1: its tip sticks in the moss. `pull` 1: the hose pulls at it, `hop`: it jumps free. */ stick: 0, pull: 0, hop: 0,
   line: 0, beam: 0, dot: 0, glow: 0, stars: 0, gunk: 0, gunkGo: 0, water: 0, steam: 0, sprinkle: 0, wet: 0, red: 0, bow7: 0, patchA: 0, patchB: 0,
 };
 export const POSE = channels(START);
@@ -26,7 +26,7 @@ export type Pose = typeof START;
 const SHOWN = POSE.fresh();
 
 export type Cue = {
-  t: number; len: number; clock: number; stage: number; /** Seconds since the line stands still, or under 0. */ lock: number; /** The beam came back. */ back: boolean;
+  t: number; len: number; clock: number; stage: number; /** Seconds since the line stands still, or under 0. */ lock: number; /** The beam came back. */ back: boolean; /** The spear missed. */ missed: boolean;
   react: number; wrong: number; show: number; /** 1: time for a show. 0: something bothers it. */ free: number; /** The target is left (-1) or right (1) of it. */ side: number;
 };
 
@@ -79,12 +79,24 @@ function gunk(p: Pose, c: Cue): void {
   p.gunk = k > out_ ? 1 - ramp(k, 0.93, 1) : 0; p.gunkGo = clamp((k - out_) / (0.98 - out_)); p.yaw += 0; const w = Math.sin(t * 24); p.roll += 0.22 * yuck * w; POSE.go(p, { lid: 0.65, low: 0.6, browA: -0.35, jaw: 0.35 + 0.2 * w, aim: 0.6 }, yuck);
 }
 
-/** The spear bends back like a fishing rod, and jabs. */
+/** The spear bends back like a fishing rod until 28 % of the act, stands still, trembles at the very end, and jabs. The rules fix the target at 30 %. */
 export const JAB = 0.62;
+/** Parts of the act when the spear missed: in the moss, two pulls, and out. The sound uses the same numbers. */
+export const STUCK = { hit: 0.64, in: 0.675, pulls: [0.73, 0.82], plop: 0.92 } as const;
 function sting(p: Pose, c: Cue): void {
-  const { t, len } = c, k = clamp(t / len), back = over(k, 0.02, 0.32, 1.2) * (1 - ramp(k, JAB - 0.04, JAB)), go = snap(k, JAB - 0.05, JAB + 0.02) * (1 - ramp(k, JAB + 0.14, JAB + 0.34)), late = ramp(k, JAB + 0.3, JAB + 0.36), wob = ring((k - JAB - 0.33) * len, 24, 5) * late;
-  p.sx += 0.35 * back; p.sy += 0.35 * back; p.sz -= 0.5 * back; p.sa += 0.62 * c.side * back; p.st += -0.45 * back + 0.02 * back * Math.sin(t * 50); p.jab = go; p.sa += 0.4 * wob;
-  POSE.go(p, { yaw: 0.25 * c.side, pitch: 0.35, lid: 0.35, low: 0.35, browA: 0.65, roll: 0.14 }, back); POSE.go(p, { yaw: 0.35 * c.side, pitch: 0.5, lid: 0.12, browA: 0.4, jaw: 0.5, eye: 1.1 }, go); p.lean += 0.06 * back - 0.08 * go; p.shake = 0.25 * ramp(k, 0.35, JAB - 0.05) * (1 - go); p.dot = back * ramp(k, 0.1, 0.25) * 0.9;
+  const { t, len } = c, k = clamp(t / len), back = over(k, 0.02, 0.28, 1.2) * (1 - ramp(k, JAB - 0.04, JAB)), go = snap(k, JAB - 0.05, JAB + 0.02) * (c.missed ? 1 - ramp(k, STUCK.in, STUCK.pulls[0]) : 1 - ramp(k, JAB + 0.14, JAB + 0.34)), late = c.missed ? 0 : ramp(k, JAB + 0.3, JAB + 0.36), wob = ring((k - JAB - 0.33) * len, 24, 5) * late;
+  p.sx += 0.35 * back; p.sy += 0.35 * back; p.sz -= 0.5 * back; p.sa += 0.62 * c.side * back; p.st += -0.45 * back + 0.02 * ramp(k, 0.46, JAB - 0.05) * back * Math.sin(t * 50); p.jab = go; p.sa += 0.4 * wob;
+  POSE.go(p, { yaw: 0.25 * c.side, pitch: 0.35, lid: 0.35, low: 0.35, browA: 0.65, roll: 0.14 }, back); POSE.go(p, { yaw: 0.35 * c.side, pitch: 0.5, lid: 0.12, browA: 0.4, jaw: 0.5, eye: 1.1 }, go); p.lean += 0.06 * back - 0.08 * go; p.shake = 0.25 * ramp(k, 0.46, JAB - 0.05) * (1 - go); p.dot = back * ramp(k, 0.1, 0.25) * 0.9;
+  if (c.missed) stuck(p, c, k);
+}
+
+/** Missed. The spear falls into its own moss and holds. It pulls once, twice, all of the S grows long, then plop. Nobody saw that, right? */
+function stuck(p: Pose, c: Cue, k: number): void {
+  const S = STUCK, free = ramp(k, S.plop, S.plop + 0.045), held = ramp(k, S.hit, S.in) * (1 - free), thud = ring((k - S.in) * c.len, 34, 9) * ramp(k, S.hit, S.in), one = hold(k, S.pulls[0], S.pulls[0] + 0.035, S.pulls[0] + 0.045, S.pulls[1] - 0.015), two = ramp(k, S.pulls[1], S.pulls[1] + 0.05) * (1 - snap(k, S.plop, S.plop + 0.02)), pull = Math.max(0.65 * one, two), oh = hold(k, S.hit + 0.01, S.in + 0.01, S.pulls[0] - 0.01, S.pulls[0] + 0.02), shy = hold(k, S.plop, S.plop + 0.02, 0.97, 1), wob = ring((k - S.plop) * c.len, 30, 7) * ramp(k, S.plop, S.plop + 0.01) * (1 - ramp(k, 0.975, 1)), w = Math.sin(c.t * 46);
+  p.stick = held; p.pull = pull + 0.12 * thud * (1 - pull); p.hop = hump(k, S.plop, 0.985);
+  POSE.go(p, { yaw: 0.45, pitch: 0.62, lid: 0.02, low: 0, browA: -0.6, browY: 0.22, eye: 1.16, jaw: 0.3, gaze: 0, lookX: 0.35, lookY: -0.7 }, oh);
+  POSE.go(p, { yaw: -0.5, pitch: -0.35, hx: -0.75, hy: 1.0, hz: -0.55, lid: 0.72, low: 0.7, browA: 0.75, browY: -0.04, jaw: 0.05, gaze: 0 }, pull); p.tall += 0.17 * pull; p.lean -= 0.10 * pull; p.fat -= 0.07 * pull; p.cheeks += 0.5 * pull; p.red = Math.max(p.red, 0.8 * pull); p.shake += 1.1 * pull; p.roll += 0.05 * w * pull; p.tap += 0.5 * pull;
+  POSE.go(p, { yaw: -1.35, pitch: 0.12, lid: 0.45, low: 0.35, browA: -0.5, browY: 0.16, jaw: 0.02, gaze: 0, lookX: 0.8 }, shy); p.red = Math.max(p.red, 0.7 * shy); p.tall -= 0.13 * wob; p.lean += 0.10 * wob; p.roll += 0.28 * wob; p.hy -= 0.35 * wob; p.sa += 0.35 * wob;
 }
 
 /** Hit by its own beam: the neck hangs, the eye rolls, and the nozzle stands open toward you. It moves slowly, because water aims at it. */

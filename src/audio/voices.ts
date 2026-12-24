@@ -138,6 +138,9 @@ export class Voices {
   /** Ends one sound early, softly. */
   stop(v: Voice | null, seconds = 0.08) { if (v && v.end > this.ctx.currentTime) this.cutOff(v, this.ctx.currentTime, seconds); }
 
+  /** Ends every sound with this name early. */
+  quiet(name: string, seconds: number) { for (const v of [...this.list]) if (v.name === name) this.stop(v, seconds); }
+
   /**
    * An endless sound that follows the game. Call it in every frame with the level that it should have now.
    * It starts when it is needed, and gives its voice back after a moment at zero.

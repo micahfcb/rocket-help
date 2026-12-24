@@ -11,11 +11,11 @@ import { STEP, type Ev, type LevelState } from "../../src/contract.ts";
 
 export type Hit = Play & { name: string; t: number; stopped?: number };
 export function ear(...more: Bank[]) {
-  const hits: Hit[] = [], beds: Record<string, number> = {}, clock = { t: 0 }, known = Object.assign({}, ...[game, music, ...more].map((b) => b.sounds));
+  const hits: Hit[] = [], beds: Record<string, number> = {}, quiet: { name: string; t: number }[] = [], clock = { t: 0 }, known = Object.assign({}, ...[game, music, ...more].map((b) => b.sounds));
   const voices = {
     get now() { return clock.t; },
     play(name: string, p: Play) { assert.ok(known[name], name); const h: Hit = { name, t: clock.t, ...p }; hits.push(h); return h; },
-    duck() {},
+    duck() {}, quiet(name: string) { quiet.push({ name, t: clock.t }); },
     stop(h: Hit | null) { if (h) h.stopped ??= clock.t; },
     bed(name: string, _: string, gain: number, _rate = 1, _cut = 0, key = name) { assert.ok(known[name]?.loop, name); beds[key] = gain; },
   };
@@ -25,5 +25,5 @@ export function ear(...more: Bank[]) {
     for (const e of events) { if (e.e === "phase") all.enter(); else all.tell(e, s); }
     all.update(s, STEP, place, boss); clock.t += STEP;
   };
-  return { hits, beds, clock, all, hear, of: (name: string) => hits.filter((h) => h.name === name) };
+  return { hits, beds, quiet, clock, all, hear, of: (name: string) => hits.filter((h) => h.name === name) };
 }

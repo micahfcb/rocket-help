@@ -39,12 +39,14 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     case "launch": return s.launchRing > 0.02 ? null : "launch";
     case "climb":
       if (!k.done.steer) return "steer";
-      if (s.tip === "melt") return null; // the picture of flame on ice says it
+      if (s.tip === "melt" || s.tip === "wax") return null; // the picture of flame on ice says it
       if (!input.water && s.jet.aimOn && s.fires.some((f) => f.size > 0)) return "water";
       return !k.done.pickup && s.things.some((t) => t.kind === w.rules.needs && t.pos[1] > s.rocket.pos[1] && t.pos[1] < s.rocket.pos[1] + 45) ? "pickup" : null;
     case "planet": case "inside": {
       // The picture of flame on ice (`state.tip`) names the tool. No hint may name another one.
       if (s.tip === "melt" || s.tip === "flood" || s.tip === "ribbon" || s.tip === "paper") return null;
+      if (s.lids && s.fires.every((f) => f.size === 0) && s.phase === "planet") return null; // the pictures of the lids say it
+      if (s.search && s.fires.every((f) => f.size === 0) && s.phase === "planet") return null; // the picture of the window says it
       if (s.tip === "box") return holds(w, "wheel") ? null : "pickup";
       if (input.water && s.tank === 0) return "refill";
       if (feeds(w, input)) return "water";
@@ -62,12 +64,16 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       if (rules.water && (s.tip === "meet" || b.act === rules.openAct)) return input.water ? null : "water";
       // It hides from the water, also from quick taps: let go of the button.
       if (rules.bends) {
-        if (s.rocket.gunk > 0) return input.water ? null : "water";
+        if (s.wants === "water") return input.water ? null : "water"; // gunk is on the rocket
         if (b.act === "aim" && input.water) return "refill"; // it washes the ball away: let go
         if (s.tip === "bend") return holds(w, w.rules.needs) ? "slot" : null;
         if (rules.signActs.includes(b.act)) return k.done.dodge ? null : "dodge";
         return !holds(w, w.rules.needs) && s.things.some((t) => t.kind === w.rules.needs && t.pos[2] === 0) ? "pickup" : null;
       }
+      if (s.tip === "tooth" || s.tip === "door") return s.slots.some((x) => x) ? "slot" : "water";
+      if (rules.id === "clock") return (b.act === "stomp" || b.v.locked) && input.water ? "refill" : null; // the picture of the shadow says the rest
+      if (rules.jamAct && b.act === rules.openAct && input.water) return "refill"; // it gargles, and land slips off: let go
+      if (s.tip === "jam") return "slot";
       if (rules.water && b.act === "idle" && b.t > 2.5) return "refill";
       if (rules.water) return null; // it needs no found thing
       if (rules.signActs.includes(b.act)) return k.done.dodge ? null : "dodge";

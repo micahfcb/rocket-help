@@ -5,6 +5,7 @@
 import { Box3, CircleGeometry, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, RingGeometry, ShaderMaterial, Vector3, type Material, type Object3D } from "three";
 import { GLOBE_R } from "../../contract.ts";
 import type { Fire, LevelState, PlaceDef, Thing, ThingKind, Tier, V3 } from "../../contract.ts";
+import { green } from "../../places/green.ts";
 import { ice } from "../../places/ice.ts";
 import { pink } from "../../places/pink.ts";
 import { red } from "../../places/red.ts";
@@ -13,7 +14,7 @@ import { PAINT, type Paint } from "../../scene/globe/paint.ts";
 import { GROWTH } from "../../scene/globe/plants.ts";
 import { geometryOf, loadModels } from "../../scene/models.ts";
 import { has, thing } from "../../scene/kit.ts";
-import { MOODS } from "../../scene/moods.ts";
+import { GREEN_MOODS, MOODS } from "../../scene/moods.ts";
 import { createScene } from "../../scene/index.ts";
 import { surfacePoint } from "../../sim/ground.ts";
 import { add, cross, norm, scale } from "../../sim/math.ts";
@@ -37,7 +38,7 @@ function ground(lon: number, lat: number, heading: number) {
   return { up, ahead, right, at: (r: number, u: number, f: number): V3 => add(add(add(o, right, r), up, u), ahead, f) };
 }
 
-const calmAir = MOODS.globe.fog.slice() as V3;
+const calmAir = MOODS.globe.fog.slice() as V3, wetAir = [GREEN_MOODS.globe.fog, GREEN_MOODS.party.fog];
 const blank = (): LevelState => ({
   setup: { place: home.id, rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase: "planet", t: 3, time: 30,
   rocket: { pos: [0, -60, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.7, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
@@ -191,12 +192,12 @@ const LOOKS: Record<string, Look> = {
     paint: { deep: "#8a4a24", mid: "#dc8a3c", light: "#ffc870", warm: "#f0a850", path: "#f0d8a8", shore: "#f4dcae", rock: "#9a6a4a" }, flowers: ["#ffffff", "#ff7a5a", "#ffd24a", "#7ad0ff"], bush: ["#4a7a3a", "#7a8a3a", "#b0582a"], leaves: ["#ffc06a", "#e0d060", "#90c890"],
     lakes: [[40, -30, 0.2]], groves: [[-58, -20, 6, 4], [66, 0, 6, 4], [-6, -56, 7, 5]], things: spread(18),
   },
-  p6: { paint: { deep: "#7a3a1c", mid: "#d8813a", light: "#f8c070", path: "#f0d0a0" }, houses: [], lakes: [[-24, -10, 0.24]], hills: [[4, 58, 0.36, 7], [-46, 34, 0.26, 5], [48, 30, 0.28, 5], [62, -26, 0.3, 6], [-60, -20, 0.3, 6]], groves: [] },
-  p7: { paint: { deep: "#3a78b0", mid: "#8acbe8", light: "#e4f8ff" }, houses: [], lakes: [[-24, 12, 0.36]], leaves: ["#8fe4ff", "#a8f0ff", "#c4e0ff"], groves: [[20, 60, 8, 6]], ring: true },
-  p8: { paint: { deep: "#1f5a3a", mid: "#4a9a4a", light: "#9cd060" }, houses: [], lakes: [], leaves: ["#8aff8a", "#a8ff9a", "#8affb0"], groves: Array.from({ length: 15 }, (_, i): [number, number, number, number] => [((i * 137.5) % 180) - 90, -50 + ((i * 53) % 130), 9, 7]) },
-  p9: { paint: { deep: "#94651a", mid: "#e2b437", light: "#f7de7e" }, houses: [], lakes: [[20, 0, 0.2]], groves: [[-30, 40, 8, 5]], things: [["land0", 88, 24, 2.6, 0, 6], ["land1", -90, -14, 2, 90, 6]] },
-  p10: { paint: { deep: "#80521a", mid: "#d9a52c", light: "#f3d168" }, houses: [], lakes: [], groves: [], things: Array.from({ length: 22 }, (_, i) => ["icechunk", ((i * 137.5) % 180) - 90, -40 + ((i * 53) % 120), 2.6 + (i % 4) * 1.3, i * 60]) },
-  p11: { houses: [], lakes: [[-30, -16, 0.22]], groves: [[44, 20, 8, 5], [-50, 30, 7, 5]], things: [["star", 2, 66, 4.6, 0, 1.0]] },
+  honey: { paint: { deep: "#7a3a1c", mid: "#d8813a", light: "#f8c070", path: "#f0d0a0" }, houses: [], lakes: [[-24, -10, 0.24]], hills: [[4, 58, 0.36, 7], [-46, 34, 0.26, 5], [48, 30, 0.28, 5], [62, -26, 0.3, 6], [-60, -20, 0.3, 6]], groves: [] },
+  sea: { paint: { deep: "#3a78b0", mid: "#8acbe8", light: "#e4f8ff" }, houses: [], lakes: [[-24, 12, 0.36]], leaves: ["#8fe4ff", "#a8f0ff", "#c4e0ff"], groves: [[20, 60, 8, 6]], ring: true },
+  autumn: { paint: { deep: "#1f5a3a", mid: "#4a9a4a", light: "#9cd060" }, houses: [], lakes: [], leaves: ["#8aff8a", "#a8ff9a", "#8affb0"], groves: Array.from({ length: 15 }, (_, i): [number, number, number, number] => [((i * 137.5) % 180) - 90, -50 + ((i * 53) % 130), 9, 7]) },
+  farm: { paint: { deep: "#94651a", mid: "#e2b437", light: "#f7de7e" }, houses: [], lakes: [[20, 0, 0.2]], groves: [[-30, 40, 8, 5]], things: [["land0", 88, 24, 2.6, 0, 6], ["land1", -90, -14, 2, 90, 6]] },
+  race: { paint: { deep: "#80521a", mid: "#d9a52c", light: "#f3d168" }, houses: [], lakes: [], groves: [], things: Array.from({ length: 22 }, (_, i) => ["icechunk", ((i * 137.5) % 180) - 90, -40 + ((i * 53) % 120), 2.6 + (i % 4) * 1.3, i * 60]) },
+  tree: { houses: [], lakes: [[-30, -16, 0.22]], groves: [[44, 20, 8, 5], [-50, 30, 7, 5]], things: [["star", 2, 66, 4.6, 0, 1.0]] },
 };
 const FIRES: [number, number, number][] = [[-30, 27, 8], [42, 25, 8], [9, 45, 7], [84, -8, 7]];
 
@@ -570,12 +571,112 @@ Object.assign(RECIPES, {
 });
 /** The real red planet, seen from over the sleeping head. */
 for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`red-${mode}`] = {
-  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "red sky"], on: red, grow: 1.5, gain: { dark: 2.6, burning: 1.6, saved: 2 }[mode], tint: mode === "saved" ? [1.14, 1.2, 0.72] : undefined, night: mode === "dark" ? 0.6 : 1,
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: red, grow: 1.5, gain: { dark: 2.6, burning: 1.6, saved: 2 }[mode], tint: mode === "saved" ? [1.14, 1.2, 0.72] : undefined, night: mode === "dark" ? 0.6 : 1,
   make() {
     const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(24, -14), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(24 / 90) * 180) / Math.PI;
     const pos = add(surfacePoint(red, norm(red.opening.dir)), norm(red.opening.dir), 2.3); s.breath = mode === "burning" ? 0.8 : 0;
     s.opening = { pos, normal: norm(add(surfacePoint(red, red.opening.gate!), pos, -1)), smoke: mode === "burning" ? 0.7 : 0, open: 0 };
     if (mode === "burning") s.fires = [fire(-30, 24, 9), fire(34, 26, 9), fire(2, 42, 8), fire(-4, -8, 8)];
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
+// ------------------------------------------------------------ the same steps on the green planet
+const garden = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: green, ...recipe, hide: ["children", ...(recipe.hide ?? [])] });
+/** The giant present. `layers` say how far ribbon, paper and box are open. The eye stands before its front, beside the rocket. */
+const parcel = (layers: V3, more: (s: LevelState, front: V3, hero: V3) => void, look: { smoke?: number; seconds?: number; eye?: V3; at?: V3; fov?: number; hero?: [number, number, number] } = {}, then?: Recipe["then"]): Recipe => garden({
+  seconds: look.seconds ?? 1.2, hide: ["decals", "arrow", "mark", "pillar"], then,
+  make() {
+    const s = blank(), g = ground(0, 9, 0), dir = norm(green.opening.dir), front = g.at(0, 2, 0); children([]); props.clear();
+    s.opening = { pos: surfacePoint(green, dir), normal: scale(dir, -1), smoke: look.smoke ?? 0.6, open: layers[2] >= 1 ? 1 : 0, layers };
+    view.eye = g.at(...(look.eye ?? [-4.2, 6.4, -14.5])); view.at = g.at(...(look.at ?? [-0.3, 3.3, 2])); view.up = g.up; view.fov = look.fov ?? 40;
+    const hero = point(...(look.hero ?? [0.24, 0.68, 7.6])); rocketAt(s, hero, toward(hero, 0.75, 0.6, -0.4), toward(hero, -0.1, 0.2, 1)); more(s, front, hero); return s;
+  },
+});
+const jetTo = (s: LevelState, to: V3, kind: "water" | "fire") => { s.jet = { ...s.jet, on: true, kind, to, hit: norm(add(s.rocket.pos, to, -1)), aim: to }; };
+const hoseV = (v: Record<string, number> = {}) => ({ ax: 0, ay: 1.7, tx: 0, ty: 1.7, mx: 0.1, my: 4.6, locked: 0, back: 0, gunk: 0, swell: 0, react: 0, wrong: 0, ...v });
+/** The hose: a ball in its thin red line, or the rocket behind the ball, then the beam comes back, and water goes into the open nozzle until it swells up. The ball is at the origin's depth, because there the beam ends. */
+const dragon = (part: "bend" | "back" | "behind" | "behind-back" | "nozzle" | "burst"): Recipe => garden({
+  seconds: 1.2, hide: ["halos", "decals"], then: part.endsWith("back") ? (s) => scene.event({ e: "bump", pos: s.things[0].pos }, s) : undefined,
+  make() {
+    const s = blank(), wet = part === "nozzle" || part === "burst", back = part.endsWith("back"), pos: V3 = [0, -1.7, -6], ball: V3 = [2, 0.5, 0]; s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4;
+    s.boss = { id: "hose", pos, nose: [0, 0, 1], stage: 0, ...(part === "nozzle" ? { act: "dizzy", t: 1.4, len: 4.1 } : part === "burst" ? { act: "hurt", t: 0.62, len: 1.9 } : back ? { act: "laser", t: 0.42, len: 0.9 } : { act: "aim", t: 2.4, len: 3 }),
+      v: hoseV({ ax: ball[0], ay: ball[1] - pos[1], ...(wet ? { mx: 0.07, my: 3.64, swell: 0.2 } : { locked: 1, back: back ? 1 : 0 }) }) };
+    view.eye = [-1.2, 2.2, 11]; view.at = [1.1, 0.6, -6]; view.up = [0, 1, 0]; view.fov = 41;
+    if (!wet) s.things = [float("ornament", ball, 0.95, 1)];
+    const hero: V3 = part.startsWith("behind") ? [2.7, -0.55, 2.6] : point(0.32, 0.72, 10); rocketAt(s, hero, toward(hero, part.startsWith("behind") ? -0.35 : 0.6, 0.8, -0.4), toward(hero, 0, 0.2, 1));
+    if (wet) { const to: V3 = [0.1, pos[1] + 3.6, -4.9]; s.jet = { ...s.jet, on: true, to, hit: [0, 0, 1], aim: to }; }
+    return s;
+  },
+});
+const above = (make: (s: LevelState) => void, then?: Recipe["then"]): Recipe => ({ ...sky(make, then), on: green });
+Object.assign(RECIPES, {
+  /** Fire runs along the ribbon to the house, and water stops it. */
+  ...Object.fromEntries([["green-try-spray", 4, 0], ["green-try-spray-low", 0.8, 1]].map(([name, size, wet]) => [name, garden({
+    seconds: wet ? 2 : 0.8, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(162, 14, 25), spot = [159.6, 15.6] as const, f = fire(...spot, size as number, wet as number); children([]); s.fires = [f]; s.ribbons = [0, 1, 2].map((i) => ({ fire: i, burnt: i === 2 ? 3.6 : 0, front: i === 2 && !wet, cut: null }));
+      view.eye = g.at(1.5, 6.6, -8.4); view.at = g.at(1.8, 0.9, 1); view.up = g.up; view.fov = 50;
+      const hero = point(0.27, 0.3, 7.6); rocketAt(s, hero, toward(hero, 0.86, 0.4, -0.2), toward(hero, 0, 0.1, 1)); s.jet = { ...s.jet, on: true, to: f.pos, hit: f.normal, aim: f.pos }; return s;
+    },
+  })])),
+  "green-hide": parcel([0, 0, 0], (s) => { s.rocket.pos = AWAY; }, { smoke: 1, seconds: 2.4, eye: [-5, 6, -16], at: [0, 3.6, 2.5], fov: 38 }),
+  "green-do-ribbon": parcel([0.015, 0, 0], (s, front) => jetTo(s, front, "fire")),
+  "green-do-ribbon-low": parcel([0.45, 0, 0], () => {}),
+  "green-do-paper": parcel([1, 0.12, 0], (s, front) => jetTo(s, front, "water")),
+  "green-do-paper-low": parcel([1, 0.75, 0], () => {}),
+  "green-do-take": parcel([1, 1, 0], () => put("wheel", 0.66, 0.42, 7.4, 1.6, [1, 0.1, 0.35])),
+  "green-do-box": parcel([1, 1, 0.03], () => put("wheel", 0.5, 0.52, 8.6, 1.25, [1, 0.1, 0.6])),
+  "green-do-box-low": parcel([1, 1, 0.8], () => {}, { smoke: 1, eye: [-4.2, 9.5, -13.5], at: [-0.3, 2.4, 2.5] }),
+  "green-do-cave": parcel([1, 1, 1], (s, _, hero) => rocketAt(s, hero, toward(hero, 0.6, -0.5, -0.6), toward(hero, -0.2, 0.4, 1)), { smoke: 0.5, seconds: 2, eye: [-2.6, 9.5, -7], at: [0, 0.8, 3.6], fov: 42, hero: [0.28, 0.3, 7] }),
+  "green-do-wash": inCave(green, 4.4, 0, [-2.6, 4.6, 11]), "green-do-wash-low": inCave(green, 1, 1, [-2.6, 4.6, 11]),
+  "green-try-bend": dragon("bend"), "green-try-bend-low": dragon("back"), "green-try-behind": dragon("behind"), "green-try-behind-low": dragon("behind-back"), "green-try-nozzle": dragon("nozzle"), "green-try-nozzle-low": dragon("burst"),
+  "green-try-lake": garden({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-40, -27, 20); children([]);
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.3, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "green-do-climb": above((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("ornament1", 0.66, 0.27, 7, 1.15, [-0.1, 0.1, 1]); put("wheel", 0.87, 0.58, 8.6, 0.8, [1, 0.1, 0.35]); put("star", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "ornament", pos: point(0.64, 0.3, 7.6) }, s)),
+  /** The clue on the way: a glass ball sends the red beam back. */
+  ...Object.fromEntries(["green-do-lamp", "green-do-lamp-low"].map((name) => [name, above((s) => {
+    const hero = point(0.24, 0.8, 8.6), lamp = point(0.8, 0.22, 12), ball = point(0.32, 0.46, 12); rocketAt(s, hero, toward(hero, 0.3, 0.9, -0.1), toward(hero, -0.1, 0.15, 1));
+    s.things = [{ ...float("lamp", lamp, 1.1), alert: 1, aim: add(ball, norm(add(lamp, ball, -1)), 0.8) }, float("ornament", ball, 1.15, 1)];
+  }, name.endsWith("low") ? (s) => scene.event({ e: "bent", pos: s.things[1].pos }, s) : undefined)])),
+  "green-do-give": garden({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(3, -34, 0); s.party = 0;
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: 7.4, lat: -33.5, to: view.eye, body: 0, color: 2, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the boss, as in the game. */
+  "boss-hose": { ...garden({
+    seconds: 1.2, only: ["hose boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40];
+      s.boss = { id: "hose", pos: [0, 0, 0], nose: [0, 0, 1], act: "aim", t: 0.9, len: 3, stage: 0, v: hoseV({ ax: -9, ay: 4 }) };
+      view.eye = [0, 4, 26]; view.at = [0.4, 3.9, 0]; view.up = [0, 1, 0]; view.fov = 19.5; return s;
+    },
+  }), size: [900, 900] },
+});
+/** The real green planet: the giant present looks out over the village. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`green-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: green, grow: 1.4, gain: { dark: 1.4, burning: 1.9, saved: 2.3 }[mode], tint: mode === "saved" ? [1.1, 1.14, 0.9] : undefined, night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(14, -2), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(24 / 90) * 180) / Math.PI;
+    const dir = norm(green.opening.dir); s.opening = { pos: surfacePoint(green, dir), normal: scale(dir, -1), smoke: mode === "burning" ? 0.8 : 0, open: 0, layers: [0, 0, 0] };
+    if (mode === "burning") s.fires = [fire(-40, 4, 9), fire(52, 6, 9), fire(12, -30, 8), fire(-28, -34, 7)];
     if (mode === "saved") s.party = 1;
     return s;
   },
@@ -605,8 +706,10 @@ async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   await scene.prepare(blank().setup, (k) => { note.textContent = `Loading ${Math.round(k * 100)} %`; });
   // The windows and lamps are lit, as in the evening.
   world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
-  // The sky of the red planet is a ball of light around it: seen from far away it would be a yellow disk.
-  if (on === red) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "red sky"; });
+  // The sky of these planets is a ball of light around it: seen from far away it would be a yellow disk.
+  if (on === red || on === green) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
+  // The pillar of light over the open present has a hard upper edge from near by.
+  world.traverse((o) => { if (((o as Mesh).material as ShaderMaterial | undefined)?.uniforms?.uLight) o.name = "pillar"; });
   const effects = named("fx"); if (effects) { effects.children[0].name = "decals"; effects.children[3].name = "ribbon"; }
 }
 
@@ -614,7 +717,7 @@ async function make(name: string) {
   const r = RECIPES[name]; if (!r) return `No recipe ${name}`; if (r.only && tier === "high") return "Open the page with ?tier=mid for pictures on a clear ground.";
   const world = r.place ?? (r.on ? `on ${r.on.id} ${r.grow ?? 1}` : "title"); if (world !== built || r.place || r.night) await prepare(world, r.on, r.grow);
   // Seen from far away, the haze of the meadows would cover the planet.
-  MOODS.globe.fog = MOODS.party.fog = r.place || r.night ? [0, 1, 0] : calmAir;
+  const whole = !!(r.place || r.night); MOODS.globe.fog = MOODS.party.fog = whole ? [0, 1, 0] : calmAir; [GREEN_MOODS.globe, GREEN_MOODS.party].forEach((m, i) => { m.fog = whole ? [0, 1, 0] : wetAir[i]; });
   scene.resize(r.size[0], r.size[1], 1); if (r.part) cam.aspect = r.part[0] / r.part[1];
   state = r.make(); view.part = r.part ?? null; run(r.seconds); if (r.then) { r.then(state); run(0.22); }
   const hidden = (r.hide ?? []).map((n) => named(n)).filter((o): o is Object3D => !!o); const shown = (o: Object3D, yes: boolean) => o.traverse((x) => x.layers.set(yes ? 0 : 31)); for (const o of hidden) shown(o, false);

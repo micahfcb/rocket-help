@@ -2,6 +2,7 @@
 import type { Fire, Found, Input, LevelState, Thing, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
 import { DEEP } from "../breath.ts";
+import { inShaft } from "../cave.ts";
 import { angle, dist, norm, rotate, scale } from "../math.ts";
 import { LAND_BIG } from "../phases/climb-plan.ts";
 import { placeRules } from "../places.ts";
@@ -9,8 +10,10 @@ import { createRnd, type Rnd } from "../rng.ts";
 import { HOUSE_RISK } from "../tuning.ts";
 import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./finger.ts";
 import { openPresent, trickHose } from "./green.ts";
+import { findLid, trickClock } from "./honey.ts";
 import { meltFalls, meltIce, trickLetters } from "./ice.ts";
 import { dreaming, noticed, type Mind } from "./mind.ts";
+import { findWindow, trickTeeth } from "./orange.ts";
 import { trickUnicorn } from "./red.ts";
 import { SKILLS, STRONG_WAITER, WAITER, type Skill, type Skilled } from "./skills.ts";
 
@@ -153,11 +156,14 @@ function climb(m: Mind, s: LevelState, i: Input) {
 
 function fight(m: Mind, s: LevelState, i: Input) {
   const { k, h } = m, r = s.rocket;
-  if (s.phase === "inside" && r.pos[2] > -placeRules(s.setup.place).def.inside.length - 2.5) return; // the tunnel leads by itself
+  const place = placeRules(s.setup.place).def;
+  if (s.phase === "inside" && (place.inside.shaft ? inShaft(place, r.pos) : r.pos[2] > -place.inside.length - 2.5)) return; // the tunnel leads by itself
   if (dreaming(m)) return;
   const burning = s.fires.filter((f) => f.size > 0);
   if (!burning.length) {
     if (!s.opening) return;
+    if (s.search && s.phase === "planet") { if (!findWindow(m, s, i)) search(m, s, i); return; }
+    if (s.lids && s.phase === "planet") { if (!findLid(m, s, i)) search(m, s, i); return; }
     if (s.opening.layers) { if (!openPresent(m, s, i)) search(m, s, i); return; }
     if (s.opening.glow && s.opening.open < 1) { if (!meltIce(m, s, i)) search(m, s, i); return; }
     // No fire outside. The smoke shows the way in, once it is over the horizon.
@@ -280,6 +286,8 @@ function boss(m: Mind, s: LevelState, i: Input) {
   if (rules.boss.id === "letters" && trickLetters(m, s, i)) return;
   if (rules.boss.id === "unicorn" && trickUnicorn(m, s, i)) return;
   if (rules.boss.id === "hose" && trickHose(m, s, i)) return;
+  if (rules.boss.id === "teeth" && trickTeeth(m, s, i)) return;
+  if (rules.boss.id === "clock" && trickClock(m, s, i)) return;
   const sees = noticed(m, s, "act"), slot = s.slots.findIndex((x) => x?.kind === need);
 
   if (k.waste > 0 && b.act !== rules.boss.openAct && rnd() < k.waste * STEP) i.slots[rnd() < 0.5 ? 0 : 1] = true;

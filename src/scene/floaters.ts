@@ -7,6 +7,8 @@ import { createHeart } from "./heart.ts";
 import { has, many, spin as spinWheels, thing } from "./kit.ts";
 import { createHalos, dress, ROLES, undress, type Role } from "./prize.ts";
 import { finish } from "./shade.ts";
+import { createSnapper, type Snapper } from "./snapper.ts";
+import { createWaxLump, type WaxLump } from "./waxlump.ts";
 
 const SWEETS = ["#ff4d6a", "#ffc928", "#38c8ff", "#5fe07a", "#ff86d0", "#ffffff"].map((c) => new Color(c));
 /** Model for a kind and its look. */
@@ -19,11 +21,15 @@ const READY_ICE: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shel
 /** On the way to the red planet: the dark feather of the clue. */
 const READY_RED: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, feather: 2, drop: 1 };
 const READY_GREEN: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, drop: 1 };
-const SPIN: Record<string, number> = { wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3, heart: 0, block: 0.22, plant: 0, feather: 0, drop: 0 };
+/** On the way to the orange planet: what the hungry teeth have left. */
+const READY_ORANGE: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, apple: 2, landbite: 2, snapper: 1, drop: 1 };
+/** On the way to the honey planet: lumps of wax with a lid. */
+const READY_HONEY: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, waxlump: 3, drop: 1 };
+const SPIN: Record<string, number> = { apple: 0.25, landbite: 0, snapper: 0, wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3, heart: 0, block: 0.22, plant: 0, feather: 0, drop: 0 };
 /** The big piece of land is in the way, the small ones can be carried. */
-const roleOf = (kind: string, skin: number): Role | null => (kind === "block" || kind === "plant" || kind === "feather" || kind === "drop" ? null : kind === "icechunk" || kind === "monster" || (kind === "land" && skin % 3 === 1) ? "dodge" : kind === "shell" ? "clue" : "catch");
+const roleOf = (kind: string, skin: number): Role | null => (kind === "block" || kind === "plant" || kind === "feather" || kind === "drop" || kind === "apple" || kind === "landbite" || kind === "snapper" || kind === "waxlump" ? null : kind === "icechunk" || kind === "monster" || (kind === "land" && skin % 3 === 1) ? "dodge" : kind === "shell" ? "clue" : "catch");
 /** Drawn larger than the rules count them, so that small prizes can be read. Things to dodge keep their true size. */
-const DRAWN: Record<string, number> = { wheel: 1.4, star: 1.45, ornament: 1.35, land: 1.25, present: 1.15, shell: 1.5, heart: 1.3, feather: 2.6 };
+const DRAWN: Record<string, number> = { wheel: 1.4, star: 1.45, ornament: 1.35, land: 1.25, present: 1.15, shell: 1.5, heart: 1.3, feather: 2.6, apple: 1.6, waxlump: 0.75 };
 const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0"), AMBER = new Color("#ffab4a"), ROSE = new Color("#ff5a78"), ALARM = new Color("#ff2a12"), PETAL = new Color("#e07aff"), DOWN = new Color("#fff4ff"), DARK = new Color("#2a2140"), WHITE = new Color("#fffaf4"), WATER = new Color("#7fe4ff");
 /** Strength of the halos where the game is: strongest in the deep sky. */
 export type Place = "climb" | "globe" | "inside" | "boss";
@@ -34,7 +40,7 @@ const SWEET_MOST = 90;
 let ball: Mesh | null = null;
 const waterBall = () => (ball ??= new Mesh(new SphereGeometry(1, 28, 18), finish(new MeshStandardMaterial({ color: "#38b4ea", roughness: 0.06, emissive: "#0a4a78", emissiveIntensity: 0.7 }), { extra: ROLES.catch }))).clone();
 
-export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
+export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean; town?: boolean; honey?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
 
 export function createFloaters(): Floaters {
   const group = new Group(); group.name = "floaters";
@@ -45,12 +51,12 @@ export function createFloaters(): Floaters {
   /** Up, away from the planet, and a little toward the eye, so that the top is seen and not the belly. */
   const lean = (x: number, y: number, z: number, eye: Camera) => { const c = eye.position, l = Math.hypot(x, y, z) || 1, d = Math.hypot(c.x - x, c.y - y, c.z - z) || 1; return p.set(x / l + (0.9 * (c.x - x)) / d, y / l + (0.9 * (c.y - y)) / d, z / l + (0.9 * (c.z - z)) / d).normalize(); };
   const cinders: Object3D[] = [], tone = new Color();
-  const monsters = new Map<Object3D, Monster>();
+  const monsters = new Map<Object3D, Monster>(), snappers = new Map<Object3D, Snapper>(), lumps = new Map<Object3D, WaxLump>();
   const take = (kind: string, skin: number) => {
     const name = nameOf(kind, skin), n = used.get(name) ?? 0; used.set(name, n + 1);
     let pool = pools.get(name); if (!pool) { pool = []; pools.set(name, pool); }
     if (!pool[n]) {
-      if (kind === "monster" && has(name)) { const x = createMonster(); pool[n] = x.root; monsters.set(x.root, x); } else pool[n] = kind === "heart" ? createHeart() : kind === "feather" ? painted(name) : kind === "drop" && !has("drop") ? waterBall() : thing(name);
+      if (kind === "monster" && has(name)) { const x = createMonster(); pool[n] = x.root; monsters.set(x.root, x); } else if (kind === "snapper") { const x = createSnapper(); pool[n] = x.root; snappers.set(x.root, x); } else if (kind === "waxlump") { const x = createWaxLump(); pool[n] = x.root; lumps.set(x.root, x); } else pool[n] = kind === "heart" ? createHeart() : kind === "feather" ? painted(name) : kind === "drop" && !has("drop") ? waterBall() : thing(name);
       const role = roleOf(kind, skin); if (role && kind !== "monster" && kind !== "heart") dress(name, pool[n], role); group.add(pool[n]); }
     pool[n].visible = true; return pool[n];
   };
@@ -61,18 +67,18 @@ export function createFloaters(): Floaters {
     o.rotation.set(Math.sin(t.id * 7.1) * 0.6 + time * spin * 0.6 * (t.id % 2 ? 1 : -1), t.id * 2.4 + time * spin, Math.cos(t.id * 3.3) * 0.5 + time * spin * 0.3);
     return o;
   };
-  const empty = () => { monsters.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0; };
+  const empty = () => { monsters.clear(); snappers.clear(); for (const x of lumps.values()) x.dispose(); lumps.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0; };
   return {
     group, empty,
-    fill({ cold, dry, wet } = {}) {
+    fill({ cold, dry, wet, town, honey } = {}) {
       empty();
       for (let i = 0; i < 3; i++) { const o = thing("land2"); dress("land2", o, "dodge"); o.scale.setScalar(0.85); o.visible = false; cinders.push(o); group.add(o); }
-      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
+      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : town ? READY_ORANGE : honey ? READY_HONEY : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
     },
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
       for (const t of state.things) {
-        const [x, y, z] = t.pos; if (t.kind === "lamp") continue; // bounce.ts draws it with its beam
+        const [x, y, z] = t.pos; if (t.kind === "lamp" || t.kind === "honeydrop") continue; // bounce.ts draws the lamp with its beam, cave/dome.ts the honey rain
         if (t.kind === "sprinkle") {
           if (n >= SWEET_MOST) continue;
           const big = place === "climb" ? 2.1 : 1.5;
@@ -108,6 +114,17 @@ export function createFloaters(): Floaters {
           // The outside with the tracks is turned to the player, and sways a little.
           s.set(camera.position.x - x, camera.position.y - y, camera.position.z - z).normalize();
           o.quaternion.setFromUnitVectors(p.set(0, 1, 0), s).multiply(q.setFromEuler(e.set(Math.sin(time * 0.8 + t.id) * 0.22, 0.5 + Math.sin(time * 0.5 + t.id) * 0.3, Math.cos(time * 0.7) * 0.2)));
+        }
+        if (t.kind === "landbite" || t.kind === "snapper" || t.kind === "apple") {
+          // The tooth marks, or the open mouth, look at the player. The shell bobs, and shakes when it cannot close.
+          s.set(camera.position.x - x, camera.position.y - y, camera.position.z - z).normalize(); const hungry = t.kind === "snapper";
+          o.quaternion.setFromUnitVectors(p.set(0, 0, 1), s).multiply(q.setFromEuler(e.set((hungry ? 0.22 : t.kind === "apple" ? 0.25 : 0.5) + Math.sin(time * 0.8 + t.id) * 0.12, Math.sin(time * 0.6 + t.id) * (hungry ? 0.3 : 0.5), Math.sin(time * 0.9) * 0.14)));
+          if (hungry) { snappers.get(o)?.pose(t.alert, time); halos.add(x, y, z, t.r * 1.9, PETAL, glow * 0.6, t.id * 0.37, false); }
+        }
+        if (t.kind === "waxlump") {
+          // Its lid looks at the player. The hot one trembles.
+          s.set(camera.position.x - x, camera.position.y - y, camera.position.z - z).normalize(); const shake = t.skin === 1 ? 0.03 * Math.sin(time * 23) : 0;
+          o.quaternion.setFromUnitVectors(p.set(0, 0, 1), s).multiply(q.setFromEuler(e.set(0.10 + Math.sin(time * 0.7 + t.id) * 0.10, Math.sin(time * 0.5 + t.id) * 0.28, Math.sin(time * 0.8) * 0.12 + shake))); lumps.get(o)?.pose(t.skin === 1, t.alert, t.steam ?? 0, time);
         }
         if (t.kind === "monster") {
           // Its face is turned to the rocket below. It floats, and never tumbles.

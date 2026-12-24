@@ -42,7 +42,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   }
   w.onFire = !input.water ? 0 : only ? kept : best?.id ?? kept;
   let onSpot = false;
-  const wants = s.goal?.kind === "melt" || (!!spot?.any && s.goal?.kind === "cave");
+  const wants = s.goal?.kind === "melt" || (!!spot?.any && (s.goal?.kind === "cave" || s.goal?.kind === "lid"));
   if (spot && (!input.water || (spot.any && (!kept || wants)))) {
     const at = ground.see(spot.pos);
     if (at.d < far + 1.5 && Math.abs(at.b) < PULL_SIDE + 0.35 && at.d + Math.abs(at.b) * 6 - (wants ? 8 : 0) < cost) { best = null; seen = at; onSpot = true; }
@@ -89,7 +89,8 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   // With nothing left that burns, the nose finds the thin ice by itself.
   if (spot && !ice && (flame || wants || s.tip === "melt" || (spot.any && !look))) { const at = ground.see(spot.pos); if (at.d < (wants ? LOOK_R : Math.min(look?.d ?? SPOT_LOOK, SPOT_LOOK)) && Math.abs(at.b) < LOOK_SIDE) look = at; }
 
-  const land = onSpot && spot!.any ? { pos: spot!.pos, normal: scale(s.rocket.nose, -1) } : ground.at(d, b), r = s.rocket;
+  // A fire on a roof is hit there, and not on the ground under it.
+  const land = onSpot && spot!.any ? { pos: spot!.pos, normal: scale(s.rocket.nose, -1) } : best?.roof !== undefined && wet > 0.2 ? { pos: best.pos, normal: best.normal } : ground.at(d, b), r = s.rocket;
   const from: V3 = [r.pos[0] + r.nose[0] * 1.1, r.pos[1] + r.nose[1] * 1.1, r.pos[2] + r.nose[2] * 1.1];
   // The landing point follows with a little weight.
   const to = s.jet.on ? mix(s.jet.to, land.pos, ease(16, STEP)) : land.pos;

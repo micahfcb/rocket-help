@@ -24,11 +24,14 @@ const fresh = (): Progress => ({
   rocket: 5, saved: {}, powers: [], losses: {}, streak: 0, learned: {}, seen: [],
   settings: { music: true, effects: true, side: "right", calm: typeof matchMedia === "function" && prefersReducedMotion() },
 });
+/** The later planets had numbers before they had names. An old save may still hold them. */
+const NAMES: Record<string, PlaceId> = { p6: "honey", p7: "sea", p8: "autumn", p9: "farm", p10: "race", p11: "tree" };
+const renamed = <T>(all: Partial<Record<PlaceId, T>>) => Object.fromEntries(Object.entries(all).map(([id, x]) => [NAMES[id] ?? id, x])) as Partial<Record<PlaceId, T>>;
 const store = createStore(fresh(), {
   validate(s: Progress) {
     const ok = [1, 2, 3, 4, 5].includes(s.rocket) && typeof s.saved === "object" && Array.isArray(s.powers) && typeof s.losses === "object" && Array.isArray(s.seen);
     if (!ok) throw new Error("not a save");
-    return { ...s, settings: { ...fresh().settings, ...s.settings } };
+    return { ...s, saved: renamed(s.saved), losses: renamed(s.losses), seen: s.seen.map((id) => NAMES[id] ?? id), settings: { ...fresh().settings, ...s.settings } };
   },
 });
 export const loadProgress = (): Progress => store.load() as Progress;

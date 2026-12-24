@@ -68,7 +68,7 @@ export async function tunes(id: PlaceId = "pink") {
   return rows;
 }
 /** Small scenes. */
-export async function moments(names = Object.keys(SCENES).filter((n) => !n.includes("level") && !n.includes("acts"))) {
+export async function moments(names = Object.keys(SCENES).filter((n) => !n.includes("level"))) {
   const rows = [];
   for (const n of names) {
     const s = SCENES[n](), t = await record(s, s.seconds);

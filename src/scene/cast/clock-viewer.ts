@@ -34,10 +34,12 @@ function dome(): Mesh {
       #include <colorspace_fragment>
     }` }));
 }
+/** The place of the stomp. A new act of the script clears the numbers. */
+const aim = { x: 0 };
 const STOMP = 1.1, one = (stage: number) => [{ act: "sign", len: 2.6 - 0.3 * stage, stage }, { act: "stomp", len: STOMP, stage }];
 await bossViewer({
-  id: "b6", load: loadClock, create: createClock, uniforms: clockLook, stand: [0, 1.1, -7], middle: [0, -1.6, 0], magic: "clock effects", fields: { locked: 0, tx: 0 }, mood: HONEY, env: ["#7a3408", "#ffc46a"], stage: () => { const all = [dome(), floor()]; for (const m of all) m.name = STAGE; all[0].renderOrder = -8; return all; },
-  len: { intro: 2.6, idle: 2.4, sign: 2.6, stomp: STOMP, open: 5.5, hurt: 2.4, sleep: 6 }, before: { stomp: "sign", open: "stomp", hurt: "open", sleep: "idle" },
-  rules(s, rocket) { const v = s.v; v.locked = s.act === "stomp" || s.act === "open" || (s.act === "sign" && s.len - s.t < 0.7) ? 1 : 0; if (s.act !== "open" && s.act !== "hurt" && !v.locked) v.tx = rocket[0] - s.pos[0]; },
-  play: [{ act: "intro", len: 2.6, stage: 0 }, { act: "idle", len: 2.4, stage: 0 }, ...one(0), { act: "open", len: 5.5, stage: 0 }, { act: "idle", len: 2.4, stage: 0 }, ...one(0), { act: "open", len: 4, stage: 0 }, { act: "hurt", len: 2.4, stage: 1 }, { act: "idle", len: 2.4, stage: 1 }, ...one(1), { act: "open", len: 4, stage: 1 }, { act: "hurt", len: 2.4, stage: 2 }, { act: "idle", len: 2.4, stage: 2 }, ...one(2), { act: "open", len: 4, stage: 2 }, { act: "hurt", len: 2.4, stage: 3 }, { act: "sleep", len: 6, stage: 3 }],
+  id: "clock", load: loadClock, create: createClock, uniforms: clockLook, stand: [0, 1.1, -7], middle: [0, -1.6, 0], magic: "clock effects", fields: { locked: 0, tx: 0, react: 0, wrong: 0 }, mood: HONEY, env: ["#7a3408", "#ffc46a"], stage: () => { const all = [dome(), floor()]; for (const m of all) m.name = STAGE; all[0].renderOrder = -8; return all; },
+  len: { intro: 2.6, idle: 2.4, sign: 2.6, stomp: STOMP, open: 5.5, hurt: 2.4, gurgle: 2.6, angry: 2.4, out: 8, friend: 9, sleep: 6 }, before: { stomp: "sign", open: "stomp", hurt: "open", out: "hurt", friend: "out", sleep: "idle" },
+  rules(s, rocket) { const v = s.v; v.locked = s.act === "stomp" || s.act === "open" || (s.act === "sign" && s.len - s.t < 0.7) ? 1 : 0; if (s.act !== "open" && s.act !== "hurt" && !v.locked) aim.x = v.tx = rocket[0] - s.pos[0]; else if (!v.tx) v.tx = aim.x; },
+  play: [{ act: "intro", len: 2.6, stage: 0 }, { act: "idle", len: 2.4, stage: 0 }, ...one(0), { act: "open", len: 5.5, stage: 0 }, { act: "idle", len: 2.4, stage: 0 }, ...one(0), { act: "open", len: 4, stage: 0 }, { act: "hurt", len: 2.4, stage: 1 }, { act: "angry", len: 2.4, stage: 1 }, { act: "idle", len: 2.4, stage: 1, v: { react: 1 } }, { act: "gurgle", len: 2.6, stage: 1 }, { act: "idle", len: 2.4, stage: 1, v: { react: 2 } }, { act: "idle", len: 2.4, stage: 1, v: { react: 3 } }, ...one(1), { act: "open", len: 4, stage: 1 }, { act: "hurt", len: 2.4, stage: 2 }, { act: "angry", len: 2.4, stage: 2 }, { act: "idle", len: 2.4, stage: 2, v: { react: 4 } }, { act: "idle", len: 2.4, stage: 2, v: { react: 5 } }, { act: "idle", len: 2.4, stage: 2, v: { react: 6 } }, ...one(2), { act: "open", len: 4, stage: 2 }, { act: "hurt", len: 2.4, stage: 3 }, { act: "out", len: 8, stage: 3 }, { act: "friend", len: 9, stage: 3 }],
 });

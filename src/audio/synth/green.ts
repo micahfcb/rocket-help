@@ -1,4 +1,4 @@
-import { band, between, bubble, fade, gain, geo, high, hit, hz, level, lin, loop, low, mix, modes, noise, patter, put, room, sat, saw, silence, sine, swell, voice, wander } from "./dsp.ts";
+import { band, between, bubble, crackle, fade, gain, geo, high, hit, hz, level, lin, loop, low, mix, modes, noise, patter, put, room, sat, saw, silence, sine, swell, voice, wander } from "./dsp.ts";
 import type { Recipe } from "./recipe.ts";
 
 /** Planet 4. Its palette: drops that fall on tuned metal, a small squeeze box, frogs of wood, and the clock of a toy workshop. */
@@ -33,6 +33,52 @@ export const green: Recipe[] = [
     make(r) {
       const s = 0.5, f = hz(76), g = swell(0.02, 0.16, 0.26);
       return fade(room(mix(s, [sine(s, (t) => f * (1 - 0.03 * Math.exp(-t * 60)), g), 1], [sine(s, 2 * f, g), 0.2], [sine(s, 3 * f, g), 0.12], [gain(band(noise(s, r), f * 1.02, 5), g), 0.8]), 0.25, 0.9, 0.8, 4000, 0.15), 0.001, 0.15);
+    },
+  },
+  {
+    // Fire runs along a ribbon like along a fuse: thin, sharp and busy, and no other fire sounds like it.
+    name: "fuse", loop: true, lufs: -19,
+    make(r) {
+      const s = 1.35, w = wander(r, 30, s), n = noise(s, r);
+      return loop(mix(s, [level(gain(band(n, 5200, 1.2), (t) => 0.6 + 0.4 * w(t))), 0.5], [level(gain(band(n, 2600, 3), (t) => 0.5 + 0.5 * Math.max(0, w(t + 0.02)))), 0.5], [level(crackle(s, r, 38, 0.12)), 0.75]), 1, 0.3);
+    },
+  },
+  { name: "fuseWet", lufs: -15, make: (r) => fade(mix(0.75, [gain(band(noise(0.75, r), geo([0, 6500], [0.6, 1500]), 0.8), hit(0.002, 0.65)), 1.6], [bubble(520, 0.12, 0.9), 0.8, 0.04], [bubble(900, 0.08, 0.9), 0.5, 0.16]), 0.0005, 0.1) },
+  {
+    // Layer 1. Snip, and a wide silk ribbon rolls itself up: the curl gets smaller and faster.
+    name: "layerRibbon", lufs: -12.5,
+    make(r) {
+      const s = 1.5, f = geo([0.1, 700], [s, 3600]), curl = (t: number) => 0.35 + 0.65 * Math.max(0, Math.sin(2 * Math.PI * (4 * t + 6 * t * t))), g = (t: number) => swell(0.12, 0.85, 0.4)(t - 0.08);
+      return fade(mix(s, [modes(0.4, 2300, [[1, 1, 0.12], [1.51, 0.7, 0.1], [2.9, 0.4, 0.05]], r), 0.4], [gain(high(noise(s, r), 3000), (t) => hit(0.0004, 0.05)(t) + 0.8 * hit(0.0004, 0.05)(t - 0.09)), 0.8], [gain(band(noise(s, r), f, 2.2), (t) => g(t) * curl(t)), 2.6], [sine(s, (t) => f(t) / 2, (t) => g(t) * curl(t)), 0.22]), 0, 0.12);
+    },
+  },
+  {
+    // Layer 2. Wet paper as large as a sail: one long tear, then it folds down and rustles.
+    name: "layerPaper", lufs: -12.5,
+    make(r) {
+      const s = 1.55, tear = (t: number) => swell(0.05, 0.5, 0.15)(t), w = wander(r, 60, s);
+      return fade(mix(s, [gain(band(noise(s, r), geo([0, 900], [0.65, 2700]), 1.1), (t) => tear(t) * (0.35 + 0.65 * Math.abs(w(t)))), 2.4], [patter(s, r, (t) => (t < 0.65 ? 260 : 170 * Math.exp(-(t - 0.65) * 2.4)), 1300, 5200, 0.012), 1.5], [gain(band(noise(s, r, "pink"), geo([0.6, 800], [1.1, 380]), 0.9), (t) => swell(0.12, 0.05, 0.6)(t - 0.62)), 2.2]), 0.002, 0.15);
+    },
+  },
+  {
+    // Layer 3. A crack, the wood groans, and the walls fall open one after the other: clap, clap, clap. A spring says hello.
+    name: "layerBox", lufs: -12,
+    make(r) {
+      const s = 1.6, x = silence(s), board = (f: number) => mix(0.45, [modes(0.45, f, [[1, 1, 0.16], [2.3, 0.6, 0.09], [3.9, 0.4, 0.05]], r), 0.8], [sat(sine(0.45, geo([0, f], [0.05, f / 2.2]), hit(0.001, 0.16)), 3), 0.42], [gain(noise(0.45, r), hit(0.0004, 0.05)), 0.5]);
+      put(x, gain(high(noise(0.12, r), 1200), hit(0.0003, 0.05)), 0, 1); put(x, level(band(saw(0.4, (t) => 95 + 60 * t + 12 * Math.sin(2 * Math.PI * 9 * t)), 900, 2.5)), 0.08, 0.35);
+      for (const [t, f] of [[0.42, 430], [0.68, 380], [0.9, 340], [1.06, 300]]) put(x, board(f), t, 0.85);
+      put(x, sine(0.45, (t) => 620 * (1 + 0.25 * Math.exp(-t * 5) * Math.sin(2 * Math.PI * 14 * t)), hit(0.002, 0.45)), 1.12, 0.22);
+      return fade(x, 0, 0.15);
+    },
+  },
+  {
+    // A glass ball sends a beam home. The sound of this planet: a bright "ziiing" that turns round and climbs.
+    name: "bent", lufs: -11.5,
+    make(r) {
+      const s = 0.85, x = silence(s), f = geo([0, 1500], [0.06, 1050], [0.4, 3100]);
+      put(x, gain(high(noise(s, r), 4500), hit(0.0003, 0.02)), 0, 0.6); put(x, sine(s, f, swell(0.004, 0.2, 0.35)), 0, 0.35); put(x, sine(s, (t) => f(t) * 1.5, swell(0.004, 0.2, 0.3)), 0, 0.18);
+      for (const [k, m] of [79, 86, 91, 98].entries()) put(x, modes(0.75, hz(m), [[1, 1, 0.7], [2.76, 0.3, 0.3]], r), k * 0.035, 0.38);
+      return fade(x, 0, 0.2);
     },
   },
   {
@@ -85,7 +131,7 @@ export const hose: Recipe[] = [
   },
   {
     // THE sign: pressure climbs in the pipe, and small ticks look for the rocket, faster and faster.
-    name: "hoseAim", lufs: -13.5,
+    name: "hoseAim", lufs: -12.5,
     make(r) {
       const s = 2.4, g = (t: number) => (0.6 + 0.4 * (t / s)) * Math.min(1, t / 0.04) * Math.min(1, (s - t) / 0.03), x = mix(s, [gain(band(noise(s, r), geo([0, 900], [s, 2600]), 5), g), 2.2], [gain(gurgle(r, s, 420, 1100, 12), g), 0.35]);
       for (let t = 0.01, k = 0; t < s - 0.05; t += Math.max(0.06, 0.17 * 0.93 ** k++)) put(x, modes(0.09, 1320, [[1, 1, 0.06], [2.7, 0.5, 0.03]], r), t, 0.75);
@@ -108,22 +154,21 @@ export const hose: Recipe[] = [
     },
   },
   {
-    // The ball sends the beam home: a golden ring, and then, very small: "oh-oh".
-    name: "hoseBack", lufs: -13.5,
+    // It sees its own beam come back, and says, very small: "oh-oh".
+    name: "hoseBack", lufs: -14.5,
     make(r) {
-      const s = 0.95, x = silence(s);
-      for (const [k, m] of [79, 86, 91].entries()) put(x, modes(0.7, hz(m), [[1, 1, 0.7], [2.76, 0.3, 0.3]], r), k * 0.035, 0.4);
-      put(x, say(r, 0.16, geo([0, 420], [0.16, 400]), swell(0.02, 0.08, 0.06), [[0, "o"], [0.16, "o"]], 0), 0.3, 0.8); put(x, say(r, 0.3, geo([0, 330], [0.3, 290]), swell(0.02, 0.15, 0.13), [[0, "o"], [0.3, "u"]], 0), 0.52, 0.8);
-      return fade(room(x, 0.15, 1, 0.8, 4500, 0.1), 0.0005, 0.12);
+      const s = 0.54, x = silence(s);
+      put(x, say(r, 0.16, geo([0, 420], [0.16, 400]), swell(0.02, 0.08, 0.06), [[0, "o"], [0.16, "o"]], 0), 0, 0.8); put(x, say(r, 0.3, geo([0, 330], [0.3, 290]), swell(0.02, 0.15, 0.13), [[0, "o"], [0.3, "u"]], 0), 0.22, 0.8);
+      return fade(x, 0.0005, 0.03);
     },
   },
   {
     // Clonk on its own nose. The neck wobbles, and three little bells go round.
     name: "hoseDizzy", lufs: -14.5,
     make(r) {
-      const s = 2.1, x = silence(s);
-      put(x, clonk(r), 0, 1); put(x, sine(1.7, (t) => 330 * 2 ** (-0.35 * t) * (1 + 0.14 * Math.sin(2 * Math.PI * 3.1 * t)), swell(0.05, 1, 0.65)), 0.18, 0.32); put(x, sine(1.7, (t) => 660 * 2 ** (-0.35 * t) * (1 + 0.14 * Math.sin(2 * Math.PI * 3.1 * t)), swell(0.05, 1, 0.65)), 0.18, 0.16);
-      for (const [k, m] of [88, 91, 86, 88, 91, 86].entries()) put(x, modes(0.5, hz(m), [[1, 1, 0.4], [2.76, 0.3, 0.2]], r), 0.5 + k * 0.22, 0.28 - k * 0.02);
+      const s = 1.75, x = silence(s);
+      put(x, clonk(r), 0, 1); put(x, sine(1.7, (t) => 330 * 2 ** (-0.35 * t) * (1 + 0.14 * Math.sin(2 * Math.PI * 3.1 * t)), swell(0.05, 0.8, 0.65)), 0.18, 0.32); put(x, sine(1.7, (t) => 660 * 2 ** (-0.35 * t) * (1 + 0.14 * Math.sin(2 * Math.PI * 3.1 * t)), swell(0.05, 0.8, 0.65)), 0.18, 0.16);
+      for (const [k, m] of [88, 91, 86, 88, 91].entries()) put(x, modes(0.5, hz(m), [[1, 1, 0.4], [2.76, 0.3, 0.2]], r), 0.5 + k * 0.22, 0.28 - k * 0.02);
       return fade(room(x, 0.18, 1.1, 1, 4500, 0.12), 0, 0.2);
     },
   },
@@ -140,7 +185,7 @@ export const hose: Recipe[] = [
     },
   },
   // The spear bends back like a fishing rod.
-  { name: "hoseRod", lufs: -13, make: (r) => fade(mix(1.05, [rubber(r, 1.05, geo([0, 240], [1.05, 780]), (t) => (0.45 + 0.5 * t) * (0.55 + 0.45 * Math.sin(2 * Math.PI * (6 * t + 7 * t * t)))), 1], [gain(band(noise(1.05, r), geo([0, 900], [1.05, 2200]), 5), (t) => t), 1.2]), 0.004, 0.02) },
+  { name: "hoseRod", lufs: -13, make: (r) => fade(mix(1.5, [rubber(r, 1.5, geo([0, 240], [1.5, 820]), (t) => (0.45 + 0.35 * t) * (0.55 + 0.45 * Math.sin(2 * Math.PI * (5 * t + 5 * t * t)))), 1], [gain(band(noise(1.5, r), geo([0, 900], [1.5, 2300]), 5), (t) => t / 1.5), 1.2]), 0.004, 0.02) },
   { name: "hoseWhip", lufs: -13.5, make: (r) => fade(mix(1.15, [gain(band(noise(1.15, r), geo([0, 1100], [0.07, 5200], [0.2, 1500]), 1.3), swell(0.03, 0.03, 0.14)), 3], [gain(high(noise(1.15, r), 2500), (t) => hit(0.0003, 0.05)(t - 0.06)), 1.2], [boing(0.58, 260), 0.8, 0.55]), 0.001, 0.1) },
   {
     // Water in the open beak: it swells up like a balloon, bursts at 0.75 s, squirts, and gets a plaster at 1.55 s.
@@ -156,7 +201,7 @@ export const hose: Recipe[] = [
   // The shows while nothing happens.
   { name: "hoseRoar", lufs: -18, make: (r) => fade(mix(1.25, [say(r, 0.5, geo([0, 130], [0.2, 210], [0.5, 150]), swell(0.08, 0.3, 0.12), [[0, "o"], [0.2, "a"], [0.5, "a"]], 1), 0.9], [gurgle(r, 0.6, 700, 260, 15), 0.7, 0.42], [plip(900), 0.7, 1.02]), 0.003, 0.05) },
   { name: "hoseHmpf", lufs: -19, make: (r) => fade(say(r, 0.36, geo([0, 210], [0.12, 250], [0.36, 160]), swell(0.02, 0.12, 0.2), [[0, "m"], [0.15, "u"], [0.36, "m"]], 0.3, 0.7), 0.002, 0.06) },
-  { name: "hoseScratch", lufs: -22, make: (r) => fade(gain(band(noise(1.05, r), (t) => 1500 + 700 * Math.sin(2 * Math.PI * 6 * t), 2), (t) => Math.abs(Math.sin(2 * Math.PI * 3 * t)) ** 1.5 * (0.7 + 0.3 * Math.sin(2 * Math.PI * 80 * t))), 0.003, 0.05) },
+  { name: "hoseScratch", lufs: -22, make: (r) => fade(gain(band(noise(0.7, r), (t) => 1500 + 700 * Math.sin(2 * Math.PI * 6 * t), 2), (t) => Math.abs(Math.sin(2 * Math.PI * 3 * t)) ** 1.5 * (0.7 + 0.3 * Math.sin(2 * Math.PI * 80 * t))), 0.003, 0.05) },
   { name: "hoseHic", lufs: -18, make: (r) => fade(mix(0.24, [say(r, 0.14, geo([0, 330], [0.14, 680]), swell(0.008, 0.05, 0.08), [[0, "i"], [0.14, "i"]], 0), 1], [bubble(800, 0.06), 0.6, 0.12]), 0.001, 0.03) },
   // Its things. The laugh of a pipe, a sneeze at 1.05 s, a sniff and a fan, a bonk, and a splinter that comes out at 1.15 s.
   { name: "hoseGiggle", lufs: -17, make: (r) => { const x = silence(0.95); for (let k = 0; k < 7; k++) put(x, say(r, 0.1, geo([0, 520 - 18 * k], [0.1, 420 - 18 * k]), swell(0.01, 0.04, 0.045), [[0, "i"], [0.1, "e"]], 0, 0.4), k * 0.128, 1 - k * 0.08); return fade(x, 0.001, 0.05); } },

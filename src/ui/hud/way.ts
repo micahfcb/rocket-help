@@ -3,11 +3,11 @@ import { GLOBE_R } from "../../contract.ts";
 import { add, angle, norm, tangent, turn } from "../../sim/math.ts";
 
 /** Shows the way to the next thing to do when it is not in the picture: a fire, the cave, a present or a child without one. And to the lake when the tank is empty. */
-export type Way = { kind: "flame" | "smoke" | "drop" | "gift" | "kid"; /** The thing itself, for a tap on the sign. */ target: V3; /** Where to steer, in radians: 0 is ahead, positive is to the right. */ bearing: number; /** The place itself, when it is in the picture. */ at?: [number, number] };
+export type Way = { kind: "flame" | "smoke" | "drop" | "gift" | "kid" | "wheel"; /** The thing itself, for a tap on the sign. */ target: V3; /** Where to steer, in radians: 0 is ahead, positive is to the right. */ bearing: number; /** The place itself, when it is in the picture. */ at?: [number, number] };
 export type Edge = "top" | "right" | "bottom" | "left";
 
 /** Seconds without a goal in view before the sign comes. The view turns to the cave by itself first. */
-export const WAIT = { flame: 1, smoke: 2, drop: 0, gift: 1, kid: 0 };
+export const WAIT = { flame: 1, smoke: 2, drop: 0, gift: 1, kid: 0, wheel: .4 };
 /** A new goal must be this much nearer, in metres, so that the sign does not jump between two fires. */
 const STICK = 2.5;
 /** Radians past a corner before the sign changes to the other edge. */
@@ -56,6 +56,14 @@ export function createWay() {
         const target = s.give.pos, head = add(target, norm(target), 1.7), seen = inView(head, s, project);
         const up = norm(s.rocket.pos), heading = tangent(s.rocket.view ?? s.rocket.nose, up);
         return { kind, target, bearing: -turn(heading, tangent(target, up), up), ...(seen ? { at: project(head)! } : {}) };
+      }
+      // The box of the giant present needs a wheel, and one floats beside it: it is marked until somebody has it.
+      const wheel = s.phase === "planet" && s.tip === "box" && s.goal?.kind !== "thing" && !s.slots.some((x) => x?.kind === "wheel") ? s.things.find((t) => t.kind === "wheel") : undefined;
+      if (wheel) {
+        lost = kind === "wheel" ? lost + dt : 0; kind = "wheel"; held = null;
+        if (lost < WAIT.wheel) return null;
+        const seen = inView(wheel.pos, s, project);
+        return { kind, target: wheel.pos, bearing: -turn(tangent(s.rocket.view ?? s.rocket.nose, norm(s.rocket.pos)), tangent(wheel.pos, norm(s.rocket.pos)), norm(s.rocket.pos)), ...(seen ? { at: project(add(wheel.pos, norm(wheel.pos), wheel.r))! } : {}) };
       }
       // The rocket is on its way already.
       if (s.goal && s.goal.kind !== "spot") { lost = 0; held = null; return null; }

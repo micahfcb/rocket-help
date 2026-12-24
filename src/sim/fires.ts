@@ -6,15 +6,16 @@
  *   leap    at half size it draws breath and leaps once. A spark shows the landing place. No spark, no leap.
  *   sway    wanders to and fro with the breath of the planet. Water holds it.
  *   fuse    runs along a ribbon and leaves a small flame at every bow. Water on it, or on the ribbon before it, stops it.
+ *   roofs   burns in a chimney. After a while the washing line to the next house smokes, and it jumps along it. Water on the fire holds it, water on the line stops the line.
  *   group   small flames that light each other again. A quick sweep with a full tank wins.
  *
  * The picture needs nothing new for them: they are entries in `state.fires` that move, grow, and end.
  */
 import type { Dir, Fire, FireWay, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
-import { groundNormal, surfacePoint, surfaceRadius } from "./ground.ts";
-import { add, angle, cross, norm, rotate, scale, smooth, tangent } from "./math.ts";
-import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, LEAP_WET, KNOT, KNOT_MOST, WETS, RELIGHT, SPARK } from "./tuning.ts";
+import { chimneyOf, groundNormal, surfacePoint, surfaceRadius } from "./ground.ts";
+import { add, angle, clamp01, cross, mix, norm, rotate, scale, smooth, tangent } from "./math.ts";
+import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, LEAP_WET, LINE_JUMP, LINE_SIGN, LINE_WETS, KNOT, KNOT_MOST, WETS, RELIGHT, SPARK } from "./tuning.ts";
 import type { World } from "./world.ts";
 
 export type Burn = {
@@ -26,7 +27,7 @@ export type Burn = {
   /** Only the mark of a landing place. It does not count as a fire of its own. */
   spark: boolean;
   act: "" | "sign" | "air" | "done";
-  /** Seconds in the act, or since a neighbour began to light this flame again. */
+  /** On roofs `mark` is how many houses it has left behind. Seconds in the act, or since a neighbour began to light this flame again. */
   t: number;
   /** Size at the start of the level, and at the start of the sign. */
   first: number;
@@ -51,8 +52,11 @@ export function lightFires(w: World) {
   const part = w.s.setup.losses ? AGAIN_SMALLER : 1, fuses = w.rules.def.fires.flatMap((f, fire) => (f.way?.kind === "fuse" ? [{ fire, burnt: 0, front: true, cut: null }] : []));
   w.burns.clear();
   if (fuses.length) w.s.ribbons = fuses;
+  const lines = w.rules.def.fires.flatMap((f, fire) => (f.way?.kind === "roofs" ? f.way.houses.slice(1).map((to, i) => ({ fire, from: (f.way as { houses: number[] }).houses[i], to, smoke: 0, wet: false, burnt: false })) : []));
+  if (lines.length) w.s.lines = lines;
   w.s.fires = w.rules.def.fires.flatMap((f, i) => {
     const size = Math.max(1, f.size * part), way = f.way;
+    if (way?.kind === "roofs") { const fire = put(w, f.dir, size, i, { way }); fire.pos = chimneyOf(w.rules.def, way.houses[0]); fire.normal = norm(fire.pos); fire.roof = way.houses[0]; return [fire]; }
     if (way?.kind !== "group") return [put(w, f.dir, size, i, { way })];
     return Array.from({ length: way.count }, (_, n) => put(w, beside(f.dir, way.spread, (n * 2 * Math.PI) / way.count), size, i, { way, most: Math.max(GROUP_MOST, size) }));
   });
@@ -67,6 +71,7 @@ export function stepFires(w: World) {
     if (b.way?.kind === "sway") sway(w, f, b, b.way.to);
     if (b.way?.kind === "leap") leap(w, f, b, b.way.to);
     if (b.way?.kind === "fuse") fuse(w, f, b, b.way.path, b.way.speed);
+    if (b.way?.kind === "roofs") roofs(w, f, b, b.way.houses, b.way.wait);
   }
   for (const f of w.s.fires) { const b = w.burns.get(f.id)!; if (b.way?.kind === "group") relight(w, f, b, b.way.again); }
 }
@@ -125,6 +130,47 @@ export function wetRibbon(w: World, at: V3) {
       break;
     }
   }
+}
+
+type Line = NonNullable<World["s"]["lines"]>[number];
+const setLine = (w: World, i: number, more: Partial<Line>) => { w.s.lines = w.s.lines!.map((x, n) => (n === i ? { ...x, ...more } : x)); };
+const middleOf = (w: World, l: Line): V3 => mix(chimneyOf(w.rules.def, l.from), chimneyOf(w.rules.def, l.to), 0.5);
+
+function roofs(w: World, f: Fire, b: Burn, houses: number[], wait: number) {
+  const def = w.rules.def, from = houses[b.mark], to = houses[b.mark + 1], i = w.s.lines!.findIndex((l) => l.fire === f.source && l.from === from && l.to === to), l = w.s.lines![i];
+  if (b.act === "air") {
+    b.t += STEP;
+    const k = Math.min(1, b.t / LINE_JUMP), a = chimneyOf(def, from), c = chimneyOf(def, to), p = mix(a, c, k);
+    // The line hangs down a little in the middle, and the fire runs along it.
+    f.pos = add(p, norm(p), -1.6 * k * (1 - k)); f.normal = norm(f.pos);
+    if (k < 1) return;
+    b.act = ""; b.air = false; b.t = 0; b.mark++; f.pos = c; f.roof = to;
+    w.events.push({ e: "fireFed", id: f.id, pos: f.pos });
+    return;
+  }
+  if (!l || l.wet) return;
+  if (f.size === 0) { if (l.smoke > 0) setLine(w, i, { smoke: 0 }); return; }
+  const held = f.wet > 0.1 || w.calm.has(f.id);
+  if (l.smoke === 0) {
+    if (!held) b.t += STEP / w.tune.growSlow;
+    if (b.t < wait) return;
+    setLine(w, i, { smoke: STEP / LINE_SIGN }); w.events.push({ e: "lineSmoke", line: i, pos: middleOf(w, l) });
+    return;
+  }
+  const smoke = clamp01(l.smoke + (held ? -STEP / 1.5 : STEP / LINE_SIGN / w.tune.growSlow));
+  if (smoke === 0) b.t = wait / 2;
+  if (smoke < 1) { setLine(w, i, { smoke }); return; }
+  setLine(w, i, { smoke: 1, burnt: true }); b.act = "air"; b.t = 0; b.air = true; f.wet = f.miss = 0;
+  w.events.push({ e: "lineJump", line: i, pos: f.pos });
+}
+/** Water lands on a washing line that smokes: no fire goes along it any more. */
+export function wetLines(w: World, at: V3) {
+  w.s.lines!.forEach((l, i) => {
+    if (l.smoke === 0 || l.wet || l.burnt) return;
+    const a = chimneyOf(w.rules.def, l.from), c = chimneyOf(w.rules.def, l.to);
+    if (![0.35, 0.5, 0.65, 0.8].some((k) => angle(norm(at), norm(mix(a, c, k))) * GLOBE_R < LINE_WETS)) return;
+    setLine(w, i, { wet: true, smoke: 0 }); w.events.push({ e: "lineWet", line: i, pos: middleOf(w, l) });
+  });
 }
 
 function leap(w: World, f: Fire, b: Burn, to: Dir) {

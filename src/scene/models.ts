@@ -14,6 +14,7 @@ import { HONEY } from "./honey.ts";
 import { ICE } from "./ice.ts";
 import { asset } from "../asset.ts";
 import { BREATH, breathUniforms } from "./globe/breath.ts";
+import { LAMP_COLOR, LAMPLIGHT, lampUniforms } from "./globe/lamplight.ts";
 import type { Tier } from "../contract.ts";
 import { finish, type Finish } from "./shade.ts";
 
@@ -83,16 +84,22 @@ export const PACKS: Record<string, PackDef> = {
   orange: {
     names: ["town0", "town1", "town2", "town3", "town0burned", "town1burned", "town2burned", "town3burned", "town0far", "town1far", "town2far", "town3far", "clocktower", "stairs", "skybridge", "skybridgefar",
       "bay", "curtainL", "curtainR", "burnedL", "burnedR", "cat", "bather", "baker", "stall", "stallfar", "lamppost", "lamppostfar", "washline", "washlinefar", "apple", "landbite"],
-    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true,
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.25, 2.6], village: true, paint: true, swaps: "awake",
   },
   honey: {
-    names: ["hive0", "combhill", "lid", "lidhot", "lidopen", "drip", "driphot", "bee", "beefly", "lampflower0", "cellfloor0", "dewdrop"],
+    names: ["hive0", "hive1", "hive2", "hive0burned", "hive1burned", "hive2burned", "hive0far", "hive1far", "hive2far", "combhill", "comb0", "comb1", "lid", "lidhot", "lidopen", "drip", "driphot",
+      "bee", "beefly", "beeyawn", "beefar", "lampflower0", "lampflower1", "lampflower0far", "cellfloor0", "cellfloor1", "cellfloor2", "cellfloor0far", "cellfloor1far", "cellfloor2far", "dewdrop", "landwax"],
     look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.8, 2.8], village: true, honey: true,
+  },
+  /** Inside the hill of cells. It loads instead of `honey`. Places: `domePart` and `honeyFloor` in honey.ts. */
+  honeycomb: {
+    names: ["domewall0", "domewall1", "domecrown", "domefloor0", "domefloor1", "waxcone", "waxicicle", "hangcomb0", "hangcomb1", "honeydrop", "splash", "cradle", "honeypot", "domegate"],
+    look: { rim: 0.3, snow: 0 }, glow: [1.6, 2.6], village: true, honey: true,
   },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
   attic: {
     names: ["storey0", "storey1", "atticbay", "atticfloor", "atticwall", "horse", "bear", "blocks", "toydrum", "spintop", "chest", "hanglamp"],
-    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true,
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [2.1, 3], village: true, paint: true, swaps: "asleep",
   },
   /** Inside the giant present. It loads instead of `green`. `jackbox` has the bones lid, crank, spring and head. */
   workshop: { names: ["dollhouse", "jackbox", "boxstack", "toyspring", "papertree", "clockwheel"], look: { rim: 0.35, snow: 0 }, glow: [1.6, 2.2], village: true, light: true, swaps: "asleep" },
@@ -390,13 +397,27 @@ function livingVillage(s: Parameters<Change["change"]>[0], breath: boolean): voi
 
 /** Walls are gray in the picture, with warm light around the windows. So the tint colours the wall, and the warm part shines on its own. */
 function painted(s: Parameters<Change["change"]>[0]): void {
+  // Lamps of the street light the walls. In a sewn mesh the alpha of the tint is the height over the street, in eighths of a metre.
+  Object.assign(s.uniforms, lampUniforms);
+  s.vertexShader = s.vertexShader.replace("void main() {", `${LAMPLIGHT}\nvoid main() {`).replace("vSun = sunAt(vW);", `vSun = sunAt(vW);
+    #ifdef USE_COLOR_ALPHA
+      float high = color.a * 8.;
+    #else
+      float high = max(position.y, 0.);
+    #endif
+    vLamp = lampAt(vW, transformNormalByInverseViewMatrix(transformedNormal, viewMatrix), high);`);
+  s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vLamp; uniform float uLampOn;\nvoid main() {");
   s.fragmentShader = s.fragmentShader
     .replace("#include <color_fragment>", `
       float paint = step(.1, vFlag.w) * step(vFlag.w, .6), spill = paint * step(vFlag.w, .25) * step(vFlag.y, .02) * smoothstep(.12, .75, tex.r - tex.b);
       #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
         diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, paint);
+        // Most slate roofs of the city are tiles of burnt orange. Which ones, the tint decides.
+        if (uLampOn > .5 && paint < .5 && lamp < .02) { float slate = smoothstep(1.02, 1.35, tex.b / max(tex.r, .004)), l = dot(tex.rgb, vec3(.3, .5, .2)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.9, .62, .26) * l * 1.5, slate * step(vColor.b, .3) * step(.002, abs(vColor.b - .0394)));
+          // Awnings: orange and cream.
+          float red = smoothstep(1.35, 2., tex.r / max(tex.g, .004)) * step(.12, tex.r); if (vColor.b < .048 && vColor.b > .0415 && vColor.g > .36) diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1., .90, .70), vec3(1., .33, .035) * max(tex.r, .3), red); }
       #endif`)
-    .replace("diffuseColor.rgb *= 1. - .75 * lamp;", "diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += vec3(1., .40, .09) * (spill * .30 * mix(uGlow.x, uGlow.y, vParty));");
+    .replace("diffuseColor.rgb *= 1. - .75 * lamp;", `diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += vec3(1., .40, .09) * (spill * .30 * mix(uGlow.x, uGlow.y, vParty)) + diffuseColor.rgb * (${LAMP_COLOR} * vLamp * .95 + vec3(.62, .36, .20) * uLampOn * (.55 + .45 * paint));`);
 }
 
 /** Honey and wax: light goes in and comes out again. The paint says how deep. Wings beat, and strings of honey run. */
@@ -414,19 +435,25 @@ function honeyed(s: Parameters<Change["change"]>[0]): void {
     #include <project_vertex>`);
   s.fragmentShader = s.fragmentShader
     .replace("varying vec4 vFlag; uniform vec2 uGlow;\nvoid main() {", `varying vec4 vFlag; uniform vec2 uGlow;\n${HONEY}\nvoid main() {`)
-    .replace("float lamp = vFlag.y;", "float amber = step(.5, vFlag.z), warm = vFlag.y * amber, lamp = vFlag.y * (1. - amber);")
+    .replace("float lamp = vFlag.y;", `float amber = step(.5, vFlag.z) * (1. - step(.25, vFlag.w) * step(vFlag.w, .75)), warm = vFlag.y * amber, lamp = vFlag.y * (1. - amber);
+      // Straw is golden: the violet sky would turn its brown into stone. Dark seams stay dark.
+      float straw = (1. - amber) * (1. - step(.1, vFlag.y)) * (1. - step(.4, vFlag.x)) * smoothstep(1.25, 1.9, tex.r / max(tex.b, .004)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.75, 1.38, .50) * (.55 + .75 * smoothstep(.03, .30, tex.g)), straw);`)
     .replace("directLight.direction = normalize(", `
       if (amber > .5) {
-        vec3 toEye = normalize(vViewPosition), wV = transformNormalByInverseViewMatrix(toEye, viewMatrix), along = toEye * tbn, paint = diffuseColor.rgb;
+        vec3 toEye = normalize(vViewPosition), wV = transformNormalByInverseViewMatrix(toEye, viewMatrix), along = toEye * tbn, paint = honeyThrough(honeyDepth(diffuseColor.rgb)); // the baked shade has blue in it, and blue on amber looks like plums
         float clear = smoothstep(.62, .86, tex.a);
         reflectedLight.directDiffuse += honeyLight(paint, clear, wN, wV, vSun, vSunC, wUp, vParty, vMapUv * 16., along.xy / (max(along.z, 0.) + .35), length(vViewPosition));
         // Fire behind it: only thin places and cracks let it out.
         totalEmissiveRadiance += warm * mix(uGlow.x, uGlow.y, vParty) * (paint * paint * vec3(1.7, 1.25, .8) + paint * vec3(.10, .03, .0));
-        material.diffuseColor = paint * mix(.62, .14, clear);
+        // Wax has a pale bloom on its skin, most where the paint is thin. Without it the yellow looks like plastic.
+        material.diffuseColor = mix(mix(paint, vec3(.80, .66, .50), .22 * smoothstep(.15, .6, paint.g)) * .60, paint * .10, clear);
         #ifdef STANDARD
-          material.diffuseContribution = material.diffuseColor; material.specularColor = material.specularColorBlended = vec3(mix(.03, .055, clear));
+          material.diffuseContribution = material.diffuseColor; // The violet sky must not shine back from a deep cell, or the hole looks like a plum.
+          material.specularColor = material.specularColorBlended = mix(vec3(.03, .024, .014) * smoothstep(.06, .45, paint.g), vec3(.012), clear); material.specularF90 = mix(.25, 1., clear); material.roughness = mix(material.roughness, .42, clear);
         #endif
         reflectedLight.directDiffuse += honeyShine(wN, wV, wUp, vSun, vSunC, vParty, clear);
+      } else if (straw > .01) { // Light comes through loose stalks at the edge.
+        float brim = 1. - abs(dot(wN, normalize(cameraPosition - vW))); totalEmissiveRadiance += diffuseColor.rgb * vSunC * straw * (brim * brim * brim * .30 + .035);
       }
       directLight.direction = normalize(`);
 }

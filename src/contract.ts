@@ -28,9 +28,9 @@ export const ARENA_Y = 5;
 export type V3 = [number, number, number];
 
 export type PlaceId = "pink" | "ice" | "red" | "green" | "orange"
-  | "p6" | "p7" | "p8" | "p9" | "p10" | "p11"; // designed after the first place is finished
+  | "honey" | "sea" | "autumn" | "farm" | "race" | "tree"; // not all of them have rules yet
 export type BossId = "egg" | "letters" | "unicorn" | "hose" | "teeth"
-  | "b6" | "b7" | "b8" | "b9" | "b10" | "b11";
+  | "clock" | "umbrella" | "boot" | "pot" | "light" | "glove";
 export type RocketId = 1 | 2 | 3 | 4 | 5;
 
 /** What the rocket can shoot. Water and fire are always there. The others are found and carried in two slots. */
@@ -123,6 +123,8 @@ export type Fire = {
   adrift?: boolean;
   /** Outside fires: which entry of `PlaceDef.fires` it came from. The flames of a group share it, and so does the spark that shows where a fire will land. In the cave: 0, also for the two small flames that the hidden fire throws. */
   source?: number;
+  /** Orange planet: it burns in the chimney of this house, by index in PlaceDef.houses. `pos` is the chimney top. No burnt patch on the ground. While it jumps along a washing line, it is the house that it comes from. */
+  roof?: number;
   /** On the climb of the red planet: it burns in all colours. Water on it leaves a dark feather that turns white. */
   rainbow?: boolean;
 };
@@ -145,6 +147,11 @@ export type ThingKind = Found
   | "feather" // dark, and with `alert` 0 to 1 it turns white and fluffy: the clue of the red planet
   | "drop" // a ball of lake water that floats: it puts out what it touches, or washes the rocket
   | "lamp" // green planet, climb: a small lamp with a red beam. The beam ends at `aim`. A glass ball (an ornament with skin 1) sends it back, and the lamp bursts
+  | "apple" // orange planet, climb: a big apple with a bite out of it, only a clue
+  | "landbite" // orange planet, climb: a piece of a street with tooth marks, only a clue
+  | "waxlump" // honey planet, climb: a lump of wax with one lid. `skin` 0: a quiet lid, 1: the hot one (dark, bulging, fast drips), and a small flame is behind it. `alert` 0 to 1: how soft the lid is. At 1 it is open: event "lid", and the lump is gone
+  | "honeydrop" // honey planet, inside: `alert` 0 to 1 it grows on the ceiling, then it falls slowly to `aim`. Whoever it hits is sticky (`rocket.gunk`) and slow until water washes it off
+  | "snapper" // orange planet, climb: a hungry shell. `alert` 0 to 1 is how far it is open, and it snaps. A piece of land jams it: event "jam", and it stays open
   | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
 
 /** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
@@ -163,8 +170,10 @@ export type Thing = {
   glow?: number;
   /** Found things while all slots are full: 0 to 1, how long the rocket has been beside it. At 1 it is swapped in. Draw it as a filling bubble. */
   hold?: number;
-  /** Kind "lamp": where its beam ends. Without it the lamp is dark. */
+  /** Kind "lamp": where its beam ends. Without it the lamp is dark. Kind "honeydrop": the place on the floor where it lands. Mark it. */
   aim?: V3;
+  /** Kind "waxlump" with the hot lid: 0 to 1, water on it steams. */
+  steam?: number;
 };
 
 export type Shot = { id: number; kind: Tool | "gunk" | "laser" | "rainbow"; pos: V3; vel: V3; mine: boolean;
@@ -255,6 +264,23 @@ export type LevelState = {
    * and `front` says that it burns on right now. `cut`: water has made the ribbon wet this many metres from its start, and the fire stops there. Null: nowhere yet.
    */
   ribbons?: { fire: number; burnt: number; front: boolean; cut: number | null }[];
+  /**
+   * Orange planet: the washing lines between the houses of a fire with the way "roofs". `from` and `to` are houses. `smoke` 0 to 1: the line begins to burn, and at 1 the fire jumps to the next chimney.
+   * `wet`: water stopped it, and no fire goes along it any more. `burnt`: the fire has gone along it, and it is gone.
+   */
+  lines?: { fire: number; from: number; to: number; smoke: number; wet: boolean; burnt: boolean }[];
+  /**
+   * Orange planet: the hidden fire is in one of the houses. `house`: where it is now. Its curtain moves and flickers, all the time. `at`: the house whose window the rocket stands before, or null,
+   * and `look` 0 to 1: how long already. At 1 the window opens. `windows`, one for each house: `open` 0 to 1, and `who` lives there: 0 cat, 1 somebody in the bath, 2 baker.
+   * On a wrong guess the fire moves to another house, at most twice.
+   */
+  search?: { house: number; at: number | null; look: number; windows: { who: number; open: number }[] };
+  /**
+   * Honey planet: the wax lids of the hill, in the order of PlaceDef.comb.lids. The hidden fire is behind `hot`, all the time: it never moves. `tell` 0 to 1: how clearly the hot lid differs from the others
+   * (darker, bulging, faster drips, no bees). It grows with time and with every wrong guess. `at`: the lid before which the rocket stands, or null. For each lid: `open` 0 to 1 (0.6 s), `soft` 0 to 1: flame makes it soft,
+   * and at 1 it opens. `steam` 0 to 1: water on the hot lid steams. `wet` 0 to 1: water has run over it. A cold lid with 1 stays shiny: it is not this one. `who` sleeps behind it: 0 to 2, three different bees.
+   */
+  lids?: { hot: number; at: number | null; tell: number; all: { open: number; soft: number; steam: number; wet: number; who: number }[] };
   /** The frozen waterfall of PlaceDef.inside.falls: 0 frozen, 1 melted. Then its flood is a pool. */
   falls?: number;
   /**
@@ -300,12 +326,22 @@ export type LevelState = {
     | "box" // a wheel into the wooden box
     | "bend" // hose: a glass ball into the thin line, shot or by standing behind the one that floats there
     | "nozzle" // dizzy hose: water into the open nozzle
+    | "window" // orange planet: fly to the window that flickers
+    | "jam" // teeth: a piece of land into the open mouth
+    | "lid" // honey planet: one lid differs from the others. Fly to it
+    | "test" // honey planet, after a wrong guess: water on this lid, and see whether it steams
+    | "wax" // flame on this lid. On the climb: on the lid of the lump
+    | "aside" // clock: away from the shadow of the foot
+    | "door" // clock: throw anything into the open back door, or water
+    | "tooth" // jammed teeth: throw anything at the grey tooth, or water
     | null;
 };
 
 export type Hint = "steer" | "launch" | "water" | "root" | "refill" | "smoke" | "goIn" | "pickup" | "slot" | "dodge" | "give";
 
 export type GoalKind = "fire" | "cave" | "lake" | "kid" | "present" | "thing" | "rock" | "spot"
+  | "house" // orange planet: the rocket flies before the window of this house (`id` is its index) and looks in
+  | "lid" // honey planet: the rocket flies before this lid (`id` is its number)
   | "geyser" // it jumps as soon as the rocket is over it
   | "melt"; // thin ice, the frozen waterfall, a chunk of ice on the climb: the rocket stops before it, and flame opens it. Light up the fire button
 
@@ -338,6 +374,16 @@ export type Ev =
   | { e: "layer"; layer: number; tool: Tool; pos: V3 } | { e: "knot"; source: number; pos: V3 } | { e: "ribbonWet"; source: number; pos: V3 }
   /** A glass ball sends a red beam back: a flash on the ball. On the climb the lamp bursts, in the fight the hose is dizzy next. */
   | { e: "bent"; pos: V3 }
+  /** Orange planet: a washing line begins to smoke. The fire jumps along it (1.1 s). Water has stopped it. `line` is the entry of `LevelState.lines`. */
+  | { e: "lineSmoke"; line: number; pos: V3 } | { e: "lineJump"; line: number; pos: V3 } | { e: "lineWet"; line: number; pos: V3 }
+  /** The rocket looks in at a window, and somebody opens (`who` as in `LevelState.search`), or the fire is there: -1. The fire has moved to another house. */
+  | { e: "who"; house: number; who: number; pos: V3 } | { e: "wander"; from: number; to: number; pos: V3 }
+  /** Honey planet: a lid opens. `who` 0 to 2: a bee, and sprinkles fall out. -1: the fire is there. On the climb `lid` is -1. Water on the hot lid begins to steam, or it has run over a cold one and nothing happens. */
+  | { e: "lid"; lid: number; who: number; pos: V3 } | { e: "steam"; lid: number; hot: boolean; pos: V3 }
+  /** A drop of honey hits the rocket. The clock: water in the bells, they only gurgle. Water under the foot: it slips and is not stuck. */
+  | { e: "sticky"; pos: V3 } | { e: "gurgle"; pos: V3 } | { e: "slip"; pos: V3 }
+  /** A piece of land jams the snapping shell on the climb, or the teeth in the fight. */
+  | { e: "jam"; pos: V3 }
   | { e: "give"; pos: V3; left: number }
   | { e: "party" }
   | { e: "power"; power: Power }
@@ -372,7 +418,12 @@ export type FireWay =
    * It runs along a ribbon like along a fuse, in metres per second, from the first place of `path` to the last. At every place between them a bow
    * lies, and there it leaves a small flame. Water on the fire, or on the ribbon before it, stops it. `LevelState.ribbons` says how far it is.
    */
-  | { kind: "fuse"; path: Dir[]; speed: number };
+  | { kind: "fuse"; path: Dir[]; speed: number }
+  /**
+   * It burns in a chimney and jumps from house to house along washing lines, in this order. After `wait` seconds in a chimney the line to the next one smokes, and then the fire jumps.
+   * Water on the fire holds it, and water on a smoking line stops that line for good. `LevelState.lines` says how far it is. `dir` is the first house.
+   */
+  | { kind: "roofs"; houses: number[]; wait: number };
 
 /** One fact, one owner: rules, picture, map and tests all read the same description. */
 export type PlaceDef = {
@@ -384,20 +435,31 @@ export type PlaceDef = {
   bumps: Bump[];
   /** `frozen`: flat ice, and no refill. Lakes after it in the list, without `frozen`, are open holes in it. */
   lakes: { dir: Dir; angle: number; frozen?: boolean }[];
+  /** Honey planet: lakes of honey, with a bed like a lake, but nobody can refill there. The `lakes` are its large drops of dew. */
+  honey?: { dir: Dir; angle: number }[];
+  /**
+   * Honey planet: the hill of cells stands at `opening.dir`, its front (+z of the model) toward `opening.gate`. In its space: the middle and the radius of the ball on which the lids sit,
+   * and for each lid its turn to the right and its height, in degrees, as in art/honey.py. `wall`: metres from its middle where the rocket stops.
+   */
+  comb?: { mid: V3; r: number; wall: number; lids: [number, number][] };
   /** Geysers, for refilling. */
   geysers?: { dir: Dir }[];
   houses: { dir: Dir; turn: number; skin: number }[];
+  /** Orange planet, by the skin of the house: its chimney top and the foot of its bay window, in the space of the house (x right, y up, z to the front). `high`: metres that the rocket flies higher over them. */
+  homes?: { high: number; skins: { chimney: V3; bay: V3 }[] };
+  /** Orange planet: what children drew on the street with chalk. A sun, a field for hopping, a rocket. `size` in metres. Only a picture. */
+  chalk?: { dir: Dir; size: number }[];
   kids: { dir: Dir }[];
   trees: { dir: Dir; scale: number }[];
   fires: { dir: Dir; size: number; way?: FireWay }[];
-  /** Kind "mouth": `high` metres over the ground, open when the animal breathes in, and `gate` is where the rocket waits before it. */
-  opening: { dir: Dir; kind: string; high?: number; gate?: Dir };
+  /** Kind "window": a window of one of the `houses`. The seed picks it. Kind "lid": one of the lids of `comb`. Until it opens, `state.opening.pos` is the top of the hill. Kind "mouth": `high` metres over the ground, open when the animal breathes in, and `gate` is where the rocket waits before it. */
+  opening: { dir: Dir; kind: string; high?: number; gate?: Dir; houses?: number[] };
   /** The animal that sleeps around the planet, the same numbers as in src/scene/cast/sleeper.ts. The rocket flies over its back. */
   sleeper?: { middle: Dir; ring: number; nose: number };
   /** Kind "ice": the places where the ice is thin. The seed picks one, and `state.opening.pos` is there. */
   thin?: Dir[];
   /** The hidden fire, in the space of "inside". */
-  inside: { length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[]; /** A frozen waterfall. `pos` is its foot, where flame melts it. */ falls?: { pos: V3 } };
+  inside: { /** The way in goes up through a stairwell of this many metres, and the cave is the attic above it. See `shaftOf` in src/sim/cave.ts. */ shaft?: number; length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[]; /** A frozen waterfall. `pos` is its foot, where flame melts it. */ falls?: { pos: V3 }; /** Drops of honey fall from this height over the floor, one after so many seconds. */ rain?: { high: number; every: number } };
   /** Where the rocket arrives, and its first heading. */
   arrive: { dir: Dir; heading: Dir };
   /** Where the rocket hovers during the party, the gift and the win: over the village. `heading`: up on the screen. Without it: `arrive`. */

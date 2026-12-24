@@ -3,7 +3,7 @@
  * and the landing point of the water all ask `groundHeight`, so nothing floats or sinks.
  */
 import { GLOBE_R, type Dir, type PlaceDef, type V3 } from "../contract.ts";
-import { add, angle, cross, norm, scale, smooth } from "./math.ts";
+import { add, angle, cross, norm, rotate, scale, smooth, tangent } from "./math.ts";
 
 /** How deep the bed of a lake lies under the plain, and where its water stands. */
 export const LAKE_DEPTH = 1.1;
@@ -22,6 +22,7 @@ export function groundHeight(place: PlaceDef, dir: Dir): number {
     // Ice is flat, and lies where the water would stand.
     if (d < 1.25) h = h * smooth((d - 0.9) / 0.35) - (l.frozen ? -LAKE_LEVEL * smooth((1.12 - d) / 0.2) : LAKE_DEPTH * smooth((1.08 - d) / 0.4));
   }
+  for (const l of place.honey ?? []) { const d = angle(dir, l.dir) / l.angle; if (d < 1.25) h = h * smooth((d - 0.9) / 0.35) - LAKE_DEPTH * smooth((1.08 - d) / 0.4); }
   return h;
 }
 
@@ -33,9 +34,12 @@ export const overLake = (place: PlaceDef, dir: Dir, more = 0) => place.lakes.som
 /** True on the ice of a frozen lake. */
 export const onIce = (place: PlaceDef, dir: Dir) => place.lakes.some((l) => l.frozen && angle(dir, l.dir) < l.angle) && !overLake(place, dir);
 
+/** True over a lake of honey. */
+export const overHoney = (place: PlaceDef, dir: Dir) => !!place.honey?.some((l) => angle(dir, l.dir) < l.angle);
+
 /** Where something stands or lands: on the ground, or on the water of a lake. */
 export const surfaceRadius = (place: PlaceDef, dir: Dir) =>
-  GLOBE_R + (overLake(place, dir) ? Math.max(LAKE_LEVEL, groundHeight(place, dir)) : groundHeight(place, dir));
+  GLOBE_R + (overLake(place, dir) || overHoney(place, dir) ? Math.max(LAKE_LEVEL, groundHeight(place, dir)) : groundHeight(place, dir));
 
 export const surfacePoint = (place: PlaceDef, dir: Dir): V3 => scale(dir, surfaceRadius(place, dir));
 
@@ -58,8 +62,34 @@ export function backHeight(place: PlaceDef, dir: Dir): number {
 }
 /** The rocket and the things in the air stay this much under their normal height over the back. */
 const LOW = 1.5;
-/** What the rocket flies over: the ground, or the back. */
-export const flyHeight = (place: PlaceDef, dir: Dir) => { const h = groundHeight(place, dir); return place.sleeper ? Math.max(h, backHeight(place, dir) - LOW) : h; };
+/** What the rocket flies over: the ground, the back, or the roofs of a town. */
+export const flyHeight = (place: PlaceDef, dir: Dir) => { const h = groundHeight(place, dir); return place.sleeper ? Math.max(h, backHeight(place, dir) - LOW) : place.homes ? h + roofs(place, dir) : h; };
+/** A town has houses everywhere, so the rocket flies over the roofs. Only over water and over the market it comes down softly. */
+function roofs(place: PlaceDef, dir: Dir): number {
+  let free = place.party ? angle(dir, place.party.dir) * GLOBE_R - MARKET : 9;
+  for (const l of place.lakes) free = Math.min(free, (angle(dir, l.dir) - l.angle) * GLOBE_R);
+  return place.homes!.high * smooth(free / 2.5);
+}
+/** Metres around the place of the party without a roof. */
+const MARKET = 2.5;
+
+/** A place in the space of a house (x right, y up, z to its front), as src/scene/globe/plants.ts puts the house on the ground. */
+export function houseSpot(place: PlaceDef, house: number, at: V3): V3 {
+  const h = place.houses[house], v = rotate(at, [0, 1, 0], h.turn), axis = cross([0, 1, 0], h.dir), l = Math.hypot(...axis);
+  return add(surfacePoint(place, h.dir), l < 1e-6 ? v : rotate(v, scale(axis, 1 / l), Math.atan2(l, h.dir[1])));
+}
+const homeOf = (place: PlaceDef, house: number) => place.homes!.skins[place.houses[house].skin];
+/** Where a fire burns on this house: on top of its chimney. */
+export const chimneyOf = (place: PlaceDef, house: number): V3 => { const c = homeOf(place, house).chimney; return houseSpot(place, house, [c[0], c[1] + 0.15, c[2]]); };
+/** The middle of the window in which somebody opens, and the way out of it, level with the ground. */
+export const windowOf = (place: PlaceDef, house: number): { pos: V3; out: V3 } => {
+  const b = homeOf(place, house).bay, pos = houseSpot(place, house, [b[0], b[1] + 0.6, b[2] + 0.3]);
+  return { pos, out: tangent(add(houseSpot(place, house, [0, 0, 1]), houseSpot(place, house, [0, 0, 0]), -1), norm(pos)) };
+};
+/** Metres from the window at which the rocket stands and looks in. */
+export const LOOK_AWAY = 3.2;
+/** Where the rocket stands before the window of a house. */
+export function windowGate(place: PlaceDef, house: number): Dir { const { pos, out } = windowOf(place, house), up = norm(pos); return norm(add(up, out, LOOK_AWAY / GLOBE_R)); }
 
 /** Radius of the ground, the water or the back: things in the air float over it. */
 export const airRadius = (place: PlaceDef, dir: Dir) => Math.max(surfaceRadius(place, dir), GLOBE_R + flyHeight(place, dir));

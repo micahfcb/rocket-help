@@ -122,6 +122,58 @@ export const GREEN_MOODS: Record<MoodName, Mood> = {
   },
 };
 
+/** The blue hour. Cool light from the whole sky, warm light only from lamps, windows and fire. */
+export const ORANGE_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, sky: "#7f9aff", nebula: "#a0b0ff" },
+  climb2: { ...MOODS.climb2, sky: "#8a8cf0", bounce: "#5a4ab0", rim: "#c8c0ff", haze: "#3a3f9a", hazeSun: "#3a3f9a", nebula: "#c8c0ff", dustColor: "#ffd8a8" },
+  climb3: { ...MOODS.climb3, sun: "#ffd8b0", sky: "#8a90e0", skyPower: 1.3, bounce: "#6a4a80", rim: "#ffd0a0", haze: "#4a4a90", hazeSun: "#c07a60", nebula: "#ffd8b8", dustColor: "#ffd090" },
+  globe: {
+    sun: "#a8c0ff", sunPower: 2.3, sunFrom: [-0.80, 0.46, 0.38], sky: "#6f92ee", skyPower: 1.15, bounce: "#3f5a9c", bouncePower: 0.55,
+    rim: "#a8c8ff", rimPower: 1.7, haze: "#3a5cb8", hazePower: 0.62, hazeSun: "#c07a70", hazeSunPower: 0.6, fog: [0.016, 14, 0.5],
+    shade: "#e4eaff", light: "#fff2dc", grade: [1.08, 1.08, 0.3, 1.08], nebula: "#8a9cff", nebulaPower: 0.8, dust: 0.5, dustColor: "#ffcc80", glow: 0.2,
+  },
+  inside: { ...MOODS.inside, sky: "#b89a90", bounce: "#8a5a40", rim: "#ffd090", haze: "#33283c", hazeSun: "#33283c", dustColor: "#ffd8a0" },
+  boss: {
+    sun: "#c8d4ff", sunPower: 3.3, sunFrom: [-0.62, 0.50, 0.60], sky: "#7f98ee", skyPower: 1.05, bounce: "#d08a60", bouncePower: 0.5,
+    rim: "#ffc890", rimPower: 1.6, haze: "#3a56b0", hazePower: 0.6, hazeSun: "#c07a60", hazeSunPower: 0.6, fog: [0.010, 24, 0.55],
+    shade: "#e8ecff", light: "#fff4e4", grade: [1.08, 1.1, 0.32, 1.06], nebula: "#a0b0ff", nebulaPower: 1.4, dust: 0.4, dustColor: "#ffd090", glow: 0.18,
+  },
+  party: {
+    sun: "#ffc890", sunPower: 2.4, sunFrom: [-0.80, 0.46, 0.38], sky: "#8a9cf0", skyPower: 1.25, bounce: "#b07a60", bouncePower: 0.6,
+    rim: "#ffe0b0", rimPower: 1.4, haze: "#4a5cb8", hazePower: 0.6, hazeSun: "#e09070", hazeSunPower: 0.6, fog: [0.014, 14, 0.45],
+    shade: "#ecf0ff", light: "#fff4e0", grade: [1.12, 1.08, 0.28, 1.08], nebula: "#b0b8ff", nebulaPower: 1, dust: 1, dustColor: "#ffe0a0", glow: 0.22,
+  },
+};
+
+/** The honey planet: very late gold. The sun shines through wax and honey, and the shade is plum. */
+export const HONEY_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, sky: "#a090ff", nebula: "#ffd0a0" },
+  climb2: { ...MOODS.climb2, sky: "#c890e0", bounce: "#8a4a70", rim: "#ffd8a8", haze: "#5a2f80", hazeSun: "#8a4a60", nebula: "#ffd8a0", dustColor: "#ffd890" },
+  climb3: { ...MOODS.climb3, sun: "#ffd890", sky: "#ffb060", skyPower: 1.7, bounce: "#7a3f70", rim: "#ffe0a0", haze: "#8a4a40", hazeSun: "#d08a40", nebula: "#ffd890", dustColor: "#ffd070" },
+  globe: {
+    sun: "#ffc060", sunPower: 5.0, sunFrom: [-0.62, 0.36, -0.5], sky: "#8a7cc4", skyPower: 0.85, bounce: "#b06a34", bouncePower: 0.5,
+    rim: "#ffe0a0", rimPower: 1.4, haze: "#a05c48", hazePower: 0.6, hazeSun: "#f08a58", hazeSunPower: 0.8, fog: [0.014, 15, 0.45],
+    shade: "#f0e2ff", light: "#fff0d0", grade: [1.0, 1.12, 0.32, 1.02], nebula: "#d89878", nebulaPower: 0.3, dust: 1.1, dustColor: "#ffd878", glow: 0.18,
+  },
+  // Dark enough for the fire to be the brightest thing. When it is out, dome.ts lets the evening in.
+  inside: {
+    sun: "#ffb850", sunPower: 1.15, sunFrom: [-0.34, 0.74, -0.58], sky: "#5f4a92", skyPower: 0.62, bounce: "#4a2848", bouncePower: 0.45,
+    rim: "#d0a0ff", rimPower: 1.0, haze: "#2c1444", hazePower: 0.62, hazeSun: "#3a1a4a", hazeSunPower: 0.7, fog: [0.050, 9, 0.62],
+    shade: "#eee4ff", light: "#fff0d0", grade: [1.0, 1.12, 0.36, 1.06], nebula: "#000000", nebulaPower: 0, dust: 0.9, dustColor: "#ffd890", glow: 0.17,
+  },
+  boss: {
+    sun: "#ffc060", sunPower: 4.6, sunFrom: [-0.62, 0.42, 0.40], sky: "#9a8ad0", skyPower: 0.95, bounce: "#c07838", bouncePower: 0.55,
+    rim: "#ffe0a0", rimPower: 1.9, haze: "#9a5a50", hazePower: 0.6, hazeSun: "#ffb050", hazeSunPower: 0.8, fog: [0.010, 26, 0.55],
+    shade: "#f0e4ff", light: "#fff2d8", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#ffc890", nebulaPower: 1, dust: 0.9, dustColor: "#ffd878", glow: 0.17,
+  },
+  // The flowers are lamps now, and the sun lies on the horizon.
+  party: {
+    sun: "#ffa060", sunPower: 2.6, sunFrom: [-0.62, 0.36, -0.5], sky: "#8a78e0", skyPower: 1.05, bounce: "#a86048", bouncePower: 0.55,
+    rim: "#ffd8a0", rimPower: 1.3, haze: "#6a4a90", hazePower: 0.55, hazeSun: "#f09860", hazeSunPower: 0.7, fog: [0.014, 14, 0.45],
+    shade: "#eee4ff", light: "#fff2dc", grade: [1.08, 1.08, 0.3, 1.08], nebula: "#d0a0e0", nebulaPower: 0.7, dust: 1.2, dustColor: "#ffe090", glow: 0.22,
+  },
+};
+
 type Live = { uTint: { value: Color }; uDust: { value: number }; uDustColor: { value: Color } };
 const to = new Color(), from = new Color(), v = new Vector3();
 const mix = (out: Color, a: string, ka: number, b: string, kb: number, t: number) => out.copy(from.set(a).multiplyScalar(ka)).lerp(to.set(b).multiplyScalar(kb), t);

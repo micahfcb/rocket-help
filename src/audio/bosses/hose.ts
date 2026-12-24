@@ -29,11 +29,15 @@ const music: Score = {
 export const SHOW = 2.1, SHOWS: [number, string][][] = [[[0.03, "hoseRoar"]], [[0.35, "hoseHmpf"]], [[0.45, "hoseScratch"]], [[0.8, "hoseHic"], [1.65, "hoseHic"]]];
 /** Seconds that the line stands still, when the rules do not say it, and the head shake at the end of the opening. */
 const LOCK = 1.2, SHAKE = 0.7;
+/** The part of "gunk" and "sting" at which they strike. */
+const STRIKE = 0.62;
+/** The spear missed and sticks in the ground: two pulls, and the plop, as parts of the whole act. The picture can use the same numbers. */
+export const PULLS = [0.73, 0.82], PLOP = 0.92;
 /** The picture counts its shows through the whole fight, and the sound counts with it. */
 let shows = -1;
 
 const live: MakeLive = (v) => {
-  let act = "", t = 0, locked = false, back = false;
+  let act = "", t = 0, locked = false, back = false, stuck = false, gunk = 0, swell = 0;
   return {
     step(s) {
       const b = s.boss;
@@ -43,26 +47,40 @@ const live: MakeLive = (v) => {
       if (fresh) { locked = back = false; if (b.act === "idle") shows++; }
       if (b.act === "idle" && !(n.wrong > 0)) for (const [at, name] of SHOWS[(shows + Math.floor(b.t / SHOW)) % 4]) if (passed(Math.floor(b.t / SHOW) * SHOW + at)) v.play(name, { group: "boss" });
       // The line stands still. In its own voice, and never without the full time of the rules.
-      if (b.act === "aim" && !locked && (n.locked ?? (b.len - b.t <= LOCK ? 1 : 0))) { locked = true; v.play("hoseLock", { group: "danger", rate: Math.max(0.8, Math.min(1.6, LOCK / Math.max(0.1, b.len - b.t))) }); }
-      if (b.act === "laser" && n.back && !back) { back = true; v.play("hoseBack", { group: "reward", rank: 5 }); }
+      if (b.act === "aim" && !locked && (n.locked ?? (b.len - b.t <= LOCK ? 1 : 0))) { locked = true; v.play("hoseLock", { group: "danger", rate: Math.max(0.5, Math.min(1.6, LOCK / Math.max(0.1, b.len - b.t))) }); }
+      if (b.act === "laser" && n.back && !back) { back = true; v.play("hoseBack", { group: "boss", rank: 5, at: v.now + Math.max(0, 0.34 * b.len - b.t) }); }
+      if (b.act === "sting" && n.stuck > 0) {
+        const past = (part: number) => passed(part * b.len);
+        // It goes into the ground. The spring of the whip would be a spear that is already free.
+        if (!stuck) { stuck = true; v.quiet("hoseWhip", 0.2); v.play("landHit", { group: "boss", gain: 1.4, rate: 0.85 }); }
+        // Rubber that stretches: the end of its own sign, the second time tighter.
+        for (const [i, part] of PULLS.entries()) if (past(part)) v.play("hoseRod", { group: "boss", rank: 5, skip: 0.7 + 0.2 * i, length: 0.2, fadeOut: 0.05, rate: 1.1 + 0.25 * i, gain: 2.2 });
+        // A cork leaves a bottle, and the rubber springs back.
+        if (past(PLOP)) { v.play("glug", { group: "boss", rank: 5, rate: 0.75, gain: 3 }); v.play("hoseWhip", { group: "boss", rank: 5, skip: 0.55, gain: 0.9, rate: 1.15, at: v.now + 0.05 }); }
+      } else stuck = false;
       if (b.act === "dizzy") {
         if (fresh) v.play("hoseDizzy", { group: "boss", rank: 5 });
         if (passed(b.len - SHAKE)) v.play("hoseShake", { group: "boss", rank: 5 });
       }
+      // Water runs into its open nozzle: it fills up, higher and higher, until it bursts.
+      const fills = b.act === "dizzy" && (n.swell ?? 0) > swell;
+      v.bed("kettle", "action", fills ? 0.5 + 0.7 * n.swell : 0, 0.6 + 0.6 * (n.swell ?? 0), 16000, "hoseFills");
+      swell = n.swell ?? 0;
+      if ((n.gunk ?? 0) > gunk + 0.5) { v.play("landHit", { group: "action", rate: 0.6, gain: 0.9 }); v.play("glug", { group: "action", rate: 0.6, at: v.now + 0.06 }); }
+      gunk = n.gunk ?? 0;
       act = b.act; t = b.t;
     },
   };
 };
 
 /**
- * Prepared, and not in the list of index.ts yet. What it expects from the rules: `bossSign` at the start of "aim", "gunk" and "sting"
- * with `what` "laser", "gunk", "sting", and `bossAttack` with the same `what` when the beam starts, and at 62 % of the other two.
+ * Three signs that nobody can mix up: ticks and pressure (laser), a gulp that travels up (gunk), and rubber that bends (the spear).
+ * Laser strikes at the end of its act. The other two strike at 62 % of it, so their sound ends there. The ring of the returned beam is in places/green.ts.
  */
 export const hose: BossSound = {
   bank, music, live,
   intro: { sound: "hoseIntro", after: 0 },
-  // The full acts are 1.6 and 1.7 s long, and the sound ends at 62 % of them.
-  signLength: (what) => (what === "gunk" ? 1.6 : what === "sting" ? 1.7 : 2.4),
+  signLength: (what) => (what === "gunk" ? 1 / STRIKE : what === "sting" ? 1.5 / STRIKE : 2.4),
   sign: (what) => (what === "gunk" ? "hoseGulp" : what === "sting" ? "hoseRod" : "hoseAim"),
   attack: (what) => (what === "gunk" ? "hosePtui" : what === "sting" ? "hoseWhip" : "hoseLaser"),
   open: {},

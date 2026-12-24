@@ -15,6 +15,9 @@ const MELT = 0.7; // seconds of flame until a chunk of ice opens
 const FEATHER_STAY = 4;
 /** The lamp flies this far ahead and its glass ball this far. The beam wanders for LAMP_TIME, and is back at the lamp after LAMP_BACK. Later both fly on slowly, and the ball can be taken. */
 const LAMP_AHEAD = 13, GLASS_AHEAD = 7, LAMP_TIME = 4.2, LAMP_BACK = 0.5;
+/** The hungry shell flies this far ahead and snaps once in SNAP. The land floats in at the end of SNAP_TIME, and both stay a while. */
+const SNAP_AHEAD = 10, SNAP = 1.1, SNAP_TIME = 4.4, SNAP_REST = 1.8;
+const LUMP_STAY = 9;
 const ICE_STAY = 7; // seconds that the first chunk of ice flies ahead
 const FOUND: Record<string, true> = { wheel: true, star: true, ornament: true, land: true };
 
@@ -58,7 +61,7 @@ export const climb: PhaseRules = {
   enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
   step(w, input) {
     const s = w.s, c = w.own.climb as Climb, r = s.rocket;
-    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = s.tip === "melt" && input.fire && !input.water && !input.at ? s.things.find((t) => t.kind === "icechunk" && t.pos[1] > r.pos[1]) : null, to = input.at ?? ice?.pos ?? g?.pos;
+    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = (s.tip === "melt" || s.tip === "wax") && input.fire && !input.water && !input.at ? chunkFor(s.things, r.pos) : null, to = input.at ?? ice?.pos ?? g?.pos;
     steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z, 30, to ? [to[0], to[2]] : null);
     if (g?.kind === "spot" && g.t > 0.8) s.goal = null;
     s.boost = Math.max(0, (s.boost ?? 0) - STEP);
@@ -97,8 +100,9 @@ function appear(w: World) {
     }
     const t = addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin);
     float(w, c, t);
-    if (p.stay) c.move.get(t.id)!.stay = ICE_STAY;
-    if (p.kind === "lamp" || p.glass) c.move.get(t.id)!.stay = LAMP_TIME + LAMP_BACK;
+    if (p.stay) c.move.get(t.id)!.stay = p.kind === "waxlump" ? LUMP_STAY : ICE_STAY;
+    if (p.kind === "lamp" || (p.glass && p.kind === "ornament")) c.move.get(t.id)!.stay = LAMP_TIME + LAMP_BACK;
+    if (p.kind === "snapper" || (p.glass && p.kind === "landbite")) c.move.get(t.id)!.stay = SNAP_TIME + SNAP_REST;
   }
 }
 
@@ -147,10 +151,14 @@ function meet(w: World, c: Climb, t: Thing) {
     const ahead = t.kind === "lamp" ? LAMP_AHEAD : GLASS_AHEAD;
     if (dy < ahead + 1) { m.stay -= STEP; m.vel = [0, m.stay > 0 ? r.speed + (ahead - dy) * 1.5 : r.speed * 0.4, 0]; }
     if (t.kind === "lamp" && lamp(w, c, t, m)) return;
+  } else if (t.kind === "snapper" || (t.kind === "landbite" && m.stay > 0)) {
+    if (dy < SNAP_AHEAD + 1) { m.stay -= STEP; m.vel = [0, m.stay > 0 ? r.speed + (SNAP_AHEAD - dy) * 1.5 : r.speed + 12, 0]; }
+    if (t.kind === "snapper") snap(w, c, t, m);
   } else if (m.stay > 0 && dy < EMBER_AHEAD + 1) {
-    m.stay -= STEP; s.tip = m.stay > 0 ? "melt" : null;
+    m.stay -= STEP; s.tip = m.stay > 0 ? (t.kind === "waxlump" ? "wax" : "melt") : null;
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 22, 0];
   }
+  if (t.kind === "waxlump" && t.steam) t.steam = Math.max(0, t.steam - STEP * 0.5);
   if (t.kind === "monster" && !m.gone) {
     const side = Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]);
     if (dy > 0 && dy < 26 && side < 4.2) t.alert = Math.min(1, t.alert + STEP / 1.5);
@@ -175,7 +183,7 @@ function meet(w: World, c: Climb, t: Thing) {
       if (s.hearts > 1) hurt(w, "monster", "boss"); else w.events.push({ e: "bump", pos: t.pos });
       shoo(m, t, r.pos);
     }
-  } else if (t.kind === "land" || t.kind === "icechunk") {
+  } else if (t.kind === "land" || t.kind === "icechunk" || t.kind === "waxlump") {
     if (d < t.r + 0.7) {
       w.events.push({ e: "bump", pos: t.pos });
       c.slow = 0.8;
@@ -199,6 +207,20 @@ function lamp(w: World, c: Climb, t: Thing, m: Motion): boolean {
   t.alert = clamp01(on / 0.4);
   if (k === 1 && was && m.stay > LAMP_BACK - STEP * 1.5) w.events.push({ e: "bent", pos: ball.pos });
   return false;
+}
+
+/** The clue for the teeth: the shell snaps at nothing. Then a piece of a street floats into it, and it cannot close any more. Sprinkles were inside. It hurts nobody. Nobody can take this piece, so it is no `land` and nothing points at it. */
+function snap(w: World, c: Climb, t: Thing, m: Motion) {
+  const s = w.s, on = SNAP_TIME + SNAP_REST - m.stay, stone = s.things.find((x) => x.kind === "landbite" && (c.move.get(x.id)?.stay ?? 0) > 0);
+  if (on <= 0) { t.alert = 0.2; return; }
+  if (!stone) { t.alert = 1; return; }
+  const p = c.move.get(stone.id)!, k = clamp01((on - SNAP_TIME + 1.2) / 1.2), u = (on % SNAP) / SNAP;
+  if (k > 0) p.base = [p.base[0] + (m.base[0] - p.base[0]) * k * k, p.base[1] + (m.base[1] - p.base[1]) * k * k, p.base[2] + (m.base[2] - p.base[2]) * k * k];
+  // It opens slowly and shuts at once. For the land it opens wide.
+  t.alert = on > SNAP_TIME - 0.6 ? Math.min(1, t.alert + STEP * 4) : u < 0.75 ? 0.1 + 0.9 * (u / 0.75) : Math.max(0, 1 - (u - 0.75) * 12);
+  if (on >= SNAP_TIME && on - STEP < SNAP_TIME) {
+    w.events.push({ e: "jam", pos: t.pos }); spill(w, c, [t.pos[0], t.pos[1] - 2, t.pos[2]], 7);
+  }
 }
 
 /** All slots are full: the thing floats beside the rocket for a while. Who flies to it and stays a moment swaps it in. Nobody does that by accident. */
@@ -247,11 +269,12 @@ function spray(w: World, c: Climb, input: Input) {
   }
   // Flame opens a chunk of ice. Water does nothing to it.
   const flame = input.fire && !input.water;
-  if (flame && !aimed) aimed = s.things.find((t) => t.kind === "icechunk" && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
+  if ((flame || (input.water && !ember)) && !aimed) aimed = s.things.find((t) => (flame ? t.kind === "icechunk" || t.kind === "waxlump" : t.kind === "waxlump") && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
   if (aimed) to = aimed.pos; else if (ember) to = ember.pos;
   s.jet = { on: input.water || input.fire, pressure: input.water ? s.jet.pressure : input.fire ? 1 : s.jet.pressure, from, to, hit: aimed || ember ? [0, -1, 0] : null, kind: input.water || !input.fire ? "water" : "fire", aim: to, aimOn: !!aimed || !!ember };
   if (ember && !aimed && power > 0.3) quench(w, c, ember, power);
-  if (aimed?.kind === "icechunk") {
+  if (aimed?.kind === "waxlump" && !flame) { if (aimed.skin === 1 && power > 0.3) aimed.steam = Math.min(1, (aimed.steam ?? 0) + STEP * 3); }
+  else if (aimed?.kind === "icechunk" || aimed?.kind === "waxlump") {
     aimed.alert = Math.min(1, aimed.alert + STEP / MELT);
     if (aimed.alert === 1) open(w, c, aimed);
   } else if (aimed && (power > 0.3 || (input.fire && !input.water))) {
@@ -275,11 +298,17 @@ function feather(w: World, c: Climb, at: V3) {
   float(w, c, t); c.move.get(t.id)!.stay = FEATHER_STAY;
 }
 
+/** The chunk of ice that the held flame means, or the lump of wax: the one that steams, or else the nearest. */
+const chunkFor = (things: Thing[], r: V3) => things.filter((t) => (t.kind === "icechunk" || t.kind === "waxlump") && t.pos[1] > r[1]).sort((a, b) => (b.steam ? 1 : 0) - (a.steam ? 1 : 0) || (a.kind === "waxlump" ? Math.abs(a.pos[0] - r[0]) - Math.abs(b.pos[0] - r[0]) : 0))[0];
 /** Sprinkles were inside. */
 function open(w: World, c: Climb, t: Thing) {
   if (c.move.get(t.id)!.stay > 0) w.s.tip = null;
   drop(w, t); c.move.delete(t.id);
-  w.events.push({ e: "cut", pos: t.pos });
+  if (t.kind === "waxlump") {
+    const hot = t.skin === 1;
+    w.events.push({ e: "lid", lid: -1, who: hot ? -1 : 0, pos: t.pos });
+    if (hot) { const f: Fire = { id: w.nextId++, pos: t.pos, normal: [0, 0.42, 0.908], size: EMBER * 0.75, wet: 0, miss: 0, adrift: true }; w.s.fires = [...w.s.fires, f]; c.embers.set(f.id, { base: t.pos, near: 0 }); return; }
+  } else w.events.push({ e: "cut", pos: t.pos });
   spill(w, c, t.pos, 6);
 }
 function spill(w: World, c: Climb, at: V3, count: number) {
@@ -299,7 +328,7 @@ function shoot(w: World, input: Input) {
   for (const b of s.shots) {
     b.pos = [b.pos[0] + b.vel[0] * STEP, b.pos[1] + b.vel[1] * STEP, b.pos[2] + b.vel[2] * STEP];
     for (const t of s.things) {
-      if (t.kind !== "monster" && t.kind !== "icechunk" && !(t.kind === "plant" && t.alert < 1) && !(t.kind === "land" && t.skin === LAND_BIG)) continue;
+      if (t.kind !== "monster" && t.kind !== "icechunk" && t.kind !== "waxlump" && !(t.kind === "plant" && t.alert < 1) && !(t.kind === "land" && t.skin === LAND_BIG)) continue;
       if (dist(t.pos, b.pos) > t.r + 0.9) continue;
       b.vel = [0, -1e4, 0]; // gone in this step
       w.events.push({ e: "bump", pos: t.pos });
@@ -307,6 +336,7 @@ function shoot(w: World, input: Input) {
         // A star goes through a stalk, and the sprinkles of its blossom fall out. Other things only shake it.
         if (b.kind === "star") { t.alert = 1; w.events.push({ e: "cut", pos: t.pos }); spill(w, c, t.pos, 7); }
       } else if (t.kind === "monster") shoo(c.move.get(t.id)!, t, r.pos);
+      else if (t.kind === "waxlump") { t.alert = Math.min(1, t.alert + (b.kind === "wheel" ? 1 : 0.5)); if (t.alert === 1) open(w, c, t); }
       else if (b.kind === "wheel") {
         // The wheel cracks hard things. Sprinkles were inside.
         drop(w, t); c.move.delete(t.id);

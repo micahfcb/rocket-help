@@ -5,7 +5,8 @@
 import type { GoalKind, LevelState, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
 import { scale } from "./math.ts";
-import { surfacePoint } from "./ground.ts";
+import { surfacePoint, windowOf } from "./ground.ts";
+import { lidOf } from "./lids.ts";
 import { LAND_BIG } from "./phases/climb-plan.ts";
 import { defOf } from "../places/index.ts";
 
@@ -17,7 +18,9 @@ export function targetsOf(s: LevelState): Target[] {
   const def = defOf(s.setup.place), out: Target[] = [];
   for (const f of s.fires) if (f.size > 0) out.push({ kind: "fire", pos: f.pos, id: f.id });
   if (s.phase === "planet") {
-    if (s.opening) out.push({ kind: def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
+    if (s.search && s.fires.every((f) => f.size === 0)) s.search.windows.forEach((x, i) => { if (x.open === 0 && !s.housesLost.includes(i)) out.push({ kind: "house", pos: windowOf(def, i).pos, id: i }); });
+    else if (s.lids && s.lids.all[s.lids.hot].soft < 1) s.lids.all.forEach((x, i) => { if (x.soft < 1) out.push({ kind: "lid", pos: lidOf(def, i).pos, id: i }); });
+    else if (s.opening) out.push({ kind: def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
     for (const l of def.lakes) if (!l.frozen) out.push({ kind: "lake", pos: surfacePoint(def, l.dir) });
     for (const t of s.things) if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     def.geysers?.forEach((g, i) => out.push({ kind: "geyser", pos: surfacePoint(def, g.dir), id: i }));
@@ -30,7 +33,7 @@ export function targetsOf(s: LevelState): Target[] {
   } else if (s.phase === "climb" || s.phase === "boss") {
     for (const t of s.things) {
       if (t.kind === "land" && t.skin === LAND_BIG) { if (s.phase === "boss") out.push({ kind: "rock", pos: t.pos, id: t.id }); }
-      else if (t.kind === "icechunk") out.push({ kind: "melt", pos: t.pos, id: t.id });
+      else if (t.kind === "icechunk" || t.kind === "waxlump") out.push({ kind: "melt", pos: t.pos, id: t.id });
       else if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     }
   }

@@ -1,5 +1,5 @@
 /** Loose things around the egg boss: crumbs of shell, dust and steam. Fixed pools in world space, no garbage. */
-import { type Color, CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, OctahedronGeometry, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial } from "three";
+import { Color, CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, OctahedronGeometry, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial } from "three";
 import { finish, look, SHADE } from "../shade.ts";
 
 const CRUMBS = 30, PUFFS = 18, STEP = 9; // numbers per piece
@@ -11,23 +11,35 @@ export type Bits = {
   update(dt: number): void; clear(): void; dispose(): void;
 };
 
-export function createBits(chip: string | Color = "#efdcbd"): Bits {
+/** `steam`: an own colour for hot steam, for places with a coloured light, where it would look like fire. */
+export function createBits(chip: string | Color = "#efdcbd", steam?: string): Bits {
   const group = new Group(); group.name = "egg bits";
   const shard = new OctahedronGeometry(1, 0).scale(1, 0.28, 0.8), crumbs = new InstancedMesh(shard, finish(new MeshLambertMaterial({ color: chip }), { rim: 0.5 }), CRUMBS);
   const sheet = new PlaneGeometry(1, 1), fade = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3); fade.setUsage(DynamicDrawUsage); sheet.setAttribute("aFade", fade);
   const smoke = new ShaderMaterial({
-    uniforms: look as never, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    uniforms: (steam ? { ...look, uSteam: { value: new Color(steam) } } : look) as never, defines: steam ? { STEAM: 1 } : {}, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     vertexShader: `attribute vec3 aFade; varying vec3 vFade, vW; varying vec2 vUv;
       void main() { vUv = uv; vFade = aFade; vec4 mid = instanceMatrix * vec4(0., 0., 0., 1.); float size = length(instanceMatrix[0].xyz), a = aFade.y * 6.28 + aFade.x; vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * position.xy * size;
         vec4 v = viewMatrix * modelMatrix * mid; v.xy += q; vW = (modelMatrix * mid).xyz; gl_Position = projectionMatrix * v; }`,
     fragmentShader: `#define SHADE_FRAGMENT
       ${SHADE}
+      #ifdef STEAM
+      uniform vec3 uSteam;
+      #endif
       varying vec3 vFade, vW; varying vec2 vUv;
       void main() { vec2 p = vUv - .5; float n = texture2D(uNoise, vUv * .45 + vFade.y).r, d = 1. - length(p) * 2.; float a = smoothstep(.05, .75, d - (1. - n) * .55 - vFade.x * .25) * (1. - vFade.x) * (1. - vFade.x);
         vec3 light = mix(uSky * 1.3 + uBounce * .5 + .25, vec3(1.1, .95, .85), .4), c = mix(light * vec3(.72, .62, .52), light * vec3(1., .96, .93), vFade.z);
-        a *= mix(.55, .75, vFade.z); gl_FragColor = shadeBlend(vec4(c * a, a), vW);
+        a *= mix(.55, .75, vFade.z); 
+        #ifdef STEAM
+          if (a < .004) discard; gl_FragColor = vec4(mix(c, uSteam, vFade.z), 1.);
+        #else
+          gl_FragColor = shadeBlend(vec4(c * a, a), vW);
+        #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #ifdef STEAM
+          gl_FragColor *= a;
+        #endif
       }`,
   });
   const puffs = new InstancedMesh(sheet, smoke, PUFFS);

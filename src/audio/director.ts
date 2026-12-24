@@ -138,7 +138,7 @@ export class Director {
       }
       case "bossAttack":
         this.voices.stop(this.sign, 0.05); this.sign = null;
-        if (this.boss) this.warn(this.boss.attack(e.what), 0.6);
+        if (this.boss) this.warn(this.boss.attack(e.what), 0.6, this.boss.attackLength ? { rate: this.boss.attackLength / (s.boss?.len || 1) } : {});
         break;
       case "bossOpen":
         if (this.boss?.open.sound) this.say(this.boss.open.sound, "boss", { rate: 1 });

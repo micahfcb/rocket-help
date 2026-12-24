@@ -118,9 +118,19 @@ class Surface:
 
 # ------------------------------------------------------------------ studio
 
+def normals_like(me, geo, off):
+    """Gives every corner of a light mesh the direction of the nearest place on a detailed form."""
+    from mathutils.bvhtree import BVHTree
+    o = to_object(Geo(geo.v, geo.f), "like"); vn = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get("normal", vn); vn = vn.reshape(-1, 3); tree = BVHTree.FromPolygons([tuple(p) for p in geo.v], [tuple(f) for f in geo.f]); out = []
+    for v in me.vertices:
+        i = tree.find_nearest(Vector(np.array(v.co) - off))[2]; n = vn[list(geo.f[i])].mean(0); own = np.array(v.normal); n = -n if n @ own < -.3 else n
+        out.append(tuple(n / max(np.linalg.norm(n), 1e-6)))
+    me.normals_split_custom_set_from_vertices(out); bpy.data.objects.remove(o)
+
+
 class Part:
     def __init__(s, geo, mat, model, bone, cage, dens, copies, hard):
-        s.geo, s.mat, s.model, s.bone, s.cage, s.dens, s.copies, s.hard = geo, mat, model, bone, cage, dens, copies, hard; s.also = []; s.aside = np.zeros(3)
+        s.geo, s.mat, s.model, s.bone, s.cage, s.dens, s.copies, s.hard = geo, mat, model, bone, cage, dens, copies, hard; s.also = []; s.aside = np.zeros(3); s.like = None
 
 
 class Studio:
@@ -150,13 +160,14 @@ class Studio:
     def hi(s, geo, mat, hard=40):
         s._sound(geo, mat); s.his.append((geo, mat, hard, s.current))
 
-    def lo(s, geo, mat, bone=None, cage=.02, dens=1.0, copies=None, hard=180):
-        """copies: list of (3x3 matrix, offset, bone). The same texture area is used for all of them."""
-        s._sound(geo, mat); s.los.append(Part(geo, mat, s.current, bone, cage, dens, copies, hard))
+    def lo(s, geo, mat, bone=None, cage=.02, dens=1.0, copies=None, hard=180, like=None):
+        """copies: list of (3x3 matrix, offset, bone). The same texture area is used for all of them.
+        like: a smooth detailed form. The light form takes its normals from there, so that large faces do not look flat."""
+        s._sound(geo, mat); s.los.append(Part(geo, mat, s.current, bone, cage, dens, copies, hard)); s.los[-1].like = like
 
     def both(s, make, mat, **kw):
-        """make(detailed: bool) gives the form in two weights."""
-        s.hi(make(True), mat); s.lo(make(False), mat, **kw)
+        """make(detailed: bool) gives the form in two weights. smooth=True: the light form takes its normals from the detailed one."""
+        g = make(True); s.hi(g, mat); s.lo(make(False), mat, like=g if kw.pop("smooth", False) else None, **kw)
 
     def apart(s, off):
         """Moves the newest pair from both() away while baking, so that forms that cross it leave no dark marks on it."""
@@ -281,6 +292,7 @@ class Studio:
             m = o.modifiers.new("w", "WEIGHTED_NORMAL"); m.keep_sharp = True; m.weight = 50
             from geo import apply
             apply(o); objs.append(o)
+            if p.like is not None: normals_like(o.data, p.like, s.place[p.model] + p.aside)
         bpy.ops.object.select_all(action="DESELECT")
         for o in objs: o.select_set(True)
         bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); lo = bpy.context.object; lo.name = "light"; say("light parts joined")

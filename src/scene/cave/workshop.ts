@@ -116,6 +116,29 @@ function sunBeams(Z: number, low: boolean): Mesh {
   })); m.renderOrder = 3; m.name = "beams"; return m;
 }
 
+/** Clear water in white china or enamel. `room`: w 0 to 1, the fire is out. */
+export function saucerWater(room: { value: unknown }, low: boolean): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { ...look, uRoom: room }, transparent: true, depthWrite: false, dithering: true,
+    vertexShader: "varying vec3 vW; varying float vR; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vR = length(uv - .5) * 2.; gl_Position = projectionMatrix * viewMatrix * w; }",
+    fragmentShader: `#define SHADE_FRAGMENT
+      #include <common>
+      #include <dithering_pars_fragment>
+      ${SHADE} varying vec3 vW; varying float vR; uniform vec4 uRoom;
+      void main() {
+        vec3 view = normalize(cameraPosition - vW); vec4 a = texture2D(uNoise, vW.xz * .10 + uTime * .006), b = texture2D(uNoise, vW.zx * .19 - uTime * .008); vec2 s = (vec2(a.r, b.r) - .5) * .14;
+        vec3 n = normalize(vec3(s.x, 1., s.y)), r = reflect(-view, n); float fres = .06 + .94 * pow(1. - max(dot(n, view), 0.), 4.);
+        // Clear water over white china. The window on the right stands in it.
+        vec3 c = mix(vec3(.10, .52, .50), vec3(.03, .30, .34), smoothstep(1., .2, vR)) * (.55 + .5 * a.g + spotLight(vW, n) * .3) + vec3(.9, 1.1, .9) * fres * (.30 + .45 * smoothstep(.1, .7, r.x)) + vec3(1., .95, .75) * pow(max(b.r * a.g * 3.2 - .72, 0.), 3.) * 1.2;
+        for (int i = 0; i < ${low ? 2 : SPOTS}; i++) { vec3 q = uSpot[i].xyz - vW; float along = max(dot(r, q), 0.), d2 = max(dot(q, q) - along * along, 0.); c += uSpotColor[i] * min(uSpot[i].w, 16.) * exp(-d2 * .9) * .25 * (.25 + fres); }
+        gl_FragColor = vec4(shadeFinish(c, vW), smoothstep(1., .93, vR) * .90);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <dithering_fragment>
+      }`,
+  });
+}
+
 export async function createWorkshop(_renderer: WebGLRenderer, place: PlaceDef, tier: Tier, pause: () => Promise<void>): Promise<Cave> {
   const group = new Group(), Z = caveZ(place), fire = place.inside.fires[0], hot = { value: new Vector4(fire.pos[0], fire.pos[1] + 0.8, fire.pos[2], 1) }, room = { value: new Vector4(0, Z, 0, 0) }, low = tier === "low"; group.name = "cave";
   const shape = rockShape(place, CELL[tier]), p = shape.getAttribute("position"), tube = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const [cx, cy] = tunnelCentre(place, Math.min(0, p.getZ(i))); tube[i * 2] = p.getX(i) - cx; tube[i * 2 + 1] = p.getY(i) - cy; } shape.setAttribute("aTube", new BufferAttribute(tube, 2));
@@ -139,25 +162,7 @@ export async function createWorkshop(_renderer: WebGLRenderer, place: PlaceDef, 
   // Rain that came through a gap stands in a saucer: here the tank fills.
   const cup = finish(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { rim: 0.3, coat: 0 }), rim = new LatheGeometry([[0.2, 0.02], [2.4, 0.02], [3.1, 0.16], [3.75, 0.56], [3.95, 0.6], [3.9, 0.5], [3.2, 0.02], [2.5, -0.1]].map(([x, y]) => new Vector2(x, y)), low ? 28 : 44), hue = new Color(), paint = new Float32Array(rim.getAttribute("position").count * 3), rp = rim.getAttribute("position");
   for (let i = 0; i < rp.count; i++) { const r = Math.hypot(rp.getX(i), rp.getZ(i)); hue.set(r > 3.8 ? "#c89a3a" : r > 3.4 ? "#e9e2cc" : r > 3 ? "#4f8f98" : "#dfe4d4").toArray(paint, i * 3); } rim.setAttribute("color", new BufferAttribute(paint, 3));
-  const water = new ShaderMaterial({
-    uniforms: { ...look, uRoom: room }, transparent: true, depthWrite: false, dithering: true,
-    vertexShader: "varying vec3 vW; varying float vR; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vR = length(uv - .5) * 2.; gl_Position = projectionMatrix * viewMatrix * w; }",
-    fragmentShader: `#define SHADE_FRAGMENT
-      #include <common>
-      #include <dithering_pars_fragment>
-      ${SHADE} varying vec3 vW; varying float vR; uniform vec4 uRoom;
-      void main() {
-        vec3 view = normalize(cameraPosition - vW); vec4 a = texture2D(uNoise, vW.xz * .10 + uTime * .006), b = texture2D(uNoise, vW.zx * .19 - uTime * .008); vec2 s = (vec2(a.r, b.r) - .5) * .14;
-        vec3 n = normalize(vec3(s.x, 1., s.y)), r = reflect(-view, n); float fres = .06 + .94 * pow(1. - max(dot(n, view), 0.), 4.);
-        // Clear water over white china. The window on the right stands in it.
-        vec3 c = mix(vec3(.10, .52, .50), vec3(.03, .30, .34), smoothstep(1., .2, vR)) * (.55 + .5 * a.g + spotLight(vW, n) * .3) + vec3(.9, 1.1, .9) * fres * (.30 + .45 * smoothstep(.1, .7, r.x)) + vec3(1., .95, .75) * pow(max(b.r * a.g * 3.2 - .72, 0.), 3.) * 1.2;
-        for (int i = 0; i < ${low ? 2 : SPOTS}; i++) { vec3 q = uSpot[i].xyz - vW; float along = max(dot(r, q), 0.), d2 = max(dot(q, q) - along * along, 0.); c += uSpotColor[i] * min(uSpot[i].w, 16.) * exp(-d2 * .9) * .25 * (.25 + fres); }
-        gl_FragColor = vec4(shadeFinish(c, vW), smoothstep(1., .93, vR) * .90);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <dithering_fragment>
-      }`,
-  });
+  const water = saucerWater(room, low);
   for (const at of place.inside.pools) { const dish = new Mesh(rim, cup), top = new Mesh(new CircleGeometry(3.55, 40).rotateX(-Math.PI / 2), water); dish.position.set(at[0], CAVE_FLOOR + 0.02, at[2]); top.position.set(at[0], CAVE_FLOOR + 0.42, at[2]); top.renderOrder = 1; group.add(dish, top); }
 
   // Little lamps on a string: along the ribbon in the tunnel, and around the room under the roof.

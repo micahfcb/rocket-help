@@ -1,15 +1,16 @@
 /** The burning planet: fly around it, put the fires out, find the way in to the hidden one. */
 import type { Found, Input, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
-import { lightFires, runs, stepFires, wetRibbon } from "../fires.ts";
+import { lightFires, runs, stepFires, wetLines, wetRibbon } from "../fires.ts";
 import { lean } from "../fly.ts";
 import { byHand } from "../goal.ts";
-import { GATE_R } from "../hiding.ts";
-import { backHeight, groundNormal, overLake, surfacePoint } from "../ground.ts";
+import { GATE_R, gateOf } from "../hiding.ts";
+import { lidOf } from "../lids.ts";
+import { backHeight, groundNormal, overLake, surfacePoint, windowOf } from "../ground.ts";
 import { geyserNear, stepGeysers } from "../geysers.ts";
 import { add, clamp01, cross, ease, lerp, mix, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
 import { easeOff, growFires, sprayFires } from "../spray.ts";
-import { HEAT_TIME, HOUSE_RISK, HOUSE_TIME, REACH, SHOT_SPEED, TRAIL_AFTER, burnRadius } from "../tuning.ts";
+import { CHIMNEY, HEAT_TIME, HOUSE_RISK, HOUSE_TIME, REACH, SHOT_SPEED, TRAIL_AFTER, burnRadius } from "../tuning.ts";
 import { go, hurt, lose, trigger, type PhaseRules, type World } from "../world.ts";
 import { along, createOrbit, gather, lead, moveOrbit, orbitGround, type Orbit } from "./orbit.ts";
 
@@ -17,6 +18,8 @@ const ARRIVE_TIME = 2.8;
 const ENTER_TIME = 1.8;
 /** Metres along the ground from the way in, at which the rocket flies in by itself. */
 export const ENTER_R = 6;
+/** So near to the place before the open lid, the rocket flies in. */
+const LID_IN = 2;
 /** When nothing burns outside any more, the view turns to the way in for this long. */
 const SHOW_TIME = 1.5;
 /** The tank refills at once over a lake, and this far over its shore, in radians. */
@@ -36,6 +39,7 @@ export const arrive: PhaseRules = {
     const { high, gate } = def.opening, pos = add(surfacePoint(def, way), way, high ?? 0);
     // A mouth and the present look along the ground, to the place where the rocket waits.
     s.opening = { pos, normal: gate ? tangent(gate, norm(way)) : groundNormal(def, way), smoke: 0.35, open: 0 };
+    if (w.rules.hiding.place) s.opening = { ...s.opening, ...w.rules.hiding.place(w) };
     if (def.sleeper) s.breath = 0;
     s.geysers = def.geysers?.map(() => 0);
     place(w, 0);
@@ -57,11 +61,13 @@ function place(w: World, p: number) {
 export const planet: PhaseRules = {
   step(w, input) {
     const s = w.s, g = w.own.globe as Globe, o = g.orbit, ground = orbitGround(w, o);
+    w.rules.hiding.aim?.(w, input);
     moveOrbit(w, o, input, easeOff(w, ground));
     const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), w.rules.hiding.spot?.(w));
     // Before the mouth the nose looks into it.
     const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
-    lean(o.f, o.dir, look, REACH, STEP, input.water || input.fire);
+    const window = s.search?.at ?? null, lid = s.lids?.at ?? null;
+    lean(o.f, o.dir, window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look, REACH, STEP, input.water || input.fire);
     if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
     s.dry = w.dryTime / Math.max(STEP, s.t);
     reached(w, o);
@@ -70,6 +76,7 @@ export const planet: PhaseRules = {
     growFires(w);
     stepFires(w);
     if (touch?.tool === "water" && s.ribbons) wetRibbon(w, touch.at);
+    if (touch?.tool === "water" && s.lines) wetLines(w, touch.at);
     for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
     scorch(w);
     heat(w);
@@ -77,9 +84,9 @@ export const planet: PhaseRules = {
     const op = s.opening!, open = w.rules.hiding.step(w, touch);
     op.open = open;
     turnToWay(w, g, input);
-    if (way) drawIn(w, o, way, input);
+    if (way && !s.lids) drawIn(w, o, way, input);
     op.smoke += ((w.rules.hiding.smoke?.(w) ?? (s.fires.every((f) => f.size === 0) ? 1 : 0.35)) - op.smoke) * ease(1.5, STEP);
-    if (open >= 1 && (gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
+    if (open >= 1 && (gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : s.lids ? along(o.dir, gateOf(w)!) < LID_IN : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
     toys(w, g, input);
     trail(w, g);
   },
@@ -88,7 +95,7 @@ export const planet: PhaseRules = {
 /** Ends a goal that the rocket has reached. */
 export function reached(w: World, o: Orbit) {
   const s = w.s, g = s.goal;
-  if (!g || g.kind === "fire" || g.kind === "cave" || g.kind === "melt" || along(o.dir, norm(g.pos)) > 0.7) return;
+  if (!g || g.kind === "fire" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
   if ((g.kind !== "lake" && g.kind !== "geyser") || s.tank > 0.98) s.goal = null;
 }
 
@@ -99,7 +106,7 @@ function turnToWay(w: World, g: Globe, input: Input) {
   if (g.show >= SHOW_TIME) { s.show = null; return; }
   if (g.show === 0 && s.goal?.kind === "fire") s.goal = null;
   g.show += STEP;
-  s.show = s.opening!.pos;
+  s.show = w.rules.hiding.view?.(w) ?? s.opening!.pos;
   if (byHand(input) || s.goal) return;
   const a = turn(o.f.view, tangent(norm(s.show), o.dir), o.dir) * ease(4.5, STEP);
   o.f.view = norm(rotate(o.f.view, o.dir, a)); o.f.nose = norm(rotate(o.f.nose, o.dir, turn(o.f.nose, tangent(norm(s.show), o.dir), o.dir) * ease(6, STEP)));
@@ -118,7 +125,7 @@ function trail(w: World, g: Globe) {
   if (w.s.fires.some((f) => f.size > 0)) return;
   const was = g.quiet, after = w.rules.hiding.trailAfter ?? TRAIL_AFTER;
   g.quiet += STEP;
-  if (was < after && g.quiet >= after) lead(w, g.orbit, norm(w.rules.def.opening.gate ?? w.s.opening!.pos));
+  if (was < after && g.quiet >= after) lead(w, g.orbit, norm(gateOf(w) ?? w.s.opening!.pos));
 }
 
 function touchFlames(w: World, o: Orbit, pos: V3, size: number) {
@@ -140,7 +147,8 @@ function scorch(w: World) {
       const far = along(norm(f.pos), h.dir);
       if (far < d && !s.housesLost.includes(i)) { d = far; near = i; }
     });
-    if (near >= 0) by[near] = Math.max(by[near], f.size);
+    if (f.roof !== undefined) near = s.housesLost.includes(f.roof) ? -1 : f.roof;
+    if (near >= 0) by[near] = Math.max(by[near], f.size * (f.roof === undefined ? 1 : CHIMNEY));
   }
   s.houseHeat = s.houseHeat!.map((was, i) => {
     if (!by[i]) return was;
@@ -169,8 +177,8 @@ function toys(w: World, g: Globe, input: Input) {
   const s = w.s, o = g.orbit, i = trigger(w, input), spot = w.rules.hiding.hit ? w.rules.hiding.spot?.(w) : null;
   if (i >= 0) {
     const kind = s.slots[i]!.kind, id = w.nextId++;
-    // It finds the spot that the nose almost points at.
-    const to = spot && along(o.dir, norm(spot.pos)) < SHOT_FAR && Math.abs(turn(o.f.nose, tangent(norm(spot.pos), o.dir), o.dir)) < SHOT_SIDE ? tangent(norm(spot.pos), o.dir) : o.f.nose;
+    // It finds the spot that the nose almost points at. While the picture asks for a tool there, it finds it from every side.
+    const to = spot && along(o.dir, norm(spot.pos)) < SHOT_FAR && (s.tip || Math.abs(turn(o.f.nose, tangent(norm(spot.pos), o.dir), o.dir)) < SHOT_SIDE) ? tangent(norm(spot.pos), o.dir) : o.f.nose;
     s.shots.push({ id, kind, pos: s.rocket.pos, vel: scale(to, SHOT_SPEED[kind]), mine: true });
     g.toys.set(id, { dir: o.dir, heading: to, left: 1.1 });
     w.events.push({ e: "shoot", tool: kind, pos: s.rocket.pos });
@@ -191,7 +199,7 @@ function toys(w: World, g: Globe, input: Input) {
 export const enter: PhaseRules = {
   step(w, input) {
     const s = w.s, r = s.rocket, op = s.opening!, k = ease(3.5, STEP);
-    r.pos = mix(r.pos, w.rules.def.opening.gate ? add(op.pos, op.normal, -2.5) : op.pos, k);
+    r.pos = mix(r.pos, gateOf(w) ? add(op.pos, op.normal, -2.5) : op.pos, k);
     r.nose = norm(mix(r.nose, scale(op.normal, -1), k)); r.up = tangent(r.up, r.nose);
     if (s.t >= ENTER_TIME || (input.launch && s.t > 0.4)) go(w, "inside");
   },

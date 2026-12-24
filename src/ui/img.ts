@@ -10,6 +10,8 @@ const sharp = Math.min(innerWidth, innerHeight) * devicePixelRatio > 960;
 /** One clear pixel, for a picture that is not made yet. */
 const NOTHING = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
+/** All pictures whose names start like this. */
+export const named = (start: string): string[] => Object.keys(files).map((f) => f.slice(6, -5)).filter((n) => n.startsWith(start));
 export const has = (name: string): boolean => `./img/${name}.webp` in files;
 export const img = (name: string): string => (sharp && larger[`./img/sharp/${name}.webp`]) || files[`./img/${name}.webp`] || NOTHING;
 

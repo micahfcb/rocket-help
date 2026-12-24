@@ -1,5 +1,5 @@
 import type { BossId, Found, PlaceId, Power, RocketId } from "../contract.ts";
-import { has, img } from "./img.ts";
+import { has, img, named } from "./img.ts";
 
 export const planet = (id: PlaceId, state: "dark" | "burning" | "saved"): string =>
   img(has(`${id}-${state}`) ? `${id}-${state}` : `${id}-dark`);
@@ -15,11 +15,13 @@ export const bossPictureOr = (id: string, other: string): string => (has(`boss-$
 
 /** The name of the picture for one step: the one of this place, or the general one, or the one of the only place that has it. */
 export const stepPicture = (name: string, place: PlaceId): string => [`${place}-${name}`, name, `ice-${name}`].find(has) ?? name;
+/** Where the last fire hides, for the row at the top and the sign: the closed present on the green planet, elsewhere the way in. */
+export const hidePicture = (place: PlaceId): string => (has(`${place}-hide`) ? `${place}-hide` : stepPicture("do-cave", place));
 /** A house of this place. */
 export const housePicture = (place: PlaceId): string => img(has(`${place}-house`) ? `${place}-house` : "house");
 
 /** What to try after a loss, in order. An action is a picture of the rocket doing it, made with the game's own scene. */
-const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut", "breath", "meet", "horn"] as const;
+const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut", "breath", "meet", "horn", "bend", "nozzle"] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Try = Found | "water" | Action;
 export const isAction = (t: Try): t is Action => (ACTIONS as readonly string[]).includes(t);
@@ -27,7 +29,7 @@ export const TRY: Partial<Record<BossId, Try[]>> & { heat: Try[]; dry: Try[] } =
   egg: ["bonk", "throw"],
   letters: ["eyes", "cut"],
   unicorn: ["meet", "horn"],
-  hose: ["ornament"],
+  hose: ["bend", "nozzle"],
   teeth: ["land"],
   heat: ["spray"],
   dry: ["lake", "spray"],
@@ -46,6 +48,6 @@ export const POWER_WORDS: Record<Power, string> = {
 export const placePictures = (place: PlaceId, boss: BossId): string[] => [
   ...["try-spray", "try-spray-low", "do-climb", "do-cave", "do-give"].map((n) => stepPicture(n, place)),
   // What only one planet asks for.
-  ...["do-chunk", "do-melt", "do-flood", "do-wash", "do-wash-low", "do-puff", "do-breath", "do-breath-low", "do-gate", "do-calm", "do-calm-low"].map((n) => `${place}-${n}`).filter(has),
+  ...["do-", "try-", "hide"].flatMap((n) => named(`${place}-${n}`)),
   ...(TRY[boss] ?? []).map((t) => (isAction(t) ? stepPicture(`try-${t}`, place) : t)), `boss-${boss}`,
 ];

@@ -1,8 +1,10 @@
 /** The place that the player tapped. The rocket flies there by itself, and the picture draws a ring on it. */
 import type { Input, LevelState, V3 } from "../contract.ts";
 import { STEP } from "../contract.ts";
-import { flat, overLake } from "./ground.ts";
+import { flat, overLake, windowOf } from "./ground.ts";
 import { dist, norm } from "./math.ts";
+import { lidAt, lidNow, lidOf, onLids } from "./lids.ts";
+import { houseAt } from "./search.ts";
 import { nearestWater, targetsOf } from "./targets.ts";
 import { REACH } from "./tuning.ts";
 import type { World } from "./world.ts";
@@ -18,6 +20,7 @@ export const byHand = (i: Input) => !!i.at || !!i.hold?.[0] || !!i.hold?.[1] || 
  * The rocket flies there by itself, from any place, also from over the horizon. A finger that steers is stronger, but a finger on a fire is not.
  */
 export function toOpen(w: World, input: Input): V3 | null {
+  if (onLids(w)) { const i = input.water || input.fire ? lidNow(w) : -1; return i < 0 ? null : lidOf(w.rules.def, i).pos; }
   const s = w.s, on = input.water ? s.tip === "paper" : input.fire && (s.tip === "melt" || s.tip === "flood" || s.tip === "ribbon");
   return !on ? null : s.phase === "planet" ? w.rules.hiding.spot?.(w)?.pos ?? null : s.phase === "inside" ? w.rules.def.inside.falls!.pos : null;
 }
@@ -32,6 +35,13 @@ export function keepGoal(w: World, input: Input) {
     // Any place on the closed present means the present.
     const shut = s.phase === "planet" && best.kind === "spot" ? w.rules.hiding.wall?.(w) : null;
     if (shut && flat(input.tap, shut.dir) < shut.r) best = { kind: "cave", pos: s.opening!.pos, t: 0 };
+    // Any place on a house means its window, when only the hidden fire is left.
+    const house = best.kind === "spot" ? houseAt(w, input.tap) : -1;
+    if (house >= 0) best = { kind: "house", pos: windowOf(w.rules.def, house).pos, id: house, t: 0 };
+    // Any place on a lid means the lid, and the rest of the hill the place before it.
+    const lid = best.kind === "spot" ? lidAt(w, input.tap) : -1, hill = best.kind === "spot" && s.phase === "planet" ? w.rules.hiding.hill?.(w) : null;
+    if (lid >= 0) best = { kind: "lid", pos: lidOf(w.rules.def, lid).pos, id: lid, t: 0 };
+    else if (hill && flat(input.tap, hill.dir) < hill.r) best = { kind: "cave", pos: s.opening!.pos, t: 0 };
     s.goal = best;
     if ((best.kind === "cave" || best.kind === "melt") && s.phase === "planet" && s.fires.some((f) => f.size > 0)) because(w, "fires");
     w.events.push({ e: "goal", kind: best.kind, pos: best.pos });

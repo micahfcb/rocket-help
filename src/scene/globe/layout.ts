@@ -1,6 +1,6 @@
 /** Where paths run and where small plants and stones stand. Worked out from the place, the same on every device. */
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
-import { backHeight, groundHeight, overLake } from "../../sim/ground.ts";
+import { backHeight, groundHeight, houseSpot, overLake } from "../../sim/ground.ts";
 import { add, angle, cross, norm, scale } from "../../sim/math.ts";
 
 export const randomFrom = (seed: number) => () => {
@@ -22,7 +22,7 @@ export function pathsOf(place: PlaceDef): [Dir, Dir][] {
   const out: [Dir, Dir][] = [];
   if (!place.houses.length) return out;
   // The door side of each house, so that the path ends at the step.
-  const doors = place.houses.map((h) => h.dir);
+  const doors = place.houses.map((h, i) => (place.homes ? norm(houseSpot(place, i, [0, 0, 2.1])) : h.dir)); // in a town the way runs before the houses
   const joined = [doors[0]], open = doors.slice(1);
   while (open.length) {
     let best = 1e9, from = joined[0], index = 0;
@@ -35,7 +35,7 @@ export function pathsOf(place: PlaceDef): [Dir, Dir][] {
     const share = Math.max(0, 1 - (lake.angle * 0.98) / angle(near, lake.dir));
     out.push([near, norm(add(scale(near, 1 - share), lake.dir, share))]);
   }
-  return out.slice(0, 8);
+  return out.slice(0, place.homes ? 12 : 8);
 }
 
 /** Metres to the middle of the nearest path. */

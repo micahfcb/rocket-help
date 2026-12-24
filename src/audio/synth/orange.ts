@@ -1,4 +1,4 @@
-import { band, between, bubbles, fade, gain, geo, high, hit, hz, level, lift, lin, loop, low, mix, modes, noise, put, room, sat, silence, sine, swell, voice, wander, type Sig } from "./dsp.ts";
+import { band, between, bubble, bubbles, fade, gain, geo, high, hit, hz, level, lift, lin, loop, low, mix, modes, noise, put, room, sat, saw, silence, sine, swell, voice, wander, type Sig } from "./dsp.ts";
 import type { Recipe } from "./recipe.ts";
 
 /** Planet 5. Its palette: a lit window high above the street. Glowing metal bars, fingers that snap, a soft brush, and a toy piano on the stairs. */
@@ -31,6 +31,55 @@ export const orange: Recipe[] = [
       return loop(level(room(y, 0.4, 1.6, 1.6, 2400, 0)), 2.8, 0.35);
     },
   },
+  {
+    // LOOK UP: a washing line that begins to burn. The rope is plucked twice, higher the second time, and the cloth sizzles.
+    name: "lineSmoke", lufs: -13,
+    make(r) {
+      const s = 1.05, x = silence(s), rope = (f: number) => mix(0.5, [sat(sine(0.5, (t) => f * (1 + 0.1 * Math.exp(-t * 9) * Math.sin(2 * Math.PI * 17 * t)), hit(0.002, 0.34)), 2.5), 0.7], [modes(0.5, f * 2, [[1, 0.6, 0.25], [2.01, 0.35, 0.15]], r), 0.6], [gain(band(noise(0.5, r), 2600, 1.5), hit(0.0005, 0.02)), 1]);
+      put(x, rope(hz(74)), 0, 1); put(x, rope(hz(81)), 0.24, 1); put(x, level(gain(high(noise(s, r), 3600), (t) => swell(0.3, 0.3, 0.42)(t) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 23 * t)))), 0, 0.3);
+      return fade(x, 0, 0.1);
+    },
+  },
+  {
+    // Water on it: wet shirts slap, the sizzle dies, and it drips.
+    name: "lineWet", lufs: -15,
+    make(r) {
+      const s = 0.85, x = silence(s), slap = (f: number) => mix(0.2, [gain(band(noise(0.2, r), f, 1), hit(0.001, 0.07)), 1.6], [sine(0.2, geo([0, f * 0.6], [0.12, f * 0.3]), hit(0.001, 0.1)), 0.5]);
+      for (const [t, f] of [[0, 1100], [0.09, 1400], [0.2, 950]]) put(x, slap(f), t, 0.8);
+      put(x, level(gain(high(noise(0.55, r), 3000), hit(0.004, 0.35))), 0.02, 0.45); for (const [k, f] of [900, 1250, 1050].entries()) put(x, bubble(f, 0.07, 0.7), 0.42 + k * 0.13, 0.45);
+      return fade(x, 0, 0.08);
+    },
+  },
+  // A burnt curtain in the draught: two soft flaps.
+  { name: "curtain", lufs: -23, make: (r) => fade(mix(0.42, [gain(band(noise(0.42, r), geo([0, 700], [0.09, 1500], [0.42, 600]), 0.9), (t) => swell(0.05, 0.02, 0.1)(t) + 0.7 * swell(0.03, 0.02, 0.12)(t - 0.18)), 1]), 0.002, 0.05) },
+  // A window opens: the latch, a tiny squeak, and two wooden wings.
+  { name: "windowOpen", lufs: -18, make: (r) => fade(room(mix(0.42, [modes(0.12, 1900, [[1, 1, 0.03], [1.7, 0.6, 0.02]], r), 0.6], [sine(0.2, geo([0, 900], [0.1, 1350], [0.2, 1150]), swell(0.04, 0.08, 0.07)), 0.2, 0.05], [modes(0.2, 520, [[1, 1, 0.08], [1.8, 0.6, 0.05], [3.2, 0.4, 0.03]], r), 0.8, 0.2], [modes(0.2, 610, [[1, 1, 0.07], [1.8, 0.6, 0.05]], r), 0.6, 0.25]), 0.15, 0.8, 0.5, 4500, 0.08), 0, 0.06) },
+  {
+    // The cat: one long question, and it is not pleased.
+    name: "whoCat", lufs: -15,
+    make: (r) => fade(mix(0.85, [level(voice(0.8, geo([0, 520], [0.22, 880], [0.45, 800], [0.8, 430]), swell(0.05, 0.4, 0.33), [[0, "m"], [0.1, "i"], [0.35, "a"], [0.8, "u"]], r, { size: 1.35, breath: 0.12, rough: 0.12, tilt: 2600 })), 1], [sine(0.8, geo([0, 1040], [0.22, 1760], [0.45, 1600], [0.8, 860]), swell(0.08, 0.35, 0.33)), 0.12]), 0.002, 0.06),
+  },
+  {
+    // The child in the bath: splash, a rubber duck, and a giggle.
+    name: "whoChild", lufs: -15,
+    make(r) {
+      const s = 1.05, x = silence(s), giggle = (f: number) => level(voice(0.11, geo([0, f], [0.11, f * 0.8]), swell(0.012, 0.04, 0.05), [[0, "i"], [0.11, "e"]], r, { size: 1.4, breath: 0.35, tilt: 2600 }));
+      put(x, level(bubbles(0.35, r, 38, 500, 1700)), 0, 0.5); put(x, gain(band(noise(0.25, r), 1800, 0.8), hit(0.004, 0.14)), 0, 0.6);
+      for (const [t, a, b] of [[0.2, 900, 1500], [0.36, 1350, 850]]) put(x, level(gain(mix(0.14, [saw(0.14, geo([0, a], [0.14, b])), 0.4], [sine(0.14, geo([0, a * 2], [0.14, b * 2])), 0.5]), swell(0.015, 0.07, 0.05))), t, 0.45);
+      for (let k = 0; k < 4; k++) put(x, giggle([620, 690, 640, 560][k]), 0.55 + k * 0.115, 0.85);
+      return fade(x, 0, 0.05);
+    },
+  },
+  {
+    // The baker: a puff of flour, a big round belly laugh, and the bell of the oven.
+    name: "whoBaker", lufs: -15,
+    make(r) {
+      const s = 1.1, x = silence(s), ho = (f: number, d: number) => lift(level(voice(d, geo([0, f], [d, f * 0.78]), swell(0.02, d * 0.4, d * 0.5), [[0, "o"], [d, "o"]], r, { size: 0.85, breath: 0.2, tilt: 1900 })), 1.8, 0.45);
+      put(x, gain(band(noise(0.22, r), geo([0, 2400], [0.22, 900]), 0.8), hit(0.006, 0.12)), 0, 0.7); for (const [k, f] of [210, 230, 200].entries()) put(x, level(ho(f, 0.2)), 0.16 + k * 0.2, 0.9);
+      put(x, modes(0.4, hz(91), [[1, 1, 0.3], [2.76, 0.4, 0.12]], r), 0.7, 0.35);
+      return fade(x, 0, 0.1);
+    },
+  },
 ];
 
 /** Boss 5. Its palette: ivory, clockwork, a steel spring, and a very happy mouth. */
@@ -55,7 +104,7 @@ const air = (r: R, s: number, f: (t: number) => number, g: (t: number) => number
 
 export const teeth: Recipe[] = [
   ...[70, 82].map((n): Recipe => ({ name: `ivory.${n}`, note: n, lufs: -20, make: ivory(n) })),
-  { name: "keyTick", takes: 2, lufs: -27, make: (r, k) => fade(mix(0.13, [modes(0.13, k ? 2050 : 1650, [[1, 1, 0.03], [2.4, 0.5, 0.02]], r), 0.8], [gain(high(noise(0.13, r), 4000), hit(0.0003, 0.004)), 0.7]), 0, 0.08) },
+  { name: "keyTick", takes: 2, lufs: -27, make: (r, k) => fade(mix(0.13, [modes(0.13, k ? 2050 : 1650, [[1, 1, 0.04], [2.4, 0.5, 0.025]], r), 0.8], [gain(high(noise(0.13, r), 4000), hit(0.0003, 0.004)), 0.7]), 0, 0.08) },
   { name: "chatter", loop: true, lufs: -21, make: (r) => { const s = 1; const x = silence(s); for (let k = 0; k < 16; k++) { const y = tooth(r, (k % 2 ? 1180 : 940) * between(r, 0.94, 1.06)); put(x, y, k / 16 + 0.003, between(r, 0.6, 1)); } return x; } },
   {
     // It rattles in from above, lands at 1.0 s, and shows all its teeth: "ting" at 1.55 s. The times fit an act of 2.4 s.
@@ -85,8 +134,20 @@ export const teeth: Recipe[] = [
       return fade(x, 0, 0.02);
     },
   },
-  // Whoosh from 0.16 s, and the big wooden "clack" at 0.36 s, in an act of 1 s.
-  { name: "teethBite", lufs: -12, make: (r) => fade(room(mix(0.85, [air(r, 0.4, geo([0, 700], [0.2, 2600], [0.4, 900]), swell(0.18, 0.02, 0.12)), 0.9, 0.16], [clack(r), 1.2, 0.36], [tooth(r, 1250), 0.5, 0.42], [boing(0.4, 170, 16), 0.3, 0.42]), 0.14, 1, 0.7, 3800, 0.1), 0.001, 0.1) },
+  // Whoosh from 0.16 s, and at 0.36 s, in an act of 1 s, the biggest hit of the game: a wardrobe that shuts. The spring wobbles after it, so nobody is afraid.
+  { name: "teethBite", lufs: -11.5, make: (r) => fade(sat(level(room(mix(0.95, [air(r, 0.24, geo([0, 700], [0.2, 2600], [0.24, 2000]), swell(0.18, 0.02, 0.04)), 0.5, 0.14], [clack(r), 1.3, 0.36], [clack(r), 0.7, 0.372], [sat(sine(0.3, geo([0, 330], [0.09, 130]), hit(0.001, 0.2)), 4), 0.7, 0.36], [tooth(r, 1250), 0.6, 0.43], [boing(0.5, 230, 14), 0.38, 0.44]), 0.16, 1.1, 0.8, 3800, 0.1)), 3), 0.001, 0.12) }, // pressed: loud without a peak
+  {
+    // Stuck! A stone clonks between the teeth, the spring slips, "gnnk?", and two bright notes: the plan has worked.
+    name: "teethJam", lufs: -12.5,
+    make(r) {
+      const s = 0.95, x = silence(s);
+      put(x, clack(r), 0, 0.8); put(x, modes(0.3, 760, [[1, 1, 0.14], [1.47, 0.8, 0.1], [2.3, 0.5, 0.06]], r), 0, 0.9); put(x, ratchet(r, 0.3, geo([0, 40], [0.3, 12]), geo([0, 2300], [0.3, 1100]), lin([0, 1], [0.3, 0.6])), 0.09, 0.6);
+      put(x, say(r, 0.26, geo([0, 260], [0.12, 300], [0.26, 420]), swell(0.02, 0.13, 0.1), [[0, "m"], [0.12, "e"], [0.26, "m"]], 0.1, 0.4), 0.3, 0.6); for (const [k, m] of [88, 95].entries()) put(x, ting(r, m, 0.45), 0.44 + k * 0.1, 0.55);
+      return fade(sat(level(x), 2.5), 0, 0.1);
+    },
+  },
+  // The loose grey tooth: a small wet squeak, there and back.
+  { name: "teethWobble", lufs: -19, make: (r) => fade(mix(0.26, [sine(0.24, geo([0, 760], [0.07, 1250], [0.13, 800], [0.2, 1320], [0.24, 1000]), (t) => swell(0.01, 0.17, 0.05)(t) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 52 * t))), 0.7], [tooth(r, 1500), 0.7, 0.003], [tooth(r, 1250), 0.6, 0.13]), 0.002, 0.03) },
   {
     // "Hah, hah", a happy dog with 1.75 breaths a second.
     name: "teethPant", loop: true, lufs: -18,
@@ -121,13 +182,21 @@ export const teeth: Recipe[] = [
   { name: "teethMmh", lufs: -17.5, make: (r) => fade(mix(1, [say(r, 0.85, geo([0, 230], [0.3, 350], [0.85, 210]), swell(0.08, 0.45, 0.3), [[0, "m"], [0.5, "a"], [0.85, "m"]]), 1], [ting(r, 91, 0.4), 0.15, 0.55]), 0.002, 0.08) },
   { name: "teethGargle", lufs: -17, make: (r) => fade(gain(mix(1.15, [say(r, 1.1, geo([0, 290], [0.3, 360], [0.6, 320], [1.1, 420]), swell(0.05, 0.8, 0.2), [[0, "a"], [1.1, "o"]]), 0.8], [level(bubblesOf(r, 1.1)), 0.5]), (t) => 0.55 + 0.45 * Math.sin(2 * Math.PI * 19 * t)), 0.002, 0.06) },
   {
-    // The exit, 0.5 s after the last hit. A brush comes and scrubs in time, it giggles, water rinses, three golden teeth, "ting", and the key runs down.
+    // The exit, 0.5 s after the last hit. Children ride in on a brush, "wheee". It scrubs in time and tickles, until the giggle is a squeal. Foam pops, water rinses,
+    // the lips flap when the washing flies out, three golden teeth, "ting", the key runs down, and a nightcap lands: whistle and "pomf".
     name: "teethOut", lufs: -14.5,
     make(r) {
       const s = 7.4, x = silence(s), t = (a: number) => a - 0.5;
       put(x, air(r, 0.5, geo([0, 500], [0.5, 1500]), swell(0.3, 0.08, 0.12)), t(0.7), 0.5);
       for (let k = 0; k < 16; k++) put(x, air(r, 0.17, k % 2 ? geo([0, 2300], [0.17, 3600]) : geo([0, 3300], [0.17, 2000]), swell(0.03, 0.08, 0.05), 1.8), t(1.3 + k * 0.175), k % 4 ? 0.42 : 0.6);
-      for (const a of [1.75, 2.75, 3.55]) for (let k = 0; k < 4; k++) put(x, say(r, 0.1, geo([0, 470 + a * 25 - k * 20], [0.1, 390 + a * 25 - k * 20]), swell(0.01, 0.04, 0.045), [[0, "i"], [0.1, "e"]], 0.4), t(a + k * 0.12), 0.5);
+      for (const [k, f] of [520, 640, 760].entries()) put(x, level(voice(0.55, geo([0, f], [0.35, f * 1.5], [0.55, f * 1.3]), swell(0.08, 0.3, 0.17), [[0, "u"], [0.12, "i"], [0.55, "i"]], r, { size: 1.3, breath: 0.15, tilt: 2600 })), t(0.72 + k * 0.05), 0.3);
+      // Each laugh is higher and longer than the one before, and the last one ends in a squeal and a hiccup.
+      for (const [n, a] of [1.6, 2.3, 3.05].entries()) for (let k = 0; k < 4 + n; k++) put(x, say(r, 0.1, geo([0, 440 + 110 * n + k * 22 * n], [0.1, 360 + 100 * n + k * 22 * n]), swell(0.01, 0.045, 0.04), [[0, k % 2 ? "e" : "i"], [0.1, "e"]], 0.4), t(a + k * 0.115), 0.62);
+      put(x, say(r, 0.34, geo([0, 800], [0.2, 1250], [0.34, 1150]), swell(0.03, 0.2, 0.1), [[0, "i"], [0.34, "i"]], 0.3), t(3.76), 0.6); put(x, say(r, 0.09, geo([0, 420], [0.09, 900]), swell(0.01, 0.04, 0.03), [[0, "i"], [0.09, "u"]]), t(4.16), 0.8);
+      for (const [k, a] of [1.95, 2.2, 2.85, 3.0, 3.6].entries()) put(x, bubble(620 + 130 * k, 0.05, 1.4), t(a), 0.5);
+      // Lips that flap: 24 times a second, and slower at the end.
+      put(x, level(gain(say(r, 0.62, geo([0, 210], [0.2, 260], [0.62, 130]), swell(0.03, 0.4, 0.18), [[0, "u"], [0.3, "e"], [0.62, "u"]], 0.8), (q) => Math.max(0, Math.sin(2 * Math.PI * (27 * q - 9 * q * q))) ** 0.6)), t(4.42), 0.75);
+      put(x, sine(0.42, geo([0, 1500], [0.42, 640]), swell(0.05, 0.3, 0.06)), t(6.7), 0.22); put(x, gain(band(noise(0.16, r), 620, 0.9), hit(0.004, 0.09)), t(7.12), 1.3);
       put(x, level(bubblesOf(r, 0.6)), t(4.25), 0.45); put(x, air(r, 0.55, geo([0, 2600], [0.55, 900]), swell(0.05, 0.25, 0.25), 0.8), t(4.3), 0.5);
       for (const [k, m] of [84, 88, 91].entries()) put(x, ting(r, m, 1), t(4.9 + k * 0.3), 0.5);
       for (const [k, m] of [84, 91, 96].entries()) put(x, ting(r, m, 1.2), t(6 + k * 0.04), 0.35);

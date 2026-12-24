@@ -1,6 +1,6 @@
 /** What is different from planet to planet: models, light, sky, sun. One table, so that no other file asks for the name of a place. */
 import type { Dir, PlaceDef, V3 } from "../contract.ts";
-import { GREEN_MOODS, ICE_MOODS, MOODS, RED_MOODS, type Mood, type MoodName } from "./moods.ts";
+import { GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RED_MOODS, type Mood, type MoodName } from "./moods.ts";
 import type { SkyPalette } from "./space.ts";
 
 export type Style = {
@@ -10,6 +10,10 @@ export type Style = {
   dry?: boolean;
   /** Moss, puddles and a pearl sky after rain. */
   wet?: boolean;
+  /** A city at the blue hour: wet stone, lamps, roofs. */
+  town?: boolean;
+  /** Wax and honey in the evening sun. */
+  honey?: boolean;
   /** Colour of the dark smoke over a flame. */
   soot?: V3;
   models: string[];
@@ -36,8 +40,14 @@ const RED = ["clay0", "clay1", "clay2", "clay0burned", "clay1burned", "clay2burn
 const GREEN = ["giftribbon", "giftknot", "giftpaper", "giftbox", "giftgate", "giftmoss", "teapot0", "gourd0", "gourd1", "teapot0burned", "gourd0burned", "gourd1burned", "clover0", "clover1", "clover0far", "clover1far", "fern0", "fern0far", "fernroll0",
   "toadstool0", "toadstool0far", "lantern0", "lantern0far", "mossrock0", "mossrock1", "mossrock2", "ribbonpath", "ribbonpathburned", "leafhat"];
 const WORKSHOP = ["dollhouse", "jackbox", "boxstack", "toyspring", "papertree", "clockwheel"];
+const ORANGE = ["town0", "town1", "town2", "town3", "town0burned", "town1burned", "town2burned", "town3burned", "town0far", "town1far", "town2far", "town3far", "clocktower", "stairs", "skybridge", "skybridgefar",
+  "bay", "curtainL", "curtainR", "burnedL", "burnedR", "cat", "bather", "baker", "stall", "stallfar", "lamppost", "lamppostfar", "washline", "washlinefar", "apple", "landbite"];
+const ATTIC = ["storey0", "storey1", "atticbay", "atticfloor", "atticwall", "horse", "bear", "blocks", "toydrum", "spintop", "chest", "hanglamp"];
+const HONEY = ["hive0", "hive1", "hive2", "hive0burned", "hive1burned", "hive2burned", "hive0far", "hive1far", "hive2far", "combhill", "comb0", "comb1", "lid", "lidhot", "lidopen", "drip", "driphot",
+  "bee", "beefly", "beeyawn", "beefar", "lampflower0", "lampflower1", "lampflower0far", "cellfloor0", "cellfloor1", "cellfloor2", "cellfloor0far", "cellfloor1far", "cellfloor2far", "dewdrop", "landwax"];
+const DOME = ["domewall0", "domewall1", "domecrown", "domefloor0", "domefloor1", "waxcone", "waxicicle", "hangcomb0", "hangcomb1", "honeydrop", "splash", "cradle", "honeypot", "domegate"];
 /** Packs that only one planet needs. */
-export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -75,5 +85,23 @@ const WET: Style = {
   win: { high: 8, back: 19, at: 1.8, fov: 40, turn: -0.5, lean: 0.38 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
-const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET };
+/** The blue hour: the sun is gone, the moon stands high at the left, and the city lights itself. */
+const DUSKY: Style = {
+  cold: false, town: true, soot: [0.075, 0.070, 0.090], models: [...ORANGE, ...ATTIC, ...FLOATS], room: { inside: ATTIC, outside: ORANGE }, trees: [], house: (skin) => `town${skin}`, moods: ORANGE_MOODS, sun: { axis: [0.40, -0.87, 0.28], rise: 0.8 },
+  sky: { deep: "#050a24", cool: "#1f3f9a", ice: "#ffd0a0", violet: "#4a3fa8", rose: "#e07a5a" },
+  ground: { climb: "#2a3470", globe: "#3a4a80", inside: "#4a2f22", boss: "#1c2450" }, light: { climb: "#ffc080", globe: "#ffb870", inside: "#ffb870", boss: "#ffb870" },
+  horizon: { middle: [5, -55, -74], scale: 2.7, rim: 0.8, color: "#ffa060", light: [-0.5, 0.6, 0.35], dim: 0.4 },
+  win: { high: 8, back: 18, at: 1.8, fov: 40, turn: 0.1 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+/** Very late gold: the sun stands low behind the hill of cells and shines through everything that is made of wax. */
+const AMBER: Style = {
+  cold: false, honey: true, soot: [0.090, 0.062, 0.062], models: [...HONEY, ...DOME, ...FLOATS], room: { inside: DOME, outside: HONEY }, trees: ["lampflower0", "lampflower1"], house: (skin) => `hive${skin}`, moods: HONEY_MOODS, sun: { axis: [-0.86, -0.42, 0.28], rise: 0.5 },
+  sky: { deep: "#160a24", cool: "#5a3a9a", ice: "#ffd890", violet: "#6a3a90", rose: "#f0a040" },
+  ground: { climb: "#4a2f5a", globe: "#a8683a", inside: "#6a3410", boss: "#7a4a34" }, light: { climb: "#ffc880", globe: "#ffc870", inside: "#ffc060", boss: "#ffc870" },
+  horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1.2, color: "#ffc060", light: [-0.5, 0.6, -0.1], dim: 0.7 },
+  win: { high: 8, back: 18, at: 1.8, fov: 40, turn: 0.15 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

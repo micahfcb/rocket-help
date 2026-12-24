@@ -28,12 +28,14 @@ const music: Score = {
 export const SHOW = 2.2;
 /** Seconds that the place of the bite stands still, when the rules do not say it. */
 const LOCK = 0.8;
+/** It closes its mouth in this last part of "gape". */
+const SHUTS = 0.35;
 /** Seconds between two ticks of the key in each act. */
 const TICK: Record<string, number> = { sign: 0.16, bite: 0.16, intro: 0.2, jam: 0.3, out: 0.9 };
 let shows = -1;
 
 const live: MakeLive = (v, player) => {
-  let act = "", t = 0, locked = false, wrong = 0, tick = 0;
+  let act = "", t = 0, locked = false, wrong = 0, tick = 0, wiggle = 0;
   return {
     step(s, dt) {
       const b = s.boss;
@@ -41,6 +43,8 @@ const live: MakeLive = (v, player) => {
       const n = b.v, fresh = b.act !== act || b.t < t - 0.05, before = fresh ? -1 : t, passed = (at: number) => before < at && b.t >= at, pan = b.pos[0] / 14;
       const say = (name: string, gain = 1, rate = 1) => v.play(name, { group: "boss", gain, rate, pan });
       if (s.phase === "bossIntro" && !act) shows = -1;
+      // Land in the open mouth, or gum: the spring stops at once, and so does its sign.
+      if (fresh && act === "sign" && b.act !== "bite") { v.quiet("teethSign", 0.06); v.quiet("teethLock", 0.06); }
       if (fresh) { locked = false; if (b.act === "idle") shows++; }
       // Always: the key turns. Its pace says how much is going on.
       if (s.phase !== "bossOut" || b.t < 6.9) { tick += dt; if (tick >= (TICK[b.act] ?? 0.5)) { tick = 0; say("keyTick", 0.8); } }
@@ -60,27 +64,36 @@ const live: MakeLive = (v, player) => {
       v.bed("chatter", "boss", rattle, 1, 16000);
       // The wind that pulls. It is the breath of the sign, but it lasts as long as the rules say.
       v.bed("wind", "boss", clamp01(n.pull ?? (b.act === "sign" ? 1 : 0)) * 0.8, 1.25, 5000, "teethWind");
-      if (b.act === "sign" && !locked && (n.locked ?? (b.len - b.t <= LOCK ? 1 : 0))) { locked = true; v.play("teethLock", { group: "danger", rate: Math.max(0.8, Math.min(1.6, LOCK / Math.max(0.1, b.len - b.t))) }); }
-      v.bed("teethPant", "boss", b.act === "gape" ? 1 : 0);
+      if (b.act === "sign" && !locked && (n.locked ?? (b.len - b.t <= LOCK ? 1 : 0))) { locked = true; v.play("teethLock", { group: "danger", rate: Math.max(0.55, Math.min(1.6, LOCK / Math.max(0.1, b.len - b.t))) }); }
+      v.bed("teethPant", "boss", b.act === "gape" && b.len - b.t > SHUTS ? 1 : 0);
+      // Look here: the grey tooth is loose. It wobbles faster while water or flame works on it.
+      if (b.act === "jam" && b.t > 0.9 && b.t < b.len - 0.4) { wiggle -= dt; if (wiggle <= 0) { say("teethWobble", 1, 0.92 + 0.16 * Math.random()); wiggle = s.jet.on ? 0.3 : 0.62; } } else wiggle = 0;
       if (b.act === "jam") {
-        for (let x = 0.15; x < b.len - 0.9; x += 1.2) if (passed(x)) say("teethStrain");
+        for (let x = 1.05; x < b.len - 0.9; x += 1.2) if (passed(x)) say("teethStrain");
         if (passed(b.len - 0.3)) say("teethCrack", 1.2);
       }
       if (b.act === "chew") for (let x = 0.1; x < b.len - 0.4; x += 1 / 1.3) if (passed(x)) say("teethChew");
       // Water in the mouth comes in every frame, but it gargles once.
-      if ((n.wrong ?? 0) > wrong + 0.5) { if (n.react === 6) say("teethGargle"); else if (n.react === 1 && b.act !== "chew") say("teethChew"); }
+      if ((n.wrong ?? 0) > wrong + 0.5) { if (n.react === 6) say("teethGargle"); else if (n.react === 1 && b.act !== "chew") say("teethChew"); else if (n.react === 4 && b.act === "bite") say("teethCrack", 1.3); } // bitten through
+      if (b.act === "chew" && passed(b.len - 0.45)) say("teethYum");
       wrong = n.wrong ?? 0; act = b.act; t = b.t;
+    },
+    event(e) {
+      if (e.e !== "jam") return false;
+      // The plan has worked, and the sign still keeps the rewards quiet. So this speaks with the voice of the signs.
+      v.play("teethJam", { group: "danger" }); v.duck("music", 12, 1.1); v.duck("world", 8, 0.8); v.duck("boss", 6, 0.6);
+      for (const [i, n] of [0, 2, 4, 7].entries()) v.play("ivory.82", { group: "reward", note: player.step(n) + 12, at: v.now + 0.62 + i * 0.075, gain: 1.4 });
+      return true;
     },
   };
 };
 
-/** Prepared, and not in the list of index.ts yet. It expects `bossSign` at the start of "sign" and `bossAttack` at the start of "bite". */
 export const teeth: BossSound = {
   bank, music, live,
   intro: { sound: "teethIntro", after: 0 },
   signLength: () => 2.4,
   sign: () => "teethSign",
-  attack: () => "teethBite",
+  attack: () => "teethBite", attackLength: 1,
   open: {},
   hit: () => ["teethHurt"],
   // Wheel and water: see `live`.

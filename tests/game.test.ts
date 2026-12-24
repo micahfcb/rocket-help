@@ -13,7 +13,7 @@ const page = new EventTarget();
 Object.assign(globalThis, { addEventListener: page.addEventListener.bind(page), removeEventListener: page.removeEventListener.bind(page), requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
 const { createControls } = await import("../src/game/input.ts");
 const { createLoop } = await import("../src/game/loop.ts");
-const { afterLoss, afterWin, helpFor, loadProgress, nextPlace, setupFor, stops } = await import("../src/game/progress.ts");
+const { afterLoss, afterWin, helpFor, loadProgress, nextPlace, saveProgress, setupFor, stops } = await import("../src/game/progress.ts");
 
 const pointer = (type: string, pointerId: number, clientX: number, clientY: number, target: unknown = { closest: () => null }) => {
   const e = new Event(type); Object.defineProperties(e, { target: { value: target } });
@@ -76,6 +76,11 @@ test("saving: a win keeps the best goals, the power, and opens only finished pla
   assert.equal(stops(p)[0].state, "saved"); assert.equal(stops(p).length, 11); assert.equal(nextPlace(p), "ice"); assert.notEqual(stops(p)[1].state, "dark");
   assert.ok(stops(p).slice(finished().length).every((s) => s.state === "dark"), "nothing else is finished");
   for (const place of finished().slice(1)) p = afterWin(p, place, GOALS, "tank"); assert.equal(nextPlace(p), null);
+});
+test("saving: an old save with numbers for the later planets keeps everything", () => {
+  const now = loadProgress(), old = { ...now, rocket: 3, powers: ["tank"], saved: { pink: GOALS, p6: GOALS }, losses: { p7: 2 }, seen: ["pink", "p11"] };
+  saveProgress(old as unknown as typeof now); const p = loadProgress(); saveProgress(now);
+  assert.deepEqual([p.rocket, p.powers, p.saved, p.losses, p.seen], [3, ["tank"], { pink: GOALS, honey: GOALS }, { sea: 2 }, ["pink", "tree"]]);
 });
 test("quiet help: gentler after two losses in a row, harder after three wins, and a win ends it", () => {
   let p = loadProgress(); assert.equal(setupFor(p, "pink", 1).losses, 0);

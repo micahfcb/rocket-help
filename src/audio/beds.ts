@@ -76,9 +76,9 @@ export class Beds {
     this.nextHeart = this.time + 3;
   }
 
-  /** When nothing burns outside, the cave is the next goal. It breathes, and the ear finds it: louder when the nose points there. */
+  /** A window does not breathe: that would tell the house from far away. See places/orange.ts. When nothing burns outside, the cave is the next goal. It breathes, and the ear finds it: louder when the nose points there. */
   private cave(s: LevelState, place: PlaceSound | null) {
-    const o = s.opening, goal = !!o && s.phase === "planet" && !s.fires.some((f) => f.size > 0 && !f.adrift);
+    const o = s.opening, goal = !!o && place?.place.opening.kind !== "window" && s.phase === "planet" && !s.fires.some((f) => f.size > 0 && !f.adrift);
     let g = 0;
     if (goal) {
       const r = s.rocket, d = o.pos.map((v, i) => v - r.pos[i]), up = r.up, high = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];

@@ -46,7 +46,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
 
 - `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
-- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend` or `nozzle`. A rule sets it only until the trick has worked.
+- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend`, `nozzle`, `window`, `jam` or `tooth`. A rule sets it only until the trick has worked.
 - `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow. Flame on a fire makes the water button glow.
 
 **Water always works.** Whoever holds the button near a fire puts it out:
@@ -71,7 +71,15 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 - **Ribbons:** a fire with the way `fuse` runs along its ribbon and leaves a small flame at every bow. Water on it, or before it, stops it. `state.ribbons` says how far it is. A house is safe until the ribbon is burnt.
 - **The present** (`present.ts`): three layers, and the right tool opens each at once. Most other tools work slowly. The first tap or button press from anywhere brings the rocket to the working place. Who has no star or wheel finds one there.
-- **The hose** (`bosses/hose.ts`): a glass ball in the thin line sends the beam back, and then water into the nozzle counts. Water while it aims washes the ball away: so holding the button never wins.
+- **The hose** (`bosses/hose.ts`): a glass ball in the thin line sends the beam back, and then water into the nozzle counts. Water while it aims washes the ball away: so holding the button never wins. The last stage always begins with the spear (`sting`, 2.8 s; its place stands still from 30 % on, it hits at 64 %). If it misses, `v.stuck` is 1 until the act ends.
+
+## The orange planet
+
+- **Roofs:** a fire with the way `roofs` burns in a chimney (`fire.roof` is the house). After `wait` seconds the washing line to the next house smokes for 4 s, and then the fire jumps along it. Water on the fire holds it. Water on the smoking line stops the line for ever. `state.lines` says how each line is.
+- **The window** (`search.ts`): when nothing burns outside, a tap or a finger on a house brings the rocket before its window (goal `house`). It looks in for 0.7 s, and the window opens: somebody looks out, or the fire is there. A wrong guess costs no heart. The fire moves on to a house near by, twice at most.
+- **Height:** a place with `homes` has roofs everywhere, so the rocket flies `homes.high` higher. It comes down only over water, over the market and before a window.
+- **The stairwell:** `inside.shaft` turns the tunnel upright. The rocket rises by itself, and the finger moves it to the sides.
+- **The teeth** (`bosses/teeth.ts`): fly aside when the mark stands still, then the mouth hangs open. Land in it jams it, and then anything pops the grey tooth. A bite that lands is food, and no opening follows. After two of them (after a loss: one) the next bite goes past. The water button makes the mouth slippery, also with an empty tank: so holding everything never wins.
 
 ## Add a place
 

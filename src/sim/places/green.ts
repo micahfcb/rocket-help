@@ -10,7 +10,7 @@ export const greenRules: PlaceRules = {
   needs: "ornament",
   growEvery: 24,
   hiding: present,
-  gentle: { hearts: 5, tank: 5, sign: 0.4, open: 0.8, heat: 2, sparks: true, lookBack: true },
+  gentle: { hearts: 5, tank: 5, sign: 0.4, open: 0.5, heat: 2, sparks: true, lookBack: true },
   offers: ["slot", "reach", "tank", "heart", "magnet", "split"],
   climb: [
     { at: -0.7, trail: 5, x: 0, to: 0 },

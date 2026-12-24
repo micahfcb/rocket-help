@@ -87,7 +87,7 @@ function shaft(): Mesh<CylinderGeometry, ShaderMaterial> {
   return new Mesh(g, new ShaderMaterial({
     uniforms: { uLight: { value: 0 } }, blending: AdditiveBlending, transparent: true, depthWrite: false, side: DoubleSide,
     vertexShader: "varying float vUp; varying vec3 vN, vE; void main() { vUp = uv.y; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vE = p.xyz; gl_Position = projectionMatrix * p; }",
-    fragmentShader: "varying float vUp; varying vec3 vN, vE; uniform float uLight; void main() { float face = abs(dot(normalize(vN), normalize(vE))), k = pow(1. - vUp, 1.6) * face * face * uLight; gl_FragColor = vec4(vec3(1., .66, .30) * k, 1.); }",
+    fragmentShader: "varying float vUp; varying vec3 vN, vE; uniform float uLight; void main() { float face = abs(dot(normalize(vN), normalize(vE))), k = pow(max(0., 1. - vUp), 1.6) * face * face * uLight; gl_FragColor = vec4(vec3(1., .66, .30) * k, 1.); }",
   }));
 }
 

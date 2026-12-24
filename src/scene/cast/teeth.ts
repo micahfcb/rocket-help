@@ -20,7 +20,7 @@ import { CLACK, FAREWELL, intoTime, POP, POSE, poseAct, type Cue } from "./teeth
 const store = bossFiles("teeth");
 export const loadTeeth = (tier: Tier, from?: string): Promise<void> => store.load(tier, from);
 export const freeTeeth = store.free;
-export type TeethActor = BossActor & { mouth: Vector3; bad: Vector3; bitten: Vector3; setMark(on: boolean): void };
+export type TeethActor = BossActor & { mouth: Vector3; bad: Vector3; bitten: Vector3; setMark(on: boolean): void; /** A place on a part, in the world, after pose(). The handle of the brush runs along +x from 1 to 4.4, the key stands up along +y. */ on(part: "brush" | "key", x: number, y: number, z: number, out: Vector3): Vector3 };
 
 type Shape = { seats: V3[]; odd: V3[]; lip: number; top: number; key: V3; brows: V3; gears: [number, number, number, number][]; curl: V3[]; long: number };
 /** The box was made 3.2 m tall. In the fight it is larger: with key and tail it fills almost half of the picture. */
@@ -114,5 +114,5 @@ while (lost.length < gone) { const i = lastBad >= 0 && lost.length === gone - 1 
     if (act === "out" && done < 3 && s.t > FAREWELL.gold + done * 0.3) { const b = v.copy(teeth[lost[done] ?? BAD[done]].position).applyMatrix4(place.matrix); done++; for (let i = 0; i < 5; i++) bits.crumb(b.x, b.y, b.z + 0.4, (hash(i + done) - 0.5) * 5, 2 + 3 * hash(i + 4), 2, 0.05 + 0.05 * hash(i)); }
     if (cue.react === 2 && cue.wrong > 0) { if (!spat && cue.wrong < 0.52) { spat = true; for (let i = 0; i < 22; i++) { const k = i * 0.62; bits.crumb(mouth.x, mouth.y, mouth.z + 0.9, Math.cos(k) * (3 + 4 * hash(i)), Math.sin(k) * (2 + 4 * hash(i + 3)) + 1, 3, 0.05 + 0.08 * hash(i + 6)); } } } else spat = false;
   };
-  return { root, pose, mouth, bad, bitten, setMark(on) { showMark = on; }, setCalm(on) { calm = on; }, dispose() { parts.dispose(); bits.dispose(); drops.dispose(); fx.dispose(); root.removeFromParent(); } };
+  return { root, pose, mouth, bad, bitten, on(part, x, y, z, out_) { const b = part === "key" ? key : brush; return out_.set(x, y, z).multiply(b.scale).applyQuaternion(b.quaternion).add(b.position).applyMatrix4(place.matrix); }, setMark(on) { showMark = on; }, setCalm(on) { calm = on; }, dispose() { parts.dispose(); bits.dispose(); drops.dispose(); fx.dispose(); root.removeFromParent(); } };
 }

@@ -15,6 +15,9 @@ import { look, SHADE } from "../shade.ts";
 import { iceGround, iceUniforms } from "./ice-paint.ts";
 import { greenGround } from "./green-paint.ts";
 import { poolsOf } from "./green-land.ts";
+import { HONEY_LAKES, honeyGround } from "./honey-paint.ts";
+import { honeyLakes } from "./honey-ground.ts";
+import { orangeGround } from "./orange-paint.ts";
 import { redGround } from "./red-paint.ts";
 import { styleOf } from "../styles.ts";
 import { pathsOf, type Props, type Scatter } from "./layout.ts";
@@ -185,6 +188,21 @@ const CONTACT = `varying vec2 vQ; varying vec4 vShape;
   void main() { float d = vShape.x > 1.5 && vShape.x < 2.5 ? length(max(abs(vQ) - .42, 0.)) / .58 : length(vQ);
     float k = 1. - smoothstep(0., 1., d); gl_FragColor = vec4(0., 0., 0., 1. - (vShape.x > 1.5 && vShape.x < 2.5 ? max(k * k, smoothstep(.62, .95, k)) : k * k) * vShape.y); }`;
 
+/** Warm light on the street, painted into the alpha of a town. kind 0: a round pool under a lamp, 1: light out of two windows. */
+export type Glow = { dir: Dir; toward: Dir; kind: number; wide: number; long: number; power: number; seed: number };
+const GLOW = `varying vec2 vQ; varying vec4 vShape;
+  void main() {
+    float k;
+    if (vShape.x < .5) { float d = length(vQ); k = exp(-d * d * 6.) * .50 + exp(-d * d * 60.) * .52; k *= 1. - smoothstep(.75, 1., d); }
+    else {
+      float far = vQ.y * .5 + .5, w = mix(.62, 1., far), x = vQ.x / w, soft = mix(.04, .20, far), fade = (1. - smoothstep(.25, 1., far));
+      float pane = 0.; for (int i = -1; i <= 1; i += 2) { float c = float(i) * .40; pane = max(pane, smoothstep(.25 + soft, .25 - soft, abs(x - c)) * (.72 + .28 * smoothstep(.0, .03 + soft * .5, abs(x - c)))); }
+      pane *= mix(1., smoothstep(.0, .05 + soft * .5, abs(fract(far * 2.2 + .1) - .5)), .55);
+      k = pane * fade * .85 + .13 * exp(-dot(vQ * vec2(1.3, 1.1), vQ * vec2(1.3, 1.1)) * 2.2) * smoothstep(1., .6, max(abs(vQ.x), abs(vQ.y)));
+    }
+    gl_FragColor = vec4(0., 0., 0., k * vShape.y);
+  }`;
+
 export type Caster = { dir: Dir; kind: number; wide: number; high: number; dark: number; turn: number };
 
 function castersOf(place: PlaceDef, small: Scatter, props: Props | null, pointed: (i: number) => boolean): Caster[] {
@@ -200,18 +218,18 @@ function castersOf(place: PlaceDef, small: Scatter, props: Props | null, pointed
 
 export type Painted = { colour: WebGLCubeRenderTarget; relief: WebGLCubeRenderTarget; dispose(): void };
 
-export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: BufferGeometry[], small: Scatter, props: Props | null, pointed: (i: number) => boolean, axis: Dir, rise: number, size: number, more: Caster[] = []): Painted {
+export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: BufferGeometry[], small: Scatter, props: Props | null, pointed: (i: number) => boolean, axis: Dir, rise: number, size: number, more: Caster[] = [], glows: Glow[] | null = null): Painted {
   const options = { depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 2 } as const;
   const colour = new WebGLCubeRenderTarget(size, { ...options, colorSpace: SRGBColorSpace });
   // The sleeping animal and the giant present need their own pictures, so on the middle step their ground has a smaller relief.
-  const relief = new WebGLCubeRenderTarget((place.sleeper || styleOf(place).wet) && size === 768 ? 576 : size, { ...options, colorSpace: NoColorSpace });
+  const relief = new WebGLCubeRenderTarget((place.sleeper || styleOf(place).wet || glows) && size === 768 ? 576 : size, { ...options, colorSpace: NoColorSpace });
 
   const paint = PAINT[place.id] ?? PAINT.pink, paths = pathsOf(place);
   const v3 = (d: Dir | undefined) => new Vector3(...(d ?? [0, 0, 0]));
   const uniforms = {
     ...look,
     uLakes: { value: Array.from({ length: 3 }, (_, i) => place.lakes[i] ? new Vector4(...place.lakes[i].dir, place.lakes[i].angle) : new Vector4(0, 0, 0, 0)) },
-    uPathA: { value: Array.from({ length: 8 }, (_, i) => v3(paths[i]?.[0])) }, uPathB: { value: Array.from({ length: 8 }, (_, i) => v3(paths[i]?.[1])) },
+    uPathA: { value: Array.from({ length: glows ? 12 : 8 }, (_, i) => v3(paths[i]?.[0])) }, uPathB: { value: Array.from({ length: glows ? 12 : 8 }, (_, i) => v3(paths[i]?.[1])) },
     uYards: { value: Array.from({ length: 8 }, (_, i) => place.houses[i] ? new Vector4(...place.houses[i].dir, 1.15) : new Vector4(0, 0, 0, 0)) },
     uCave: { value: new Vector4(...place.opening.dir, 1) }, uRelief: { value: 1 },
     uDeep: { value: new Color(paint.deep) }, uMid: { value: new Color(paint.mid) }, uLight: { value: new Color(paint.light) }, uWarm: { value: new Color(paint.warm) },
@@ -219,7 +237,9 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
   };
   const frozen = place.lakes.some((l) => l.frozen); if (frozen) Object.assign(uniforms, iceUniforms(place));
   const wet = !!styleOf(place).wet; if (wet) Object.assign(uniforms, { uPools: { value: poolsOf(place) } });
-  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : wet ? greenGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
+  const waxen = !!styleOf(place).honey, balls = (list: { dir: Dir; angle: number }[]) => ({ value: Array.from({ length: HONEY_LAKES }, (_, i) => (list[i] ? new Vector4(...list[i].dir, list[i].angle) : new Vector4(0, 0, 0, 0))) }); if (waxen) Object.assign(uniforms, { uHoney: balls(honeyLakes(place)), uDrops: balls(place.lakes) });
+  if (glows) Object.assign(uniforms, { uChalk: { value: Array.from({ length: 3 }, (_, i) => { const c = place.chalk?.[i]; return c ? new Vector4(...c.dir, c.size) : new Vector4(0, 0, 0, 0); }) } });
+  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : wet ? greenGround(RELIEF) : waxen ? honeyGround(RELIEF) : glows ? orangeGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
   const land = { colour: ground({}), relief: ground({ RELIEF: 1 }) };
   const scene = new Scene(), meshes = faces.map((f) => { const m = new Mesh(f, land.colour); m.frustumCulled = false; scene.add(m); return m; });
 
@@ -253,13 +273,19 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
     const w = c.wide * (c.kind === 2 ? 3.4 : c.kind === 3 ? 3 : 2.2); basis(c, along, w, w, -w / 2, m);
   });
 
+  // In a town at night the alpha holds the light of lamps instead, and it adds up.
+  const lamps = glows && (() => {
+    const material = decal(GLOW); material.blendSrcAlpha = OneFactor; material.blendDstAlpha = OneFactor; const mesh = new InstancedMesh(flat.clone(), material, glows.length), m = new Matrix4(), shape = new Float32Array(glows.length * 4); mesh.frustumCulled = false; mesh.renderOrder = 1;
+    glows.forEach((g, i) => { up.set(...g.dir); along.set(...g.toward).addScaledVector(up, -up.dot(along.set(...g.toward))).normalize(); side.crossVectors(along, up).normalize(); at.copy(up).multiplyScalar(GLOBE_R).addScaledVector(along, g.kind === 1 ? g.long / 2 : 0); m.makeBasis(side, along, up).scale(new Vector3(g.wide, g.long, 1)).setPosition(at); mesh.setMatrixAt(i, m); shape.set([g.kind, g.power, g.seed, 0], i * 4); });
+    mesh.geometry.setAttribute("aShape", new InstancedBufferAttribute(shape, 4)); scene.add(mesh); return mesh;
+  })();
   const draw = (target: WebGLCubeRenderTarget, land: ShaderMaterial, on: InstancedMesh, off: InstancedMesh) => {
-    for (const m of meshes) m.material = land; on.visible = true; off.visible = false;
+    for (const m of meshes) m.material = land; on.visible = true; off.visible = false; if (lamps) { lamps.visible = on === shadows; if (on === shadows) on.visible = false; }
     new CubeCamera(1, 60, target).update(renderer, scene);
   };
   draw(colour, land.colour, shadows, contact);
   draw(relief, land.relief, contact, shadows);
   for (const m of [land.colour, land.relief, shadows.material, contact.material]) (m as ShaderMaterial).dispose();
-  shadows.geometry.dispose(); contact.geometry.dispose(); shadows.dispose(); contact.dispose(); flat.dispose();
+  if (lamps) { (lamps.material as ShaderMaterial).dispose(); lamps.geometry.dispose(); lamps.dispose(); } shadows.geometry.dispose(); contact.geometry.dispose(); shadows.dispose(); contact.dispose(); flat.dispose();
   return { colour, relief, dispose() { colour.dispose(); relief.dispose(); } };
 }

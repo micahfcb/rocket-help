@@ -56,7 +56,9 @@ export function trickHose(m: Mind, s: LevelState, i: Input): boolean {
   }
   if (b.act === "laser") { if (m.dodge?.on && m.dodge.x && !v.back) dragTo(h, s, i, m.dodge.x, r.pos[1], 30); return true; }
   if (b.act === "sting" || b.act === "gunk") {
-    if (!m.dodge?.on || !noticed(m, s, "act")) return true;
+    // The spear follows until it stands still. Who saw it bend back is ready for that moment.
+    if (b.t < 2 * STEP) m.seen.delete("still");
+    if (!m.dodge?.on || !noticed(m, s, "act") || (b.act === "sting" && (!v.locked || !noticed(m, s, "still", -k.late / 2)))) return true;
     const x = b.pos[0] + (b.act === "sting" ? v.tx : v.ax); if (!m.dodge.x) m.dodge.x = aside(x);
     dragTo(h, s, i, m.dodge.x, r.pos[1], 30); return true;
   }

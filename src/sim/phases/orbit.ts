@@ -6,6 +6,9 @@ import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fl
 import { byHand, fireAt, toOpen, stopBefore } from "../goal.ts";
 import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
+import { gateOf } from "../hiding.ts";
+import { LID_LOW, beforeLid, lidAt, lidNow } from "../lids.ts";
+import { LOOK_LOW, before, houseAt } from "../search.ts";
 import type { Ground } from "../spray.ts";
 import { addThing, drop, type World } from "../world.ts";
 
@@ -20,7 +23,7 @@ export function createOrbit(w: World, dir = w.rules.def.arrive.dir, heading = w.
 /** Height follows the ground by itself, and looks a little ahead so that a hill never comes as a wall. */
 function wanted(w: World, o: Orbit) {
   const g = w.rules.def, ahead = (m: number) => flyHeight(g, norm(add(o.dir, o.f.vel, m / GLOBE_R)));
-  return Math.max(flyHeight(g, o.dir), ahead(0.25), ahead(0.45), -0.3) + HOVER;
+  return Math.max(flyHeight(g, o.dir), ahead(0.25), ahead(0.45), -0.3) + HOVER - (w.s.phase === "planet" && (w.s.search?.at ?? null) !== null ? LOOK_LOW : 0) - (w.s.phase === "planet" && (w.s.lids?.at ?? null) !== null ? LID_LOW : 0);
 }
 
 export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number) {
@@ -32,6 +35,8 @@ export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number)
   o.f.vel = keepOff(w, o.f.vel, (p) => { const dir = norm(p); return { d: along(o.dir, dir), way: tangent(dir, o.dir) }; }, o.dir);
   const shut = w.s.phase === "planet" ? w.rules.hiding.wall?.(w) : null;
   if (shut && !leaves(o, shut)) o.f.vel = slide(o.f.vel, along(o.dir, shut.dir), tangent(shut.dir, o.dir), shut.r, o.dir);
+  const hill = w.s.phase === "planet" || w.s.phase === "presents" ? w.rules.hiding.hill?.(w) : null;
+  if (hill && !leaves(o, hill)) o.f.vel = slide(o.f.vel, along(o.dir, hill.dir), tangent(hill.dir, o.dir), hill.r, o.dir);
   const v = len(o.f.vel);
   if (v > 1e-4) o.dir = norm(rotate(o.dir, norm(cross(o.dir, o.f.vel)), (v * STEP) / (GLOBE_R + HOVER)));
   carry(o.f, o.dir);
@@ -43,11 +48,19 @@ const MOUTH_R = 4;
 /** Where the player wants to go: under the finger, or to the tapped goal. */
 export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null {
   const ice = toOpen(w, input);
-  if (ice && (!byHand(input) || (input.at && fireAt(w.s, input.at)))) { const gate = w.rules.hiding.wall?.(w) && w.rules.def.opening.gate; return gate ? { pos: scale(gate, GLOBE_R), stop: 0 } : { pos: ice, stop: REACH - 0.3 }; }
+  // A lid, held or tapped: the rocket stands before it. Any other place on the hill: before the whole hill.
+  if (w.s.lids && w.s.phase === "planet") {
+    const lid = input.at ? lidAt(w, input.at) : byHand(input) ? -1 : w.s.goal?.kind === "lid" ? w.s.goal.id! : ice ? lidNow(w) : -1, hill = w.rules.hiding.hill!(w);
+    if (lid >= 0) return { pos: beforeLid(w, lid), stop: 0 };
+    if (input.at ? along(norm(input.at), hill.dir) < hill.r : w.s.goal?.kind === "cave" && !byHand(input)) return { pos: scale(gateOf(w)!, GLOBE_R), stop: 0 };
+  } else  if (ice && (!byHand(input) || (input.at && fireAt(w.s, input.at)))) { const gate = w.rules.hiding.wall?.(w) && w.rules.def.opening.gate; return gate ? { pos: scale(gate, GLOBE_R), stop: 0 } : { pos: ice, stop: REACH - 0.3 }; }
   const g = w.s.goal, gate = w.rules.def.opening.gate, way = w.s.opening;
   // The way in through a mouth, held or tapped: the rocket waits before it, and does not fly over the head.
   const shut = w.rules.hiding.wall?.(w), waits = shut || w.rules.def.opening.kind === "mouth";
   if (gate && way && waits && w.s.phase === "planet" && (input.at ? (shut ? along(norm(input.at), shut.dir) < shut.r : dist(input.at, way.pos) < MOUTH_R) : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };
+  // A house, tapped or under the finger: before its window.
+  const house = input.at ? houseAt(w, input.at) : g?.kind === "house" ? g.id! : g?.kind === "cave" && w.s.search ? w.s.search.house : -1;
+  if (house >= 0 && w.s.phase === "planet" && (input.at || !byHand(input))) return { pos: before(w, house), stop: 0 };
   if (input.at) { const f = fireAt(w.s, input.at); return f ? { pos: f.pos, stop: REACH - 0.3 } : { pos: input.at, stop: 0 }; }
   return g && !byHand(input) ? { pos: g.pos, stop: stopBefore(w, g) } : null;
 }

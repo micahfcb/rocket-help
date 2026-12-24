@@ -12,8 +12,8 @@ import { orange } from "../places/orange.ts";
 import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
 
-/** What the workbench can hear. Later planets are here before they are in the game. They borrow a layout until theirs is ready. */
+/** What the workbench can hear. */
 export const SETS: Partial<Record<PlaceId, { place: PlaceSound; boss: BossSound }>> = { pink: { place: pink, boss: egg }, ice: { place: ice, boss: letters }, red: { place: red, boss: unicorn },
-  green: { place: { ...green, place: pink.place }, boss: hose }, orange: { place: { ...orange, place: pink.place }, boss: teeth } };
+  green: { place: green, boss: hose }, orange: { place: orange, boss: teeth } };
 export const setOf = (id: PlaceId) => SETS[id]!;
 export const banksOf = (id: PlaceId): Bank[] => [setOf(id).place.bank, setOf(id).boss.bank].filter((b) => b !== undefined);

@@ -12,7 +12,7 @@ export type Fields = Record<string, number>;
 type View = "game" | "buttons" | { turn?: number; tilt?: number; span?: number; at?: V3; lens?: number };
 export type Cell = { act: string; t: number; len?: number; stage?: number; v?: Fields; view?: View; rocket?: V3; before?: string; turns?: number; /** Runs through the act: a function of the time. */ live?: (t: number, v: Fields, s: BossState) => void };
 type Look = { size?: [number, number]; cols?: number; look?: "paint" | "shadow"; calm?: boolean };
-export type Beat = { act: string; len: number; stage: number; v?: Fields };
+export type Beat = { act: string; len: number; stage: number; v?: Fields; /** The rules end it earlier than its length. */ cut?: number };
 export type Setup = {
   id: string; load(tier: Tier, from?: string): Promise<void>; create(): BossActor; uniforms: { uFace: { value: Color } }; stand: V3; fields: Fields; len: Record<string, number>; before: Record<string, string>; play: Beat[]; middle?: V3;
   /** What the rules would do: moves the boss and its numbers. `live` is false for the act before the one in the picture. */
@@ -60,7 +60,7 @@ export async function bossViewer(o: Setup): Promise<void> {
   const fight = (seed = 1) => {
     const s = fresh(), rocket: V3 = [2.5, -1, 0]; let i = 0, t = 0, time = 0;
     return { s, rocket, get over() { return i >= o.play.length; }, get time() { return time; }, step() {
-      const b = o.play[i]; if (!b) return; s.act = b.act; s.len = b.len; s.stage = b.stage; s.t = t; if (t === 0) Object.assign(s.v, o.fields, b.v); s.v.wrong = s.v.react ? Math.max(0, 1 - t / 1.8) : 0; if (time > 0.01) { rocket[0] = 4 * Math.sin(time * 0.5 + seed * 2); rocket[1] = -1 + 1.5 * Math.sin(time * 0.37 + seed); } o.rules(s, rocket, time); t += STEP; time += STEP; if (t >= b.len) { t = 0; i++; }
+      const b = o.play[i]; if (!b) return; s.act = b.act; s.len = b.len; s.stage = b.stage; s.t = t; if (t === 0) Object.assign(s.v, o.fields, b.v); s.v.wrong = s.v.react ? Math.max(0, 1 - t / 1.8) : 0; if (time > 0.01) { rocket[0] = 4 * Math.sin(time * 0.5 + seed * 2); rocket[1] = -1 + 1.5 * Math.sin(time * 0.37 + seed); } o.rules(s, rocket, time); t += STEP; time += STEP; if (t >= (b.cut ?? b.len)) { t = 0; i++; }
     } };
   };
   const film = async (l: Look & { times: number[]; view?: View; seed?: number }) => { const p = paper(l.times.length, l), f = fight(l.seed), star = o.create(); star.setCalm(!!l.calm); scene.add(star.root); let i = 0; while (!f.over && i < l.times.length) { f.step(); look.uTime.value += STEP; star.pose(f.s, STEP, f.rocket); if (f.time >= l.times[i] - 1e-3) { ship.position.set(...f.rocket); p.draw(i++, star, l.view ?? "game", f.rocket, f.s); } } star.dispose(); return p.done(); };

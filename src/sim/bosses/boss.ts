@@ -33,11 +33,17 @@ export type BossRules = {
   out(w: World, t: number): void;
   /** The act in which the needed thing counts. Hints and scripted players use it. */
   openAct: string;
+  /** A second, long opening: everything that is thrown finds its mark, and water works too. */
+  jamAct?: string;
   signActs: string[];
   /** Water counts in the opening, and not a found thing. */
   water?: boolean;
   /** The found thing turns its attack back, and that opens it (`state.tip` "bend"). Water counts after that. */
   bends?: boolean;
+  /** In the opening every found thing does it, not only the one that the place is about. */
+  any?: boolean;
+  /** Where the body is now, when the picture moves it away from `boss.pos`. Shots are judged there. */
+  at?(w: World): V3;
   /** Openings without the needed thing in which nothing comes yet. Without it: it always comes at once. */
   serve?: number;
 };

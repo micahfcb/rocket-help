@@ -9,6 +9,8 @@ import * as models from "../models.ts";
 import { createPicture } from "../picture.ts";
 import { finish, look, setEnv } from "../shade.ts";
 import { createSpace } from "../space.ts";
+import { HILL_COMBS, LIDS, combPlace, domePart, honeyFloor, lidPlace } from "../honey.ts";
+import { createClock, loadClock } from "./clock.ts";
 import { createKids, type KidAct, type KidPlace } from "./kids.ts";
 import { createMonster } from "./monster.ts";
 import { createSleeper, sleeperPoint } from "./sleeper.ts";
@@ -44,8 +46,13 @@ const GOLD: Mood = {
   rim: "#ffe0a0", rimPower: 1.5, haze: "#7a5030", hazePower: 0.55, hazeSun: "#ffc060", hazeSunPower: 0.8, fog: [0.02, 12, 0.6],
   shade: "#f0e6ff", light: "#fff2d4", grade: [1.0, 1.1, 0.34, 1.04], nebula: "#d89878", nebulaPower: 0.75, dust: 1.1, dustColor: "#ffd878", glow: 0.17,
 };
-type ViewMood = MoodName | "dawn" | "dusk" | "blue" | "gold";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD };
+/** Inside the dome of the honey planet, a proposal: the evening sun stands behind the far wall and high, so the cells glow like a church window. */
+const AMBER: Mood = {
+  ...GOLD, sun: "#ffb850", sunPower: 4.4, sunFrom: [-0.34, 0.74, -0.58], sky: "#b8905a", skyPower: 0.8, bounce: "#8a4418", bouncePower: 0.5, rim: "#ffd890", rimPower: 1.9,
+  haze: "#6a3410", hazePower: 0.5, hazeSun: "#ffb040", hazeSunPower: 0.7, fog: [0.012, 24, 0.5], nebulaPower: 0.2, dust: 0.9, dustColor: "#ffd890",
+};
+type ViewMood = MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -62,6 +69,10 @@ type Cell = {
   city?: boolean;
   /** The same globe as ground of wax. */
   honey?: boolean;
+  /** The dome inside the hill of cells around the origin. */
+  dome?: boolean;
+  /** The boss of the honey planet, to check colors beside it: act, seconds into it, x and z of its foot. */
+  clock?: [string, number, number, number];
   /** Lamps: longitude, latitude, height (with `city`) or x, y, z, then power and color. At most six. */
   spots?: [number, number, number, number, string][];
   /** The play camera: where the rocket is (longitude, latitude), which way it flies (0 north, 90 east), and more height. */
@@ -112,9 +123,7 @@ function redGlobe(city = false, honey = false): Mesh {
 
 /** The orange city: the big bay window on a house. "town0+shut", "+fire" (burned curtains that move), or open with "+cat", "+bather", "+baker". */
 const BAY: Record<string, [number, number, number]> = { town0: [0.03, 1.22, 0.81], town1: [0, 1.06, 0.77], town2: [-0.66, 0.8, 0.66], town3: [-0.62, 1.42, 0.77], bay: [0, 0, 0] }, ROD = [0.43, 0.99, 0.375];
-/** The hill of cells on the honey planet: turn and height of the eight lids, in degrees. "combhill+25" shows a hot lid on 2 and an open one on 5. */
-const LIDS = [[-76, 23], [-38, 21], [0, 23], [38, 21], [76, 23], [-54, 55], [0, 54], [54, 55]], LID_R = 5.46, LID_Y = -0.6;
-const parts = (full: string) => { const [name, plus] = full.split("+"); if (name === "combhill") return [name, "lid", "lidhot", "lidopen"]; return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
+const parts = (full: string) => { const [name, plus] = full.split("+"); if (name === "combhill") return [name, "lid", "lidhot", "lidopen", "comb0", "comb1"]; return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
 function hangBay(house: Object3D, name: string, how: string) {
   const at = BAY[name];
   if (name !== "bay") { const b = models.model("bay"); b.position.set(...at); house.add(b); }
@@ -126,18 +135,19 @@ function hangBay(house: Object3D, name: string, how: string) {
   if (how !== "shut" && how !== "fire") { const c = models.model(how); c.position.set(at[0], at[1] + 0.1, at[2] + 0.23); house.add(c); }
 }
 
+/** "combhill+25" shows a hot lid on 2 and an open one on 5. */
 function putLids(hill: Object3D, how: string) {
-  LIDS.forEach(([turn, high], i) => {
-    const l = models.model(how[0] === String(i) ? "lidhot" : how[1] === String(i) ? "lidopen" : "lid"), n = dirOf(turn, high), x = new Vector3(0, 1, 0).cross(n).normalize();
-    l.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, new Vector3().crossVectors(n, x), n)); l.position.copy(n).multiplyScalar(LID_R); l.position.y += LID_Y; hill.add(l);
-  });
+  const put = (name: string, at: Matrix4) => { const m = models.model(name); m.applyMatrix4(at); hill.add(m); };
+  LIDS.forEach((_, i) => put(how[0] === String(i) ? "lidhot" : how[1] === String(i) ? "lidopen" : "lid", lidPlace(i)));
+  HILL_COMBS.forEach(([name], i) => put(name, combPlace(i)));
 }
 
 async function sheet(o: Sheet): Promise<string> {
   const [w, h] = o.size ?? [600, 600], cols = o.cols ?? Math.min(4, o.cells.length), rows = Math.ceil(o.cells.length / cols);
   const tier = o.tier ?? canvasTier;
   const tints = o.tints ?? TINTS; let turnOf = 0;
-  await models.loadModels(o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n), tier);
+  await models.loadModels(o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.dome ? ["domewall0"] : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n), tier);
+  if (o.cells.some((c) => c.clock)) await loadClock(tier);
   picture.resize(w, h, 1);
   const out = new OffscreenCanvas(w * cols, h * rows), g = out.getContext("2d")!;
   const notes: string[] = [];
@@ -161,6 +171,9 @@ async function sheet(o: Sheet): Promise<string> {
       first = redGlobe(c.city, c.honey); stage.push(first); scene.add(first);
       if (c.sleeper && !c.sleeper.bare) { const s = createSleeper(); s.pose(c.sleeper.breath ?? 0, c.sleeper.mouth ?? 0, c.sleeper.awake ?? 0, o.time ?? 1); stage.push(s.root); scene.add(s.root); done = s.dispose; }
       for (const [name, lon, lat, turn = 0, size = 1, up = 0] of c.stand ?? []) { const m = add(name), u = dirOf(lon, lat); m.position.copy(u).multiplyScalar(GLOBE_R + up); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), u); m.rotateY((turn * Math.PI) / 180); m.scale.setScalar(size); }
+    } else if (c.dome) {
+      first = new Group(); stage.push(first); scene.add(first); const put = (name: string, at: Matrix4) => { const m = models.model(name); m.applyMatrix4(at); first.add(m); };
+      for (let i = 0; i < 8; i++) put(`domewall${i % 2}`, domePart(i)); put("domecrown", new Matrix4()); honeyFloor().forEach((at, i) => put(`domefloor${(i * 7) % 3 ? 1 : 0}`, at));
     } else if (c.kids) {
       const kids = createKids(c.kids.map((k): KidPlace => ({ body: k.body, color: k.color, scarf: k.scarf, matrix: new Matrix4().makeRotationY(((k.turn ?? 0) * Math.PI) / 180).setPosition(k.x ?? 0, 0, k.z ?? 0) })));
       c.kids.forEach((k, n) => kids.act(n, k.act)); for (let t = 0; t < 1; t += 0.1) kids.update(0.1);
@@ -170,6 +183,10 @@ async function sheet(o: Sheet): Promise<string> {
     } else first = add(c.name);
     if (c.name.startsWith("rocket")) { models.foldLegs(first, c.fold ?? 0); models.setTank(first, c.tank ?? 1); }
     for (const m of c.more ?? []) { const e = add(m.name); e.position.set(...m.at); e.rotation.y = ((m.turn ?? 0) * Math.PI) / 180; e.scale.setScalar(m.size ?? 1); }
+    if (c.clock) {
+      const boss = createClock(), [act, t, x, z] = c.clock; for (let k = 0; k <= 1; k += 1 / 60) boss.pose({ id: "clock", act, t: t * k, len: 2.6, stage: 0, pos: [x, 6.81, z], v: { tx: 0, locked: 0 } } as unknown as Parameters<typeof boss.pose>[0], 1 / 60, [x, 5, 0]);
+      stage.push(boss.root); scene.add(boss.root); const end = done; done = () => { end(); boss.dispose(); };
+    }
     if (c.ground) { const f = new Mesh(new CircleGeometry(30, 40).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: c.ground }))); stage.push(f); scene.add(f); }
     c.pose?.(first, models);
     const a = ((c.turn ?? 0) * Math.PI) / 180, b = ((c.tilt ?? 0) * Math.PI) / 180, span = c.span ?? 2.4, lens = c.lens ?? 30;

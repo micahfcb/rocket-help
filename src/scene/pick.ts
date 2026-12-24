@@ -3,7 +3,7 @@ import { Vector3, type PerspectiveCamera } from "three";
 import type { LevelState, PlaceDef, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
 import { CAVE_FLOOR, caveZ, TUNNEL_R, tunnelCentre } from "../sim/cave.ts";
-import { surfaceRadius } from "../sim/ground.ts";
+import { surfaceRadius, windowOf } from "../sim/ground.ts";
 import type { SpaceName } from "./camera.ts";
 
 /** Higher than every hill. */
@@ -64,6 +64,7 @@ export function createPick() {
       };
       for (const f of state.fires) if (f.size > 0.05) look(f.pos, f.adrift ? 0 : f.size * 0.45, f.size * 0.5, f.normal);
       if (space === "globe" && state.opening && state.opening.smoke > 0.05) { const face = place.opening.kind === "mouth"; look(state.opening.pos, face ? 1.4 : 0.3, face ? 3.4 : 1.8); } // the whole face of the animal is the door
+      if (space === "globe" && state.search && state.phase === "planet" && !state.fires.some((f) => f.size > 0.02)) for (const h of place.opening.houses ?? []) look(windowOf(place, h).pos, 0.2, 1.5); // the search: every house is a door
       for (const t of state.things) if (t.kind !== "sprinkle") look(t.pos, 0, t.r);
       if (space === "globe") { if (state.phase === "presents") place.kids.forEach((k, i) => { if (!state.kidsGiven?.includes(i)) look(ground(place, up.set(...k.dir)), 0.5, 0.6); }); }
       return found;
