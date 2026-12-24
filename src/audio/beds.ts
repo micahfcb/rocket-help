@@ -10,8 +10,8 @@ const HEARTS_COUNT: ReadonlySet<Phase> = new Set(["climb", "planet", "inside", "
 const IN_FIGHT: ReadonlySet<Phase> = new Set(["bossIntro", "boss", "bossOut"]);
 const CALM_ACTS = new Set(["sign", "attack", "slash", "blow", "aim", "laser", "gunk", "sting", "bite"]);
 const QUICK = 0.95; // sizes per second: water that hits the root well
-/** A window, a wax lid, a sleeping ferry, a windmill and a glass house do not breathe like a cave: that would give the answer from far away. The places have their own sound for it. */
-const HIDES = new Set(["window", "lid", "ferry", "mill", "greenhouse"]);
+/** A window, a wax lid, a sleeping ferry, a windmill, a glass house, a garage and balls of glass do not breathe like a cave: that would give the answer from far away. The places have their own sound for it. */
+const HIDES = new Set(["window", "lid", "ferry", "mill", "greenhouse", "pit", "balls"]);
 const SWALLOWS = 8; // glugs from empty to full
 
 /** How a fire outside behaves. The hidden one has no way of its own. */

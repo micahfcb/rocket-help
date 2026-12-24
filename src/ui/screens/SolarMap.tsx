@@ -7,6 +7,7 @@ import { toStage } from "../size.ts";
 import { uiSound } from "../sound.ts";
 import { speak } from "../voice.ts";
 import { useFrames } from "../useFrames.ts";
+import { Finale, endSeen } from "./Finale.tsx";
 import { GoalMarks } from "./Result.tsx";
 
 /** All lengths in --u, from the middle of the picture. The planets hang on an arc: the one before at the left, the coming one higher at the right. So three whole planets fit on a low phone too. */
@@ -18,6 +19,8 @@ const seen = (d: number) => Math.max(0, Math.min(1, (1.6 - Math.abs(d)) / .45));
 export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: SolarMapProps) {
   const first = Math.max(0, stops.findIndex((s) => s.id === at)), last = stops.length - 1, open = stops.filter((s) => s.state !== "dark").length - 1;
   const [near, setNear] = useState(first), [leaving, setLeaving] = useState(false);
+  /** Every planet is saved. The first time, the end of the game comes before the map. */
+  const won = stops.every((s) => s.state === "saved"), [film, setFilm] = useState(won && !endSeen());
   const root = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null), deep = useRef<HTMLDivElement>(null), dust = useRef<HTMLDivElement>(null);
   /** `at` is the planet in the middle, also between two planets. */
   const pan = useRef({ at: first, goal: first, v: 0, finger: -1, x: 0, y: 0, moved: 0, drawn: -1 }).current;
@@ -56,6 +59,7 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (film) return;
       if (e.key === "ArrowUp" || e.key === "ArrowRight") pick(near + 1); else if (e.key === "ArrowDown" || e.key === "ArrowLeft") pick(near - 1);
     };
     addEventListener("keydown", key);
@@ -82,7 +86,7 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
   };
 
   return (
-    <Screen name="solar-map" className={leaving ? "leaving" : ""}>
+    <Screen name="solar-map" className={`${leaving ? "leaving" : ""} ${won ? "won" : ""}`}>
       <div ref={root} className="sky" {...drag}>
         <div ref={deep} className="deep" /><i className="sun" /><div ref={dust} className="dust" />
         <div ref={world} className="world">
@@ -99,6 +103,7 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
           <img src={img("port")} alt="" /><img src={smallPlanet(stops[open]!.id, stops[open]!.state)} alt="" className="globe" /></Press>}
       <Knob sign="rocket" size={15} label="Rockets" sound="open" className="corner-tl" onPress={onRockets} />
       <Knob sign="settings" size={12} label="Settings" sound="open" className="corner-tr" onPress={onSettings} />
+      {film && <Finale stops={stops} rocket={rocket} onEnd={() => setFilm(false)} />}
     </Screen>
   );
 }
@@ -120,7 +125,7 @@ function Planet({ stop, index, near, next, loaded, coming, onPick, moved }: { st
         if (stop.state === "dark") uiSound("blocked");
         onPick();
       }}>
-        <i className="air" />{loaded && <img src={large ?? smallPlanet(stop.id, stop.state)} alt="" />}
+        <i className="air" />{stop.state === "saved" && <i className="gleam" />}{loaded && <img src={large ?? smallPlanet(stop.id, stop.state)} alt="" />}
       </Press>
       {coming && <span className="soon" aria-hidden="true"><span className="name-plate">Coming soon</span></span>}
     </div>

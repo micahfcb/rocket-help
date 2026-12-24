@@ -14,7 +14,8 @@ import { seatBefore } from "./globe/orange-land.ts";
 import { styleOf } from "./styles.ts";
 
 export type SpaceName = "climb" | "globe" | "inside" | "boss";
-export const spaceOf = (phase: Phase, before: SpaceName): SpaceName => {
+export const spaceOf = (phase: Phase, before: SpaceName, /** The race planet has no inside: the way out through the looping is on the globe. */ outside = false): SpaceName => {
+  if (outside && phase === "exit") return "globe";
   switch (phase) {
     case "launch": case "climb": return "climb";
     case "arrive": case "planet": case "enter": case "presents": case "gift": case "won": return "globe";
@@ -249,6 +250,10 @@ export function createEye(): Eye {
         if (climbing > 0.001) { u.set(p.x * 0.35, Math.max(well.low + 1.4, p.y - 3.1), well.z + 8.6); q3.set(p.x * 0.5, p.y + 2.7, well.z - 1.4); want.eye.lerp(u, climbing); want.at.lerp(q3, climbing); want.fov = MathUtils.lerp(want.fov, 60, climbing); }
       }
       const foot = place.inside.falls;
+      if (place.inside.heap) {
+        // The hall: the eye stands behind the rocket and a little over it, and the picture always holds the whole heap with its three carrots.
+        const heap = place.inside.heap.holes, z = caveZ(place), narrow = Math.max(0, 1.35 - camera.aspect); want.eye.set(p.x * 0.72 + 0.9, p.y + 2.7, Math.min(p.z + 7.6 + 2 * narrow, z + 11.9)); want.at.set(p.x * 0.30, CAVE_FLOOR + 2.5, heap[1][2]); want.fov = 50 + 16 * narrow;
+      }
       if (!cave || !foot) { entered = -1; aside = closer = 0; }
       else {
         entered = entered < 0 ? 0 : entered + dt;
@@ -278,6 +283,9 @@ export function createEye(): Eye {
         const z = caveZ(place), now = Math.atan2(p.x, p.z - z), up1 = p.y - (CAVE_FLOOR + 3.8), goal = Math.atan2(0.5, 0.7) + 0.22; if (gustFrom === null) gustFrom = goal + Math.atan2(Math.sin(now - goal), Math.cos(now - goal));
         const a = MathUtils.lerp(gustFrom, goal, MathUtils.smootherstep(st.t, 0.2, 2.6)), far = 19.5 * Math.max(1, 1.3 / camera.aspect); want.eye.set(Math.sin(a) * far, CAVE_FLOOR + 5.2, z + Math.cos(a) * far); want.at.set(p.x * 0.35, CAVE_FLOOR + 5.0 + Math.max(0, up1) * 0.55, z + (p.z - z) * 0.35); want.fov = 52;
       }
+      // The roof opens: the eye goes low to the way in and looks up, so that the petals, the blue sky, the fountain and the rain of vegetables are in one picture.
+      else if (place.inside.heap && st.phase === "exit") { const z = caveZ(place), k = MathUtils.smootherstep(st.t, 0.1, 1.5), up1 = Math.max(0, p.y - (CAVE_FLOOR + 3.8)); want.eye.lerp(u.set(p.x * 0.3 + 1.2, CAVE_FLOOR + 1.5, z + 11.7), k); want.at.lerp(u.set(p.x * 0.5, CAVE_FLOOR + 5.6 + Math.min(up1, 12) * 0.55, z - 3), k); want.fov = MathUtils.lerp(want.fov, 66, k); }
+      else if (place.inside.heap) { /* placed above */ }
       else if (cave && climbing < 0.98) {
         const off = () => { s.copy(want.at).sub(want.eye); u0.copy(p).sub(want.eye); return s.angleTo(u0); }, free = Math.min(Math.max(0.3, off()), 0.3 + 1.2 * Math.abs(aside) + 0.4 * closer);
         if (place.inside.shaft) {
@@ -325,7 +333,7 @@ export function createEye(): Eye {
     place(st, place, dt, calm) {
       clock += dt;
       if (st.phase !== phase) {
-        const next = spaceOf(st.phase, space);
+        const next = spaceOf(st.phase, space, !!place.track);
         // Into the mouth and into the greenhouse it is a cut: a flight around them would go through them.
         if (next !== space || !phase || (st.phase === "enter" && (place.opening.kind === "mouth" || place.opening.kind === "greenhouse"))) fresh = true; else blend = 1;
         space = next; phase = st.phase;

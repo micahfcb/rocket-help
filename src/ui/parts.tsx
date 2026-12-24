@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { UiSound } from "./api.ts";
 import { has, img } from "./img.ts";
-import { actionPicture, type Action } from "./pictures.ts";
+import { actionPicture, level, rocketPicture, type Action } from "./pictures.ts";
 import type { PlaceId } from "../contract.ts";
 import { uiSound } from "./sound.ts";
 
@@ -60,12 +60,30 @@ export const Knob = ({ sign, size = 13, ...rest }: Omit<PressProps, "children"> 
 /** The count of the alarm clock: three beats, then the foot. */
 export const Beats = () => <span className="beats"><i /><i /><i /><svg viewBox="0 0 44 52" aria-hidden="true"><path d="M12 49c-7-2-8-10-5-17 2-6-1-10 1-15 3-6 13-7 20-3 6 4 5 10 1 16-3 5-1 9-4 14-3 5-8 6-13 5Z" /><ellipse cx="9" cy="8" rx="5.6" ry="7" /><ellipse cx="19.5" cy="6" rx="3.9" ry="5" /><ellipse cx="27.5" cy="7.5" rx="3.5" ry="4.4" /><ellipse cx="34" cy="11.5" rx="3.2" ry="4" /><ellipse cx="38.5" cy="17.5" rx="2.9" ry="3.7" /></svg></span>;
 
+/** Pink tree: the flame with smoke and light is real, and the one in the glass is only a picture. `data-balls`: both are in a ball, and dark smoke comes from the cap of the real one. */
+export const Twin = () => <i className="twin"><span className="real"><i className="shine-on" /><span className="fumes"><i /><i /><i /></span><i className="ball" /><img src={img("flame")} alt="" /></span><span className="fake"><i className="ball" /><img src={img("flame")} alt="" /><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 8 32 32M32 8 8 32" /></svg></span></i>;
+
+/** The knitted hand in its three signs: fist, flat, scissors. */
+const FINGERS: Record<number, [x: number, y: number, long: number, turn: number][]> = {
+  1: [[15, 21, 14, 0], [24, 19, 16, 0], [33, 19, 16, 0], [42, 21, 14, 0]],
+  2: [[15, 7, 28, 0], [24, 3, 32, 0], [33, 3, 32, 0], [42, 7, 28, 0]],
+  3: [[17, 3, 32, -14], [32, 2, 33, 12], [35, 21, 14, 0], [43, 23, 12, 0]],
+};
+export const HandSign = ({ of }: { of: 1 | 2 | 3 }) => <svg className={`hand-sign s${of}`} viewBox="0 0 64 64" aria-hidden="true">
+  <g>{FINGERS[of]!.map(([x, y, long, turn], i) => <rect key={i} x={x} y={y} width="8.4" height={long} rx="4.2" transform={`rotate(${turn} ${x + 4} ${y + long})`} />)}
+    <rect x="14" y="29" width="37" height="24" rx="10" /><rect x={of === 2 ? 3 : 14} y={of === 2 ? 27 : 36} width={of === 2 ? 20 : 24} height="8.6" rx="4.3" transform={of === 2 ? "rotate(38 13 31)" : "rotate(-8 26 40)"} /></g>
+  <rect className="cuff" x="16" y="50" width="33" height="10" rx="4" />
+</svg>;
+
+/** One picture for all three signs of the glove: red is where the hand comes down, and the rocket goes where it is free. The places are parts of the width of the arena, as they are on the snow. */
+export const FreePlace = () => <i className="free-place">{([1, 2, 3] as const).map((n) => <HandSign key={n} of={n} />)}<span className="floor"><i className="bad" /></span><span className="to"><i /><i /><i /></span><span className="craft"><img src={rocketPicture(level.rocket)} alt="" /></span></i>;
+
 /** The rocket does it. Spraying is a film of two pictures: the fire burns, and then it is out. `still` shows and loads only the first. */
 export const ActionPicture = ({ of, place, still = false }: { of: Action; place: PlaceId; still?: boolean }) => {
   const name = actionPicture(of, place), low = `${name}-low`;
   return <span className={`socket action ${of}`}>
     <img src={img("port")} alt="" className="rim" />
     <span className="cinema"><img src={img(name)} alt="" />{!still && has(low) && <img src={img(low)} alt="" className="after" />}</span>
-    {of === "aside" && <Beats />}
+    {of === "aside" && <Beats />}{of === "signal" && !has(name) && <i className="lights"><i /><i /></i>}{of === "real" && !has(name) && <Twin />}{of === "free" && !has(name) && <FreePlace />}
   </span>;
 };

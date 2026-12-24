@@ -6,6 +6,15 @@ export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const mix = (a: number, b: number, k: number) => a + (b - a) * clamp01(k);
 export const far = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+/** Where a place lies for the eyes, -1 far left to 1 far right. On the ball the camera turns, so it asks the camera. */
+export function sideOf(s: LevelState, to: V3): number {
+  const r = s.rocket, d = [to[0] - r.pos[0], to[1] - r.pos[1], to[2] - r.pos[2]];
+  if (s.phase === "climb") return Math.max(-1, Math.min(1, d[0] / 8));
+  const f = r.view ?? r.nose, l = Math.hypot(...r.pos) || 1, u = s.phase === "planet" || s.phase === "presents" || s.phase === "gift" ? r.pos.map((x) => x / l) : [0, 1, 0];
+  const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+  return Math.max(-1, Math.min(1, (1.6 * (d[0] * right[0] + d[1] * right[1] + d[2] * right[2])) / (Math.hypot(...d) || 1)));
+}
+
 export type Surface = "ground" | "water" | "hard" | null;
 /** What the water falls on. The contract says only where, and the layout of the place knows the rest. */
 export function surface(s: LevelState, place: PlaceDef | null): Surface {

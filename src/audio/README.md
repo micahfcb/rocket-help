@@ -69,6 +69,11 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 | boot | "Haa, haaa, HAAA, iiii, TSCHI": three breaths, each higher and louder, and a held one. The third breath comes before the place is chosen. `sign` is `null`, because `live` plays them from the length of the act. A plug or a handkerchief stops the danger at once. The puffballs of the climb use the same sounds, small and high. |
 | farm | **`carrotShake`** is the sound that carries the planet: hollow, quick, and the only wood here. It comes from the side where the carrot is (`sideOf` asks the camera), without a pause until the carrot pops, faster and higher. Everything is quiet before the first shake, from the moment on in which the fire is under the ground. `digRun` rumbles while a fire runs, moves with the hump, and gets slow and heavy under water. A hole fills with glugs, and two bells say that it can drown the fire (`READY`). `drownJet` with a banjo run is only for the trap. `yoohoo` means "over here!" and is never sad. |
 | pot | The hat rattles faster and faster, and **ting** at 62 % says that the rings stand still. The ting is in the recording, so it moves with the length of the act. Three plops come from the side where they land. While the fire under it is free, one hears it burn, and water makes a kettle sing higher until it is out. The soup boils only while the pot is open. |
+| race | **`signalRed`** is high, hard and stands still, three strikes. **`signalGreen`** is low, round and slides up. So a child hears the state of a light without its color. When another light turns red, only the red one is said. The ring ticks while a car stands, and quicker at its end. Each car is a bed (`car<id>`): from its side, higher when it comes and lower when it goes (`DOPPLER`). `carBy` is a friendly miss, and two guitar notes come from the side of the next light. The garage puffs (`pitSmoke`) only while the hidden fire waits in it. The tanker brings the music `inside`, because this planet has no inside. |
+| light | The same red and green as on the planet, only bigger. **In red there is silence**: after the stamp and the whistle `still` holds the music and the world down until the act ends. In yellow two notes tremble and climb, without an answer. `lightPhoto` is a camera and a giggle, and the director makes the "ouch" of a flash smaller and later. The flash of `lightMirror` lies at `SHOT` in the recording. |
+| tree | **Only what is real makes a sound.** A picture in a mirror is silent, and the real fire crackles from its own side. The real ball trembles (`glassFire`, from its side), louder with each of the three signs, and drops fall at the third. A wrong ball rings, and a child inside laughs. The music is the tune of the first screen in its home key, played by a music box. |
+| glove | A tone for each sign: **fist** is a low, round knock, **flat hand** is long and opens, **scissors** are two quick high ones. `live` repeats the call until the attack, faster when the place stands still. Of two signs only the true one has the bell (`gloveDing`), and the false one is quiet and thin. **`highFive` is the loudest sound of the game**, 4 LU above everything else. Everything is ducked for a second before it. Then bells climb to the star. |
+| the last party | One song, one layer for each friend, with the instrument of its own fight (`places/tree.ts`, small versions in the bank `tree`). Two blocks after the last friend the band changes with each block of 8 bars: five of eleven play, and all of them in each fourth block. `jokes.ts` has the script of each joke. Its times are copies of `scene/cast/friends-pose.ts`, and a test compares them. While the lamp is red, the song is silent. |
 
 `bosses/letters.ts` keeps a copy of two rules, because an import of the rules would run in a circle. A test compares them.
 
@@ -94,12 +99,13 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-sounds.test.ts` checks the recipes. `TABLE=1` in front prints the numbers.
 - `node --test tests/audio-music.test.ts` checks the scores and the player.
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
-- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange, honey, sea, autumn and farm, also after losses, and checks that warnings come early enough.
+- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange, honey, sea, autumn, farm, race and tree, also after losses, and checks that warnings come early enough.
 - `node --test tests/audio-later.test.ts` checks that bosses name only sounds they have, and that every planet and boss sounds different in its first three seconds.
 - `lab.breath()` measures how far the count and the breath in stand over everything else on red.
 - `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them.
 - In the console of `sound.html`: `await lab.files()`, `lab.moments()`, `lab.tunes()`, `lab.session()`, `lab.cues()`, `lab.feels()`, `lab.cost()`.
 - `lab.cost()` gives the worst frame of several runs. One run alone says more about the computer than about the game. `lab/drawn.ts` stands in for the picture there.
+- Whole levels lie between -17 and -19 LUFS, and the first screen and the map at -19. Keep a new planet there.
 - Numbers do not find ugly. Ask a person to listen on the real tablet.
 
 ## Add a place
@@ -132,5 +138,7 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 | sea, umbrella | 138 / 146 | when sea starts |
 | autumn, boot | 103 / 110 | when autumn starts |
 | farm, pot | 110 / 118 | when farm starts |
+| race, light | 107 / 113 | when race starts |
+| tree, glove, and the friends of the party | 110 / 117 | when tree starts |
 
-In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey, 24 on sea, 23 on autumn and farm. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.
+In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey, 24 on sea, 23 on autumn, farm, race and tree. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.

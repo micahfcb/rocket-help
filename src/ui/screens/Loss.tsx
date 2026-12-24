@@ -8,7 +8,7 @@ import { level, culpritPicture, hasBoss, planet, isAction, rocketPicture, TRY, h
 import { hush, speak } from "../voice.ts";
 
 /** How it sounds when this boss hits. */
-const BANG: Partial<Record<LossProps["boss"], string>> = { teeth: "Chomp", clock: "Stomp", umbrella: "Slurp", boot: "Achoo", pot: "Plop" };
+const BANG: Partial<Record<LossProps["boss"], string>> = { teeth: "Chomp", clock: "Stomp", umbrella: "Slurp", boot: "Achoo", pot: "Plop", light: "Flash" };
 
 /** What hit you, in the big window. What to try, in the small ones. One large "again". */
 export function Loss({ to, boss, place, rocket, dry, onAgain, onMap }: LossProps) {

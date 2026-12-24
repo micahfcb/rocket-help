@@ -2,7 +2,7 @@
  * The nine holes with their giant carrots, and what happens there: the carrot of the next hole wiggles, it pops out and lands beside the hole, water stands in the hole, a fountain ends the fire, and a mole looks out and cheers.
  * The wiggle is the only sign of this planet. So it is large, it hops, its leaves whip, earth jumps around it, and it gets a warm light of its own. Nothing else moves like it.
  */
-import { CircleGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, type Material, type Object3D } from "three";
+import { BufferGeometry, CircleGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, type Material, type Object3D } from "three";
 import type { LevelState, PlaceDef, V3 } from "../../contract.ts";
 import { changed, has, many, thing } from "../kit.ts";
 import { finish, look, SHADE, type Finish } from "../shade.ts";
@@ -11,7 +11,7 @@ import { stand } from "./stand.ts";
 
 const Y = new Vector3(0, 1, 0), LAND = 1.25, CRUMBS = 14;
 /** x wiggle 0 to 1, y seconds of it as an angle, z seed. The leaves come later than the root, and whip. */
-const SHAKE: NonNullable<Finish["extra"]> = { name: "farm carrot", change(s) {
+export const SHAKE: NonNullable<Finish["extra"]> = { name: "farm carrot", change(s) {
   s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec3 aShake; varying float vPull;\nvoid main() { vPull = aShake.x;").replace("#include <project_vertex>", `{
       float high = max(transformed.y - 1.45, 0.), late = aShake.y - high * .55; transformed.xz += vec2(sin(late), cos(late * .83 + 1.)) * high * .24 * aShake.x; transformed.y += sin(late * 2.) * high * .05 * aShake.x;
     }
@@ -19,15 +19,47 @@ const SHAKE: NonNullable<Finish["extra"]> = { name: "farm carrot", change(s) {
   s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vPull;\nvoid main() {").replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb * vPull * (.34 + .14 * sin(uTime * 14.)) * vec3(1.2, 1., .7);\n#include <opaque_fragment>");
 } };
 
-export type Carrots = { group: Group; update(state: LevelState, dt: number, eye: Vector3): void; event(name: string, hole: number, pos: V3): void; dispose(): void };
+/** Two bows on each side, as in a comic: they flash on the side to which the carrot swings. So the sign can be read in a still picture too. `space`: up is the way of the climb, not away from a planet. */
+export function createBows(count: number, space = false): { mesh: InstancedMesh; aSwing: InstancedBufferAttribute; free(): void } {
+  const card = new PlaneGeometry(6.4, 6.4), aSwing = new InstancedBufferAttribute(new Float32Array(count * 2), 2); card.setAttribute("aSwing", aSwing); const mesh = new InstancedMesh(card, new ShaderMaterial({
+    uniforms: look, transparent: true, depthWrite: false, defines: space ? { SPACE: 1 } : {},
+    vertexShader: `${SHADE} attribute vec2 aSwing; varying vec2 vQ, vK;
+      void main() {
+        vQ = position.xy; vK = aSwing; mat4 at = modelMatrix * instanceMatrix; vec3 foot = at[3].xyz, up = normalize(foot); float size = 1.;
+        #ifdef SPACE
+          up = normalize(at[1].xyz); size = length(at[1].xyz);
+        #endif
+        vec3 mid = foot + up * 2.1 * size, eye = normalize(cameraPosition - mid), side = normalize(cross(up, eye)), rise = cross(eye, side); gl_Position = projectionMatrix * viewMatrix * vec4(mid + (side * position.x + rise * position.y) * size + eye * 1.2, 1.);
+      }`,
+    fragmentShader: `#define SHADE_FRAGMENT
+      ${SHADE} varying vec2 vQ, vK;
+      void main() {
+        vec2 p = vQ * vec2(1., .82); float r = length(p), a = abs(atan(p.y, abs(p.x))), on = 0., ink = 0.; for (int i = 0; i < 2; i++) { float k = 2.10 + .50 * float(i), w = .105 - .02 * float(i), reach = .50 - .08 * float(i), d = max(abs(r - k) - w, (a - reach) * k); on = max(on, smoothstep(.03, -.03, d)); ink = max(ink, smoothstep(.10, .02, d)); }
+        float side = .55 + .45 * smoothstep(-.3, .5, vK.y * sign(p.x)), alpha = max(on, ink * .55) * vK.x * side; if (alpha < .01) discard; gl_FragColor = vec4(shadeGrade(mix(vec3(.10, .05, .02), vec3(1.5, 1.25, .55), on)), alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }), count); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 20;
+  return { mesh, aSwing, free() { card.dispose(); (mesh.material as Material).dispose(); mesh.dispose(); } };
+}
 
-export function createCarrots(place: PlaceDef, low: boolean): Carrots {
-  const defs = place.holes ?? [], n = defs.length, group = new Group(); group.name = "carrots";
-  const seats = defs.map((h, i) => new Matrix4().copy(stand(place, { dir: h.dir, scale: 1, turn: i * 1.7 }, 0.02))), ups = defs.map((h) => new Vector3(...h.dir)), feet = seats.map((m) => new Vector3().setFromMatrixPosition(m)), turns = seats.map((m) => new Quaternion().setFromRotationMatrix(m));
-  const holes = many("hole", n), roots = many("carrot", n), paint: Material | null = has("carrot") ? changed("carrot", SHAKE) : null, aShake = new InstancedBufferAttribute(new Float32Array(n * 3), 3);
-  for (const h of holes) { h.frustumCulled = false; group.add(h); } for (const r of roots) { r.frustumCulled = false; if (paint) { r.material = paint; r.geometry.setAttribute("aShake", aShake); } group.add(r); }
+export type Carrots = { group: Group; update(state: LevelState, dt: number, eye: Vector3): void; /** The greatest fountain: it stands as long as this is called in each frame, `high` metres. */ geyser(at: V3, high: number, k: number): void; event(name: string, hole: number, pos: V3): void; dispose(): void };
+
+/** Holes on a flat ground: the heap in the hall has its own stones, so only the carrots stand there. `out`: the way a popped carrot flies, `drop`: metres down to the floor. */
+export type FlatHole = { at: V3; out: V3; drop: number };
+/** The buffers of a shape with one more list beside them. `free` lets go of the list only. */
+export function borrow(shape: BufferGeometry, name: string, list: InstancedBufferAttribute): { shape: BufferGeometry; free(): void } {
+  const g = new BufferGeometry(); for (const [k, a] of Object.entries(shape.attributes)) if (k !== name) g.setAttribute(k, a); g.setIndex(shape.index); g.setAttribute(name, list);
+  return { shape: g, free() { for (const k of Object.keys(g.attributes)) if (k !== name) g.deleteAttribute(k); g.setIndex(null); g.dispose(); } };
+}
+
+export function createCarrots(place: PlaceDef, low: boolean, flat?: FlatHole[]): Carrots {
+  const defs = flat ? [] : place.holes ?? [], n = flat?.length ?? defs.length, group = new Group(); group.name = "carrots";
+  const seats = flat ? flat.map((h, i) => new Matrix4().makeRotationY(i * 1.7).setPosition(...h.at)) : defs.map((h, i) => new Matrix4().copy(stand(place, { dir: h.dir, scale: 1, turn: i * 1.7 }, 0.02))), ups = seats.map((_, i) => (flat ? new Vector3(0, 1, 0) : new Vector3(...defs[i].dir))), feet = seats.map((m) => new Vector3().setFromMatrixPosition(m)), turns = seats.map((m) => new Quaternion().setFromRotationMatrix(m));
+  const holes = flat ? [] : many("hole", n), roots = many("carrot", n), paint: Material | null = has("carrot") ? changed("carrot", SHAKE) : null, aShake = new InstancedBufferAttribute(new Float32Array(n * 3), 3), frees: (() => void)[] = [];
+  for (const h of holes) { h.frustumCulled = false; group.add(h); } for (const r of roots) { r.frustumCulled = false; if (paint) { const b = borrow(r.geometry, "aShake", aShake); frees.push(b.free); r.material = paint; r.geometry = b.shape; } group.add(r); }
   /** Where each carrot flies: to the side that is away from its fire, and then it lies there. */
-  const out = defs.map((h, i) => { const f = new Vector3(...place.fires[h.fire].dir), away = ups[i].clone().sub(f).projectOnPlane(ups[i]).normalize(); return away.applyAxisAngle(ups[i], i % 2 ? 0.7 : -0.7); });
+  const out = flat ? flat.map((h) => new Vector3(...h.out).normalize()) : defs.map((h, i) => { const f = new Vector3(...place.fires[h.fire].dir), away = ups[i].clone().sub(f).projectOnPlane(ups[i]).normalize(); return away.applyAxisAngle(ups[i], i % 2 ? 0.7 : -0.7); });
   const shake = new Float32Array(n), clock = new Float32Array(n), air = new Float32Array(n).fill(-1), was = new Uint8Array(n); let first = true;
 
   // Water in the hole: a blue ring between the root and the stones, and a round pool when the root is gone.
@@ -49,19 +81,7 @@ export function createCarrots(place: PlaceDef, low: boolean): Carrots {
   // Earth that jumps while a carrot wiggles.
   const clod = new IcosahedronGeometry(0.11, 0), crumbs = new InstancedMesh(clod, finish(new MeshLambertMaterial({ color: "#5a3a26", flatShading: true }), { rim: 0.3 }), CRUMBS * 2); crumbs.frustumCulled = false; crumbs.visible = false; group.add(crumbs);
 
-  // Two bows on each side, as in a comic: they flash on the side to which the carrot swings. So the sign can be read in a still picture too.
-  const card = new PlaneGeometry(6.4, 6.4), aSwing = new InstancedBufferAttribute(new Float32Array(4), 2); card.setAttribute("aSwing", aSwing); const bows = new InstancedMesh(card, new ShaderMaterial({
-    uniforms: look, transparent: true, depthWrite: false,
-    vertexShader: `${SHADE} attribute vec2 aSwing; varying vec2 vQ, vK; void main() { vQ = position.xy; vK = aSwing; vec3 foot = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz, up = normalize(foot), mid = foot + up * 2.1, eye = normalize(cameraPosition - mid), side = normalize(cross(up, eye)), rise = cross(eye, side); gl_Position = projectionMatrix * viewMatrix * vec4(mid + side * position.x + rise * position.y + eye * 1.2, 1.); }`,
-    fragmentShader: `#define SHADE_FRAGMENT
-      ${SHADE} varying vec2 vQ, vK;
-      void main() {
-        vec2 p = vQ * vec2(1., .82); float r = length(p), a = abs(atan(p.y, abs(p.x))), on = 0., ink = 0.; for (int i = 0; i < 2; i++) { float k = 2.10 + .50 * float(i), w = .105 - .02 * float(i), reach = .50 - .08 * float(i), d = max(abs(r - k) - w, (a - reach) * k); on = max(on, smoothstep(.03, -.03, d)); ink = max(ink, smoothstep(.10, .02, d)); }
-        float side = .55 + .45 * smoothstep(-.3, .5, vK.y * sign(p.x)), alpha = max(on, ink * .55) * vK.x * side; if (alpha < .01) discard; gl_FragColor = vec4(shadeGrade(mix(vec3(.10, .05, .02), vec3(1.5, 1.25, .55), on)), alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }), 2); bows.frustumCulled = false; bows.visible = false; bows.renderOrder = 20; group.add(bows);
+  const { mesh: bows, aSwing, free: freeBows } = createBows(2, !!flat); group.add(bows);
 
   // The fountain: a column that opens like a palm, once.
   const jet = { at: -1, t: 9 }, uJet = { value: 0 }, tree = new Mesh(new LatheGeometry([[0.62, 0], [0.46, 0.25], [0.42, 0.5], [0.50, 0.72], [0.85, 0.88], [1.5, 0.97], [2.2, 0.94], [2.75, 0.80], [3.0, 0.60]].map(([x, y]) => new Vector2(x, y)), low ? 28 : 40), new ShaderMaterial({
@@ -99,12 +119,12 @@ export function createCarrots(place: PlaceDef, low: boolean): Carrots {
         const s = shake[i], c = clock[i];
         if (air[i] >= 0) { // It shoots up, turns over, and lands on its side.
           air[i] += dt; const a = Math.min(1, air[i] / LAND), away = 3.7 * a, hop = air[i] < LAND ? 11.6 * a * (1 - a) * (1.25 - 0.25 * a) : 0.16 * Math.max(0, Math.sin((air[i] - LAND) * 11)) * Math.exp(-(air[i] - LAND) * 5);
-          lie(i, a * (Math.PI * 2 + 1.80), 0.42 * a + hop); p.addScaledVector(out[i], away); p.addScaledVector(ups[i], -(away * away) / 34);
+          lie(i, a * (Math.PI * 2 + 1.80), 0.42 * a + hop); p.addScaledVector(out[i], away); p.addScaledVector(ups[i], flat ? -flat[i].drop * a * a : -(away * away) / 34);
         } else { // Around the ground point, with a hop.
           axis.set(Math.sin(c * 0.31), 0, Math.cos(c * 0.31)).applyQuaternion(turns[i]); q.setFromAxisAngle(axis, Math.sin(c) * 0.19 * s).multiply(turns[i]); q.multiply(q1.setFromAxisAngle(Y, Math.sin(c * 0.5) * 0.22 * s)); p.copy(feet[i]).addScaledVector(ups[i], Math.abs(Math.sin(c * 0.5)) * 0.55 * s);
         }
         const beat = 1 + 0.06 * s * Math.sin(c * 1.0 + 1), k = 1 + 0.20 * s; m.compose(p, q, size.set(k / Math.sqrt(beat), k * beat, k / Math.sqrt(beat)));
-        if (ups[i].dot(eye) > edge) { for (const r of roots) r.setMatrixAt(seen, m); for (const r of holes) r.setMatrixAt(seen, seats[i]); aShake.setXYZ(seen++, s, c, i); } aWet.setX(i, Math.min(1, h?.wet ?? 0));
+        if (flat || ups[i].dot(eye) > edge) { for (const r of roots) r.setMatrixAt(seen, m); for (const r of holes) r.setMatrixAt(seen, seats[i]); aShake.setXYZ(seen++, s, c, i); } aWet.setX(i, Math.min(1, h?.wet ?? 0));
         if (s > 0.05 && signs < 2) { bows.setMatrixAt(signs, seats[i]); aSwing.setXY(signs++, Math.min(1, s * 1.3), Math.sin(c)); }
         if (s > 0.05 && drops + CRUMBS <= CRUMBS * 2) for (let j = 0; j < CRUMBS; j++) {
           const life = (t * (1.9 + 0.5 * ((j * 0.618) % 1)) + j * 0.37) % 1, a = j * 2.4 + Math.floor(t * 1.9 + j * 0.37) * 1.3, far = 0.95 + life * (0.5 + 0.7 * ((j * 0.41) % 1)); side.set(Math.sin(a) * far, 0.62 + 5.2 * life * (1 - life) * (0.5 + 0.5 * ((j * 0.77) % 1)) - 0.5 * life, Math.cos(a) * far).applyMatrix4(seats[i]);
@@ -121,9 +141,10 @@ export function createCarrots(place: PlaceDef, low: boolean): Carrots {
         const cheer = g.t < 4 ? 1 : Math.max(0, Math.sin(g.t * 0.7)) > 0.8 ? 0.8 : 0; if (g.armL) g.armL.rotation.x += (-1.9 * cheer + 0.35 * cheer * Math.sin(t * 13) - g.armL.rotation.x) * 0.2; if (g.armR) g.armR.rotation.x += (-1.7 * (g.t < 4 ? 1 : 0) + 0.3 * cheer * Math.sin(t * 13 + 1) - g.armR.rotation.x) * 0.2; if (g.head) g.head.rotation.z = 0.10 * Math.sin(t * 2.1);
       }
     },
+    geyser(at, high, k) { jet.t = 9; uJet.value = k; tree.visible = k > 0.01; tree.matrix.makeScale(1.25, high / 6.2, 1.25).setPosition(...at); tree.matrixWorldNeedsUpdate = true; },
     event(name, hole, pos) {
       if (name === "drown" && hole >= 0) { jet.at = hole; jet.t = 0; tree.matrix.copy(seats[hole]); tree.matrix.setPosition(p.set(...pos).addScaledVector(ups[hole], 0.35)); tree.matrixWorldNeedsUpdate = true; invite(hole); }
     },
-    dispose() { for (const o of [...holes, ...roots]) o.dispose(); paint?.dispose(); wetShape.dispose(); (water.material as Material).dispose(); water.dispose(); card.dispose(); (bows.material as Material).dispose(); bows.dispose(); clod.dispose(); (crumbs.material as Material).dispose(); crumbs.dispose(); tree.geometry.dispose(); tree.material.dispose(); },
+    dispose() { for (const o of [...holes, ...roots]) o.dispose(); for (const f of frees) f(); paint?.dispose(); wetShape.dispose(); (water.material as Material).dispose(); water.dispose(); freeBows(); clod.dispose(); (crumbs.material as Material).dispose(); crumbs.dispose(); tree.geometry.dispose(); tree.material.dispose(); },
   };
 }

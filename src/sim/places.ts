@@ -14,8 +14,10 @@ import { honeyRules } from "./places/honey.ts";
 import { iceRules } from "./places/ice.ts";
 import { orangeRules } from "./places/orange.ts";
 import { pinkRules } from "./places/pink.ts";
+import { raceRules } from "./places/race.ts";
 import { redRules } from "./places/red.ts";
 import { seaRules } from "./places/sea.ts";
+import { treeRules } from "./places/tree.ts";
 
 export type PlaceRules = {
   def: PlaceDef;
@@ -47,10 +49,12 @@ const PLACES: Partial<Record<PlaceId, PlaceRules>> = {
   sea: seaRules,
   autumn: autumnRules,
   farm: farmRules,
+  race: raceRules,
+  tree: treeRules,
 };
 
 /** Published. To publish a place, add it here when its picture and its sound are ready too. */
-const OPEN = new Set<PlaceId>(["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn"]);
+const OPEN = new Set<PlaceId>(["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm"]);
 
 export const finished = (): PlaceId[] => ORDER.filter((id) => OPEN.has(id) && PLACES[id]);
 /** All places that have rules, also the ones that are not published. */

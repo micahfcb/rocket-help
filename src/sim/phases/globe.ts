@@ -4,11 +4,13 @@ import { GLOBE_R, STEP } from "../../contract.ts";
 import { lampOf, startBeam, stepBeam } from "../beam.ts";
 import { ASK_R, markedPile, pileSpot, startWind, stepWind } from "../wind.ts";
 import { digSpot, startHoles, stepDigs } from "../dig.ts";
+import { driveSpot, drives, roadGoal, startCars, stepCars } from "../drive.ts";
 import { lightFires, runs, stepFires, wetLines, wetRibbon } from "../fires.ts";
 import { lean, settle } from "../fly.ts";
 import { byHand } from "../goal.ts";
 import { DOORS_R, GATE_R, gateOf } from "../hiding.ts";
 import { facesHill, lidOf, onLids } from "../lids.ts";
+import { MIRROR_R, mirrorSpot, startMirrors, stepMirrors } from "../mirrors.ts";
 import { facesTown, faceTown } from "../search.ts";
 import { backHeight, groundNormal, overLake, overSea, surfacePoint, windowOf } from "../ground.ts";
 import { geyserNear, stepGeysers } from "../geysers.ts";
@@ -35,10 +37,14 @@ const LEADS_AFTER = 1.2, HERE = 3;
 /** Over the sea the held button empties the tank this much slower. */
 export const SEA_DRAIN = 0.45;
 
+/** Race track: the view rests on a light that is this near, in metres. */
+const LOOKS = 14;
+/** Race track: only who flies into the flames this fast is burnt, in metres per second. */
+const INTO = 3;
 /** A shot finds the present from this far, and this far beside the nose (radians). */
 const SHOT_FAR = 15, SHOT_SIDE = 1.1;
 
-type Globe = { orbit: Orbit; toys: Map<number, { dir: V3; heading: V3; left: number }>; quiet: number; show: number; /** Seconds since the player steered or sprayed, while what comes next is far away. */ still: number; /** Seconds without sprinkles that lead there. */ bare: number };
+type Globe = { orbit: Orbit; toys: Map<number, { dir: V3; heading: V3; left: number; /** Pink tree: the mirror that it hit last. */ rang?: number }>; quiet: number; show: number; /** Seconds since the player steered or sprayed, while what comes next is far away. */ still: number; /** Seconds without sprinkles that lead there. */ bare: number };
 
 export const arrive: PhaseRules = {
   enter(w) {
@@ -54,6 +60,8 @@ export const arrive: PhaseRules = {
     if (def.sea) startBeam(w);
     if (def.wind) startWind(w);
     if (def.holes) startHoles(w, def.holes.length);
+    if (def.track) startCars(w);
+    if (def.mirrors) startMirrors(w);
     s.geysers = def.geysers?.map(() => 0);
     place(w, 0);
   },
@@ -78,10 +86,10 @@ export const planet: PhaseRules = {
     moveOrbit(w, o, input, easeOff(w, ground));
     w.drain = overSea(w.rules.def, o.dir, SHORE) ? SEA_DRAIN : 1;
     const dug = s.digs ? digSpot(w, input, ground) : null;
-    const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), s.digs ? dug : s.piles ? pileSpot(w, input) : w.rules.hiding.spot?.(w));
+    const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), s.digs ? dug : s.cars ? driveSpot(w, input, ground) : s.piles ? pileSpot(w, input) : (s.mirrors ? mirrorSpot(w, input, ground) : null) ?? w.rules.hiding.spot?.(w));
     w.drain = 1;
-    // Before the mouth the nose looks into it.
-    const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
+    // Before the mouth the nose looks into it. On the race track the view rests on the light with the mark, or on the car that stands there: it never runs after a car.
+    const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, road = s.cars && !input.water && !input.fire ? roadGoal(w) : null, light = road && ground.see(road.look ?? road.pos), look = light ? (light.d < LOOKS && !input.touch ? light : null) : seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
     const marked = markedPile(w, input), window = s.search?.at ?? null, lid = s.lids?.at ?? null;
     const far = look ? null : farAway(w, g, input);
     lean(o.f, o.dir, marked ? ground.see(marked) : window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look ?? (facesHill(w, o.dir) ? ground.see(w.rules.def.opening.dir) : far && ground.see(far)), REACH, STEP, !far && (input.water || input.fire));
@@ -97,18 +105,21 @@ export const planet: PhaseRules = {
     if (s.beam) stepBeam(w);
     if (s.wind) stepWind(w, touch);
     if (s.digs) stepDigs(w, touch, dug);
+    if (s.cars) stepCars(w, input, touch);
+    if (w.next) return;
     if (touch?.tool === "water" && s.ribbons) wetRibbon(w, touch.at);
     if (touch?.tool === "water" && s.lines) wetLines(w, touch.at);
-    for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
+    for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air && !drives(w, f)) touchFlames(w, o, f.pos, f.size);
     scorch(w);
     heat(w);
 
     const op = s.opening!, open = w.rules.hiding.step(w, touch);
     op.open = open;
+    if (s.mirrors) stepMirrors(w, touch);
     turnToWay(w, g, input);
     if (way && !s.lids) drawIn(w, o, way, input);
     op.smoke += ((w.rules.hiding.smoke?.(w) ?? (s.fires.every((f) => f.size === 0) ? 1 : 0.35)) - op.smoke) * ease(1.5, STEP);
-    if (open >= 1 && (w.rules.def.opening.kind === "greenhouse" ? along(o.dir, norm(way!)) < DOORS_R : gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : s.lids ? along(o.dir, gateOf(w)!) < LID_IN : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
+    if (open >= 1 && !s.cars && (w.rules.def.opening.kind === "greenhouse" ? along(o.dir, norm(way!)) < DOORS_R : gate ? along(o.dir, norm(gate)) < GATE_R + 1.5 && backHeight(w.rules.def, o.dir) === 0 : s.lids ? along(o.dir, gateOf(w)!) < LID_IN : along(o.dir, norm(op.pos)) < ENTER_R)) { s.goal = null; go(w, "enter"); }
     toys(w, g, input);
     trail(w, g);
   },
@@ -121,14 +132,14 @@ export function reached(w: World, o: Orbit) {
   if (g?.kind === "cave" && onLids(w) && along(o.dir, gateOf(w)!) < 0.7) { s.goal = null; return; }
   // At the mill: the marks are there.
   if (g?.kind === "mill" && along(o.dir, norm(g.pos)) < ASK_R - 0.3) { s.goal = null; return; }
-  if (!g || g.kind === "fire" || g.kind === "pile" || g.kind === "hole" || g.kind === "mill" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
+  if (!g || g.kind === "fire" || g.kind === "pile" || g.kind === "mirror" || g.kind === "hole" || g.kind === "mill" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
   if ((g.kind !== "lake" && g.kind !== "geyser") || s.tank > 0.98) s.goal = null;
 }
 
 /** All fires outside are out: the rocket and the view turn to the way in, for everybody to see. Who steers is not disturbed. */
 function turnToWay(w: World, g: Globe, input: Input) {
   const s = w.s, o = g.orbit;
-  if (s.fires.some((f) => f.size > 0)) { g.show = 0; s.show = null; return; }
+  if (s.fires.some((f) => f.size > 0) || s.tanker) { g.show = 0; s.show = null; return; }
   const town = faceTown(w, byHand(input));
   if (town) {
     const a = turn(o.f.view, tangent(town, o.dir), o.dir), k = ease(3.5, STEP); if (Math.abs(a) < 0.12) facesTown(w);
@@ -168,6 +179,9 @@ function nextOf(w: World, g: Globe): { pos: V3; dir: V3; far: number; fire: bool
   const s = w.s, all = s.fires.filter((f) => f.size > 0), d = (f: { pos: V3 }) => along(g.orbit.dir, norm(f.pos));
   // On the sea with a dark lamp: the lighthouse, and never a fire that the fog hides.
   if (s.tip === "beam") { const pos = lampOf(w.rules.def); return { pos, dir: norm(pos), far: d({ pos }), fire: false }; }
+  // On the race track: the light that stops the next car, or the car that stands there.
+  const road = s.cars ? roadGoal(w) : null;
+  if (road) return { ...road, dir: norm(road.pos), far: d(road) };
   const f = all.find((x) => s.beam?.on && s.beam.to !== null && x.source === s.beam.to) ?? all.sort((a, b) => d(a) - d(b))[0];
   if (f) return { pos: f.pos, dir: norm(f.pos), far: d(f), fire: true };
   // The search: only the town, never the right window.
@@ -192,6 +206,8 @@ function leadOn(w: World, g: Globe) {
 function touchFlames(w: World, o: Orbit, pos: V3, size: number) {
   const dir = norm(pos);
   if (along(o.dir, dir) > burnRadius(size)) return;
+  // A car that stops under the rocket burns nobody: the rocket glides out of the flames.
+  if (w.s.cars && dot(o.f.vel, tangent(dir, o.dir)) < INTO) return;
   hurt(w, "fire", "heat");
   o.f.vel = scale(tangent(dir, o.dir), -9); // thrown back, out of the flames
 }
@@ -252,6 +268,8 @@ function toys(w: World, g: Globe, input: Input) {
     b.vel = scale(t.heading, v);
     b.pos = mix(surfacePoint(w.rules.def, t.dir), scale(t.dir, o.height), b.kind === "wheel" ? 0.2 + 0.8 * Math.max(0, t.left - 0.8) / 0.3 : 0.8);
     if (spot && along(t.dir, norm(spot.pos)) < 1.2) { w.events.push({ e: "bump", pos: spot.pos }); w.rules.hiding.hit!(w, b.kind as Found); t.left = 0; }
+    // Glass rings, and nothing breaks.
+    s.mirrors?.forEach((m, n) => { if (t.rang !== n && along(t.dir, norm(m.pos)) < MIRROR_R + 0.3) { t.rang = n; w.events.push({ e: "mirrorRing", mirror: n, pos: m.pos }); } });
     if (t.left <= 0) g.toys.delete(b.id);
   }
   s.shots = s.shots.filter((b) => g.toys.has(b.id));

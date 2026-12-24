@@ -22,7 +22,7 @@ export function at(from: Phase, more: Partial<LevelSetup> = {}, seed = 7) {
     for (let i = 0; i < Math.round(seconds * 60); i++) { all.push(...level.step(typeof input === "function" ? input() : input)); if (stop?.()) break; }
     return all;
   };
-  if (from === "boss") run(10, IDLE, () => s.phase === "boss"); // the fight needs its reveal
+  if (from === "boss") run(14, IDLE, () => s.phase === "boss"); // the fight needs its reveal
   return { w, s, level, run };
 }
 export const has = (events: Ev[], e: Ev["e"]) => events.some((x) => x.e === e);

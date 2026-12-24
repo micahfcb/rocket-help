@@ -18,7 +18,8 @@ import { LAMP_COLOR, LAMPLIGHT, lampUniforms } from "./globe/lamplight.ts";
 import type { Tier } from "../contract.ts";
 import { HERO_HOLE, seaHero } from "./hero-hole.ts";
 import { finish, type Finish } from "./shade.ts";
-import { glazed } from "./farm.ts";
+import { glazed, throughPane } from "./farm.ts";
+import { lit } from "./tree.ts";
 
 type BoneInfo = { name: string; pos: number[]; rot: number[]; parent: string | null };
 type MeshInfo = { name: string; verts: number; tris: number; min: number[]; max: number[]; bones: BoneInfo[] };
@@ -50,8 +51,10 @@ type PackDef = {
   hole?: boolean;
   /** The flag z marks sheets with leaves on them. There the alpha of the color picture says where a leaf is, not how shiny. Everything is seen from both sides. */
   cut?: boolean;
-  /** The flag z 0.3 marks panes of glass with the sky on them, see farm.ts. */
-  panes?: boolean;
+  /** The flag z 0.3 marks panes of glass with the sky on them, see farm.ts. "inside": seen from the hall, the sky is behind them. */
+  panes?: boolean | "inside";
+  /** Paint that is warm shines: the needles and the snow beside a lamp, see tree.ts. */
+  lit?: boolean;
   /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
   light?: boolean;
   /** On low these are drawn with the shape of `<name>far` at every distance: fewer cut-out sheets one behind the other. */
@@ -133,9 +136,19 @@ export const PACKS: Record<string, PackDef> = {
       "hole", "carrot", "mole", "hump", "heap", "rainbarrel", "sprout", "bed", "scarecrow", "can", "wheelbarrow", "gardenfence"],
     look: { rim: 0.35, snow: 0, thin: 0.55 }, glow: [1.5, 2.6], village: true, fill: [0.10, 0.12, 0.13], hole: true, cut: true, panes: true, light: true, swaps: "awake",
   },
+  /** Inside the greenhouse. `farm` stays awake beside it: heap, carrots, mole and barrel come from there. Places: `hallPlaces`, `hallPetal` and `createHallFloor` in farm.ts. */
+  glasshall: {
+    names: ["hallwall0", "hallwall1", "hallcolumn", "hallpetal", "hangpot0", "hangpot1", "potstack", "tomatorack", "pottingtable", "waterrun", "waterstream", "barrelwater", "tapdrop", "leafscatter"],
+    look: { rim: 0.3, snow: 0, thin: 0.45 }, glow: [1.5, 2.6], village: true, fill: [0.10, 0.12, 0.13], hole: true, cut: true, panes: "inside", light: true, swaps: "asleep",
+  },
+  /** The gigantic pink fir. Rows of branches, the star, mirror glass and the light around the lamps: tree.ts. */
+  tree: {
+    names: ["branch0", "branch1", "branch2", "top", "topstar", "home0", "mirror", "ball", "cap", "garlandlamp"],
+    look: { rim: 0.35, snow: 0, thin: 0.4 }, glow: [2.2, 3.0], village: true, fill: [0.12, 0.08, 0.12], hole: true, cut: true, lit: true, light: true, swaps: "awake",
+  },
   /** The race planet. Put cars, tanker, lights and the gate together with racers.ts. */
   race: {
-    names: ["looping", "pit", "pit-gate", "garage0", "bow", "signal", "signal-red", "signal-green", "signal-hand", "car", "racewheel", "carno0", "carno1", "carno2", "racer", "racer-arm", "tanker", "tanker-lid"],
+    names: ["looping", "pit", "pit-gate", "garage0", "bow", "signal", "signal-red", "signal-green", "signal-hand", "car", "racewheel", "carno0", "carno1", "carno2", "racer", "racer-arm", "tanker", "tanker-lid", "garage1", "stand", "racerfar", "racerock0", "racerock1", "racerock2", "flags", "cactus", "pump", "mechanic", "cone", "tyres", "racebridge", "loopingfar", "pitfar", "garage0far", "garage1far", "standfar", "carfar", "tankerfar"],
     look: { rim: 0.35, snow: 0 }, glow: [1.5, 2.6], village: true, tint: true, fill: [0.13, 0.12, 0.12], hole: true, cut: true, light: true, swaps: "awake",
   },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
@@ -380,7 +393,7 @@ function makeMaterial(pack: string, more?: Change): Material {
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""}${def.hole ? " hole" : ""}${def.cut ? " cut" : ""}${def.panes ? " panes" : ""}${def.tint ? " tint" : ""} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""}${def.hole ? " hole" : ""}${def.cut ? " cut" : ""}${def.panes ? ` panes ${def.panes}` : ""}${def.tint ? " tint" : ""}${def.lit ? " lit" : ""} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -409,7 +422,8 @@ function makeMaterial(pack: string, more?: Change): Material {
           .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (vFlag.z > .5) normal = normalize(normal * faceDirection + normalize(vNormal));");
         if (def.honey) honeyed(s);
         if (def.ice) deepIce(s);
-        if (def.panes) glazed(s);
+        if (def.lit) lit(s);
+        if (def.panes) (def.panes === "inside" ? throughPane : glazed)(s);
         more?.change(s);
       },
     },

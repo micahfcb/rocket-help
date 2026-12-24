@@ -22,6 +22,8 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `beam.ts` | The lighthouse and the fog on the sea planet |
 | `wind.ts`, `streams.ts` | The wind and the piles of leaves on the autumn planet, and the streams on its climb |
 | `dig.ts` | The fires that dive on the vegetable planet, the humps, and the holes with the giant carrots |
+| `track.ts`, `drive.ts` | The road of the race planet (one owner of its shape), and the cars, traffic lights and the tanker on it |
+| `mirrors.ts`, `phases/ball.ts` | The pictures in glass on the pink tree, and the round room that turns |
 | `breath.ts` | The breath of the animal on the red planet: `state.breath`, and how strong water is |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
@@ -124,6 +126,25 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - **The greenhouse** (`phases/heap.ts`): the phase `inside` without a tunnel, and nothing hurts there. The fire looks out of one of three holes for 3.2 s, and runs to the next one for 2.6 s. Water in the right hole takes a third. Water on the fire works at 35 %.
 - **The pot** (`bosses/pot.ts`): the fire under its belly is free while its hat flies, and 1.4 s after that. 0.65 s of water make it cold, and its hat falls off. Then anything in the soup is a mouthful. Water that is held 0.55 s in the sign makes it cover its fire in that toss, so holding everything never wins.
 
+## The race track
+
+- **The lights** (`drive.ts`): a tap on a light, or water on it, makes it red at once, and the rocket keeps its way. Only one is red at a time. **A red waits for the car:** the ring stays full while a burning car comes, and runs down in 4 s when it stands. Nobody can tap too early.
+- **Too late:** the car goes through, and `signals[i].ask` goes to its next light in the same step. The view rests on the light with the mark, or on the car that stands there. It never runs after a car.
+- **Driving cars burn nobody.** They drive under the rocket and do not push it. Only who flies into the flames of a car that stands is burnt.
+- **The looping stands 3.5 m beside the road** (`laneAt`, `LOOP_BESIDE`), and the rocket comes along there. Near a light the rocket rises by 0.45 m (`overLight`), so that it does not touch the hat.
+- **Quiet for 6 s:** the nearest driver honks (event `honk`). Only the picture and the sound use it.
+- **The tanker** hides in the garage (`hiding.ts`, `pit`). The gate opens for whoever comes, and the rocket never flies in: the phases go from `planet` straight to `exit` (`phases/looping.ts`), in the space of the globe. The first red makes the tanker slow, and the next one stops it.
+- **The traffic light** (`bosses/light.ts`): after 0.8 s of red, whoever steers, sprays or throws loses one heart, once, and gets no green. A finger that rests is still (`RESTS`, 1.3 m). So holding everything never wins. A glass ball in yellow makes it dazed: no red, and everything counts from everywhere. Water in the last 0.5 s washes the ball off. The lamp lies only in green of stage 3, and that costs nothing.
+
+## The pink tree
+
+- **The mirrors** (`mirrors.ts`): a ball of glass shows a fire of the place, without smoke. Water washes the picture away (0.5 s), and after 10 s it is back. A held button takes the nearest flame, real or not, and stays on the real one as soon as it has it. A finger on the real fire always means the real fire. So a wrong guess costs time, never a heart.
+- **The five balls** are the lids of the honey planet (`lids.ts`, `balls(w)`). `lids.signs` counts the signs of the real one: smoke at once, trembling after 5 s, melting snow after 10 s. A wrong guess brings the next one at once.
+- **Inside** (`phases/ball.ts`): the phase `inside` without a tunnel. At half size the three flames change places once, for 2.5 s. The real one never goes the long way around the back.
+- **The climb:** the beat `balls` puts two or three mirror balls side by side. One smokes and hides something.
+- **The glove** (`bosses/glove.ts`): the place on the snow goes along for the first 40 % of a sign, then it stands still. In stage 3 it stands still from the first moment, and it comes only after the two signs: a lie never costs a heart. Water in the sign makes the wool wet, and a wet fist never opens. So holding everything never wins.
+- **The last party** (`phases/presents.ts`, `PlaceDef.friends`): it ends only by `input.launch`, once `friends.ready` is true. Every test or player that waits for `gift` has to press it.
+
 ## Add a place
 
 1. **Description:** `src/places/<id>.ts`, with one line in `src/places/index.ts`. A `PlaceDef`: ground, lakes, houses, kids, fires, the way in, the cave.
@@ -149,6 +170,7 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 | `boat` with `to`, `time` | The fire drives to `to` and back, `time` seconds each way. Water on it holds the boat | Follow it |
 | `group` with `count`, `spread`, `again` | Small flames in a ring, never over size 2. A neighbour lights one again after `again` seconds, and never with 0 | Come with a full tank and sweep |
 | `dive` with `times` | At half size it dives and runs under the earth to one of its three holes (`PlaceDef.holes`). The carrot there wiggles | Be there first with water |
+| `drive` with `from`, `speed` | The fire sits on a car that drives around the track (`PlaceDef.track`). Water does 40 % of its work until the car stands | Stop it with a red light |
 | `sway` with `to` | The breath of the sleeping animal pushes it to and fro. Water holds it | Watch the breath |
 
 - Every number of the ways that is not in the place is in `tuning.ts`. The code is `fires.ts`.
@@ -171,6 +193,10 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 `{ at: 6.4, buoy: true, x: -2.4, hides: "ornament" }` is a dark buoy in the fog that flies ahead for 8 s. A tap, water or flame lights it, and what it hides floats to the rocket.
 
 `{ at: 5, sprouts: true, x: 1, brings: "star" }` is three balls of earth with a carrot each. The one at `x` (-1, 0, 1) wiggles and pops, and `brings` comes out.
+
+`{ at: 5, row: [{ x: 1.6, hides: "star" }] }` is a row of race cars that crosses the way, with one traffic light for each entry. A tap on a light, or water, makes it red: the cars brake, and what it hides comes through the gap.
+
+`{ at: 5, balls: 2, x: 1, hides: "star" }` is two or three balls of silver glass. All show a flame, and the one at place `x` (counted from the left, from 0) smokes and hides something. A tap, water or flame opens a ball.
 
 A fork is two or three rocks in the middle, with something different on each side. Leave a gap of at least 5 m on one side of every rock. `{ at: 9.4, ember: true, x: -2.6 }` is a burning lump: an entry in `state.fires` with `adrift`. It flies ahead for 6 s, and 0.8 s of water put it out. `stay: true` on an `icechunk` lets it fly ahead for 7 s: the lesson for flame. `rainbow: true` on an ember leaves a feather: the clue for the unicorn.
 

@@ -15,6 +15,8 @@ export type Mood = {
   stage: number;
   /** How much of the planet celebrates, 0 to 1. */
   party: number;
+  /** The last party: how many of the eleven friends are there. */
+  friends?: number;
   /** Quiet moments: choosing a gift, looking at a result. */
   rest: boolean;
 };

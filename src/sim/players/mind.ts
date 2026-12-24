@@ -19,7 +19,9 @@ export type Mind = {
   /** Autumn planet: the pile that it sprays now. */
   pile?: { at: number; since: number };
   /** Vegetable planet: the hole to which a fire runs, and how often it has raced to a carrot. */
-  hole?: number; carrots?: number;
+  hole?: number; carrots?: number; /** Race track: which light of the row it likes. */ row?: number;
+  /** Pink tree: the mirror that it takes for a fire, and the fire for which it has chosen already. */
+  glass?: number; judged?: number;
   /** Sea planet: when it looked for the light the last time. */
   light?: number;
   layer?: { on: number; tool: "water" | "fire" | "slot"; rest: number };

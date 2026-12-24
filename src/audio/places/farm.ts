@@ -1,12 +1,12 @@
 import { farm as place } from "../../places/farm.ts";
-import type { LevelState, V3 } from "../../contract.ts";
+import type { V3 } from "../../contract.ts";
 import { holesOf } from "../../sim/dig.ts";
 import { farm as bank } from "../banks/farm.ts";
 import type { MakeLive, PlaceSound } from "../kinds.ts";
 import { LOOK, LOOK_CHORDS, UP, UP_CHORDS, later } from "../music/motif.ts";
 import { celebration } from "../music/pieces.ts";
 import { drops, drum, figure, ground, hold, sing, tune, type Score } from "../music/score.ts";
-import { far, mix } from "../scale.ts";
+import { far, mix, sideOf } from "../scale.ts";
 
 /** Noon on a tidy farm. A banjo runs along the beds, row after row and never beside them, and a fiddle dances to it. Wide awake, square, and in a good mood. */
 const planet: Score = {
@@ -63,15 +63,6 @@ const party: Score = {
 export const heard = (d: number) => 1 / (1 + (d / 20) ** 4);
 /** So much water in a hole drowns the fire. The same number as DROWNS in sim/dig.ts. */
 export const READY = 0.3;
-
-/** Where a place lies for the eyes, -1 far left to 1 far right. On the ball the camera turns, so it asks the camera. */
-export function sideOf(s: LevelState, to: V3): number {
-  const r = s.rocket, d = [to[0] - r.pos[0], to[1] - r.pos[1], to[2] - r.pos[2]];
-  if (s.phase === "climb") return Math.max(-1, Math.min(1, d[0] / 8));
-  const f = r.view ?? r.nose, l = Math.hypot(...r.pos) || 1, u = s.phase === "planet" ? r.pos.map((x) => x / l) : [0, 1, 0];
-  const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
-  return Math.max(-1, Math.min(1, (1.6 * (d[0] * right[0] + d[1] * right[1] + d[2] * right[2])) / (Math.hypot(...d) || 1)));
-}
 
 /** The hump that runs, and the carrot that shakes. Both come from the side where the eye finds them. */
 const live: MakeLive = (v, player) => {

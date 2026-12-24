@@ -42,7 +42,8 @@ for (const place of written()) {
       for (let seed = 0; seed < 400; seed++) {
         const plan = planClimb(beats, createRnd(seed)), { least, got } = way(plan, rules.needs, seconds);
         assert.ok(least >= 2, `seed ${seed}: no way through`); assert.ok(got >= 2, `seed ${seed}: ${got} x ${rules.needs}`);
-        for (const p of plan) assert.ok(Math.abs(p.x) <= CLIMB_X && Math.abs(p.z) <= CLIMB_Z && p.y < seconds * CLIMB_SPEED);
+        // The row of race cars crosses from edge to edge, and comes in from outside.
+        for (const p of plan) if (!(p.kind === "racecar" && p.stay)) assert.ok(Math.abs(p.x) <= CLIMB_X && Math.abs(p.z) <= CLIMB_Z && p.y < seconds * CLIMB_SPEED);
       }
     });
   }

@@ -12,6 +12,8 @@ export const HINT_LINES: Record<Exclude<Pointing, "sign">, string> = {
   light: "Tap the lighthouse!", buoy: "Tap the lamp!", stick: "Throw it now!", belly: "Spray its tummy!",
   pile: "Tap the leaves!", leaves: "Spray the leaves!", mill: "Tap the windmill!", gap: "Spray between the sails!", stream: "Fly into the leaves!", nose: "Throw it now!", sole: "Throw it in!", fill: "Fill the boot!",
   carrot: "Tap that carrot!", soak: "Water that carrot!", sprout: "Fly under that carrot!", between: "Fly between the rings!", douse: "Spray its fire!", soup: "Throw it in!", stew: "Fill the pot!",
+  signal: "Tap the light!", row: "Tap the light!", car: "Tap the car!", lamp: "Throw the ball!", star: "Tap the star!", toss: "Throw it now!", drink: "Spray the star!",
+  real: "Tap the one with smoke!", twin: "Tap the one with smoke!", free: "Go where it is free!", palm: "Throw it in its hand!", tickle: "Spray its hand!", friend: "Tap a friend!", map: "Tap the map when you are done!",
 };
 /** The way in is the mouth of a sleeping animal. */
 export const MOUTH_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in its tummy!", goIn: "Tap the mouth!" };
@@ -23,10 +25,16 @@ export const BOAT_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire 
 export const MILL_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is on the windmill!", goIn: "Tap the windmill!" };
 /** The last fire is in the greenhouse. */
 export const GLASS_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in the glass house!", goIn: "Tap the glass house!" };
+/** The last fire is in the pit garage. */
+export const PIT_LINES: Partial<Record<Pointing, string>> = { smoke: "Smoke comes out of the garage!", goIn: "Tap the garage!" };
+/** The last fire is in one of five balls of glass, at the top of the tree. */
+export const BALL_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in a glass ball!", goIn: "Tap the ball!", lid: "Tap the one with smoke!", wax: "Open it with fire!" };
 /** Who looks out of the wrong window: a cat, somebody in the bath, a baker. And -1: the fire is there. */
 export const WHO_LINES: Record<number, string> = { [-1]: "There it is!", 0: "Meow! No fire here!", 1: "Hey! I am in the bath!", 2: "Hello! No fire here!" };
 /** Behind a wrong lid lives a bee. And -1: the fire is there. */
 export const BEE_LINES: Record<number, string> = { [-1]: "There it is!", 0: "Yawn! No fire here!", 1: "Hey! I was asleep!", 2: "Good morning! No fire here!" };
+/** In a wrong mirror ball a child has hidden. */
+export const CHILD_LINES: Record<number, string> = { [-1]: "There it is!", 0: "Hee hee! No fire here!", 1: "Peekaboo! Not here!", 2: "Boo! Try another one!" };
 /** Said when it flies into its button. */
 export const NAMES: Record<Found, string> = { wheel: "Wheel!", star: "Star!", ornament: "Ball!", land: "Rock!" };
 

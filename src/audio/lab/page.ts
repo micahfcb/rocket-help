@@ -20,7 +20,7 @@ async function open(): Promise<Director> {
   if (d) { await ctx!.resume(); return d; }
   ctx = new AudioContext(); eye = ctx.createAnalyser(); eye.fftSize = 4096; eye.connect(ctx.destination);
   d = new Director(ctx, eye);
-  for (const b of (await Promise.all((["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm"] as const).map((id) => allBanks(id)))).flat()) if (!d.voices.has(b.bank.file)) d.voices.add(b);
+  for (const b of (await Promise.all((["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree"] as const).map((id) => allBanks(id)))).flat()) if (!d.voices.has(b.bank.file)) d.voices.add(b);
   d.place = pink; d.boss = egg;
   d.update(null, 0); d.player.change(null, "now");
   let last = ctx.currentTime;

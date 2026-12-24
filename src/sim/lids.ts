@@ -6,6 +6,9 @@
  * Behind a wrong lid a bee yawns, and sprinkles fall out. Water is the test: the hot lid steams, a cold one only gets shiny.
  * A held button finds its lid by itself: water the next one that is not tested, flame the one that steams, or else the nearest.
  * A wrong guess costs a moment and nothing else, and after it the hot lid differs more clearly.
+ *
+ * On the pink tree the lids are five mirror balls at the foot of its top, and the fire is in one of them. All show a flame. Three signs tell the real one, one after the other:
+ * dark smoke from its cap, its picture trembles, and the snow under it melts. A star cuts its string at once. Everything else is the same.
  */
 import type { Dir, Found, Input, PlaceDef, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
@@ -17,7 +20,7 @@ import { REACH } from "./tuning.ts";
 import { addThing, type World } from "./world.ts";
 
 /** Metres from the middle of the hill, along the ground, at which the rocket stands before a lid. It stands a little more to the front than the lid looks. */
-const AWAY = 8, FRONT = 0.8;
+const AWAY = 8, AWAY_BALL = 9.2, FRONT = 0.8;
 /** The rocket is before a lid within this many metres of that place. */
 const NEAR = 2.2;
 /** Seconds: flame until a lid opens, water until it is tested, and the opening itself. A soft lid gets hard again in HARD. */
@@ -26,6 +29,10 @@ const SOFT = 1.3, WASH = 0.7, OPENS = 0.6, HARD = 10;
 const SHOT: Record<Found, number> = { wheel: 1, star: 0.5, ornament: 0.34, land: 0.34 };
 /** The bee yawns. So long nothing else opens. */
 const YAWN = 1.5;
+/** Pink tree: seconds until the second and the third sign. Each wrong guess brings the next one at once. */
+const SIGN_TIMES = [5, 10];
+/** How clearly the real ball differs, by the number of its signs. */
+const SIGN_TELL = [0.4, 0.55, 0.8, 1];
 /** How clearly the hot lid differs: at the start, more for each wrong guess, and all after so many seconds. */
 const TELL = 0.4, TELL_WRONG = 0.2, TELL_TIME = 16;
 const GIFTS = 6;
@@ -37,6 +44,9 @@ export const LID_R = 1.6;
 
 type Own = { /** The lid that the player means, or -1. */ now: number; wrong: number; clock: number; found: boolean; yawn: number; gifts: number[]; /** The rocket has gone to the front by itself, or the player was quicker. */ led: boolean };
 const own = (w: World) => w.own.lids as Own;
+const balls = (w: World) => w.rules.def.opening.kind === "balls";
+/** What one shot does here. A star cuts the string of a ball at once. */
+const shotOf = (w: World, tool: Found) => (balls(w) ? (tool === "star" ? 1 : 0.5) : SHOT[tool]);
 const quiet = (w: World) => w.s.fires.every((f) => f.size === 0);
 const closed = (w: World, i: number) => w.s.lids!.all[i].soft < 1;
 
@@ -49,7 +59,7 @@ export function lidOf(def: PlaceDef, i: number): { pos: V3; out: V3 } {
 }
 /** Where the rocket stands before a lid. */
 export function lidGate(def: PlaceDef, i: number): Dir {
-  const { up, z, x } = frame(def), t = (def.comb!.lids[i][0] * Math.PI * FRONT) / 180, k = Math.tan(AWAY / GLOBE_R);
+  const { up, z, x } = frame(def), t = (def.comb!.lids[i][0] * Math.PI * FRONT) / 180, k = Math.tan((def.opening.kind === "balls" ? AWAY_BALL : AWAY) / GLOBE_R);
   return norm(add(add(up, z, Math.cos(t) * k), x, Math.sin(t) * k));
 }
 /** The top of the hill: here is the way in, as long as nobody knows which lid it is. */
@@ -76,7 +86,7 @@ export const lids: HideRules = {
     // Not the lid in the middle of the first look: he should compare.
     let hot = Math.floor(w.rnd() * (n - 1)); if (hot >= 2) hot++;
     w.own.lids = { now: -1, wrong: 0, clock: 0, found: false, yawn: 0, gifts: [], led: false } satisfies Own;
-    w.s.lids = { hot, at: null, tell: TELL, all: Array.from({ length: n }, (_, i) => ({ open: 0, soft: 0, steam: 0, wet: 0, who: (i + from) % 3 })) };
+    w.s.lids = { hot, at: null, tell: TELL, ...(balls(w) && { signs: 0 }), all: Array.from({ length: n }, (_, i) => ({ open: 0, soft: 0, steam: 0, wet: 0, who: (i + from) % 3 })) };
     return w.rules.def.opening.dir;
   },
   place: (w) => (own(w).found ? (({ pos, out }) => ({ pos, normal: out }))(lidOf(w.rules.def, w.s.lids!.hot)) : topOf(w.rules.def)),
@@ -101,7 +111,7 @@ export const lids: HideRules = {
     const fits = (i: number) => tool !== "water" || all[i].wet < 1 || i === s.lids!.hot;
     o.now = nearest(w, fits, (i) => away(i) + 3 * Math.abs(turn(s.rocket.nose, tangent(lidOf(def, i).pos, r), r)) - (i === o.now ? 3 : 0));
   },
-  hit(w, tool) { const o = own(w); if (o.now < 0 || o.yawn > 0 || o.found) return false; soften(w, o, o.now, SHOT[tool]); return true; },
+  hit(w, tool) { const o = own(w); if (o.now < 0 || o.yawn > 0 || o.found) return false; soften(w, o, o.now, shotOf(w, tool)); return true; },
   step(w, touch) {
     const s = w.s, o = own(w), def = w.rules.def, calm = quiet(w), r = norm(s.rocket.pos), q = s.lids!;
     o.yawn = Math.max(0, o.yawn - STEP);
@@ -116,7 +126,8 @@ export const lids: HideRules = {
       if (was < 1 && wet === 1) w.events.push({ e: "steam", lid: i, hot, pos: lidOf(def, i).pos });
       if (heat) soften(w, o, i, STEP / SOFT);
     });
-    s.lids = { ...s.lids!, at, tell: clamp01(TELL + o.wrong * TELL_WRONG + ((1 - TELL) * o.clock) / TELL_TIME) };
+    if (balls(w)) signs(w, o, calm);
+    s.lids = { ...s.lids!, at, tell: balls(w) ? SIGN_TELL[s.lids!.signs!] : clamp01(TELL + o.wrong * TELL_WRONG + ((1 - TELL) * o.clock) / TELL_TIME) };
     gifts(w, o);
     s.tip = !calm || o.found || o.yawn > 0 ? null : tipOf(w, o, at);
     const open = o.found ? s.lids.all[s.lids.hot].open : 0;
@@ -124,6 +135,14 @@ export const lids: HideRules = {
     return calm ? open : Math.min(open, 0.9);
   },
 };
+
+/** Pink tree: the balls light up when nothing burns outside, and the real one shows its signs one after the other. */
+function signs(w: World, o: Own, calm: boolean) {
+  const s = w.s, was = s.lids!.signs!, n = !calm ? was : Math.max(was, 1 + Math.min(2, Math.max(o.wrong, SIGN_TIMES.filter((t) => o.clock >= t).length)));
+  if (n === was || o.found) return;
+  if (was === 0) w.events.push({ e: "balls", pos: s.opening!.pos });
+  s.lids = { ...s.lids!, signs: n }; w.events.push({ e: "sign", n, pos: lidOf(w.rules.def, s.lids!.hot).pos });
+}
 
 function nearest(w: World, fits: (i: number) => boolean, cost: (i: number) => number): number {
   let best = -1, least = Infinity;

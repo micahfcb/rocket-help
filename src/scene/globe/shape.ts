@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, Vector3 } from "three";
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { backHeight, groundHeight, LAKE_LEVEL } from "../../sim/ground.ts";
 import { driftHeight } from "./drifts.ts";
+import { offRoad } from "./race-dunes.ts";
 import { add, clamp01, cross, norm, scale } from "../../sim/math.ts";
 
 /** Toward the sun at a place on a globe. The same formula as `sunAt` in shade.ts. */
@@ -24,8 +25,8 @@ export function noise3(x: number, y: number, z: number): number {
 
 /** Fine relief that only the picture has. Small enough that nothing seems to float. */
 const relief = (d: Dir) => (noise3(d[0] * 9 + 20, d[1] * 9 + 20, d[2] * 9 + 20) - 0.5) * 0.2 + (noise3(d[0] * 22 + 50, d[1] * 22 + 50, d[2] * 22 + 50) - 0.5) * 0.09;
-/** Ice is flat. */
-const rough = (place: PlaceDef, d: Dir) => { let k = 1; for (const l of place.lakes) if (l.frozen) k = Math.min(k, clamp01((Math.acos(Math.min(1, d[0] * l.dir[0] + d[1] * l.dir[1] + d[2] * l.dir[2])) / l.angle - 0.98) / 0.12)); return k; };
+/** Ice is flat, and so is the ground along a road. */
+const rough = (place: PlaceDef, d: Dir) => { let k = offRoad(place, d); for (const l of place.lakes) if (l.frozen) k = Math.min(k, clamp01((Math.acos(Math.min(1, d[0] * l.dir[0] + d[1] * l.dir[1] + d[2] * l.dir[2])) / l.angle - 0.98) / 0.12)); return k; };
 const landRadius = (place: PlaceDef, d: Dir) => GLOBE_R + groundHeight(place, d) + (relief(d) + driftHeight(place, d)) * rough(place, d);
 /** On the sea planet everything stands on the water where there is no land. */
 export const drawnRadius = (place: PlaceDef, d: Dir) => (place.sea ? Math.max(landRadius(place, d), GLOBE_R + LAKE_LEVEL) : landRadius(place, d));

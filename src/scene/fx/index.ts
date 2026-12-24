@@ -21,7 +21,7 @@ import { Solids } from "./solids.ts";
 import { Water } from "./water.ts";
 
 export type Fx = Omit<FxApi, "fires" | "smoke"> & {
-  /** `call` 0 to 1: the opening glows and breathes. `nose`: the opening is a mouth, and its smoke comes out of these places. */
+  /** `call` 0 to 1: the opening glows and breathes. Below 0: only smoke, no glow. `nose`: the opening is a mouth, and its smoke comes out of these places. */
   smoke(opening: Opening | null, call?: number, nose?: readonly V3[] | null, /** Not a nose but a gap under a lid: soft puffs that roll out and climb. */ lid?: boolean): void;
   /** `threat` 0 to 1: fire will come to the place of entry i. `high`: metres over the ground. */
   fires(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number): void;
@@ -68,8 +68,8 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
   let detail = DETAIL[tier], jetNow: Jet | null = null, openingNow: Opening | null = null, shotsNow: readonly Shot[] = [];
   const engine = { on: false, pos: [0, 0, 0] as V3, back: [0, -1, 0] as V3, power: 0, shown: 0 }, launch = { pos: [0, 0, 0] as V3, up: [0, 1, 0] as V3, power: 0, due: 0 }, fly = { way: [0, 1, 0] as V3, amount: 0, due: 0 }, ill = { pos: [0, 0, 0] as V3, amount: 0, due: 0 };
   let column = 0, blaze = 0, balls = 0, sparks = 0, bow = 0, exhaust = 0, trail = 0;
-  /** 0 to 1: the way in calls the player. */
-  let calls = 0, nostrils: readonly V3[] | null = null, lidded = false, snort = 0;
+  /** 0 to 1: the way in calls the player. `bare`: no warm foot at the column, because the way in has its own light. */
+  let calls = 0, bare = false, nostrils: readonly V3[] | null = null, lidded = false, snort = 0;
   const thrower = { to: [0, 0, 0] as V3, on: 0 };
   const levels = { jet: 0, flame: 0, hiss: 0, tips: 0, splash: 0, drips: 0 };
   const copy = (to: V3, from: readonly number[]) => { to[0] = from[0]; to[1] = from[1]; to[2] = from[2]; };
@@ -157,7 +157,7 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
       b.gravity = -0.30; b.vx = n[0] * 0.8 + up[0] * 2.5; b.vy = n[1] * 0.8 + up[1] * 2.5; b.vz = n[2] * 0.8 + up[2] * 2.5; behind.add(emit.now);
       if (emit.rnd() < 0.7 * emit.many) emit.ember(p, up, 0.8, 3.4, 0.7, 0.09);
     }
-    const beat = 0.8 + 0.2 * Math.sin(emit.now * 3.1), h = held.start(CELL.glow, p[0] + n[0] * 0.3, p[1] + n[1] * 0.3, p[2] + n[2] * 0.3); h.size = 3.4 + calls * (3.4 + 1.6 * Math.sin(emit.now * 3.1)); h.r = (1.5 + 1.1 * calls) * beat; h.g = (0.42 + 0.5 * calls) * beat; h.b = 0.06; h.opacity = 0.75 * o.smoke; held.add(emit.now);
+    if (bare) return; const beat = 0.8 + 0.2 * Math.sin(emit.now * 3.1), h = held.start(CELL.glow, p[0] + n[0] * 0.3, p[1] + n[1] * 0.3, p[2] + n[2] * 0.3); h.size = 3.4 + calls * (3.4 + 1.6 * Math.sin(emit.now * 3.1)); h.r = (1.5 + 1.1 * calls) * beat; h.g = (0.42 + 0.5 * calls) * beat; h.b = 0.06; h.opacity = 0.75 * o.smoke; held.add(emit.now);
   };
 
   const flyShots = (dt: number) => {
@@ -232,7 +232,7 @@ export function createFx({ scene, camera, tier }: { scene: Scene; camera: Camera
     group, levels,
     fires(list, threat, high) { fires.take(list, threat, high); },
     jet(jet) { jetNow = jet; },
-    smoke(opening, call = 0, nose = null, lid = false) { openingNow = opening; calls = call; nostrils = nose; lidded = lid; },
+    smoke(opening, call = 0, nose = null, lid = false) { openingNow = opening; bare = call < 0; calls = Math.max(0, call); nostrils = nose; lidded = lid; },
     engine(pos, back, power) { engine.on = true; copy(engine.pos, pos); copy(engine.back, back); engine.power = Math.min(Math.max(power, 0), 1.6); },
     shots(list) { shotsNow = list; },
     launchCloud(pos, n, power) { copy(launch.pos, pos); copy(launch.up, n); launch.power = power; },

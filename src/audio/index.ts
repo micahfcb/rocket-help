@@ -7,6 +7,8 @@ import { load, type Bank, type Loaded } from "./bank.ts";
 import { game } from "./banks/game.ts";
 import { music } from "./banks/music.ts";
 import { boot } from "./bosses/boot.ts";
+import { glove } from "./bosses/glove.ts";
+import { light } from "./bosses/light.ts";
 import { pot } from "./bosses/pot.ts";
 import { clock } from "./bosses/clock.ts";
 import { egg } from "./bosses/egg.ts";
@@ -24,12 +26,14 @@ import { honey } from "./places/honey.ts";
 import { ice } from "./places/ice.ts";
 import { orange } from "./places/orange.ts";
 import { pink } from "./places/pink.ts";
+import { race } from "./places/race.ts";
 import { red } from "./places/red.ts";
 import { sea } from "./places/sea.ts";
+import { tree } from "./places/tree.ts";
 
 /** A finished place or boss is one line here. */
-const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink, ice, red, green, orange, honey, sea, autumn, farm };
-const BOSSES: Partial<Record<BossId, BossSound>> = { egg, letters, unicorn, hose, teeth, clock, umbrella, boot, pot };
+const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink, ice, red, green, orange, honey, sea, autumn, farm, race, tree };
+const BOSSES: Partial<Record<BossId, BossSound>> = { egg, letters, unicorn, hose, teeth, clock, umbrella, boot, pot, light, glove };
 
 export function createAudio(): AudioApi & { readonly director: Director | null } {
   let ctx: AudioContext | null = null, director: Director | null = null, timer = 0, turn = 0, spoken = 0;

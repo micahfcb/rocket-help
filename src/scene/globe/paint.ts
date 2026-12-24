@@ -22,6 +22,7 @@ import { redGround } from "./red-paint.ts";
 import { seaGround } from "./sea-paint.ts";
 import { autumnGround, autumnPaintUniforms } from "./autumn-paint.ts";
 import { farmGround, farmPaintUniforms } from "./farm-paint.ts";
+import { raceGround, racePaintUniforms } from "./race-paint.ts";
 import { styleOf } from "../styles.ts";
 import { pathsOf, type Props, type Scatter } from "./layout.ts";
 import { sunOver } from "./shape.ts";
@@ -213,7 +214,7 @@ function castersOf(place: PlaceDef, small: Scatter, props: Props | null, pointed
   return [
     ...(props?.wells ?? []).map((p) => ({ dir: p.dir, kind: 2, wide: 0.7, high: 1.4, dark: 0.95, turn: 0 })),
     ...[...(props?.lamps ?? []), ...(props?.fences ?? [])].map((p) => ({ dir: p.dir, kind: 3, wide: 0.42, high: 0.7, dark: 0.7, turn: 0 })),
-    ...(place.wind || place.holes ? [] : place.trees).map((t, i) => ({ dir: t.dir, kind: pointed(i) ? 1 : 0, wide: 1.15 * t.scale, high: 3.1 * t.scale, dark: 0.92, turn: 0 })),
+    ...(place.wind || place.holes || place.track ? [] : place.trees).map((t, i) => ({ dir: t.dir, kind: pointed(i) ? 1 : 0, wide: 1.15 * t.scale, high: 3.1 * t.scale, dark: 0.92, turn: 0 })),
     ...place.houses.map((h) => ({ dir: h.dir, kind: 2, wide: 1.55, high: 2.6, dark: 1, turn: h.turn })),
     ...small.bushes.map((b) => ({ dir: b.dir, kind: 3, wide: 0.62 * b.scale, high: 0.75 * b.scale, dark: 0.8, turn: 0 })),
     ...small.rocks.map((b) => ({ dir: b.dir, kind: 3, wide: 0.6 * b.scale, high: 0.6 * b.scale, dark: 0.85, turn: 0 })),
@@ -226,7 +227,7 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
   const options = { depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 2 } as const;
   const colour = new WebGLCubeRenderTarget(size, { ...options, colorSpace: SRGBColorSpace });
   // The sleeping animal and the giant present need their own pictures, so on the middle step their ground has a smaller relief.
-  const relief = new WebGLCubeRenderTarget((place.sleeper || styleOf(place).wet || glows || place.honey || place.wind || place.holes) && size === 768 ? 576 : size, { ...options, colorSpace: NoColorSpace });
+  const relief = new WebGLCubeRenderTarget((place.sleeper || styleOf(place).wet || glows || place.honey || place.wind || place.holes || place.track) && size === 768 ? 576 : size, { ...options, colorSpace: NoColorSpace });
 
   const paint = PAINT[place.id] ?? PAINT.pink, paths = pathsOf(place);
   const v3 = (d: Dir | undefined) => new Vector3(...(d ?? [0, 0, 0]));
@@ -242,9 +243,9 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
   const frozen = place.lakes.some((l) => l.frozen); if (frozen) Object.assign(uniforms, iceUniforms(place));
   const wet = !!styleOf(place).wet; if (wet) Object.assign(uniforms, { uPools: { value: poolsOf(place) } });
   const waxen = !!styleOf(place).honey, balls = (list: { dir: Dir; angle: number }[]) => ({ value: Array.from({ length: HONEY_LAKES }, (_, i) => (list[i] ? new Vector4(...list[i].dir, list[i].angle) : new Vector4(0, 0, 0, 0))) }); if (waxen) Object.assign(uniforms, { uHoney: balls(honeyLakes(place)), uDrops: balls(place.lakes) });
-  if (place.wind) Object.assign(uniforms, autumnPaintUniforms(place)); if (place.holes) Object.assign(uniforms, farmPaintUniforms(place));
+  if (place.wind) Object.assign(uniforms, autumnPaintUniforms(place)); if (place.holes) Object.assign(uniforms, farmPaintUniforms(place)); if (place.track) Object.assign(uniforms, racePaintUniforms(place));
   if (glows) Object.assign(uniforms, { uChalk: { value: Array.from({ length: 3 }, (_, i) => { const c = place.chalk?.[i]; return c ? new Vector4(...c.dir, c.size) : new Vector4(0, 0, 0, 0); }) } });
-  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : wet ? greenGround(RELIEF) : waxen ? honeyGround(RELIEF) : glows ? orangeGround(RELIEF) : place.sea ? seaGround(RELIEF) : place.wind ? autumnGround(RELIEF) : place.holes ? farmGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
+  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : wet ? greenGround(RELIEF) : waxen ? honeyGround(RELIEF) : glows ? orangeGround(RELIEF) : place.sea ? seaGround(RELIEF) : place.wind ? autumnGround(RELIEF) : place.holes ? farmGround(RELIEF) : place.track ? raceGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
   const land = { colour: ground({}), relief: ground({ RELIEF: 1 }) };
   const scene = new Scene(), meshes = faces.map((f) => { const m = new Mesh(f, land.colour); m.frustumCulled = false; scene.add(m); return m; });
 

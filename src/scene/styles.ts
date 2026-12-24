@@ -1,6 +1,6 @@
 /** What is different from planet to planet: models, light, sky, sun. One table, so that no other file asks for the name of a place. */
 import type { Dir, PlaceDef, V3 } from "../contract.ts";
-import { AUTUMN_MOODS, FARM_MOODS, GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RED_MOODS, SEA_MOODS, type Mood, type MoodName } from "./moods.ts";
+import { AUTUMN_MOODS, FARM_MOODS, GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RACE_MOODS, RED_MOODS, SEA_MOODS, type Mood, type MoodName } from "./moods.ts";
 import type { SkyPalette } from "./space.ts";
 
 export type Style = {
@@ -20,6 +20,8 @@ export type Style = {
   fall?: boolean;
   /** A vegetable garden at noon: black earth in rows, giant carrots, a greenhouse. */
   farm?: boolean;
+  /** A race track in the desert: yellow sand, a road around the ball, garages. */
+  race?: boolean;
   /** Colour of the dark smoke over a flame. */
   soot?: V3;
   models: string[];
@@ -57,8 +59,12 @@ const SEA = ["lighthouse", "lighthousefar", "sealamp", "isle0", "isle1", "isle2"
   "pier", "buoy", "buoylit", "sealantern0", "sealantern1", "sealantern2", "cord", "post", "net", "searock0", "searock1", "gull", "gullfly", "fish", "paperboat", "parasol", "parasolhat0", "parasolhat1"], SEADECK = ["deckship", "decklantern0", "decklantern1", "decklantern2"];
 const AUTUMN = ["mill", "millfar", "mill-cap", "mill-sail", "pile0", "pile1", "pile2", "mush0", "mush1", "mush2", "mush0burned", "mush1burned", "mush2burned", "mush0far", "mush1far", "mush2far", "tall0", "tall1", "tall2", "tall0far", "tall1far", "tall2far", "rake", "lantern", "basket", "kite", "hedgehog", "snail", "puffball", "gallery", "barrel", "plank"];
 const FARM = ["greenhouse", "greenhousefar", "pumpkin0", "pumpkin1", "pumpkin2", "pumpkin0far", "pumpkin1far", "pumpkin2far", "cabbage0", "cabbage0far", "cabbage1", "corn", "cornfar", "beans", "beansfar", "hole", "carrot", "mole", "hump", "heap", "rainbarrel", "sprout", "bed", "scarecrow", "can", "wheelbarrow", "gardenfence"];
+/** Inside the greenhouse. The pack `farm` stays awake beside it: heap, carrots, mole and barrel come from there. */
+const GLASSHALL = ["hallwall0", "hallwall1", "hallcolumn", "hallpetal", "hangpot0", "hangpot1", "potstack", "tomatorack", "pottingtable", "waterrun", "waterstream", "barrelwater", "tapdrop", "leafscatter"];
 /** Packs that only one planet needs. */
-export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN, FARM];
+/** Cars, tanker, lights and the gate are put together with racers.ts. */
+const RACE = ["looping", "pit", "pit-gate", "garage0", "bow", "signal", "signal-red", "signal-green", "signal-hand", "car", "racewheel", "carno0", "carno1", "carno2", "racer", "racer-arm", "tanker", "tanker-lid", "garage1", "stand", "racerfar", "racerock0", "racerock1", "racerock2", "flags", "cactus", "pump", "mechanic", "cone", "tyres", "racebridge", "loopingfar", "pitfar", "garage0far", "garage1far", "standfar", "carfar", "tankerfar"];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN, FARM, GLASSHALL, RACE];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -134,12 +140,21 @@ const WINDY: Style = {
 };
 /** Noon. The sun stands high on the left behind the arriving rocket: the panes of the greenhouse flash, and all shadows are short. */
 const SUNNY: Style = {
-  cold: false, farm: true, soot: [0.070, 0.066, 0.070], models: [...FARM, ...FLOATS], trees: ["corn", "beans"], house: (skin) => `pumpkin${skin}`, moods: FARM_MOODS, sun: { axis: [0.37, -0.72, -0.59], rise: 1.35 },
+  cold: false, farm: true, soot: [0.070, 0.066, 0.070], models: [...FARM, ...GLASSHALL, ...FLOATS], room: { inside: GLASSHALL, outside: [] }, trees: ["corn", "beans"], house: (skin) => `pumpkin${skin}`, moods: FARM_MOODS, sun: { axis: [0.37, -0.72, -0.59], rise: 1.35 },
   sky: { deep: "#0a2350", cool: "#2f7fd0", ice: "#e8f6ff", violet: "#4a7ac0", rose: "#9ad0f0" },
   ground: { climb: "#3a5a5a", globe: "#6a7a44", inside: "#7a9a5a", boss: "#6a7a44" }, light: { climb: "#fff0d0", globe: "#fff4dc", inside: "#fff4dc", boss: "#fff4dc" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#d8f0ff", light: [-0.5, 0.6, -0.1], dim: 0.8 },
-  win: { high: 9.5, back: 18.5, at: 2.7, fov: 42, turn: -0.25, lean: 0.35 },
+  win: { high: 9.0, back: 18.6, at: 2.4, fov: 42, turn: 3.1, lean: 0.35 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
-const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY, autumn: WINDY, farm: SUNNY };
+/** A dry afternoon. The sun comes from the left, a little from behind, half high: every ripple has a side in the shade, and the shadows run to the right over the road. */
+const DUSTY: Style = {
+  cold: false, race: true, soot: [0.055, 0.050, 0.050], models: [...RACE, ...FLOATS], trees: [], house: (skin) => `garage${skin}`, moods: RACE_MOODS, sun: { axis: [0.22, -0.93, -0.30], rise: 0.75 },
+  sky: { deep: "#10243e", cool: "#3f7a9a", ice: "#ffe8c0", violet: "#6a7a90", rose: "#e8b070" },
+  ground: { climb: "#5a5a50", globe: "#a87c44", inside: "#7a6a50", boss: "#a87c44" }, light: { climb: "#ffe6b8", globe: "#ffe2b0", inside: "#ffe2b0", boss: "#ffe2b0" },
+  horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#ffe0a8", light: [-0.5, 0.6, -0.1], dim: 0.8 },
+  win: { high: 9.0, back: 18.6, at: 2.4, fov: 42, turn: 0.1, lean: 0 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY, autumn: WINDY, farm: SUNNY, race: DUSTY };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

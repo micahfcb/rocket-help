@@ -5,7 +5,7 @@ import type { Input, LevelState, PlaceId } from "../src/contract.ts";
 import { arena, warns } from "../src/sim/phases/boss.ts";
 import { at, press } from "./help/sim.ts";
 
-const PLACES: PlaceId[] = ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn"];
+const PLACES: PlaceId[] = ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree"];
 /** Flies away from the place of the attack, and does nothing else. */
 const away = (s: LevelState): [number, number] => { const b = s.boss!, x = s.rocket.pos[0], dx = x - b.pos[0] - (b.v.tx ?? b.v.ax ?? 0); return [Math.abs(dx) > 4.5 ? 0 : x > 7 ? -1 : x < -7 || dx >= 0 ? 1 : -1, 0]; };
 const LOST: Record<string, (s: LevelState) => Input> = {

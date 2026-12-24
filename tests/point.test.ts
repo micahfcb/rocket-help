@@ -10,6 +10,7 @@ import { createPick } from "../src/scene/pick.ts";
 import { holePos } from "../src/sim/dig.ts";
 import { lidOf } from "../src/sim/lids.ts";
 import { surfacePoint } from "../src/sim/ground.ts";
+import { ahead, lightOf } from "../src/sim/track.ts";
 import { cross, dist, norm, rotate, scale, tangent } from "../src/sim/math.ts";
 import { createRnd } from "../src/sim/rng.ts";
 import { Vector3 } from "three";
@@ -51,7 +52,7 @@ test("tap a fire, a little beside it: the rocket is there in under 4 s, and wate
 });
 
 test("while the picture shows the way in alone, without the rocket, a tap anywhere sends the rocket there", () => {
-  for (const place of ["pink", "ice", "red", "green", "sea", "autumn", "farm"] as const) for (const [x, y] of [[640, 400], [200, 700]]) {
+  for (const place of ["pink", "ice", "red", "green", "sea", "autumn", "farm", "race"] as const) for (const [x, y] of [[640, 400], [200, 700]]) {
     const g = screen("arrive", 3, place); g.wait(5, () => g.s.phase === "planet"); for (const f of g.s.fires) f.size = 0; g.wait(0.6); g.film(); g.wait(0.5);
     assert.equal(g.px(g.s.rocket.pos), null, `${place}: the rocket is not in the picture`); g.tap(x, y);
     assert.ok(g.s.phase !== "planet" || (g.s.goal && dist(g.s.goal.pos, g.s.opening!.pos) < 0.1), `${place}: ${JSON.stringify(g.s.goal)}`);
@@ -110,9 +111,9 @@ test("flames are a soft wall: a finger held on a fire never burns the rocket", (
 
 test("a finger that slides onto a flame, also high on it, means this fire: water puts it out", () => {
   let tried = 0;
-  for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm"] as const) for (let seed = 1; seed <= 6; seed++) {
+  for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree"] as const) for (let seed = 1; seed <= 6; seed++) {
     const g = screen("arrive", seed, place); g.wait(4, () => g.s.phase === "planet"); g.wait(0.5);
-    for (const f of g.s.fires.filter((f) => g.px(f.pos, 1)).slice(0, 2)) for (const up of [0.2, f.size * 0.3, f.size * 0.45]) {
+    for (const f of g.s.fires.filter((f) => g.px(f.pos, 1) && dist(f.pos, g.s.rocket.pos) < 20).slice(0, 2)) /* the others are behind the planet */ for (const up of [0.2, f.size * 0.3, f.size * 0.45]) {
       const spot = g.px(f.pos, up); if (!spot) continue;
       g.step({ x: 1000, y: 700, moved: 0, down: true, pressed: true, tapped: false }); let at: V3 | undefined; const finger = { x: spot[0], y: spot[1], moved: 300, down: true, pressed: false, tapped: false };
       for (let i = 0; i < 2; i++) { g.step(finger); } at = g.aimed(finger); assert.ok(at && g.s.fires.some((x) => x.size > 0 && dist(x.pos, at!) < 0.01), `${place}, ${up} m up`); tried++;
@@ -122,9 +123,11 @@ test("a finger that slides onto a flame, also high on it, means this fire: water
   assert.ok(tried > 30, `${tried}`);
 });
 
-for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm"] as const) test(`${place}, the party: the rocket flies home by itself, and the village is in the picture`, () => {
-  const g = screen("presents", 7, place); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.1; g.wait(8, () => g.s.phase === "gift"); assert.equal(g.s.phase, "gift");
-  for (let i = 0; i < 5; i++) { g.wait(1.5); const def = g.w.rules.def, houses = def.houses.filter((h) => g.px(surfacePoint(def, h.dir), 0.8)).length, kids = def.kids.filter((k) => g.px(surfacePoint(def, k.dir), 0.5)).length; assert.ok(houses >= (place === "green" || place === "autumn" ? 3 : place === "sea" ? 2 : 4) && kids >= (place === "sea" ? 4 : 5), `${houses} houses, ${kids} children`); }
+for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree"] as const) test(`${place}, the party: the rocket flies home by itself, and the village is in the picture`, () => {
+  const g = screen("presents", 7, place); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.1; g.wait(8.2, () => g.s.phase === "gift");
+  if (place === "tree") { assert.ok(g.s.friends!.ready, "the last party goes on until the button to the map is pressed"); g.step(null, { launch: true }); }
+  assert.equal(g.s.phase, "gift");
+  for (let i = 0; i < 5; i++) { g.wait(1.5); const def = g.w.rules.def, houses = def.houses.filter((h) => g.px(surfacePoint(def, h.dir), 0.8)).length, kids = def.kids.filter((k) => g.px(surfacePoint(def, k.dir), 0.5)).length; assert.ok(houses >= (place === "green" || place === "autumn" ? 3 : place === "sea" || place === "tree" ? 2 : 4) && kids >= (place === "sea" ? 4 : 5), `${houses} houses, ${kids} children`); }
 });
 
 test("the egg's face is clear of the rocks in every sign and after every miss, for both hands, and under 35% of the height", () => {
@@ -188,7 +191,7 @@ test("ice: tap the frozen waterfall in the cave, also high up. Flame melts it, a
     assert.ok(g.wait(4, () => g.s.falls === 1, { fire: true }) < 4); assert.ok(g.s.fires[0].size < was - 1.5, `${was} to ${g.s.fires[0].size}`); assert.equal(g.s.tip, null);
   }
 });
-for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm"] as const) test(`${place}: whoever flies to the wall of the cave and lets go sees the fire again within 3 s`, () => {
+for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "tree"] as const) test(`${place}: whoever flies to the wall of the cave and lets go sees the fire again within 3 s`, () => {
   for (const [x, far] of [[0, 2], [11, 16], [-11, 12], [6, 24]] as const) {
     const g = screen("inside", 7, place), z = -g.w.rules.def.inside.length - far; assert.ok(g.wait(9, () => g.s.rocket.pos[2] < -g.w.rules.def.inside.length - 1) < 9); if (place === "ice") g.s.falls = 1; for (let i = 0; i < 240; i++) { g.s.rocket.safe = 9; g.step(null, { at: [x, -5.5, z] }); }
     g.wait(3); assert.ok(g.px(g.s.fires[0].pos, 1), `from ${x},${z}`);
@@ -242,7 +245,7 @@ test("autumn: when the next fire is far away, the view turns to it, and taps on 
   }
 });
 // Every planet: one far fire burns, or only the hidden one, and the player does nothing.
-const PLANETS = ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm"] as const;
+const PLANETS = ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree"] as const;
 const facing = (g: ReturnType<typeof screen>, turn: number) => { const o = (g.w.own.globe as { orbit: { dir: V3; f: { nose: V3; view: V3 } } }).orbit; o.f.nose = o.f.view = rotate(o.f.view, o.dir, turn); };
 for (const place of PLANETS) test(`${place}: who does nothing has what comes next in the picture within 4 s, a far fire and then the place of the hidden one`, () => {
   let tries = 0;
@@ -270,4 +273,48 @@ test("vegetables: a tap on the carrot that wiggles means the carrot, also when t
     g.tap(at[0], at[1]); assert.deepEqual([g.s.goal?.kind, g.s.goal?.id], ["hole", to], `seed ${seed}, at ${part}, ${up} m high`);
   }
   assert.ok(tries > 40, `${tries}`);
+});
+/** The race planet with its cars, a moment after the start. */
+const cars = (seed: number) => { const g = screen("arrive", seed, "race"); g.wait(4, () => g.s.phase === "planet"); g.wait(0.6); return g; };
+test("race: the first light is in the first view, and a tap on its lamp or its post makes it red, also with a sloppy finger", () => {
+  for (let seed = 1; seed <= 12; seed++) for (const [dx, dy, low] of [[0, 0, 0], [30, 0, 0], [0, -34, 0], [-24, 20, 0], [8, 0, 0.5]] as const) {
+    const g = cars(seed), def = g.w.rules.def, at = g.px(lightOf(def, 0)); assert.ok(at, "the light is in the picture"); const spot = low ? g.px(lightOf(def, 0), -def.track!.high * low)! : at;
+    g.tap(spot[0] + dx, spot[1] + dy); assert.ok(g.s.signals![0].red > 0, `seed ${seed}, ${dx}/${dy} px, ${low} down the post`); assert.equal(g.s.goal ?? null, null);
+  }
+});
+test("race: a tap on the flames of a car that stands at the light means the car", () => {
+  let tries = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const g = cars(seed), def = g.w.rules.def, at = g.px(lightOf(def, 0)); assert.ok(at); g.tap(at[0], at[1]); g.wait(14, () => { g.s.heat = 0; return g.s.cars!.some((c) => c.brake === 1); }); const c = g.s.cars!.find((x) => x.brake === 1)!, f = g.s.fires.find((x) => x.id === c.id)!, p = g.px(f.pos, 1); if (!p) continue; tries++;
+    g.tap(p[0], p[1]); assert.deepEqual([g.s.goal?.kind, g.s.goal?.id], ["fire", f.id], `seed ${seed}`);
+  }
+  assert.ok(tries > 3, `${tries}`);
+});
+test("race: at the start the mark is on the light in the picture, and its car is in the picture for at least 3 s before it comes there", () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const g = cars(seed), id = g.s.cars![0].id; assert.deepEqual(g.s.signals!.map((x) => x.ask), [true, false, false]); let seen = 0;
+    g.wait(20, () => { g.s.heat = 0; const p = g.px(g.s.fires.find((f) => f.id === id)!.pos, 0.5); if (p) seen += STEP; return g.all.some((e) => e.e === "through" && e.id === id && e.signal === 0); }); assert.ok(seen > 3, `seed ${seed}: ${seen} s`);
+  }
+});
+
+test("tree: a finger on a mirror means the mirror, and a finger on the flame of the real fire means the fire, on the planet and in the ball", () => {
+  let mirrors = 0, fires = 0;
+  for (const from of ["arrive", "inside"] as const) for (let seed = 1; seed <= 12; seed++) {
+    const make = () => { const g = screen(from, seed, "tree"); if (from === "arrive") g.wait(4, () => g.s.phase === "planet"); g.wait(0.8); return g; }, rnd = createRnd(seed);
+    const n = make().s.mirrors!.length; for (let i = 0; i < n; i++) { const g = make(), m = g.s.mirrors![i], spot = dist(m.pos, g.s.rocket.pos) < 20 ? g.px(m.pos) : null; if (!spot) continue;
+      g.tap(spot[0] + rnd.range(-20, 20), spot[1] + rnd.range(-20, 20)); assert.equal(g.s.goal?.kind, "mirror", `${from}, seed ${seed}, mirror ${i}`); assert.equal(g.s.goal!.id, i); mirrors++; }
+    for (const up of [0.2, 1, 1.8]) { const g = make(), f = g.s.fires[0], spot = g.px(f.pos, up); if (!spot) continue; g.tap(spot[0], spot[1]); assert.equal(g.s.goal?.kind, "fire", `${from}, seed ${seed}, ${up} m up`); fires++; }
+  }
+  assert.ok(mirrors > 24 && fires > 60, `${mirrors}, ${fires}`);
+});
+test("tree: all five balls are in the picture from the place before them, and a sloppy tap on one means it", () => {
+  for (let i = 0; i < 5; i++) {
+    const g = screen("arrive", 3 + i, "tree"); g.wait(4, () => g.s.phase === "planet"); const def = g.w.rules.def; (g.w.own.globe as { orbit: { dir: V3 } }).orbit.dir = norm(rotate(def.opening.dir, norm(cross(def.opening.dir, def.arrive.dir)), 13.5 / 16)); for (const f of g.s.fires) f.size = 0; g.wait(6);
+    const all = def.comb!.lids.map((_, n) => g.px(lidOf(def, n).pos)); assert.ok(all.every(Boolean), `${all.map(String).join(" | ")}`); const [x, y] = all[i]!; g.tap(x + 18, y - 14); assert.equal(g.s.goal?.kind, "lid"); assert.equal(g.s.goal!.id, i);
+  }
+});
+test("tree: a sloppy tap on a ball of the climb opens it, and a tap on a friend at the party plays the joke of this friend", () => {
+  for (const dx of [-25, 25]) { const g = screen("climb", 5, "tree"); g.wait(20, () => g.s.tip === "mirror"); g.wait(0.7); const t = g.s.things.filter((x) => x.kind === "mirrorball").sort((a, b) => b.alert - a.alert)[0], [x, y] = g.px(t.pos)!; g.tap(x + dx, y); const e = g.all.find((q) => q.e === "ball"); assert.ok(e && e.e === "ball" && e.right); }
+  const g = screen("presents", 7, "tree"); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.1; g.wait(9); const def = g.w.rules.def;
+  def.friends!.forEach((dir, i) => { const spot = g.px(surfacePoint(def, dir), 0.9); assert.ok(spot, `friend ${i} is in the picture`); g.tap(spot[0], spot[1]); assert.equal(g.s.friends!.joke, i); }); assert.equal(g.s.phase, "presents");
 });

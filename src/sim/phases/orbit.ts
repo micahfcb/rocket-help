@@ -6,7 +6,9 @@ import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fl
 import { byHand, fireAt, toOpen, stopBefore } from "../goal.ts";
 import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
 import { HOLE_STOP, digSpot } from "../dig.ts";
+import { drives, overLight } from "../drive.ts";
 import { PILE_STOP, pileSpot } from "../wind.ts";
+import { MIRROR_STOP, mirrorAt } from "../mirrors.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import { gateOf } from "../hiding.ts";
 import { LID_LOW, beforeLid, facesHill, lidAt, lidNow } from "../lids.ts";
@@ -25,7 +27,7 @@ export function createOrbit(w: World, dir = w.rules.def.arrive.dir, heading = w.
 /** Height follows the ground by itself, and looks a little ahead so that a hill never comes as a wall. */
 function wanted(w: World, o: Orbit) {
   const g = w.rules.def, ahead = (m: number) => flyHeight(g, norm(add(o.dir, o.f.vel, m / GLOBE_R)));
-  return Math.max(flyHeight(g, o.dir), ahead(0.25), ahead(0.45), -0.3) + HOVER - (w.s.phase === "planet" && (w.s.search?.at ?? null) !== null ? LOOK_LOW : 0) - (w.s.phase === "planet" && (w.s.lids?.at ?? null) !== null ? LID_LOW : 0);
+  return Math.max(flyHeight(g, o.dir), ahead(0.25), ahead(0.45), -0.3) + HOVER - (w.s.phase === "planet" && (w.s.search?.at ?? null) !== null ? LOOK_LOW : 0) - (w.s.phase === "planet" && (w.s.lids?.at ?? null) !== null ? LID_LOW : 0) + (g.track ? overLight(g, o.dir) : 0);
 }
 
 export function moveOrbit(w: World, o: Orbit, input: Input, speedFactor: number) {
@@ -64,13 +66,13 @@ export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null 
   const stays = looksAt(w); if (stays >= 0 && !g) return { pos: before(w, stays), stop: 0 };
   const house = input.at ? houseAt(w, input.at) : g?.kind === "house" ? g.id! : g?.kind === "cave" && w.s.search ? w.s.search.house : -1;
   if (house >= 0 && w.s.phase === "planet" && (input.at || !byHand(input))) return { pos: before(w, house), stop: 0 };
-  if (input.at) { const f = fireAt(w.s, input.at); if (f) return { pos: f.pos, stop: REACH - 0.3 }; const dug = (w.s.phase === "planet" || w.s.phase === "inside") && w.s.holes ? digSpot(w, input) : null; if (dug?.asked) return { pos: dug.pos, stop: HOLE_STOP }; const pile = w.s.phase === "planet" && w.s.piles ? pileSpot(w, input) : null; return pile ? { pos: pile.pos, stop: PILE_STOP } : { pos: input.at, stop: 0 }; }
+  if (input.at) { const f = fireAt(w.s, input.at); if (f) return { pos: f.pos, stop: REACH - 0.3 }; const dug = (w.s.phase === "planet" || w.s.phase === "inside") && w.s.holes ? digSpot(w, input) : null; if (dug?.asked) return { pos: dug.pos, stop: HOLE_STOP }; const glass = (w.s.phase === "planet" || w.s.phase === "inside") && w.s.mirrors ? mirrorAt(w, input.at) : -1; if (glass >= 0) return { pos: w.s.mirrors![glass].pos, stop: MIRROR_STOP }; const pile = w.s.phase === "planet" && w.s.piles ? pileSpot(w, input) : null; return pile ? { pos: pile.pos, stop: PILE_STOP } : { pos: input.at, stop: 0 }; }
   return g && !byHand(input) ? { pos: g.pos, stop: stopBefore(w, g) } : null;
 }
 /** Flames are a soft wall: the rocket slides around them. */
 export function keepOff(w: World, vel: V3, see: (p: V3) => { d: number; way: V3 }, up: V3): V3 {
   for (const f of w.s.fires) {
-    if (f.size === 0 || w.burns.get(f.id)?.air) continue;
+    if (f.size === 0 || w.burns.get(f.id)?.air || drives(w, f)) continue;
     const { d, way } = see(f.pos);
     vel = slide(vel, d, way, burnRadius(f.size) + 1.1, up);
   }

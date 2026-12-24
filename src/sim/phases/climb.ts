@@ -21,7 +21,9 @@ const SNAP_AHEAD = 10, SNAP = 1.1, SNAP_TIME = 4.4, SNAP_REST = 1.8;
 const LUMP_STAY = 9;
 /** The three balls of earth fly ahead for so long. The carrot begins to wiggle after SPROUT_WAIT, and pops after SPROUT_SHAKE more. Who is nearer to its side than UNDER_IT gets sprinkles too. */
 const SPROUT_STAY = 5.4, SPROUT_WAIT = 0.8, SPROUT_SHAKE = 3.2, UNDER_IT = 2.4;
-/** A buoy flies ahead for so long, or until this long after its light. This much water lights it. */
+/** The row of race cars crosses the way so much farther ahead than its traffic light, this fast, and it is so wide on each side of the middle. */
+const ROW_AHEAD = 3.5, ROW_SPEED = 6, ROW_WIDE = 10.4;
+/** A buoy, or a floating traffic light, flies ahead for so long, or until this long after its light. This much water lights it. */
 const BUOY_STAY = 8, LIT_STAY = 1.8, LIGHTS = 0.4;
 const ICE_STAY = 7; // seconds that the first chunk of ice flies ahead
 const FOUND: Record<string, true> = { wheel: true, star: true, ornament: true, land: true };
@@ -66,7 +68,7 @@ export const climb: PhaseRules = {
   enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
   step(w, input) {
     const s = w.s, c = w.own.climb as Climb, r = s.rocket;
-    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = ((s.tip === "melt" && input.fire && !input.water) || ((s.tip === "wax" || s.tip === "beam") && g?.kind !== "melt" && (input.fire || input.water) && !s.fires.some((f) => f.size > 0 && f.pos[1] > r.pos[1] && f.pos[1] < r.pos[1] + 15))) && !input.at ? chunkFor(s.things, r.pos) : null, carried = s.streams ? rideStreams(w, input) : null, to = input.at ?? ice?.pos ?? g?.pos ?? carried;
+    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = ((s.tip === "melt" && input.fire && !input.water) || ((s.tip === "wax" || s.tip === "beam" || s.tip === "signal" || s.tip === "mirror") && g?.kind !== "melt" && (input.fire || input.water) && !s.fires.some((f) => f.size > 0 && f.pos[1] > r.pos[1] && f.pos[1] < r.pos[1] + 15))) && !input.at ? chunkFor(s.things, r.pos) : null, carried = s.streams ? rideStreams(w, input) : null, to = input.at ?? ice?.pos ?? g?.pos ?? carried;
     steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z, 30, to ? [to[0], to[2]] : null);
     if (g?.kind === "spot" && g.t > 0.8) s.goal = null;
     s.boost = Math.max(0, (s.boost ?? 0) - STEP);
@@ -106,14 +108,17 @@ function appear(w: World) {
     if (p.stream !== undefined) { w.s.streams = [...(w.s.streams ?? []), { id: w.nextId++, from: [p.x, p.y + c.start, 0], to: [p.stream, p.y + c.start + STREAM_LONG, 0], wide: STREAM_R, in: 0 }]; continue; }
     const t = addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin);
     float(w, c, t);
-    if (p.kind === "buoy") t.lit = 0;
-    if (p.stay) c.move.get(t.id)!.stay = p.kind === "waxlump" ? LUMP_STAY : p.kind === "buoy" ? BUOY_STAY : p.kind === "sprout" ? SPROUT_STAY : ICE_STAY;
+    if (hasLamp(t)) t.lit = 0;
+    if (p.stay) c.move.get(t.id)!.stay = p.kind === "waxlump" ? LUMP_STAY : hasLamp(p) || p.kind === "racecar" ? BUOY_STAY : p.kind === "sprout" ? SPROUT_STAY : ICE_STAY;
     if (p.hides) c.move.get(t.id)!.hides = p.hides;
     if (p.kind === "lamp" || (p.glass && p.kind === "ornament")) Object.assign(c.move.get(t.id)!, { stay: LAMP_TIME + LAMP_BACK, x: t.pos[0] } satisfies Partial<Motion>);
     if (p.kind === "snapper" || (p.glass && p.kind === "landbite")) c.move.get(t.id)!.stay = SNAP_TIME + SNAP_REST;
   }
 }
 
+const hasLamp = (t: { kind: Thing["kind"] }) => t.kind === "buoy" || t.kind === "signal" || t.kind === "mirrorball";
+/** So fast the smoke of the real ball comes: it can be seen from the first moment. */
+const SMOKES = 0.4;
 const float = (_w: World, c: Climb, t: Thing, vel: V3 = [0, 0, 0], wait = 0) =>
   c.move.set(t.id, { base: t.pos, age: 0, vel, wait, gone: false, drip: 0, beside: 0, x: 0, stay: 0 });
 
@@ -140,6 +145,7 @@ function meet(w: World, c: Climb, t: Thing) {
   const dy = t.pos[1] - r.pos[1];
   if (dy < -14 || Math.abs(t.pos[0]) > 16) { drop(w, t); c.move.delete(t.id); return; }
 
+  if (t.kind === "racecar" && t.skin === 1) { row(w, c, t, m, dy); return; }
   if (t.kind === "racecar" && !m.gone) {
     // It starts when the rocket comes near, keeps ahead for a while, and loses sprinkles on the way.
     if (dy < 26) t.alert = Math.min(1, t.alert + STEP * 2);
@@ -165,10 +171,12 @@ function meet(w: World, c: Climb, t: Thing) {
     if (t.kind === "snapper") snap(w, c, t, m);
   } else if (t.kind === "sprout") { if (dy < EMBER_AHEAD + 1) sprout(w, c, t, m, dy);
   } else if (m.stay > 0 && dy < EMBER_AHEAD + 1) {
-    m.stay -= STEP; s.tip = m.stay > 0 ? (t.kind === "waxlump" ? "wax" : t.kind !== "buoy" ? "melt" : t.lit! < 1 ? "beam" : null) : null;
+    m.stay -= STEP; s.tip = m.stay > 0 ? (t.kind === "waxlump" ? "wax" : !hasLamp(t) ? "melt" : t.kind === "mirrorball" ? (s.things.some((x) => x.kind === "mirrorball" && c.move.get(x.id)?.hides && x.lit! < 1) ? "mirror" : null) : t.lit! < 1 ? (t.kind === "buoy" ? "beam" : "signal") : null) : null;
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 22, 0];
   }
-  if (t.kind === "buoy" && m.hides && t.lit) t.lit = Math.max(0, t.lit - STEP * 0.5);
+  // The smoke of the real ball is there as soon as the ball is.
+  if (t.kind === "mirrorball") t.alert = toward(t.alert, m.hides && t.lit! < 1 ? 1 : 0, STEP / SMOKES);
+  if (hasLamp(t) && t.lit && t.lit < 1) t.lit = Math.max(0, t.lit - STEP * 0.5);
   if (t.kind === "parasol" && dy < 24) { t.alert = Math.min(1, t.alert + STEP / 1.2); m.vel = [Math.sign(m.base[0] || 1) * 1.6 * t.alert, 3 * t.alert, 0]; }
   if (t.kind === "puffball") {
     // It smells the rocket, breathes in, and sneezes itself away.
@@ -209,6 +217,18 @@ function meet(w: World, c: Climb, t: Thing) {
   }
 }
 
+/** The clue for the traffic lights: a row of race cars crosses the way, nose to tail. At red they brake, and the ones that are through leave a gap. */
+function row(w: World, c: Climb, t: Thing, m: Motion, dy: number) {
+  const s = w.s, near = dy < EMBER_AHEAD + ROW_AHEAD + 1, red = s.things.some((x) => x.kind === "signal" && x.lit === 1);
+  if (near) m.stay -= STEP;
+  if (red) t.alert = Math.min(1, t.alert + STEP * 3);
+  const stops = red && m.base[0] < 0, x = m.stay > 0 ? toward(m.vel[0], stops ? 0 : red ? ROW_SPEED * 2 : ROW_SPEED, STEP * 14) : m.vel[0];
+  m.vel = [x, !near ? 0 : m.stay > 0 ? s.rocket.speed + (EMBER_AHEAD + ROW_AHEAD - dy) * 1.5 : 26, 0];
+  m.base = [m.base[0] + x * STEP, m.base[1] + m.vel[1] * STEP, m.base[2]];
+  if (m.base[0] > ROW_WIDE && !red) m.base = [m.base[0] - 2 * ROW_WIDE, m.base[1], m.base[2]];
+  t.pos = m.base;
+}
+
 /** The clue for the carrots: one of three wiggles, and it pops. Something good was under it. The two others stay shut. */
 function sprout(w: World, c: Climb, t: Thing, m: Motion, dy: number) {
   const s = w.s, r = s.rocket, on = SPROUT_STAY - m.stay;
@@ -225,11 +245,22 @@ function sprout(w: World, c: Climb, t: Thing, m: Motion, dy: number) {
   if (under) spill(w, c, t.pos, 7);
 }
 
-/** The buoy is lit, by a tap or by water: the fog around it melts, and what it hid floats to the rocket. */
+/** The buoy is lit, by a tap or by water: the fog around it melts, and what it hid floats to the rocket. Or the traffic light is red: the cars brake, and it comes through the gap. */
 export function lightBuoy(w: World, id: number) {
   const c = w.own.climb as Climb, t = w.s.things.find((x) => x.id === id)!, m = c.move.get(id)!;
-  t.lit = 1; w.events.push({ e: "beam", pos: t.pos });
+  t.lit = 1; w.events.push(t.kind === "buoy" ? { e: "beam", pos: t.pos } : { e: "signalRed", signal: -1, pos: t.pos });
+  if (t.kind === "signal") spill(w, c, [t.pos[0] * 0.5, t.pos[1], t.pos[2]], 5);
   const kind = m.hides!; m.hides = undefined; m.stay = Math.min(m.stay, LIT_STAY);
+  const gift = addThing(w, kind, [t.pos[0], t.pos[1] - 1.5, t.pos[2]], sizeOf(kind)); float(w, c, gift); c.move.get(gift.id)!.comes = true;
+}
+
+/** A mirror ball opens, by a tap, water or flame. In the real one is what it hid, and the others go away. In a wrong one are only sprinkles, and it goes dark. */
+export function openBall(w: World, id: number) {
+  const c = w.own.climb as Climb, s = w.s, t = s.things.find((x) => x.id === id)!, m = c.move.get(id)!, right = !!m.hides;
+  t.lit = 1; w.events.push({ e: "ball", right, pos: t.pos });
+  if (!right) { spill(w, c, t.pos, 3); return; }
+  const kind = m.hides!; m.hides = undefined; s.tip = null;
+  for (const x of s.things) if (x.kind === "mirrorball") { const n = c.move.get(x.id)!; if (Math.abs(x.pos[1] - t.pos[1]) < 3) n.stay = Math.min(n.stay, LIT_STAY); }
   const gift = addThing(w, kind, [t.pos[0], t.pos[1] - 1.5, t.pos[2]], sizeOf(kind)); float(w, c, gift); c.move.get(gift.id)!.comes = true;
 }
 
@@ -322,11 +353,11 @@ function spray(w: World, c: Climb, input: Input) {
   }
   // Flame opens a chunk of ice. Water does nothing to it.
   const flame = input.fire && !input.water;
-  if ((flame || (input.water && !ember)) && !aimed) aimed = s.things.find((t) => ((flame ? t.kind === "icechunk" || t.kind === "waxlump" : t.kind === "waxlump") || (t.kind === "buoy" && t.lit! < 1)) && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
+  if ((flame || (input.water && !ember)) && !aimed) aimed = s.things.find((t) => ((flame ? t.kind === "icechunk" || t.kind === "waxlump" : t.kind === "waxlump") || (hasLamp(t) && t.lit! < 1)) && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
   if (aimed) to = aimed.pos; else if (ember) to = ember.pos;
   s.jet = { on: input.water || input.fire, pressure: input.water ? s.jet.pressure : input.fire ? 1 : s.jet.pressure, from, to, hit: aimed || ember ? [0, -1, 0] : null, kind: input.water || !input.fire ? "water" : "fire", aim: to, aimOn: !!aimed || !!ember };
   if (ember && !aimed && power > 0.3) quench(w, c, ember, power);
-  if (aimed?.kind === "buoy") { if (flame || power > 0.3) { aimed.lit = Math.min(1, aimed.lit! + STEP / LIGHTS); if (aimed.lit === 1) lightBuoy(w, aimed.id); } }
+  if (aimed && hasLamp(aimed)) { if (flame || power > 0.3) { aimed.lit = Math.min(1, aimed.lit! + STEP / LIGHTS); if (aimed.lit === 1) { if (aimed.kind === "mirrorball") openBall(w, aimed.id); else lightBuoy(w, aimed.id); } } }
   else if (aimed?.kind === "waxlump" && !flame) { if (aimed.skin === 1 && power > 0.3) aimed.steam = Math.min(1, (aimed.steam ?? 0) + STEP * 3); }
   else if (aimed?.kind === "icechunk" || aimed?.kind === "waxlump") {
     aimed.alert = Math.min(1, aimed.alert + STEP / MELT);
@@ -353,7 +384,7 @@ function feather(w: World, c: Climb, at: V3) {
 }
 
 /** The chunk of ice that the held flame means, or the lump of wax: the one that steams, or else the nearest. */
-const chunkFor = (things: Thing[], r: V3) => things.filter((t) => (t.kind === "icechunk" || t.kind === "waxlump" || (t.kind === "buoy" && t.lit! < 1)) && t.pos[1] > r[1]).sort((a, b) => (b.steam ? 1 : 0) - (a.steam ? 1 : 0) || (a.kind === "waxlump" ? Math.abs(a.pos[0] - r[0]) - Math.abs(b.pos[0] - r[0]) : 0))[0];
+const chunkFor = (things: Thing[], r: V3) => things.filter((t) => (t.kind === "icechunk" || t.kind === "waxlump" || (hasLamp(t) && t.lit! < 1)) && t.pos[1] > r[1]).sort((a, b) => (b.steam ? 1 : 0) - (a.steam ? 1 : 0) || (a.kind === "waxlump" || a.kind === "mirrorball" ? Math.abs(a.pos[0] - r[0]) - Math.abs(b.pos[0] - r[0]) : 0))[0];
 /** Sprinkles were inside. */
 function open(w: World, c: Climb, t: Thing) {
   if (c.move.get(t.id)!.stay > 0) w.s.tip = null;

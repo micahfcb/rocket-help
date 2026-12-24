@@ -4,6 +4,7 @@ import { GLOBE_R, HOVER, STEP } from "../../contract.ts";
 import { byHand } from "../goal.ts";
 import { airRadius, surfacePoint, surfaceRadius } from "../ground.ts";
 import { angle, clamp01, cross, dist, ease, norm, rotate, scale, smooth, tangent, toward, turn } from "../math.ts";
+import { mirrorsOutside } from "../mirrors.ts";
 import { CARRY_AFTER, GIVE_R, PARTY_TIME, PRESENT_TIME } from "../tuning.ts";
 import { addThing, drop, go, pump, type PhaseRules, type World } from "../world.ts";
 import { reached } from "./globe.ts";
@@ -11,6 +12,8 @@ import { along, createOrbit, gather, lead, moveOrbit, showOrbit, type Orbit } fr
 
 const GIVE_GAP = 0.28;
 const LEAD_AFTER = 1.2, LEAD_FROM = 9; // seconds, metres
+/** The last party of all: the friends come one after the other from FRIENDS on, one each FRIEND_EVERY, and after READY the button to the map is there. The party goes on until somebody presses it. */
+const FRIENDS = 2.5, FRIEND_EVERY = 0.5, READY = 8;
 /** Seconds of the flight home, and how high it goes over the hills. */
 const HOME_TIME = 2.5, HOME_HIGH = 5;
 type Party = { orbit: Orbit; from: { dir: V3; view: V3 } | null; wait: number; end: number; /** Seconds without a find or a gift, until sprinkles lead on. */ quiet: number; /** The same, also counting taps, until the party. */ lazy: number; /** Seconds without steering. */ free: number; homes: Map<number, { dir: V3; age: number }> };
@@ -21,6 +24,7 @@ export const presents: PhaseRules = {
     w.own.party = p;
     s.things = []; s.fires = [];
     showOrbit(w, p.orbit);
+    if (def.friends) { s.star = true; s.hall = undefined; s.mirrors = mirrorsOutside(w).map((m) => ({ ...m, on: 0 })); }
     // Near every child floats one present, a short way off. So the way to a present leads to a child.
     def.kids.forEach((kid, i) => {
       const away = rotate(tangent(def.arrive.heading, kid.dir), kid.dir, w.rnd.range(-Math.PI, Math.PI));
@@ -73,7 +77,11 @@ export const presents: PhaseRules = {
     if (p.end >= 0) {
       p.end += STEP;
       s.party = clamp01(p.end / PARTY_TIME);
-      if (p.end > PARTY_TIME + 0.6) go(w, "gift");
+      if (def.friends) {
+        const was = s.friends ?? { shown: 0, joke: -1, ready: false }, shown = Math.min(def.friends.length, Math.max(0, Math.floor((p.end - FRIENDS) / FRIEND_EVERY) + 1));
+        s.friends = { ...was, shown, ready: p.end >= READY };
+        if (was.ready && input.launch) go(w, "gift");
+      } else if (p.end > PARTY_TIME + 0.6) go(w, "gift");
     }
   },
 };

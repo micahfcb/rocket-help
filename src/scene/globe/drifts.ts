@@ -6,6 +6,7 @@ import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { onIce } from "../../sim/ground.ts";
 import { clamp01, cross, norm } from "../../sim/math.ts";
 import { metres, pathsOf, randomFrom, step, toPath } from "./layout.ts";
+import { duneHeight } from "./race-dunes.ts";
 
 type Swell = {
   at: Dir; /** Away from the wind, and across it. */ lee: Dir; across: Dir; /** How far it reaches, as the cosine of an angle. */ reach: number;
@@ -40,7 +41,7 @@ const known = new WeakMap<PlaceDef, { swells: Swell[]; paths: [Dir, Dir][] }>();
 
 /** Metres of drifted snow at a place. */
 export function driftHeight(place: PlaceDef, d: Dir): number {
-  let of = known.get(place); if (!of) known.set(place, of = { swells: swellsOf(place), paths: pathsOf(place) }); if (!of.swells.length) return 0;
+  if (place.track) return duneHeight(place, d); let of = known.get(place); if (!of) known.set(place, of = { swells: swellsOf(place), paths: pathsOf(place) }); if (!of.swells.length) return 0;
   let sum = 0;
   for (const s of of.swells) {
     if (dot(s.at, d) < s.reach) continue;

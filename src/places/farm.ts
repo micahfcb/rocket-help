@@ -50,7 +50,7 @@ export const farm: PlaceDef = {
   // Its doors look at the gate, toward the village.
   opening: { dir: at(-32, 14), kind: "greenhouse", high: 1.6, gate: at(-19.9, -3.8) },
   // One big bright hall of glass. The heap lies at its far end, and the rocket stays before it.
-  inside: { length: 36, caveR: 13, fires: [{ pos: [0, -3.9, -55], size: 5 }], pools: [[-8, -5.5, -43]], heap: { holes: [[-5.2, -4.5, -53.6], [0, -3.9, -55], [5.2, -4.5, -53.6]] } },
+  inside: { length: 36, caveR: 13, fires: [{ pos: [0, -3.9, -55], size: 5 }], pools: [[-7, -5.5, -48]], heap: { holes: [[-5.2, -4.5, -53.6], [0, -3.9, -55], [5.2, -4.5, -53.6]] } },
   arrive: { dir: at(0, -40), heading: at(0, 50) },
   party: { dir: at(0, -30), heading: at(0, 50) },
 };

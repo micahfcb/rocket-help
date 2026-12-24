@@ -31,6 +31,8 @@ const spotColors = Array.from({ length: SPOTS }, () => new Color(0, 0, 0));
 /** The shared values. One object: a change here changes every material. */
 export const look = {
   uTime: { value: 0 },
+  /** 1 on the vegetable planet: burnt ground that got wet is dark brown earth there (fx/decals.ts). As a black mirror of the noon sky it looked like broken glass. */
+  uEarth: { value: 0 },
   /** 1 on a globe: "up" points away from the origin, and the sun stands equally high everywhere. 0: up is +y. */
   uGlobe: { value: 0 },
   /** Toward the sun when uGlobe is 0. On a globe: the side of the ball that is a little brighter. */

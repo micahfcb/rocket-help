@@ -274,10 +274,26 @@ def far(st, name):
         for x, z, h, w in ((-.18, 0, 4.7, 1.5), (.34, .14, 3.85, 1.3)):
             for a in (20, 110): cross_(st, "cornleaf", T(a, (x, -.05, z)), w, h)
     elif name == "beans":
-        for a in (0, 90): cross_(st, "vineleaf", T(a, (0, -.05, 0)), 2.5, 4.2)
-def cross_(st, mat, t, w, h):
+        first = count(st); cross_(st, "vineleaf", T(), 1.8, 4.2, 1.0); tent(st); repeat(st, first, [T(a, polar(a, .62, -.10), -9.2) for a in (0, 90, 180, 270)])
+def tent(st):
+    """The far beans have a picture of their own, because the many small leaves of the near plant melt into spots. Four equal sides lean together. A cone of large leaves in rows, dark inside, light at the edge, with a few red flowers."""
+    wide = lambda y: (.70 * (1 - y / 3.95) + .04); q = np.random.RandomState(5)
+    st.hi(Geo([(-wide(0), 0, -.10), (wide(0), 0, -.10), (wide(3.5), 3.5, -.10), (-wide(3.5), 3.5, -.10)], [(0, 1, 2, 3)]), "beanin")
+    for s in (-1, 1): st.hi(sweep([(-s * .30, 2.6, -.05), (s * .20, 4.12, -.05 - .03 * s)], [.055, .045], 8), "darkwood")
+    st.hi(ball(.10, 16, 10).scale(1.3, .8, 1).move(0, 3.62, .02), "strawweave")
+    n = 24; U, V = np.meshgrid(np.linspace(-1, 1, 13), np.linspace(0, 1, n)); u, v = U.ravel(), V.ravel(); leaf = Geo(np.stack([u * .42 * np.sin(np.pi * v ** .62) ** .9, -v, .16 * np.sin(np.pi * v) * (1 - .5 * u ** 2) + .10 * v], 1), grid(12, n - 1)); leaf = leaf if normals(leaf)[len(leaf.f) // 2][2] > 0 else leaf.flip()
+    rows = 11
+    for r in range(rows):
+        y = .62 + 3.05 * r / (rows - 1); w = wide(y - .25); size = .64 - .32 * r / (rows - 1); k = max(2, round(2 * w / (size * .50)))
+        for i in range(k):
+            x = 0 if k == 1 else (i / (k - 1) * 2 - 1) * w * .78; side = abs(x) / w; g = leaf.scale(size * q.uniform(.85, 1.2)).rot("z", 46 * x / w + q.uniform(-20, 20)).move(x, y + q.uniform(-.05, .05), .08 + r * .05 + (i % 2) * .05)
+            st.hi(g, "beanlight" if side > .7 and (r + (x > 0)) % 3 or r == rows - 1 else "beanmid" if side > .30 else "beandeep")
+    for x, y in ((-.42, .95), (.10, .62), (.46, .72), (-.22, 1.42), (.32, 1.58), (-.26, 2.02), (.10, 2.22), (.14, 2.72), (-.14, 3.02)): st.hi(ball(.085, 14, 10).move(x, y, .80), "redflower")
+
+
+def cross_(st, mat, t, w, h, dens=.45):
     """A standing sheet with the whole plant on it, for the far view. Seen from both sides."""
-    st.lo(moved(Geo([(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, h, 0), (-w / 2, h, 0)], [(0, 1, 2, 3)], [(0, 1)]), t), mat + "far", cage=1.3, dens=.45)
+    st.lo(moved(Geo([(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, h, 0), (-w / 2, h, 0)], [(0, 1, 2, 3)], [(0, 1)]), t), mat + "far", cage=1.3, dens=dens)
 
 
 # ------------------------------------------------------------------ surfaces
@@ -304,6 +320,8 @@ def surfaces_yard():
     s = mats.Surface("corncob"); n = s.noise(9, 3); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.03)), .7), s.mix(s.ramp(n, .3, .7), "#ffb41c", "#ffe45a"), "#b46a10"), .32)
     for nm, a, b in (("tassel", "#e8c060", "#fff0a8"), ("redflower", "#e02c38", "#ff6a58"), ("pod", "#7cbc3c", "#c0e470")): s = mats.Surface(nm, glass=1, sway=1); s.cut = True; s.finish(s.mix(s.noise(8, 3), a, b), .5)
     for nm in ("cornleaffar", "vineleaffar"): s = mats.Surface(nm, glass=1, sway=1); s.cut = True; s.finish("#4c9c34", .6)
+    mats.Surface.all["vineleaffar"].soft = .45
+    for nm, c in (("beanin", "#123d1c"), ("beandeep", "#246f2a"), ("beanmid", "#3c942f"), ("beanlight", "#63ae3b")): s = mats.Surface(nm); s.finish(s.mix(s.ramp(s.cavity(.30), .35, .85), "#123d1c", s.mix(s.mul(s.edge(.02), .35), c, "#c4ea7c")), .55)
     s = mats.Surface("strawweave"); k = s.noise(16, 4, s.stretch(1, 5, 1)); c = s.mix(s.ramp(k, .35, .65), "#d8a040", "#ffe08c"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.05)), .7), c, "#6a4018"), .8, k, .5, .008); s = mats.Surface("straw_"); i = s.n.new("ShaderNodeNewGeometry").outputs["Random Per Island"]; s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.04)), .7), s.mix(i, "#d8a040", "#ffe490"), "#6a4018"), .8)
     s = mats.Surface("sack"); n = s.noise(3, 4); w = s.math("ABSOLUTE", s.math("SINE", s.mul(s.axis(1), 160.0))); c = s.mix(s.ramp(n, .3, .7), "#dcb478", "#f8dcaa"); c = s.mix(s.mul(w, .14), c, "#a87c48"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.08)), .7), c, "#6a4224"), .9, w, .2, .003); mats.plain("blush", "#f4806c", .8)
     s = mats.Surface("plaid"); a = striped(s, 1, .22, "#3a74b4", "#2c5490"); r = s.math("ABSOLUTE", s.sub(s.math("FRACT", s.add(s.mul(s.axis(0), 1 / .20), 50.0)), .5)); c = s.mix(s.mul(s.ramp(r, .30, .32), .55), a, "#f4ecd4"); r2 = s.math("ABSOLUTE", s.sub(s.math("FRACT", s.add(s.mul(s.axis(1), 1 / .22), 50.0)), .5)); c = s.mix(s.mul(s.ramp(r2, .44, .46), .8), c, "#f4c040"); s.finish(s.mix(s.mul(s.sub(1.0, s.cavity(.08)), .7), c, "#141c3c"), .85, s.noise(40, 2), .2, .003)

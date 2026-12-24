@@ -9,6 +9,7 @@ import { placeRules } from "../places.ts";
 import { createRnd, type Rnd } from "../rng.ts";
 import { HOUSE_RISK } from "../tuning.ts";
 import { raceFire, trickPot } from "./farm.ts";
+import { stopCars, tapRow, trickLight } from "./race.ts";
 import { betweenSails, tendPiles, trickBoot } from "./autumn.ts";
 import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./finger.ts";
 import { openPresent, trickHose } from "./green.ts";
@@ -18,6 +19,7 @@ import { dreaming, noticed, type Mind } from "./mind.ts";
 import { findWindow, trickTeeth } from "./orange.ts";
 import { trickUnicorn } from "./red.ts";
 import { lookForLight, trickUmbrella } from "./sea.ts";
+import { fooled, tapBall, trickGlove } from "./tree.ts";
 import { DIGGY, SKILLS, STRONG_WAITER, WAITER, WINDY, type Skill, type Skilled } from "./skills.ts";
 
 export type Player = (s: LevelState) => Input;
@@ -85,7 +87,7 @@ function collector(rnd: Rnd): Player {
     } else if (s.phase === "boss") {
       const t = s.things.find((x) => x.skin !== LAND_BIG);
       if (t) dragTo(h, s, i, t.pos[0], t.pos[1], 30); else letGo(h);
-    } else if (s.phase === "presents") givePresents(h, s, i, false);
+    } else if (s.phase === "presents") { if (s.friends) i.launch = s.friends.ready; else givePresents(h, s, i, false); }
     return lifted(h, i);
   };
 }
@@ -120,7 +122,7 @@ function person(k: Skill, rnd: Rnd): Player {
       case "climb": climb(m, s, i); break;
       case "planet": case "inside": fight(m, s, i); break;
       case "boss": boss(m, s, i); break;
-      case "presents": if (!dreaming(m)) givePresents(m.h, s, i, k.plans, k.sees); break;
+      case "presents": if (s.friends) i.launch = s.friends.ready && noticed(m, s, "map", 1); else if (!dreaming(m)) givePresents(m.h, s, i, k.plans, k.sees); break;
       // Films: only somebody who has seen them presses the button.
       default: i.launch = s.setup.losses > 0 && s.t > 0.8 + k.late && Math.floor(s.t * 4) % 2 === 0;
     }
@@ -145,6 +147,8 @@ function climb(m: Mind, s: LevelState, i: Input) {
     dragTo(h, s, i, Math.abs(x) > 7 ? t.pos[0] - side * (t.r + 1.8) : x, r.pos[2], 25);
     return;
   }
+  if (s.tip === "signal" && tapRow(m, s, i)) return;
+  if (s.tip === "mirror" && tapBall(m, s, i)) return;
   const t = wanted(s, (x) => {
     if (!noticed(m, s, `see${x.id}`)) return 0;
     if (x.kind === "sprinkle") return 1;
@@ -160,7 +164,7 @@ function climb(m: Mind, s: LevelState, i: Input) {
 function fight(m: Mind, s: LevelState, i: Input) {
   const { k, h } = m, r = s.rocket;
   const place = placeRules(s.setup.place).def;
-  if (s.phase === "inside" && !place.inside.deck && !place.inside.heap && (place.inside.shaft ? inShaft(place, r.pos) : r.pos[2] > -place.inside.length - 2.5)) return; // the tunnel leads by itself
+  if (s.phase === "inside" && !place.inside.deck && !place.inside.heap && !place.inside.hall && (place.inside.shaft ? inShaft(place, r.pos) : r.pos[2] > -place.inside.length - 2.5)) return; // the tunnel leads by itself
   if (dreaming(m)) return;
   const burning = s.fires.filter((f) => f.size > 0);
   if (!burning.length) {
@@ -176,6 +180,7 @@ function fight(m: Mind, s: LevelState, i: Input) {
     return;
   }
   if (s.holes && raceFire(m, s, i)) return;
+  if (s.cars && !m.refill && stopCars(m, s, i)) return;
   if (s.phase === "inside" && meltFalls(m, s, i)) return;
   if (s.beam && s.phase === "planet" && lookForLight(m, s, i)) return;
   if (s.piles && s.phase === "planet" && !m.refill && tendPiles(m, s, i)) return;
@@ -195,6 +200,7 @@ function fight(m: Mind, s: LevelState, i: Input) {
     if (!noticed(m, s, `fire${f.id}`)) return;
     m.fire = f.id;
   }
+  if (s.mirrors && fooled(m, s, i, f)) return;
   // The planner puts out the spark, and so the leap does not happen.
   if (k.plans) f = burning.find((x) => sparkOf(s, x) && noticed(m, s, `spark${x.id}`) && bearing(s, x.pos).d < 14) ?? f;
   // The planner arrives with a full tank.
@@ -209,7 +215,7 @@ function flamesDuck(m: Mind, s: LevelState) {
   return noticed(m, s, "duck", -m.k.late / 2);
 }
 
-const wayOf = (s: LevelState, f: Fire) => (f.source === undefined || s.phase !== "planet" ? undefined : placeRules(s.setup.place).def.fires[f.source].way?.kind);
+const wayOf = (s: LevelState, f: Fire) => (f.source === undefined || s.phase !== "planet" ? undefined : placeRules(s.setup.place).def.fires[f.source]?.way?.kind);
 /** The mark of a landing place: a small light beside a fire that draws breath. */
 const sparkOf = (s: LevelState, f: Fire) => wayOf(s, f) === "leap" && f.breath === undefined && s.fires.some((x) => x.source === f.source && x.breath !== undefined && x !== f);
 /** A house stands near, or in its way. */
@@ -298,7 +304,9 @@ function boss(m: Mind, s: LevelState, i: Input) {
   if (rules.boss.id === "teeth" && trickTeeth(m, s, i)) return;
   if (rules.boss.id === "umbrella" && trickUmbrella(m, s, i)) return;
   if (rules.boss.id === "pot" && trickPot(m, s, i)) return;
+  if (rules.boss.id === "light" && trickLight(m, s, i)) return;
   if (rules.boss.id === "boot" && trickBoot(m, s, i)) return;
+  if (rules.boss.id === "glove" && trickGlove(m, s, i)) return;
   if (rules.boss.id === "clock" && trickClock(m, s, i)) return;
   const sees = noticed(m, s, "act"), slot = s.slots.findIndex((x) => x?.kind === need);
 

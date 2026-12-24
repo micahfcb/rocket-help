@@ -8,6 +8,7 @@
  *   fuse    runs along a ribbon and leaves a small flame at every bow. Water on it, or on the ribbon before it, stops it.
  *   roofs   burns in a chimney. After a while the washing line to the next house smokes, and it jumps along it. Water on the fire holds it, water on the line stops the line.
  *   boat    burns on a boat that drives to and fro. Water on it holds the boat.
+ *   drive   sits on a race car that drives around the planet. A red light stops it. See drive.ts.
  *   dive    at half size it dives into the earth and runs to one of its three holes. Water in the right hole ends it at once. See dig.ts.
  *   group   small flames that light each other again. A quick sweep with a full tank wins.
  *

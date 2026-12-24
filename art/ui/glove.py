@@ -1,4 +1,4 @@
-"""The helping hand: an astronaut's glove that points. Its fingertip is at the middle of the top edge.
+"""The helping hand: an astronaut's glove that points. Its fingertip is at the middle of the top edge. And the same glove flat and open: stop.
     python art/ui/glove.py <work folder>"""
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,16 +51,30 @@ def cloth():
     return m
 
 
-def build():
-    c = cloth()
-    # Index finger up, the others curled in, thumb to the side. Palm at the origin.
+def pointing():
+    """Index finger up, the others curled in, thumb to the side. Palm at the origin."""
     parts = []
     parts += limb([(-.24, .30, .06, .19), (-.23, .72, .10, .172), (-.21, 1.10, .08, .160), (-.20, 1.36, .02, .150)])
     for x, y, r in ((.08, .42, .175), (.33, .36, .165), (.54, .22, .15)):
         parts += limb([(x, y - .22, .04, r), (x + .01, y + .06, .16, r), (x + .01, y + .04, .38, r * .95), (x - .01, y - .22, .42, r * .9)])
     parts += limb([(-.34, -.42, .06, .22), (-.56, -.06, .20, .19), (-.40, .16, .40, .165), (-.18, .16, .52, .15)])
     parts += limb([(-.10, -.45, 0, .34), (-.06, .02, 0, .36)]) + limb([(.26, -.45, 0, .32), (.28, .02, 0, .32)]) + limb([(.05, -.75, 0, .33), (.10, -.45, 0, .36)])
-    hand = melt(parts, "hand", .018, 6)
+    return parts
+
+
+def flat():
+    """All fingers up and apart, the palm to the front."""
+    parts = []
+    for x, top, lean, r in ((-.42, 1.02, -.20, .165), (-.12, 1.26, -.05, .172), (.20, 1.18, .09, .168), (.48, .88, .24, .15)):
+        parts += limb([(x * .82, .10, 0, r * 1.12), (x + lean * .45, top * .6, .05, r * 1.02), (x + lean, top, .02, r * .94)])
+    parts += limb([(-.36, -.50, .06, .24), (-.74, -.16, .14, .20), (-1.00, .20, .16, .175)])
+    parts += limb([(-.20, -.50, 0, .36), (-.18, .05, 0, .36)]) + limb([(.22, -.50, 0, .34), (.22, .02, 0, .35)]) + limb([(.05, -.75, 0, .33), (.05, -.40, .06, .38)])
+    return parts
+
+
+def build(open_hand=False):
+    c = cloth()
+    hand = melt(flat() if open_hand else pointing(), "hand", .018, 6)
     hand.data.materials.append(c)
     # The cuff: a ring of enameled metal between two of steel, as on the rocket.
     for r0, h0, h1, m in ((.42, -.98, -.86, steel(rough=.25)), (.46, -1.22, -.98, enamel(RED, .7, .28, 1.4)), (.43, -1.32, -1.22, steel(rough=.25)), (.40, -1.75, -1.30, c)):
@@ -71,10 +85,11 @@ def build():
         o.select_set(False)
 
 
-folder, _ = args()
-start(420, 160, height=560)
-build()
-cam = camera(2.55, 0, (.02, -.15, 0))
-lights(1.05)
-area((-3, -1, 6), 3, (1, .92, .85), 160)
-render(folder, "glove")
+folder, only = args()
+for name in only or ("glove", "glove-flat"):
+    start(420, 160, height=560)
+    build(name == "glove-flat")
+    cam = camera(2.55, 0, (.02, -.15, 0)) if name == "glove" else camera(3.0, 0, (-.06, -.17, 0))
+    lights(1.05)
+    area((-3, -1, 6), 3, (1, .92, .85), 160)
+    render(folder, name)

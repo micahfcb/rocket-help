@@ -9,8 +9,10 @@ import { houseAt, toTown } from "./search.ts";
 import { nearestWater, targetsOf } from "./targets.ts";
 import { REACH } from "./tuning.ts";
 import { MILL_STOP, PILE_STOP } from "./wind.ts";
+import { MIRROR_STOP, mirrorAt } from "./mirrors.ts";
 import { HOLE_STOP } from "./dig.ts";
-import { lightBuoy } from "./phases/climb.ts";
+import { lightAt, turnRed } from "./drive.ts";
+import { lightBuoy, openBall } from "./phases/climb.ts";
 import type { World } from "./world.ts";
 
 /** A tap this near to a thing means the thing. */
@@ -44,6 +46,20 @@ export function keepGoal(w: World, input: Input) {
       if (s.phase === "planet") tapLight(w); else lightBuoy(w, best.id!);
       return keepWhy(w, input);
     }
+    // A traffic light, or the road under it: the rocket keeps its way, and the light is red.
+    const road = s.signals && s.phase === "planet" && best.kind === "spot" ? lightAt(w.rules.def, input.tap) : -1;
+    if (best.kind === "signal" || road >= 0) {
+      const i = road >= 0 ? road : best.id!; w.events.push({ e: "goal", kind: "signal", pos: best.pos });
+      if (s.phase === "planet") turnRed(w, i); else lightBuoy(w, i);
+      return keepWhy(w, input);
+    }
+    // A mirror ball on the climb opens at once. A friend at the last party plays its joke, and nobody flies anywhere.
+    if (best.kind === "mirror" && s.phase === "climb") { w.events.push({ e: "goal", kind: "mirror", pos: best.pos }); openBall(w, best.id!); return keepWhy(w, input); }
+    if (s.friends) {
+      if (best.kind === "friend") { s.friends = { ...s.friends, joke: best.id! }; w.events.push({ e: "goal", kind: "friend", pos: best.pos }, { e: "friend", friend: best.id!, pos: best.pos }); }
+      s.goal = null; return keepWhy(w, input);
+    }
+    if (best.kind === "spot" && s.mirrors && (s.phase === "planet" || s.phase === "inside")) { const m = mirrorAt(w, input.tap); if (m >= 0) best = { kind: "mirror", pos: s.mirrors[m].pos, id: m, t: 0 }; }
     // Any place on the closed present means the present.
     const shut = s.phase === "planet" && best.kind === "spot" ? w.rules.hiding.wall?.(w) : null;
     if (shut && flat(input.tap, shut.dir) < shut.r) best = { kind: "cave", pos: s.opening!.pos, t: 0 };
@@ -79,7 +95,7 @@ function keepWhy(w: World, input: Input) {
 }
 
 /** Metres before the goal at which the rocket stops. */
-export const stopBefore = (w: World, g: Goal) => (g.kind === "mill" ? MILL_STOP : g.kind === "pile" ? PILE_STOP : g.kind === "hole" ? HOLE_STOP : g.kind === "fire" || g.kind === "melt" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
+export const stopBefore = (w: World, g: Goal) => (g.kind === "mill" ? MILL_STOP : g.kind === "mirror" ? MIRROR_STOP : g.kind === "pile" ? PILE_STOP : g.kind === "hole" ? HOLE_STOP : g.kind === "fire" || g.kind === "melt" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
 
 /** Tells the screens why nothing happens, for a moment. */
 export function because(w: World, why: NonNullable<LevelState["why"]>, seconds = 2) { w.s.why = why; w.whyFor = Math.max(w.whyFor, seconds); }

@@ -547,7 +547,7 @@ if __name__ == "__main__":
         place = ((i % 5) * 18.0, 0, (i // 5) * -28.0); st.model(n, place); ALL[n](st)
         if n in yard.FAR:
             near_ = [(*h[:3],) for h in st.his if h[3] == n] + KEPT.get(n, []); st.model(n + "far", (place[0], -60.0, place[2])); yard.far(st, n)
-            if BAKE: [st.hi(*h) for h in near_]
+            if BAKE and n != "beans": [st.hi(*h) for h in near_]     # the far beans have a picture of their own
     surfaces(); surfaces_farm(); yard.surfaces_yard(); say(st.triangles())
     if "count" in DO: st.heavy(40); "holes" in sys.argv and st.holes(lowest=5); sys.exit()
     V = []

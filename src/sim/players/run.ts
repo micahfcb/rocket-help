@@ -24,7 +24,7 @@ export type Round = {
 
 const LIMIT = 420;
 /** Events that a player notices or causes. Between them, nothing happens. */
-const LIVE = new Set(["launch", "pickup", "swap", "shoot", "empty", "fireSmaller", "fireOut", "fireFed", "bossSign", "bossAttack", "bossOpen", "bossHit", "bossWrong", "bump", "hurt", "give", "party", "houseLost", "phase", "lineSmoke", "lineJump", "lineWet", "who", "wander", "jam", "lid", "steam", "sticky", "gurgle", "slip", "beam", "fogGone", "stick", "whale", "fountain"]);
+const LIVE = new Set(["launch", "pickup", "swap", "shoot", "empty", "fireSmaller", "fireOut", "fireFed", "bossSign", "bossAttack", "bossOpen", "bossHit", "bossWrong", "bump", "hurt", "give", "party", "houseLost", "phase", "lineSmoke", "lineJump", "lineWet", "who", "wander", "jam", "lid", "steam", "sticky", "gurgle", "slip", "beam", "fogGone", "stick", "whale", "fountain", "signalRed", "brake", "gate", "tanker", "caught", "mirror", "through", "honk", "mirrorWet", "mirrorBack", "balls", "sign", "turn", "flower", "ball", "stuck", "slap", "starOn", "friend"]);
 /**
  * Counts only moments with two good options that end differently:
  *  - planet: which fire next, while one of them threatens a house. Refill or go on, when the tank does not last for this fire and water is near.

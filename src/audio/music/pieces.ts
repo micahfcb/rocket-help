@@ -1,5 +1,5 @@
 import { later, LOOK, LOOK_CHORDS, UP, UP_CHORDS } from "./motif.ts";
-import { drops, drum, figure, ground, hold, sing, tune, type Score } from "./score.ts";
+import { drops, drum, figure, ground, hold, sing, tune, type Layer, type Score } from "./score.ts";
 
 /** The pieces that belong to the whole game. Places and bosses bring their own. */
 
@@ -11,14 +11,14 @@ export const title: Score = {
     { bars: 4, chords: ["C", "F", "Am", "G"], tunes: { echo: tune("- 2 E6 .5 G6 .5 C6 5 - 2 E6 .5 D6 .5 G5 5") } }, // room to breathe
     { bars: 4, chords: ["Am", "F", "C", "G"], tunes: { lead: tune("E5 1.5 D5 .5 C5 2 A5 1.5 G5 .5 F5 2 G5 1 E5 1 C6 2 B5 1 A5 1 G5 2") } },
   ],
-  layers: [
+  layers: ([
     { inst: "padMaj", gain: 0.8, play: hold(false) }, { inst: "padMin", gain: 0.8, play: hold(true) },
     { inst: "pluck", gain: 0.75, play: figure("0121.121", 62, 1) },
     { inst: "bass", gain: 0.45, play: ground("0.....5.", 1.4) },
     { inst: "whistle", gain: 1, lead: true, on: (m) => (m.rest ? 0 : 1), play: sing("lead") },
     { inst: "bell", gain: 0.55, play: sing("echo") },
     { inst: "shaker", gain: 0.6, drum: true, on: (m) => (m.rest ? 0 : 1), play: drum("..3...4.") },
-  ],
+  ] as Layer[]).map((l) => ({ ...l, gain: 2.13 * l.gain })), // nothing else plays here, so the piece alone is as loud as a planet with all its fires
 };
 
 export const climb: Score = {

@@ -12,7 +12,7 @@ export const MARK = { bed: 0, wet: 1, ring: 2, ripple: 3, threat: 4 } as const;
 
 const vertexShader = /* glsl */ `
 ${FX_VERTEX}
-attribute vec4 a0, a1, a2;
+attribute vec4 a0, a1, a2; uniform float uEarth;
 varying vec2 vAt; varying vec4 vMark; varying float vWhen; varying vec3 vDeep, vShine, vGlow, vSunOn;
 void main() {
   vec3 n = normalize(a1.xyz), t = normalize(cross(n, abs(n.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), b = cross(n, t);
@@ -24,6 +24,7 @@ void main() {
   vec3 sky = skyLight(n, n, party), sun = sunColorAt(p, party), fire = spotLight(p + n * .3, n);
   bool wet = a1.w > .5 && a1.w < 1.5;
   vDeep = finished(wet ? sky * vec3(.020, .024, .034) + min(fire * .008, vec3(.03, .012, .006)) : sky * vec3(.02, .015, .014) + fire * vec3(.02, .012, .01), haze, h, 1.);
+  if (wet) vDeep = mix(vDeep, finished(sky * vec3(.085, .046, .030) + sun * vec3(.030, .016, .010), haze, h, 1.), uEarth);
   vShine = finished(sky * .7 + dot(sun, vec3(.3, .5, .2)) * vec3(.12, .17, .22) + min(fire * .12, vec3(.45, .22, .10)), haze, h, 1.);
   vGlow = finished(wet ? vec3(3.0, .34, .02) * mix(.33, 1., uWide) : vec3(3.4, .62, .05), haze, h, 0.);
   // The mirror direction of the sun in the plane of the mark. The film shines where its small waves point there.
@@ -32,7 +33,7 @@ void main() {
 }`;
 
 const fragmentShader = /* glsl */ `
-uniform sampler2D uFlow; uniform float uNow, uWide;
+uniform sampler2D uFlow; uniform float uNow, uWide, uEarth;
 varying vec2 vAt; varying vec4 vMark; varying float vWhen; varying vec3 vDeep, vShine, vGlow, vSunOn;
 void main() {
   float r = length(vAt), kind = vMark.x, a = vMark.y, b = vMark.z, seed = vMark.w;
@@ -57,7 +58,7 @@ void main() {
     float line = texture2D(uFlow, vAt * .52 + (m.rg - .5) * .10 + seed * 3., -2.).b;   // -2: a small picture must keep the thin lines
     float crack = smoothstep(.82, .95, line) * smoothstep(.12, .42, m.r) * smoothstep(.72, .15, r) * b * (.8 + .2 * sin(uNow * 3.3 + m.r * 20.));
     if (uWide < .5) crack = sqrt(min(crack * 16., 1.));   // here the tone curve is already in the colour: a dim red shown strongly stays red, a bright one shown faintly turns grey
-    gl_FragColor = vec4(vDeep * film * .86 + vShine * (shine * .45 + sheen) + vGlow * crack, film * .86);
+    gl_FragColor = vec4(vDeep * film * .86 + vShine * (shine * .45 + sheen) * (1. - .78 * uEarth) + vGlow * crack, film * .86);
   } else if (kind > 3.5) {
     // Fire will come here: a glowing ring, and a second one that closes in on the middle.
     float w = fwidth(r) + .02, n = texture2D(uFlow, vec2(atan(vAt.y, vAt.x) * .4774 + uNow * .05, r * .3 + seed)).r, in1 = mix(.86, .16, fract(vWhen));

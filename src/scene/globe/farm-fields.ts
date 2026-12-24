@@ -11,15 +11,19 @@ export const FIELDS = 44, ROW = 1.05, PLANT = 0.84;
 export type Field = { mid: Vector3; axis: Vector3; along: Vector3; kind: number };
 const plans = new Map<PlaceDef, Field[]>();
 
+/** From the greenhouse to the place before its doors. */
+export const wayIn = (place: PlaceDef): Vector3 => { const up = new Vector3(...place.opening.dir); return new Vector3(...(place.opening.gate ?? (place.party ?? place.arrive).dir)).sub(up).projectOnPlane(up).normalize(); };
+
 export function fieldsOf(place: PlaceDef): Field[] {
   let out = plans.get(place); if (out) return out;
   const rnd = randomFrom(29), mids = Array.from({ length: FIELDS }, (_, i) => { const y = 1 - (2 * i + 1) / FIELDS, r = Math.sqrt(1 - y * y), a = i * 2.399963 + 0.5; return new Vector3(Math.cos(a) * r, y, Math.sin(a) * r); });
   const nearest = (d: Dir) => { let best = 0, k = -2; mids.forEach((m, i) => { const c = m.x * d[0] + m.y * d[1] + m.z * d[2]; if (c > k) { k = c; best = i; } }); return best; };
-  const village = nearest((place.party ?? place.arrive).dir), grass = new Set([place.opening.dir, ...place.houses.slice(5).map((h) => h.dir)].map(nearest)), bare = new Set(place.fires.map((f) => nearest(f.dir))), crops = [2, 3, 2, 4, 3, 1, 2, 3, 4]; let next = 0;
+  const village = nearest((place.party ?? place.arrive).dir), hill = nearest(place.opening.dir), grass = new Set([...place.houses.slice(5).map((h) => h.dir)].map(nearest)), bare = new Set(place.fires.map((f) => nearest(f.dir))), crops = [2, 3, 2, 4, 3, 1, 2, 3, 4]; let next = 0;
   out = mids.map((mid, i) => {
     // Rows run up the picture or across it, never aslant: that is what looks tidy.
     const north = new Vector3(0, 1, 0).projectOnPlane(mid); if (north.lengthSq() < 0.05) north.set(1, 0, 0).projectOnPlane(mid); north.normalize(); const east = new Vector3().crossVectors(north, mid), up = rnd() < 0.62;
-    const axis = up ? east : north, kind = i === village ? 2 : bare.has(i) ? 1 : grass.has(i) ? 0 : crops[next++ % crops.length]; return { mid, axis, along: new Vector3().crossVectors(axis, mid).normalize(), kind };
+    // Before the greenhouse the rows lie across the way to its doors, like steps.
+    const axis = i === hill ? wayIn(place).projectOnPlane(mid).normalize() : up ? east : north, kind = i === hill ? 1 : i === village ? 2 : bare.has(i) ? 1 : grass.has(i) ? 0 : crops[next++ % crops.length]; return { mid, axis, along: new Vector3().crossVectors(axis, mid).normalize(), kind };
   });
   plans.set(place, out); return out;
 }

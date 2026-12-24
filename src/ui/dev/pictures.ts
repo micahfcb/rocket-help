@@ -1178,6 +1178,125 @@ for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`autumn-${mode
   },
 };
 
+// ------------------------------------------------------------ the same steps on the vegetable planet
+const noon = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: farm, ...recipe, hide: ["children", ...(recipe.hide ?? [])] });
+const lonOf = (d: V3) => (Math.atan2(d[0], d[2]) * 180) / Math.PI, latOf = (d: V3) => (Math.asin(norm(d)[1]) * 180) / Math.PI;
+/** The carrots stand still, but one: `state` is its wiggle and the water in its hole. */
+const growing = (s: LevelState, which = -1, state: Partial<NonNullable<LevelState["holes"]>[number]> = {}, inside = false) => { s.holes = Array.from({ length: inside ? 3 : farm.holes!.length }, (_, i) => ({ wiggle: 0, wet: 0, open: 0, ...(i === which ? state : {}) })); s.digs = []; };
+const farmSpray = (size: number, soaked: number, seconds: number): Recipe => noon({
+  seconds, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(4, -14, 20), f = fire(0, 0, size, soaked); children([]); growing(s);
+    view.eye = g.at(0.6, 3.9, -4.6); view.at = g.at(0.6, 1.9, 3); view.up = g.up; view.fov = 46;
+    f.pos = g.at(2.1, 0, 1.6); f.normal = g.up; s.fires = [f];
+    const hero = point(0.3, 0.44, 6.6); rocketAt(s, hero, toward(hero, 0.86, 0.5, -0.1), toward(hero, 0, 0.1, 1)); jetTo(s, f.pos, "water"); s.jet.hit = f.normal; return s;
+  },
+});
+/** The carrot wiggles, the hump comes, and water fills its hole. Then the fountain. */
+const carrot = (part: "wiggle" | "drown"): Recipe => noon({
+  seconds: part === "drown" ? 0.3 : 1.6, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), way = farm.holes![1].dir, from = farm.fires[0].dir, g = ground(lonOf(way), latOf(way), 112), hot = part === "wiggle"; children([]); growing(s, 1, hot ? { wiggle: 0.8, wet: 0.2 } : { wet: 1 });
+    if (hot) { s.fires = [{ id: 1, pos: surfacePoint(farm, from), normal: from, size: 2.5, wet: 0, miss: 0, source: 0, under: 1 }]; s.digs = [{ id: 1, from, by: norm(add(from, way)), to: 1, p: 0.7 }]; }
+    view.eye = g.at(0.2, 4.8, -10.4); view.at = g.at(-0.5, 1.9, 0); view.up = g.up; view.fov = 40;
+    const hero = point(0.22, 0.43, 8.2), hole = surfacePoint(farm, way); rocketAt(s, hero, toward(hero, 0.8, 0.5, -0.3), toward(hero, 0, 0.1, 1)); if (hot) { jetTo(s, add(hole, g.up, 0.4), "water"); s.jet.hit = g.up; } return s;
+  }, then: part === "drown" ? (s) => { const pos = surfacePoint(farm, farm.holes![1].dir); scene.event({ e: "drown", hole: 1, pos }, s); run(0.28); } : undefined,
+});
+/** The greenhouse on its hill, with smoke from its door. */
+const glassHouse: Recipe = noon({
+  seconds: 2.4, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), def = farm.opening, up = norm(def.dir), pos = surfacePoint(farm, up), g = ground(lonOf(def.gate!), latOf(def.gate!), -33); children([]); growing(s);
+    s.opening = { pos: add(pos, up, 1.6), normal: up, smoke: 1, open: 1 };
+    view.eye = g.at(0.8, 4.4, -5.8); view.at = add(pos, up, 3.6); view.up = g.up; view.fov = 46;
+    const hero = point(0.27, 0.7, 6.4); rocketAt(s, hero, toward(hero, 0.6, 0.7, -0.4), toward(hero, -0.1, 0.15, 1)); return s;
+  },
+});
+/** In the hall: the fire is in the earth, and one of the three carrots wiggles. */
+const compost: Recipe = noon({
+  seconds: 1.6, hide: ["decals"],
+  make() {
+    const s = blank(); s.phase = "inside"; children([]); growing(s, 2, { wiggle: 0.8 }, true); s.heap = { at: 2, left: 3, roof: 0 };
+    s.fires = [{ id: 1, pos: [5.2, -4.5, -53.6], normal: [0, 1, 0], size: 4, wet: 0, miss: 0, source: 0, under: 1 }];
+    view.eye = [2.2, 0.4, -39]; view.at = [2.7, -2.4, -54]; view.up = [0, 1, 0]; view.fov = 42;
+    const hero = point(0.24, 0.72, 7.4); rocketAt(s, hero, toward(hero, 0.45, 0.85, -0.4), toward(hero, 0, 0.1, 1)); return s;
+  },
+});
+/** The pot: between its rings, water on its fire, and the open soup. */
+const cook = (part: "ring" | "between" | "under" | "cold" | "soup" | "gulp" | "fill"): Recipe => noon({
+  seconds: part === "gulp" ? 0.25 : part === "between" ? 0.3 : 0.9, hide: ["halos", "decals"],
+  make() {
+    const s = blank(), rings = part === "ring" || part === "between"; s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4; growing(s);
+    const act = { ring: ["sign", 1.5, 2.2], between: ["toss", 1.0, 2], under: ["toss", 1.1, 2], cold: ["cold", 1, 2.2], soup: ["open", 1.4, 5], gulp: ["hurt", 0.25, 2.6], fill: ["open", 1.4, 5] }[part] as [string, number, number];
+    s.boss = { id: "pot", pos: [0, -4.9, -7], nose: [0, 0, 1], act: act[0] as never, t: act[1], len: act[2], stage: 0, v: { ax: -1.9, bx: 3, cx: -6.8, az: 7, bz: 7, cz: 7, locked: rings ? 1 : 0, wet: part === "cold" ? 1 : 0, cover: 0, fill: part === "fill" ? 0.5 : 0, part: 0, after: 0, react: 0, wrong: 0 } };
+    view.eye = rings ? [-0.7, 4, 12.4] : [0.2, 1.9, 9]; view.at = rings ? [-0.7, -2.4, -3] : [-0.9, -1.4, -7]; view.up = [0, 1, 0]; view.fov = rings ? 38 : 40;
+    const hero = rings ? ([part === "ring" ? -1.9 : 0.55, -1.8, 0] as V3) : point(0.29, 0.69, 9.4);
+    rocketAt(s, hero, rings ? toward(hero, part === "ring" ? 0.7 : 0.15, 0.8, -0.3) : toward(hero, 0.6, 0.75, -0.4), toward(hero, 0, 0.2, 1));
+    if (part === "soup") put("star", 0.41, 0.5, 8.6, 0.95, [0.1, 0.1, 1]);
+    if (part === "under") jetTo(s, [-0.2, -2.5, -6], "water");
+    if (part === "fill") jetTo(s, [0, -0.75, -5.6], "water");
+    return s;
+  },
+});
+Object.assign(RECIPES, {
+  "farm-try-spray": farmSpray(4.2, 0, 1), "farm-try-spray-low": farmSpray(1, 1, 2),
+  "farm-do-carrot": carrot("wiggle"), "farm-do-carrot-low": carrot("drown"), "farm-do-cave": glassHouse, "farm-do-peek": compost,
+  "farm-try-rings": cook("ring"), "farm-try-rings-low": cook("between"), "farm-try-under": cook("under"), "farm-try-under-low": cook("cold"), "farm-try-soup": cook("soup"), "farm-try-soup-low": cook("gulp"), "farm-do-rinse": cook("fill"),
+  "farm-do-sprout": { ...sky((s) => {
+    const hero = point(0.32, 0.76, 8.4); rocketAt(s, hero, toward(hero, 0.5, 0.86, -0.1), toward(hero, 0, 0.3, 1));
+    s.things = ([[0.13, 0.26, 0], [0.56, 0.44, 0.8], [0.93, 0.24, 0]] as const).map(([x, y, alert]) => ({ ...float("sprout", point(x, y, alert ? 15 : 21), 1.2), alert, lit: 0 }));
+  }), on: farm, seconds: 1.2 },
+  "farm-try-lake": noon({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-31, -26, 200); children([]); growing(s);
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.2, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "farm-do-climb": { ...sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("star", 0.66, 0.27, 7, 1.1, [-0.2, -0.2, 1]); put("wheel", 0.87, 0.58, 8.6, 0.7, [-0.3, 0.1, 1]); put("land0", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "star", pos: point(0.64, 0.3, 7.6) }, s)), on: farm },
+  "farm-do-give": noon({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-3, -24, 150), k = norm(g.at(1.1, 0, 0.3)); growing(s);
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: lonOf(k), lat: latOf(k), to: view.eye, body: 0, color: 2, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the pot with its hat. For the page after a loss: the hat flies, and the dumplings with it. */
+  "boss-pot": { ...noon({
+    seconds: 1.2, only: ["pot boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40]; growing(s);
+      s.boss = { id: "pot", pos: [0, 0, 0], nose: [0, 0, 1], act: "idle", t: 0.4, len: 9, stage: 0, v: { ax: 0, bx: 0, cx: 0, az: 7, bz: 7, cz: 7, locked: 0, wet: 0, cover: 0, fill: 0, part: 0, after: 0, react: 0, wrong: 0 } };
+      view.eye = [-1.2, 5, 26]; view.at = [-1.2, 4.6, 0]; view.up = [0, 1, 0]; view.fov = 23; return s;
+    },
+  }), size: [900, 900] },
+  "loss-pot": { ...noon({
+    seconds: 0.1, only: ["pot boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40]; growing(s);
+      s.boss = { id: "pot", pos: [0, 0, 0], nose: [0, 0, 1], act: "toss", t: 0.62, len: 2, stage: 0, v: { ax: -4, bx: 3, cx: 5, az: 9, bz: 9, cz: 9, locked: 1, wet: 0, cover: 0, fill: 0, part: 0, after: 0, react: 0, wrong: 0 } };
+      view.eye = [-1, 5.8, 26]; view.at = [-1, 5.7, 0]; view.up = [0, 1, 0]; view.fov = 31; return s;
+    },
+  }), size: [900, 900] },
+});
+/** A clean picture for a store page: rocket, greenhouse, and the carrot that wiggles while the fire runs to it. */
+RECIPES["store-farm"] = {
+  size: [1600, 900], seconds: 1.6, on: farm, hide: ["children", "decals", "arrow"],
+  make() {
+    const s = blank(), g = ground(6, -10, -24), way = farm.holes![0].dir, from = farm.fires[0].dir; children([]); growing(s, 0, { wiggle: 0.8, wet: 0.2 });
+    s.fires = [{ id: 1, pos: surfacePoint(farm, from), normal: from, size: 2.5, wet: 0, miss: 0, source: 0, under: 1 }]; s.digs = [{ id: 1, from, by: norm(add(from, way)), to: 0, p: 0.72 }];
+    view.eye = g.at(-0.6, 5.4, -4.6); view.at = g.at(-0.5, 1.5, 6); view.up = norm(add(g.up, g.right, 0.03)); view.fov = 42;
+    const hero = point(0.79, 0.4, 6.4), hole = surfacePoint(farm, way); rocketAt(s, hero, toward(hero, -0.8, 0.5, -0.3), toward(hero, 0.1, 0.1, 1)); jetTo(s, add(hole, norm(way), 0.4), "water"); s.jet.hit = way; return s;
+  },
+};
 /** The real farm planet: the glass house on its hill, the pond, the striped beds and the big vegetables. */
 for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`farm-${mode}`] = {
   size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: farm, grow: 1.35, gain: { dark: 2.2, burning: 1.15, saved: 1.3 }[mode], night: mode === "dark" ? 0.6 : 1,

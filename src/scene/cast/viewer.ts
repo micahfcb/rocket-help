@@ -2,16 +2,18 @@
  * The model viewer behind models.html. Only for development: it draws models with the game's own light, sky and tone curve.
  * In the console: `await sheet({ mood: "globe", tier: "mid", cells: [{ name: "rocket5", turn: 180, tilt: 12, span: 2.4 }] })`
  */
-import { BufferAttribute, CanvasTexture, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, type Object3D } from "three";
+import { BufferAttribute, CanvasTexture, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, TextureLoader, Vector3, type Object3D } from "three";
 import type { Tier } from "../../contract.ts";
 import "../standins.ts"; // first: the shapes of the planets import each other in a ring, and this order works
-import { AUTUMN_MOODS, MOODS, SEA_MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
+import { AUTUMN_MOODS, FARM_MOODS, MOODS, SEA_MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
 import * as models from "../models.ts";
 import { posePuffball } from "../puffball.ts";
 import { seaHero } from "../hero-hole.ts";
 import { createPicture } from "../picture.ts";
 import { finish, look, setEnv } from "../shade.ts";
 import { createSpace } from "../space.ts";
+import { createHallFloor, hallPetal, hallPlaces } from "../farm.ts";
+import { TREE_NAMES, TREE_NIGHT, ballPlace, treeScene, type TreeCell } from "./tree-viewer.ts";
 import { HILL_COMBS, LIDS, combPlace, domePart, honeyFloor, lidPlace } from "../honey.ts";
 import { createClock, loadClock } from "./clock.ts";
 import { createKids, type KidAct, type KidPlace } from "./kids.ts";
@@ -28,6 +30,7 @@ import { createLampGlass } from "../lampglass.ts";
 import { GLOBE_VIEW } from "../camera.ts";
 import { SPOTS } from "../shade.ts";
 import * as racers from "../racers.ts";
+import { createFx } from "../fx/index.ts";
 
 /** Polar dawn, a proposal for the ice planet: low ivory sun, turquoise shade. The game's own mood wins as soon as moods.ts has one. */
 const DAWN: Mood = {
@@ -69,8 +72,8 @@ const DESERT: Mood = {
   ...MOODS.boss, sun: "#fff0d0", sunPower: 4.4, sunFrom: [-0.50, 0.72, 0.48], sky: "#9cc8ff", skyPower: 0.8, bounce: "#e0a058", bouncePower: 0.6, rim: "#fff0d8", rimPower: 1.6, haze: "#e0b888", hazePower: 0.35, hazeSun: "#ffe8b8", hazeSunPower: 0.3, fog: [0.005, 34, 0.25],
   shade: "#f4f0ff", light: "#fffaf0", grade: [1.10, 1.12, 0.36, 0.98], nebula: "#d8ecff", nebulaPower: 0.1, dust: 0.35, dustColor: "#ffe8c0", glow: 0.14,
 };
-type ViewMood = "desert" | "noon" | MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck" | "fall";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, desert: DESERT, noon: NOON, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside, fall: AUTUMN_MOODS.globe };
+type ViewMood = "tree" | "hall" | "desert" | "noon" | MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck" | "fall";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, tree: TREE_NIGHT, hall: FARM_MOODS.inside, desert: DESERT, noon: NOON, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside, fall: AUTUMN_MOODS.globe };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -101,6 +104,12 @@ type Cell = {
   water?: number;
   /** The dome inside the hill of cells around the origin. */
   dome?: boolean;
+  /** The hall inside the greenhouse, its floor at y 0: how far the roof is open, and which of the three carrots is away. `at` and `from` place the camera. */
+  hall?: { open?: number; away?: number };
+  /** The night planet with its branches: use it with `play`, or with `at` and `from`. */
+  tree?: TreeCell;
+  /** The camera stands here and looks at `at`. */
+  from?: [number, number, number];
   /** The boss of the honey planet, to check colors beside it: act, seconds into it, x and z of its foot. */
   clock?: [string, number, number, number];
   /** Lamps: longitude, latitude, height (with `city`) or x, y, z, then power and color. At most six. */
@@ -111,6 +120,10 @@ type Cell = {
   last?: [number, number, number, number];
   /** Things on the globe: name, longitude, latitude, turn, size, height. */
   stand?: [string, number, number, number?, number?, number?][];
+  /** The real fires of the game: place, then the drawn size. */
+  fires?: [number, number, number, number][];
+  /** The play camera over the desert: the rocket flies to +z at HOVER height, this far behind the origin and this far to the side. */
+  chase?: [number, number];
   /** Extra models beside the first one. */
   more?: { name: string; at: [number, number, number]; turn?: number; size?: number }[];
 };
@@ -174,12 +187,13 @@ function desert(road: number | null, shadows: [number, number, number, number][]
 /** The sky over it. */
 const noonSky = (() => { const k = document.createElement("canvas"); k.width = 4; k.height = 256; const d = k.getContext("2d")!, g = d.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "#3f8fe0"); g.addColorStop(0.6, "#a8d4f0"); g.addColorStop(1, "#f0e2c4"); d.fillStyle = g; d.fillRect(0, 0, 4, 256); const t = new CanvasTexture(k); t.colorSpace = SRGBColorSpace; return t; })();
 
-/** The race planet: "car+0" to "car+2", "tanker+0" (lid shut) and "tanker+1", "pit+0" and "pit+1", "bow+red", "signal+green". */
-const RACE: Record<string, string[]> = { car: ["car", "carno0", "carno1", "carno2", "racewheel", "racer", "racer-arm"], tanker: ["tanker", "tanker-lid", "racewheel", "racer", "racer-arm"], pit: ["pit", "pit-gate"], bow: ["bow", "signal", "signal-red", "signal-green", "signal-hand"], signal: ["signal", "signal-red", "signal-green", "signal-hand"] };
+/** The race planet: "car+0" to "car+2", "tanker+0" (lid shut) and "tanker+1", "pit+0" and "pit+1", "bow+red", "signal+green", "stand+0" with children, "mechanic+0" with a cone. */
+const RACE: Record<string, string[]> = { car: ["car", "carno0", "carno1", "carno2", "racewheel", "racer", "racer-arm"], tanker: ["tanker", "tanker-lid", "racewheel", "racer", "racer-arm"], pit: ["pit", "pit-gate"], bow: ["bow", "signal", "signal-red", "signal-green", "signal-hand"], signal: ["signal", "signal-red", "signal-green", "signal-hand"], stand: ["stand", "racerfar"], mechanic: ["mechanic", "cone"], carfar: ["carfar", "racerfar"], tankerfar: ["tankerfar", "racerfar"], pitfar: ["pitfar", "pit-gate"] };
 function race(name: string, plus: string, t: number): Group {
   const all = new Group(), k = Number(plus) || 0, color = new Color(racers.CAR_COLORS[k % 3]), at = new Matrix4(), drive = { m: 0.2, steer: 0, t, wave: 1 };
-  const put = (part: string, m: Matrix4) => { const [one] = models.instanced(part, 1); one.setMatrixAt(0, m); one.setColorAt(0, racers.PAINTED.has(part) ? color : new Color("#ffffff")); one.frustumCulled = false; all.add(one); };
-  if (name === "car") racers.car(at, k, drive, put); else if (name === "tanker") racers.tanker(at, drive, k, put); else if (name === "pit") racers.pit(at, k, put);
+  let seat = 0;
+  const put = (part: string, m: Matrix4) => { const [one] = models.instanced(part, 1); one.setMatrixAt(0, m); one.setColorAt(0, racers.PAINTED.has(part) ? (part === "racerfar" && name === "stand" ? new Color(racers.CAR_COLORS[seat++ % 3]) : color) : new Color("#ffffff")); one.frustumCulled = false; all.add(one); };
+  if (name === "car") racers.car(at, k, drive, put); else if (name === "tanker") racers.tanker(at, drive, k, put); else if (name === "pit") racers.pit(at, k, put); else if (name === "stand") racers.stand(at, t, 0.5, 1, put); else if (name === "mechanic") racers.mechanic(at, t, true, put); else if (name === "carfar" || name === "tankerfar") racers.far(at, name === "carfar" ? "car" : "tanker", put); else if (name === "pitfar") racers.pit(at, k, put, true);
   else { if (name === "bow") put("bow", at); racers.light(new Matrix4().makeTranslation(0, name === "bow" ? racers.LIGHT_HIGH : 0, 0), plus === "red" ? 1 : 0, put); }
   return all;
 }
@@ -223,7 +237,7 @@ async function sheet(o: Sheet): Promise<string> {
   const [w, h] = o.size ?? [600, 600], cols = o.cols ?? Math.min(4, o.cells.length), rows = Math.ceil(o.cells.length / cols);
   const tier = o.tier ?? canvasTier;
   const tints = o.tints ?? TINTS; let turnOf = 0;
-  const wanted = o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.dome ? ["domewall0"] : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n);
+  const wanted = o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play || c.chase ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.dome ? ["domewall0"] : []), ...(c.hall ? ["hallwall0", "heap"] : []), ...(c.tree ? TREE_NAMES : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n);
   await models.loadModels(wanted, tier); await models.stirModels(wanted); models.wakeModels(wanted, () => {}); // some packs sleep until they are called
   if (o.cells.some((c) => c.clock)) await loadClock(tier);
   picture.resize(w, h, 1);
@@ -231,7 +245,7 @@ async function sheet(o: Sheet): Promise<string> {
   const notes: string[] = [];
   for (const [i, c] of o.cells.entries()) {
     setMood(c.mood ?? o.mood ?? "globe");
-    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.sleeper || c.city || c.honey || c.sea ? 1 : 0; look.uAxis.value.set(...(c.sea ? MOON_AXIS : c.honey ? GOLD_AXIS : SUN_AXIS)); look.uRise.value = c.sea ? MOON_RISE : c.honey ? 0.5 : SUN_RISE; look.uParty.value.w = c.party ?? 0;
+    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.tree || c.sleeper || c.city || c.honey || c.sea ? 1 : 0; look.uAxis.value.set(...(c.sea ? MOON_AXIS : c.honey ? GOLD_AXIS : SUN_AXIS)); look.uRise.value = c.sea ? MOON_RISE : c.honey ? 0.5 : SUN_RISE; look.uParty.value.w = c.party ?? 0;
     const stage: Object3D[] = [];
     const add = (full: string) => {
       const [name, plus] = full.split("+"); let m: Object3D;
@@ -251,9 +265,20 @@ async function sheet(o: Sheet): Promise<string> {
       first = c.sea ? seaGlobe() : redGlobe(c.city, c.honey, c.farm); stage.push(first); scene.add(first);
       if (c.sleeper && !c.sleeper.bare) { const s = createSleeper(); s.pose(c.sleeper.breath ?? 0, c.sleeper.mouth ?? 0, c.sleeper.awake ?? 0, o.time ?? 1); stage.push(s.root); scene.add(s.root); done = s.dispose; }
       for (const [name, lon, lat, turn = 0, size = 1, up = 0] of c.stand ?? []) { const m = add(name), u = dirOf(lon, lat); m.position.copy(u).multiplyScalar(GLOBE_R + up); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), u); m.rotateY((turn * Math.PI) / 180); m.scale.setScalar(size); }
+    } else if (c.tree) {
+      const t = treeScene(models, tier, c.tree); first = t.group; stage.push(first); scene.add(first); done = t.dispose;
     } else if (c.dome) {
       first = new Group(); stage.push(first); scene.add(first); const put = (name: string, at: Matrix4) => { const m = models.model(name); m.applyMatrix4(at); first.add(m); };
       for (let i = 0; i < 8; i++) put(`domewall${i % 2}`, domePart(i)); put("domecrown", new Matrix4()); honeyFloor().forEach((at, i) => put(`domefloor${(i * 7) % 3 ? 1 : 0}`, at));
+    } else if (c.hall) {
+      const { open = 0, away = -1 } = c.hall, group = first = new Group(), sorts = new Map<string, Matrix4[]>(); stage.push(first); scene.add(first);
+      const add1 = (name: string, at: Matrix4) => { const l = sorts.get(name); if (l) l.push(at); else sorts.set(name, [at]); };
+      for (const { name, at } of hallPlaces()) add1(name, at);
+      for (let i = 0; i < 12; i++) add1("hallpetal", hallPetal(i, open));
+      ([[-5.2, 1, -6.6], [0, 1.6, -8], [5.2, 1, -6.6]] as const).forEach((p, i) => { if (i !== away) add1("carrot", new Matrix4().makeTranslation(p[0], p[1], p[2])); });
+      add1("tapdrop", new Matrix4().makeTranslation(-6.6, 0.33, -0.17));
+      for (const [name, list] of sorts) for (const m of models.instanced(name, list.length)) { list.forEach((at, i) => m.setMatrixAt(i, at)); m.frustumCulled = false; group.add(m); }
+      const floor = createHallFloor(await new TextureLoader().loadAsync("/models/glasshall-floor.webp")); floor.material.uniforms.uOpen.value = open; group.add(floor);
     } else if (c.kids) {
       const kids = createKids(c.kids.map((k): KidPlace => ({ body: k.body, color: k.color, scarf: k.scarf, matrix: new Matrix4().makeRotationY(((k.turn ?? 0) * Math.PI) / 180).setPosition(k.x ?? 0, 0, k.z ?? 0) })));
       c.kids.forEach((k, n) => kids.act(n, k.act)); for (let t = 0; t < 1; t += 0.1) kids.update(0.1);
@@ -270,18 +295,30 @@ async function sheet(o: Sheet): Promise<string> {
     if (c.wake !== undefined) for (const m of [first, ...stage]) if (m.name === "ferry" || m.name === "deckship") { poseFerry(m, { wake: c.wake, t: o.time ?? 1, look: [0.5, 0] }); m.updateMatrix(); liftFerry(m.matrix, c.wake).decompose(m.position, m.quaternion, m.scale); }
     if (c.water !== undefined) { const f = new Mesh(new CircleGeometry(40, 60).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: "#7fc0dc" }))); f.position.y = c.water; stage.push(f); scene.add(f); }
     if (c.desert) { const d = desert(c.desert.road, c.desert.shadows ?? []); stage.push(d); scene.add(d); scene.background = noonSky; space.group.visible = false; }
+    if (c.hall) { scene.background = new Color("#1a4f9c"); space.group.visible = false; }
     if (c.ground) { const f = new Mesh(new CircleGeometry(30, 40).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: c.ground }))); stage.push(f); scene.add(f); }
     c.pose?.(first, models);
     const a = ((c.turn ?? 0) * Math.PI) / 180, b = ((c.tilt ?? 0) * Math.PI) / 180, span = c.span ?? 2.4, lens = c.lens ?? 30;
     const at = new Vector3(...(c.at ?? [0, 0, 0])), d = span / 2 / Math.tan((lens * Math.PI) / 360);
     camera.fov = lens; camera.aspect = w / h; camera.updateProjectionMatrix();
-    camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(d).add(at); camera.up.set(0, 1, 0); camera.lookAt(at);
+    camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(d).add(at); camera.up.set(0, 1, 0); if (c.tree && c.at) camera.up.copy(at).normalize(); if (c.from) camera.position.set(...c.from); camera.lookAt(at);
     if (c.play) {
       const u = dirOf(c.play.lon, c.play.lat), w = (c.play.way * Math.PI) / 180, north = new Vector3(0, 1, 0).addScaledVector(u, -u.y).normalize(), east = new Vector3().crossVectors(north, u);
       const v = north.multiplyScalar(Math.cos(w)).addScaledVector(east, Math.sin(w)), side = new Vector3().crossVectors(v, u), p = u.clone().multiplyScalar(GLOBE_R + (c.play.hover ?? 4.5)), V = GLOBE_VIEW;
       const r = add("rocket5"); models.foldLegs(r, 1); r.position.copy(p); r.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(side, v, u.clone())); r.scale.setScalar(1);
       camera.fov = V.fov; camera.up.copy(u); camera.updateProjectionMatrix(); camera.position.copy(p).addScaledVector(v, -V.back).addScaledVector(u, V.high).addScaledVector(side, V.side * 0.5);
       camera.lookAt(p.clone().addScaledVector(v, V.ahead).addScaledVector(u, -V.drop).addScaledVector(side, V.side));
+    }
+    if (c.chase) {
+      const V = GLOBE_VIEW, a = -c.chase[0] / GLOBE_R, u = new Vector3(0, Math.cos(a), Math.sin(a)), v = new Vector3(0, -Math.sin(a), Math.cos(a)), side = new Vector3().crossVectors(v, u), p = u.clone().multiplyScalar(GLOBE_R + 4.5).add(new Vector3(0, -GLOBE_R, 0)).addScaledVector(side, c.chase[1]), rr = add("rocket5");
+      models.foldLegs(rr, 1); rr.position.copy(p); rr.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(side, v, u.clone())); camera.fov = V.fov; camera.up.copy(u); camera.updateProjectionMatrix();
+      camera.position.copy(p).addScaledVector(v, -V.back).addScaledVector(u, V.high).addScaledVector(side, V.side * 0.5); camera.lookAt(p.clone().addScaledVector(v, V.ahead).addScaledVector(u, -V.drop).addScaledVector(side, V.side));
+    }
+    let fx: ReturnType<typeof createFx> | null = null;
+    if (c.fires) {
+      fx = createFx({ scene, camera, tier }); const list = c.fires.map(([x, y, z, size], id) => ({ id: id + 1, pos: [x, y, z] as [number, number, number], normal: (c.tree ? new Vector3(x, y, z).normalize().toArray() : [0, 1, 0]) as [number, number, number], size, wet: 0, miss: 0 })); camera.updateMatrixWorld();
+      if (c.tree?.smoke !== undefined) { const m = ballPlace(c.tree.smoke), at = new Vector3(0, 1.9, 0).applyMatrix4(m); fx.smoke({ pos: at.toArray(), normal: at.clone().normalize().toArray(), open: 0, smoke: 0.75 } as unknown as Parameters<typeof fx.smoke>[0], -1); }
+      for (let k = 0; k < 120; k++) { fx.fires(list, undefined, () => 0.9); fx.update(1 / 60); }
     }
     if (c.last) {
       const w0 = styleOf(RED).win, h0 = villageOf(RED), u = h0.up.clone(), v = h0.way.clone(), a = w0.turn - 0.12, [x, y, cw, ch] = c.last;
@@ -295,6 +332,7 @@ async function sheet(o: Sheet): Promise<string> {
     g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     notes.push(`${c.name}: ${picture.renderer.info.render.calls} calls, ${picture.renderer.info.render.triangles} triangles`);
     for (const s of stage) scene.remove(s);
+    if (fx) { scene.remove(fx.group); fx.dispose(); }
     done();
   }
   label.textContent = notes.join("\n");

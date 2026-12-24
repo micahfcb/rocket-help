@@ -13,6 +13,7 @@ import { defOf } from "../places/index.ts";
 import { lampOf } from "./beam.ts";
 import { pilePos } from "./wind.ts";
 import { holesOf } from "./dig.ts";
+import { lightOf } from "./track.ts";
 
 export type Target = { kind: GoalKind; pos: V3; id?: number };
 
@@ -23,15 +24,20 @@ export function targetsOf(s: LevelState): Target[] {
   for (const f of s.fires) if (f.size > 0) out.push({ kind: "fire", pos: f.pos, id: f.id });
   // A carrot whose fire is out is only a carrot.
   if (s.holes && (s.phase === "planet" || s.phase === "inside")) holesOf({ s, def }).forEach((pos, i) => { if (!s.holes![i].open && s.fires.some((f) => f.size > 0 && (s.phase === "inside" || f.source === def.holes![i].fire))) out.push({ kind: "hole", pos, id: i }); });
+  // A mirror whose fire is out is only a mirror.
+  if (s.mirrors && (s.phase === "planet" || s.phase === "inside")) s.mirrors.forEach((m, i) => { if (m.rest === 0 && m.on > 0.2) out.push({ kind: "mirror", pos: m.pos, id: i }); });
   if (s.phase === "planet") {
     if (def.sea) out.push({ kind: "light", pos: lampOf(def) });
+    if (def.track) def.track.lights.forEach((_, i) => out.push({ kind: "signal", pos: lightOf(def, i), id: i }));
     if (s.search && s.fires.every((f) => f.size === 0)) s.search.windows.forEach((x, i) => { if (x.open === 0 && !s.housesLost.includes(i)) out.push({ kind: "house", pos: windowOf(def, i).pos, id: i }); });
     else if (s.lids && s.lids.all[s.lids.hot].soft < 1) s.lids.all.forEach((x, i) => { if (x.soft < 1) out.push({ kind: "lid", pos: lidOf(def, i).pos, id: i }); });
-    else if (s.opening) out.push({ kind: s.wind && s.fires.some((f) => f.size > 0) ? "mill" : def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
+    else if (s.opening && !s.tanker) out.push({ kind: s.wind && s.fires.some((f) => f.size > 0) ? "mill" : def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
     if (s.piles && s.fires.some((f) => f.size > 0)) s.piles.forEach((p, i) => { if (!p.burnt && p.wet < 1) out.push({ kind: "pile", pos: pilePos(def, i), id: i }); });
     for (const l of def.lakes) if (!l.frozen) out.push({ kind: "lake", pos: surfacePoint(def, l.dir) });
     for (const t of s.things) if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     def.geysers?.forEach((g, i) => out.push({ kind: "geyser", pos: surfacePoint(def, g.dir), id: i }));
+  } else if (s.phase === "presents" && s.friends) {
+    def.friends!.slice(0, s.friends.shown).forEach((dir, i) => out.push({ kind: "friend", pos: surfacePoint(def, dir), id: i }));
   } else if (s.phase === "presents") {
     for (const t of s.things) if (t.kind === "present") out.push({ kind: "present", pos: t.pos, id: t.id });
     def.kids.forEach((k, i) => { if (!s.kidsGiven?.includes(i)) out.push({ kind: "kid", pos: surfacePoint(def, k.dir), id: i }); });
@@ -43,6 +49,8 @@ export function targetsOf(s: LevelState): Target[] {
       if (t.kind === "land" && t.skin === LAND_BIG) { if (s.phase === "boss") out.push({ kind: "rock", pos: t.pos, id: t.id }); }
       else if (t.kind === "icechunk" || t.kind === "waxlump") out.push({ kind: "melt", pos: t.pos, id: t.id });
       else if (t.kind === "buoy") { if (!t.lit) out.push({ kind: "light", pos: t.pos, id: t.id }); }
+      else if (t.kind === "mirrorball") { if (!t.lit) out.push({ kind: "mirror", pos: t.pos, id: t.id }); }
+      else if (t.kind === "signal") { if (!t.lit) out.push({ kind: "signal", pos: t.pos, id: t.id }); }
       else if (t.kind === "sprout") { if (!t.lit) out.push({ kind: "thing", pos: t.pos, id: t.id }); }
       else if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     }

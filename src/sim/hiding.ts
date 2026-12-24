@@ -5,6 +5,7 @@ import { TOWER_R } from "./beam.ts";
 import { MILL_R, millTop } from "./wind.ts";
 import { ferrySpot, onIce, surfacePoint } from "./ground.ts";
 import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
+import { gateOpen, hides } from "./drive.ts";
 import { hurryBreath, knowsBreath } from "./breath.ts";
 import { flat } from "./ground.ts";
 import type { Spot } from "./spray.ts";
@@ -63,6 +64,12 @@ export const mill: HideRules = {
   ...cave,
   place(w) { const pos = millTop(w.rules.def); return { pos, normal: norm(pos) }; },
   hill: (w) => ({ dir: w.rules.def.wind!.mill.dir, r: MILL_R }),
+};
+
+/** Race track: the last fire is on the tanker in the pit garage. Its gate opens for whoever comes, and the tanker rolls out. The rocket never flies in. See drive.ts. */
+export const pit: HideRules = {
+  step: (w) => gateOpen(w),
+  smoke: (w) => (hides(w.s) ? 1 : w.s.tanker ? 0 : 0.35),
 };
 
 /** So near to the middle of the greenhouse, a finger means the greenhouse. The rocket flies around it to the gate, and waits so near to the gate for the doors. */

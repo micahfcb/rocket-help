@@ -56,7 +56,7 @@ export class Director {
     const m = this.player.mood;
     m.heat = s.phase === "planet" ? Math.max(s.heat, clamp01((fullness(s) - 0.45) * 1.4)) : 0;
     m.fires = 0; for (const f of s.fires) if (f.size > 0) m.fires++;
-    m.climb = s.climb; m.party = s.party;
+    m.climb = s.climb; m.party = s.party; m.friends = s.friends?.shown ?? 0;
     m.stage = s.phase === "bossIntro" ? -1 : s.boss?.stage ?? 0;
     m.rest = s.phase === "gift" || s.phase === "won" || s.phase === "lost";
     const flame = s.jet.on && s.jet.kind === "fire";
@@ -163,7 +163,10 @@ export class Director {
         break;
       }
       case "bump": if (!told) this.say("bump", "action", { pan: this.pan(s, e.pos) }); break;
-      case "hurt": this.voices.play("hurt", { group: "danger" }); for (const g of ["music", "world", "boss", "action"] as const) mix.duck(g, g === "music" ? 14 : 8, 0.5); this.beds.hurt(); break;
+      case "hurt": { // A camera flash is a joke that costs a heart. So the click comes first, and the "ouch" is smaller.
+        const flash = e.by === "flash"; this.voices.play("hurt", { group: "danger", ...(flash && { at: this.ctx.currentTime + 0.2, gain: 0.55, rate: 1.2 }) });
+        for (const g of ["music", "world", "boss", "action"] as const) mix.duck(g, g === "music" ? 14 : 8, 0.5); this.beds.hurt(); break;
+      }
       case "goal": this.target(e.kind !== "spot"); break; // plain ground answers too, but softer
       case "heal": for (const [i, n] of [0, 4, 7].entries()) this.voices.play("bell.74", { group: "reward", note: p.step(n) + 12, gain: 1.1, at: this.ctx.currentTime + i * 0.12 }); this.say("getStar", "reward", { gain: 1.2 }); break;
       case "wash": this.say("wash", "action"); break;

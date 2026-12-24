@@ -181,8 +181,14 @@ test("a thing at the closed hat, or flame on its fire, is a funny reaction and c
 });
 test("every present can be reached: none floats over the greenhouse, nor over the hill, the tower or the mill of another planet", () => {
   let near = 0;
-  for (const place of ["farm", "honey", "sea", "autumn"] as const) for (let seed = 1; seed <= 40; seed++) {
+  for (const place of ["farm", "honey", "sea", "autumn", "tree"] as const) for (let seed = 1; seed <= 40; seed++) {
     const g = at("presents", { place }, seed), hill = g.w.rules.hiding.hill!(g.w); for (const t of g.s.things) if (t.kind === "present") { const far = angle(norm(t.pos), hill.dir) * GLOBE_R; assert.ok(far > hill.r + 0.7, `${place}, seed ${seed}: ${far.toFixed(1)}`); if (far < hill.r + 0.9) near++; }
   }
   assert.ok(near > 0, "some had to move");
+});
+test("greenhouse: a tap on the barrel fills the tank and ends there, and from the barrel held water still finds the hole with the carrot that wiggles", () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const g = hall(seed), pool = def.inside.pools[0]; g.s.tank = 0.1; g.run(STEP, press({ tap: pool })); g.run(3, IDLE, () => g.s.tank > 0.98 && !g.s.goal); assert.ok(g.s.tank > 0.98); assert.equal(g.s.goal, null, "the rocket is there");
+    const ev = g.run(20, () => { g.s.tank = 1; return WATER; }, () => g.s.phase === "exit"); assert.ok(count(ev, "drown") > 0 || g.s.phase === "exit", `seed ${seed}`);
+  }
 });

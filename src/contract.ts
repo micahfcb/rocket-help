@@ -162,6 +162,8 @@ export type ThingKind = Found
   | "parasol" // sea planet, climb: a small shy umbrella. `alert` 0 shut, 1 open. It does nothing
   | "puffball" // autumn planet, climb: a small round mushroom with a nose. `alert` 0 to 1 it breathes in, then it sneezes a few leaves: event "puff". It does nothing else
   | "sprout" // vegetable planet, climb: a ball of earth with a carrot. `alert` 0 to 1: the carrot wiggles, and at 1 it pops out (event "pop"). After that `lit` is 1: the carrot is gone. The two others of the three stay shut
+  | "signal" // race track, climb: a floating traffic light beside a row of race cars (`skin` 1) that crosses the way. `lit` 0 to 1: it is red, and the cars brake
+  | "mirrorball" // pink tree, climb: two or three balls of silver glass fly ahead side by side. All show a flame, and one is real: there `alert` goes to 1, it smokes and trembles. `lit` 1: it is open, or dark. Event "ball"
   | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
 
 /** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
@@ -303,6 +305,17 @@ export type LevelState = {
   digs?: { id: number; from: Dir; by: Dir; to: number; p: number }[];
   /** Vegetable planet, inside: the compost heap. `at`: the hole where the fire looks out, or to which it runs. `left` 0 to 3: how many thirds of it are left. `roof` 0 to 1: the glass roof opens like a flower, at the start of the phase "exit". */
   heap?: { at: number; left: number; roof: number };
+  /**
+   * Race track: the cars, one entry for each fire with the way "drive". `id`: its fire, which sits on its back. `m`: metres on the road (`roadAt` in src/sim/track.ts). `speed`: metres per second, `brake` 0 to 1: 1 stands still.
+   * The entry stays when the fire is out: the car drives on.
+   */
+  cars?: { id: number; m: number; speed: number; brake: number }[];
+  /** Race track: the traffic lights, one entry for each of PlaceDef.track.lights. `red` 0: green, else the ring of time that is left, 1 to 0. `ask`: this light is the next one to tap. Point at it while `tip` is "signal". */
+  signals?: { red: number; ask: boolean }[];
+  /** Race track: the tanker with the hidden fire, after it has rolled out of the pit garage. `slow` 0 to 1: the first red has made it slow, and the next one stops it. The rest as in `cars`. */
+  tanker?: { id: number; m: number; speed: number; brake: number; slow: number } | null;
+  /** Race track, phase "exit", in the space of the globe: 0 to 1, how far the rocket is in the looping (`loopAt` in src/sim/track.ts). */
+  looping?: number;
   /** Places where the player melted thick ice: `size` 0 to 1. They freeze again by themselves. At most 4. */
   puddles?: { pos: V3; size: number }[];
   /** 0 to 1 for each of PlaceDef.geysers: how high it stands now. Over 0.5 it fills the tank of a rocket that flies through. */
@@ -329,7 +342,18 @@ export type LevelState = {
    * (darker, bulging, faster drips, no bees). It grows with time and with every wrong guess. `at`: the lid before which the rocket stands, or null. For each lid: `open` 0 to 1 (0.6 s), `soft` 0 to 1: flame makes it soft,
    * and at 1 it opens. `steam` 0 to 1: water on the hot lid steams. `wet` 0 to 1: water has run over it. A cold lid with 1 stays shiny: it is not this one. `who` sleeps behind it: 0 to 2, three different bees.
    */
-  lids?: { hot: number; at: number | null; tell: number; all: { open: number; soft: number; steam: number; wet: number; who: number }[] };
+  lids?: { hot: number; at: number | null; tell: number; /** Pink tree, where the lids are mirror balls: how many signs the real one shows. 0 while something burns outside, 1 dark smoke from its cap, 2 its picture trembles too, 3 the snow under it melts too. */ signs?: number; all: { open: number; soft: number; steam: number; wet: number; who: number }[] };
+  /**
+   * Pink tree: the balls of silver glass, outside one entry for each of PlaceDef.mirrors, inside two. `pos`: the middle of the ball, inside the foot of the picture in the wall. `on` 0 to 1: how strong its false flame is, 0 when the real fire is out.
+   * `wash` 0 to 1: water runs down it, and at 1 the glass is empty. `rest`: seconds until the picture is back.
+   */
+  mirrors?: { pos: V3; wash: number; rest: number; on: number }[];
+  /** Pink tree, inside the mirror ball: `turn` 0 to 1 while the three flames change places, else 0. `open` 0 to 1: it opens like a flower, in the phase "exit". */
+  hall?: { turn: number; open: number };
+  /** Pink tree: the star on its top shines. From the high five on. */
+  star?: boolean;
+  /** Pink tree, the last party: `shown` 0 to 11: how many friends stand there. `joke`: the one that was tapped last, or -1. `ready`: the button to the map is there. The press on it is `input.launch`. */
+  friends?: { shown: number; joke: number; ready: boolean };
   /** The frozen waterfall of PlaceDef.inside.falls: 0 frozen, 1 melted. Then its flood is a pool. */
   falls?: number;
   /**
@@ -395,6 +419,12 @@ export type LevelState = {
     | "sprout" // on the climb: fly under the carrot that wiggles
     | "under" // pot: water on the fire under its belly
     | "soup" // pot: throw anything into the open pot, or water. Its tip "aside": to a place between the rings
+    | "signal" // race track: tap the traffic light with `signals[i].ask`, or water on it. On the climb: the floating one
+    | "off" // traffic light: hands off, nothing may move while the big hand is up
+    | "go" // traffic light: anything into its low star lamp, or water. While it is dazed, from everywhere
+    | "ball" // traffic light: a glass ball into its red lamp now
+    | "mirror" // pink tree: this flame is only a picture in a mirror, and the one with smoke and light is real. Outside, inside, and on the climb
+    | "palm" // glove: throw anything into its open palm, or water. Its tip "aside": away from the place on the snow, "jam": land between the scissors
     | "tooth" // jammed teeth: throw anything at the grey tooth, or water
     | null;
 };
@@ -404,7 +434,10 @@ export type Hint = "steer" | "launch" | "water" | "root" | "refill" | "smoke" | 
 export type GoalKind = "fire" | "cave" | "lake" | "kid" | "present" | "thing" | "rock" | "spot"
   | "house" // orange planet: the rocket flies before the window of this house (`id` is its index) and looks in
   | "lid" // honey planet: the rocket flies before this lid (`id` is its number)
+  | "signal" // race track: a traffic light (`id` is its number). Only in the event "goal": the rocket keeps its way, and the light is red at once
   | "light" // sea planet: the lighthouse, or a buoy on the climb. Only in the event "goal": the rocket stays where it is, and the lamp answers at once
+  | "mirror" // pink tree: a mirror (`id` is its number). The rocket stops at spraying distance, and held water washes the picture away. On the climb only in the event "goal": the ball opens at once
+  | "friend" // pink tree, the party: only in the event "goal", with the event "friend"
   | "pile" // autumn planet: a pile of leaves (`id` is its number). The rocket stops at spraying distance, and held water goes to the pile
   | "hole" // vegetable planet: a giant carrot in its hole (`id` is its number). The rocket stops at spraying distance, and held water goes into the hole
   | "mill" // autumn planet, while something burns: the rocket flies to the windmill, and it shows where the wind blows next
@@ -467,6 +500,21 @@ export type Ev =
   | { e: "dive"; id: number; pos: V3 } | { e: "wiggle"; hole: number; pos: V3 } | { e: "pop"; hole: number; pos: V3 } | { e: "drown"; hole: number; pos: V3 } | { e: "surface"; id: number; pos: V3 } | { e: "harvest"; pos: V3 }
   /** The pot: a dumpling lands. It sits down on its fire, because somebody holds water. Its fire is out, and it is cold. */
   | { e: "land3"; pos: V3 } | { e: "cover"; pos: V3 } | { e: "cold"; pos: V3 }
+  /**
+   * Race track: a light turns red, or green again (on the climb `signal` is -1). A car or the tanker stops at a red light. It races off. A burning car went through a green light. The first red has made the tanker slow.
+   * Nothing happened for 6 s: the nearest driver honks and waves.
+   * The gate of the pit garage opens. The tanker is on the road. Its lid pops: a fountain of lemonade. The rocket goes into the looping.
+   */
+  | { e: "signalRed"; signal: number; pos: V3 } | { e: "signalGreen"; signal: number; pos: V3 } | { e: "brake"; id: number; pos: V3 } | { e: "drive"; id: number; pos: V3 } | { e: "honk"; id: number; /** Its fire is out: confetti. */ safe: boolean; pos: V3 } | { e: "through"; id: number; signal: number; pos: V3 }
+  | { e: "slowed"; pos: V3 } | { e: "gate"; pos: V3 } | { e: "tanker"; pos: V3 } | { e: "lemon"; pos: V3 } | { e: "looping"; pos: V3 }
+  /** The traffic light: somebody moved in red, and it flashes. A glass ball sits in its red lamp. */
+  | { e: "caught"; pos: V3 } | { e: "mirror"; pos: V3 }
+  /** Pink tree: water has washed the picture out of a mirror. It is back. A thing hit the glass, and it rings. */
+  | { e: "mirrorWet"; mirror: number; pos: V3 } | { e: "mirrorBack"; mirror: number; pos: V3 } | { e: "mirrorRing"; mirror: number; pos: V3 }
+  /** The five balls at the top light up. A new sign at the real one: `n` 1 to 3, as `LevelState.lids.signs`. Inside: the ball begins to turn. It opens like a flower. On the climb: a ball opens, the real one or a wrong one. */
+  | { e: "balls"; pos: V3 } | { e: "sign"; n: number; pos: V3 } | { e: "turn"; pos: V3 } | { e: "flower"; pos: V3 } | { e: "ball"; right: boolean; pos: V3 }
+  /** The glove: land is between its fingers. The high five. The star on the top of the tree goes on. The party: a friend was tapped, call `f.tap(friend)`. */
+  | { e: "stuck"; pos: V3 } | { e: "slap"; pos: V3 } | { e: "starOn"; pos: V3 } | { e: "friend"; friend: number; pos: V3 }
   /** A piece of land jams the snapping shell on the climb, or the teeth in the fight. */
   | { e: "jam"; pos: V3 }
   | { e: "give"; pos: V3; left: number }
@@ -511,6 +559,8 @@ export type FireWay =
   | { kind: "roofs"; houses: number[]; wait: number }
   /** At half size it dives into the earth and runs to one of its three holes (`PlaceDef.holes`), `times` times. The first time of a fire that dives once it runs straight, and else it turns on the way. Water in that hole ends it at once. */
   | { kind: "dive"; times: number }
+  /** It sits on a race car that drives around on the road of `PlaceDef.track`, `speed` metres per second, and starts at `from` metres. A red light stops it, water does not. */
+  | { kind: "drive"; from: number; speed: number }
   /** It burns on a boat that drives to `to` and back, `time` seconds each way, also when the fire is out. Water on it holds the boat. */
   | { kind: "boat"; to: Dir; time: number };
 
@@ -545,6 +595,15 @@ export type PlaceDef = {
   piles?: { dir: Dir; fire: number; way: number }[];
   /** Vegetable planet: the holes with the giant carrots, three for each entry `fire` of `fires`. */
   holes?: { dir: Dir; fire: number }[];
+  /**
+   * Race track: a closed road around the planet with three bends to the north and three to the south. `swing`: how far they go, in degrees. `round`: how round they are. `turn`: degrees to the east. `width`: metres.
+   * `lights`, `bridge`, `loop`: where they stand, in metres on the road. `high`: metres from the road to the middle of a light. The one owner of its shape is `roadAt` in src/sim/track.ts.
+   */
+  track?: { swing: number; round: number; turn: number; width: number; high: number; lights: number[]; bridge: number; loop: number };
+  /** Pink tree: balls of silver glass on the snow. Each shows the fire with the number `fire` in `fires`, as long as it burns. */
+  mirrors?: { dir: Dir; fire: number }[];
+  /** Pink tree: where the eleven friends stand at the last party, in the order of the planets. They look at `party.dir`. */
+  friends?: Dir[];
   /** Geysers, for refilling. */
   geysers?: { dir: Dir }[];
   houses: { dir: Dir; turn: number; skin: number }[];
@@ -555,14 +614,14 @@ export type PlaceDef = {
   kids: { dir: Dir }[];
   trees: { dir: Dir; scale: number }[];
   fires: { dir: Dir; size: number; way?: FireWay }[];
-  /** Kind "window": a window of one of the `houses`. The seed picks it. Kind "lid": one of the lids of `comb`. Until it opens, `state.opening.pos` is the top of the hill. Kind "mouth": `high` metres over the ground, open when the animal breathes in, and `gate` is where the rocket waits before it. */
+  /** Kind "window": a window of one of the `houses`. The seed picks it. Kind "lid": one of the lids of `comb`, and kind "balls": one of the mirror balls of `comb`. Until it opens, `state.opening.pos` is the top of the hill. Kind "mouth": `high` metres over the ground, open when the animal breathes in, and `gate` is where the rocket waits before it. */
   opening: { dir: Dir; kind: string; high?: number; gate?: Dir; houses?: number[] };
   /** The animal that sleeps around the planet, the same numbers as in src/scene/cast/sleeper.ts. The rocket flies over its back. */
   sleeper?: { middle: Dir; ring: number; nose: number };
   /** Kind "ice": the places where the ice is thin. The seed picks one, and `state.opening.pos` is there. */
   thin?: Dir[];
   /** The hidden fire, in the space of "inside". */
-  inside: { /** The way in goes up through a stairwell of this many metres, and the cave is the attic above it. See `shaftOf` in src/sim/cave.ts. */ shaft?: number; length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[]; /** A frozen waterfall. `pos` is its foot, where flame melts it. */ falls?: { pos: V3 }; /** Drops of honey fall from this height over the floor, one after so many seconds. */ rain?: { high: number; every: number }; /** Sea planet: the deck of the ferry instead of a tunnel and a cave. An ellipse with the half sizes `half` (x, z) around the middle of the cave. Outside of it is water, and there the tank fills. The fires come out of `hole`, one wave after the other, and run to their places. */ deck?: { half: [number, number]; hole: V3; waves: { pos: V3; size: number }[][] }; /** Autumn planet: the round gallery high on the windmill, `caveR` wide around the middle of the cave. The fire burns on the cap. `hub`: the axle, metres over the floor, `front`: the sails before the middle, `long`: the length of a sail. */ mill?: { hub: number; front: number; long: number }; /** Vegetable planet: a big hall of glass instead of a tunnel, `caveR` wide around the middle of the cave. At its end lies a compost heap, and the fire looks out of one of its three `holes`. */ heap?: { holes: V3[] } };
+  inside: { /** The way in goes up through a stairwell of this many metres, and the cave is the attic above it. See `shaftOf` in src/sim/cave.ts. */ shaft?: number; length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[]; /** A frozen waterfall. `pos` is its foot, where flame melts it. */ falls?: { pos: V3 }; /** Drops of honey fall from this height over the floor, one after so many seconds. */ rain?: { high: number; every: number }; /** Sea planet: the deck of the ferry instead of a tunnel and a cave. An ellipse with the half sizes `half` (x, z) around the middle of the cave. Outside of it is water, and there the tank fills. The fires come out of `hole`, one wave after the other, and run to their places. */ deck?: { half: [number, number]; hole: V3; waves: { pos: V3; size: number }[][] }; /** Autumn planet: the round gallery high on the windmill, `caveR` wide around the middle of the cave. The fire burns on the cap. `hub`: the axle, metres over the floor, `front`: the sails before the middle, `long`: the length of a sail. */ mill?: { hub: number; front: number; long: number }; /** Vegetable planet: a big hall of glass instead of a tunnel, `caveR` wide around the middle of the cave. At its end lies a compost heap, and the fire looks out of one of its three `holes`. */ heap?: { holes: V3[] }; /** Pink tree: a round room of silver tiles instead of a tunnel, `caveR` wide. The three places along its wall where flames can be: one real, two pictures. */ hall?: { places: V3[] } };
   /** Where the rocket arrives, and its first heading. */
   arrive: { dir: Dir; heading: Dir };
   /** Where the rocket hovers during the party, the gift and the win: over the village. `heading`: up on the screen. Without it: `arrive`. */

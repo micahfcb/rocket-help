@@ -2,7 +2,7 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { GLOBE_R, type Dir, type PlaceDef } from "../../contract.ts";
 import { has } from "../kit.ts";
-import { digWays, fieldAt, openGround, ROW } from "./farm-fields.ts";
+import { digWays, fieldAt, openGround, ROW, wayIn } from "./farm-fields.ts";
 import { metres, step, toPath } from "./layout.ts";
 import type { Caster } from "./paint.ts";
 import type { SeaPiece } from "./sea-props.ts";
@@ -34,6 +34,11 @@ export function farmLand(place: PlaceDef): { pieces: SeaPiece[]; casters: Caster
   const cast = (dir: Dir, kind: number, wide: number, high: number, dark: number, turn = 0) => casters.push({ dir, kind, wide, high, dark, turn });
   const add = (name: string, dir: Dir, toward: Dir, size = 1, sink = 0.03) => pieces.push({ name, at: new Matrix4().compose(drawnPoint(place, dir, -sink), facing(dir, toward), new Vector3(size, size, size)) });
   pieces.push({ name: "greenhouse", at: glassAt(place) }); cast(glass, 2, 3.4, 4.6, 0.85); for (const a of [-1, 1]) { const side = new Vector3(1, 0, 0).applyQuaternion(facing(glass, villageOf(place))), d = new Vector3(...glass).addScaledVector(side, (a * 4.0) / GLOBE_R).normalize().toArray() as Dir; cast(d, 2, 1.7, 2.4, 0.8); }
+  // Raised beds on both sides of the way to the doors.
+  if (has("bed")) { const way = wayIn(place), side = new Vector3().crossVectors(new Vector3(...glass), way); for (const far of [5.4, 7.9]) for (const a of [-1, 1]) {
+    const d = new Vector3(...glass).addScaledVector(way, far / GLOBE_R).addScaledVector(side, (a * 3.15) / GLOBE_R).normalize().toArray() as Dir; if (place.houses.some((h) => metres(h.dir, d) < 3.4) || place.kids.some((k) => metres(k.dir, d) < 1.7) || place.trees.some((t) => metres(t.dir, d) < 1.6) || (place.holes ?? []).some((h) => metres(h.dir, d) < 4)) continue;
+    add("bed", d, glass.map((x, i) => x + way.toArray()[i]) as Dir, 0.92, 0.06); cast(d, 3, 1.9, 0.8, 0.7);
+  } }
   // A cabbage as large as a hill on each of the five hills.
   place.bumps.slice(1).forEach((b, i) => { add("cabbage0", b.dir, villageOf(place), 1.05 + 0.13 * (i % 3), 0.15); cast(b.dir, 3, 2.9, 1.6, 0.8); });
   for (const s of stands) cast(s.dir, s.kind ? 3 : 4, s.kind ? 0.75 : 0.42, s.kind ? 2.4 : 2.6, 0.55);
@@ -47,7 +52,7 @@ export function farmLand(place: PlaceDef): { pieces: SeaPiece[]; casters: Caster
     for (const k of [-1.18, -0.59, 0, 0.59, 1.18]) { const d = step(h.dir, 3.4, from + k); if (spare(d)) add("gardenfence", d, h.dir, 1.0, 0.06); }
   });
   // One scarecrow in the beds beside the first fire, and one on the far side.
-  for (const from of [place.fires[0].dir, place.fires[1].dir, place.fires[2].dir]) for (let k = 0; k < 40; k++) { const d = step(from, 6.5 + (k % 5), k * 0.9); if (!openGround(place, d) || !spare(d) || (place.holes ?? []).some((h) => metres(h.dir, d) < 5.2)) continue; add("scarecrow", d, villageOf(place), 1.15); cast(d, 4, 0.5, 2.2, 0.6); break; }
+  for (const from of [place.fires[0].dir, place.fires[1].dir, place.fires[2].dir]) for (let k = 0; k < 40; k++) { const d = step(from, 6.5 + (k % 5), k * 0.9); if (!openGround(place, d) || !spare(d) || (place.holes ?? []).some((h) => metres(h.dir, d) < 5.2) || metres(place.opening.gate ?? glass, d) < 7) continue; add("scarecrow", d, villageOf(place), 1.15); cast(d, 4, 0.5, 2.2, 0.6); break; }
   return { pieces, casters, stands, middles: [new Vector3(...glass), new Vector3(...villageOf(place)), ...place.fires.map((f) => new Vector3(...f.dir)), ...place.bumps.slice(1).map((b) => new Vector3(...b.dir))] };
 }
 

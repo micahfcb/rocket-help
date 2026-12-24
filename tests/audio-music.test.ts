@@ -23,6 +23,14 @@ import { clock } from "../src/audio/bosses/clock.ts";
 import { honey } from "../src/audio/places/honey.ts";
 import { teeth } from "../src/audio/bosses/teeth.ts";
 import { green } from "../src/audio/places/green.ts";
+import { tree as treeBank } from "../src/audio/banks/tree.ts";
+import { glove as gloveBank } from "../src/audio/banks/glove.ts";
+import { glove } from "../src/audio/bosses/glove.ts";
+import { tree } from "../src/audio/places/tree.ts";
+import { light as lightBank } from "../src/audio/banks/light.ts";
+import { race as raceBank } from "../src/audio/banks/race.ts";
+import { light } from "../src/audio/bosses/light.ts";
+import { race } from "../src/audio/places/race.ts";
 import { farm as farmBank } from "../src/audio/banks/farm.ts";
 import { pot as potBank } from "../src/audio/banks/pot.ts";
 import { pot } from "../src/audio/bosses/pot.ts";
@@ -45,8 +53,8 @@ import type { Play, Voices } from "../src/audio/voices.ts";
 import { pink } from "../src/audio/places/pink.ts";
 
 const SCORES: Score[] = [title, climb, win, loss, celebration, pink.planet, pink.inside, egg.music, ice.planet, ice.inside, ice.party!, letters.music, red.planet, red.inside, red.party!, unicorn.music,
-  green.planet, green.inside, green.party!, hose.music, orange.planet, orange.inside, orange.party!, teeth.music, honey.planet, honey.inside, honey.party!, clock.music, sea.planet, sea.inside, sea.party!, umbrella.music, autumn.planet, autumn.inside, autumn.party!, boot.music, farm.planet, farm.inside, farm.party!, pot.music];
-const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds, ...iceBank.sounds, ...lettersBank.sounds, ...redBank.sounds, ...unicornBank.sounds, ...greenBank.sounds, ...hoseBank.sounds, ...orangeBank.sounds, ...teethBank.sounds, ...honeyBank.sounds, ...clockBank.sounds, ...seaBank.sounds, ...umbrellaBank.sounds, ...autumnBank.sounds, ...bootBank.sounds, ...farmBank.sounds, ...potBank.sounds };
+  green.planet, green.inside, green.party!, hose.music, orange.planet, orange.inside, orange.party!, teeth.music, honey.planet, honey.inside, honey.party!, clock.music, sea.planet, sea.inside, sea.party!, umbrella.music, autumn.planet, autumn.inside, autumn.party!, boot.music, farm.planet, farm.inside, farm.party!, pot.music, race.planet, race.inside, race.party!, light.music, tree.planet, tree.inside, tree.party!, glove.music];
+const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds, ...iceBank.sounds, ...lettersBank.sounds, ...redBank.sounds, ...unicornBank.sounds, ...greenBank.sounds, ...hoseBank.sounds, ...orangeBank.sounds, ...teethBank.sounds, ...honeyBank.sounds, ...clockBank.sounds, ...seaBank.sounds, ...umbrellaBank.sounds, ...autumnBank.sounds, ...bootBank.sounds, ...farmBank.sounds, ...potBank.sounds, ...raceBank.sounds, ...lightBank.sounds, ...treeBank.sounds, ...gloveBank.sounds };
 type Hit = Play & { name: string };
 
 function stage() {

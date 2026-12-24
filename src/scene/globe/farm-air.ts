@@ -15,17 +15,23 @@ vec3 noonSky(float high, float party) {
 /** Direction, width and height in metres of each cloud, on a ball far outside. */
 const CLOUDS = 11, FAR = GLOBE_R * 4.4;
 
-export function createNoonAir(): Group & { release(): void } {
+/** `flat`: no ball below, but a wide field at this height. The clouds stand low over its edge. */
+export function createNoonAir(flat?: number): Group & { release(): void } {
   const group = new Group() as Group & { release(): void }; group.name = "noon air";
-  const sky = new Mesh(new SphereGeometry(GLOBE_R * 5, 24, 16), new ShaderMaterial({
-    uniforms: look, side: BackSide, transparent: true, depthWrite: false, dithering: true,
+  const field = flat === undefined ? {} : { FIELD: 1 } as Record<string, number>, sky = new Mesh(new SphereGeometry(GLOBE_R * 5, 24, 16), new ShaderMaterial({
+    uniforms: look, side: BackSide, transparent: true, depthWrite: false, dithering: true, defines: field,
     vertexShader: "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
       #include <dithering_pars_fragment>
       ${SHADE} ${NOON} varying vec3 vW;
       void main() {
-        vec3 rd = normalize(vW - cameraPosition), up = normalize(cameraPosition), side = normalize(cameraPosition - rd * dot(cameraPosition, rd)); float edge = asin(min(${GLOBE_R}. / length(cameraPosition), 1.)), high = acos(clamp(dot(rd, -up), -1., 1.)) - edge, party = partyAt(side * ${GLOBE_R}.);
+        vec3 rd = normalize(vW - cameraPosition);
+        #ifdef FIELD
+          float high = asin(clamp(rd.y, -1., 1.)) * 2.6 + .02, party = 0.;
+        #else
+          vec3 up = normalize(cameraPosition), side = normalize(cameraPosition - rd * dot(cameraPosition, rd)); float edge = asin(min(${GLOBE_R}. / length(cameraPosition), 1.)), high = acos(clamp(dot(rd, -up), -1., 1.)) - edge, party = partyAt(side * ${GLOBE_R}.);
+        #endif
         vec3 c = noonSky(high, party); float s = max(dot(rd, sunAt(cameraPosition)), 0.); c += vec3(1., .93, .78) * (pow(s, 6.) * .10 + pow(s, 60.) * .25 + smoothstep(.9988, .9994, s) * 2.);
         gl_FragColor = vec4(shadeGrade(c), 1.);
         #include <tonemapping_fragment>
@@ -35,11 +41,17 @@ export function createNoonAir(): Group & { release(): void } {
   })); sky.renderOrder = -50;
   const shape = new PlaneGeometry(2, 1).translate(0, 0.5, 0), about = new InstancedBufferAttribute(new Float32Array(CLOUDS * 4), 4);
   const clouds = new InstancedMesh(shape, new ShaderMaterial({
-    uniforms: look, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    defines: field, uniforms: look, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     // Each cloud stands upright for the eye, with its feet toward the ground, and sails slowly.
-    vertexShader: `${SHADE} attribute vec4 aAbout; varying vec2 vQ; varying vec4 vK; varying vec3 vL, vW;
+    vertexShader: `${SHADE}
+      #ifdef FIELD
+        #define UP_THERE vec3(0., 1., 0.)
+      #else
+        #define UP_THERE normalize(cameraPosition)
+      #endif
+      attribute vec4 aAbout; varying vec2 vQ; varying vec4 vK; varying vec3 vL, vW;
       void main() {
-        vec3 d = normalize(instanceMatrix[3].xyz); float turn = uTime * .0025; d.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * d.xz; vec3 at = d * ${FAR.toFixed(1)}, ray = normalize(at - cameraPosition), eyeUp = normalize(cameraPosition), side = normalize(cross(ray, eyeUp)), rise = cross(side, ray);
+        vec3 d = normalize(instanceMatrix[3].xyz); float turn = uTime * .0025; d.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * d.xz; vec3 at = d * ${FAR.toFixed(1)}, ray = normalize(at - cameraPosition), eyeUp = UP_THERE, side = normalize(cross(ray, eyeUp)), rise = cross(side, ray);
         vW = at + side * position.x * aAbout.x + rise * position.y * aAbout.y; vQ = vec2(position.x * aAbout.x / aAbout.y, position.y); vK = aAbout; vec3 sun = sunAt(cameraPosition); vL = vec3(dot(sun, side), dot(sun, rise), dot(sun, -ray)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
       }`,
     // One heap of round puffs: large in the middle, small at the ends. The sum of their fronts gives the light.
@@ -62,7 +74,7 @@ export function createNoonAir(): Group & { release(): void } {
       }`,
   }), CLOUDS);
   const v = new Vector3(), m = clouds.matrix.clone();
-  for (let i = 0; i < CLOUDS; i++) { const y = 1 - (2 * i + 1) / CLOUDS, r = Math.sqrt(1 - y * y), t = i * 2.399963 + 1.1; v.set(Math.cos(t) * r, y, Math.sin(t) * r); m.makeTranslation(v.x, v.y, v.z); clouds.setMatrixAt(i, m); const size = 13 + 9 * ((i * 0.618) % 1); about.setXYZW(i, size * 1.25, size, 0.13 + i * 0.37, 0); }
+  for (let i = 0; i < CLOUDS; i++) { const y = 1 - (2 * i + 1) / CLOUDS, r = Math.sqrt(1 - y * y), t = i * 2.399963 + 1.1; v.set(Math.cos(t) * r, y, Math.sin(t) * r); if (flat !== undefined) { const a = -1.571 + ((i + 0.5) / CLOUDS - 0.5) * 1.9; v.set(Math.cos(a), 0.02 + 0.07 * ((i * 0.618) % 1), Math.sin(a)).normalize(); } m.makeTranslation(v.x, v.y, v.z); clouds.setMatrixAt(i, m); const size = (13 + 9 * ((i * 0.618) % 1)) * (flat === undefined ? 1 : i % 3 ? 0.30 : 0.52); about.setXYZW(i, size * 1.25, size, 0.13 + i * 0.37, 0); }
   shape.setAttribute("aAbout", about); clouds.frustumCulled = false; clouds.renderOrder = -49; group.add(sky, clouds);
   group.release = () => { sky.geometry.dispose(); sky.material.dispose(); shape.dispose(); (clouds.material as ShaderMaterial).dispose(); clouds.dispose(); }; return group;
 }

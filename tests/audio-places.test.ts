@@ -1,4 +1,4 @@
-// The sounds of the ice, red, green, orange, honey, sea, autumn and farm planets, heard from the real rules: what warns comes early, and what ear and eye share comes together.
+// The sounds of the ice, red, green, orange, honey, sea, autumn, farm, race and tree planets, heard from the real rules: what warns comes early, and what ear and eye share comes together.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { green as greenBank } from "../src/audio/banks/green.ts";
@@ -7,10 +7,25 @@ import { ice as iceBank } from "../src/audio/banks/ice.ts";
 import { letters as lettersBank } from "../src/audio/banks/letters.ts";
 import { clock as clockBank } from "../src/audio/banks/clock.ts";
 import { honey as honeyBank } from "../src/audio/banks/honey.ts";
+import { tree as treeBank } from "../src/audio/banks/tree.ts";
+import { glove as gloveBank } from "../src/audio/banks/glove.ts";
+import * as gv from "../src/audio/bosses/glove.ts";
+import { JOKES, playJoke, RED } from "../src/audio/jokes.ts";
+import { calm } from "../src/audio/music/score.ts";
+import { tree, turnOf } from "../src/audio/places/tree.ts";
+import * as joke from "../src/scene/cast/friends-pose.ts";
+import * as gloveAct from "../src/scene/cast/glove-pose.ts";
+import { lidOf } from "../src/sim/lids.ts";
+import { race as raceBank } from "../src/audio/banks/race.ts";
+import { light as lightBank } from "../src/audio/banks/light.ts";
+import * as lt from "../src/audio/bosses/light.ts";
+import { DOPPLER, nearCar, nearLight, race } from "../src/audio/places/race.ts";
+import * as lightAct from "../src/scene/cast/light-pose.ts";
+import { roadAt } from "../src/sim/track.ts";
 import { farm as farmBank } from "../src/audio/banks/farm.ts";
 import { pot as potBank } from "../src/audio/banks/pot.ts";
 import * as pt from "../src/audio/bosses/pot.ts";
-import { farm, heard as heardDig, READY as DROWNS_AT, sideOf } from "../src/audio/places/farm.ts";
+import { farm, heard as heardDig, READY as DROWNS_AT } from "../src/audio/places/farm.ts";
 import * as potAct from "../src/scene/cast/pot-pose.ts";
 import { AIM as POT_AIM, fireFree, LANDS } from "../src/sim/bosses/pot.ts";
 import { holePos } from "../src/sim/dig.ts";
@@ -50,7 +65,7 @@ import { ORDERS, SLASH_HIT } from "../src/sim/bosses/letters.ts";
 import { Beds } from "../src/audio/beds.ts";
 import type { Player } from "../src/audio/music/player.ts";
 import type { Voices } from "../src/audio/voices.ts";
-import { surface } from "../src/audio/scale.ts";
+import { sideOf, surface } from "../src/audio/scale.ts";
 import { createLevel } from "../src/sim/level.ts";
 import { createPlayer, type PlayerName } from "../src/sim/players/players.ts";
 import { ear, type Hit } from "./help/ear.ts";
@@ -58,7 +73,7 @@ import { at, IDLE, press } from "./help/sim.ts";
 
 type Row = { t: number; phase: Phase; act: string; b: number; len: number; v: Record<string, number>; geysers: number[]; breath: number; deck: number; mill: number; dug: boolean; shaking: number[]; left: number; fuse: boolean };
 /** Plays a whole level, and hears it. */
-const BANKS = { ice: [iceBank, lettersBank], red: [redBank, unicornBank], green: [greenBank, hoseBank], orange: [orangeBank, teethBank], honey: [honeyBank, clockBank], sea: [seaBank, umbrellaBank], autumn: [autumnBank, bootBank], farm: [farmBank, potBank] } as Record<string, Bank[]>;
+const BANKS = { ice: [iceBank, lettersBank], red: [redBank, unicornBank], green: [greenBank, hoseBank], orange: [orangeBank, teethBank], honey: [honeyBank, clockBank], sea: [seaBank, umbrellaBank], autumn: [autumnBank, bootBank], farm: [farmBank, potBank], race: [raceBank, lightBank], tree: [treeBank, gloveBank] } as Record<string, Bank[]>;
 function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, boss: BossSound, losses = 0, help = 0, seconds = 260) {
   const x = ear(...BANKS[place]), l = createLevel({ place, rocket: 5, powers: [], seed, losses, help }), p = createPlayer(name, seed), s = l.state;
   const events: { t: number; e: Ev; phase: Phase }[] = [], rows: Row[] = [], beds: Record<string, number>[] = [];
@@ -74,7 +89,7 @@ function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, 
 }
 type Run = ReturnType<typeof play>;
 const cache = new Map<string, Run>();
-const runOf = (place: PlaceId, name: PlayerName, seed: number, losses = 0, help = 0) => { const k = place + name + seed + "/" + losses + "/" + help; if (!cache.has(k)) cache.set(k, place === "ice" ? play(place, name, seed, ice, letters) : place === "red" ? play(place, name, seed, red, unicorn) : place === "green" ? play(place, name, seed, green, hose, losses, help) : place === "orange" ? play(place, name, seed, orange, teeth, losses, help) : place === "honey" ? play(place, name, seed, honey, clock, losses, help) : place === "sea" ? play(place, name, seed, sea, umb.umbrella, losses, help) : place === "autumn" ? play(place, name, seed, autumn, bt.boot, losses, help) : play(place, name, seed, farm, pt.pot, losses, help)); return cache.get(k)!; };
+const runOf = (place: PlaceId, name: PlayerName, seed: number, losses = 0, help = 0) => { const k = place + name + seed + "/" + losses + "/" + help; if (!cache.has(k)) cache.set(k, place === "ice" ? play(place, name, seed, ice, letters) : place === "red" ? play(place, name, seed, red, unicorn) : place === "green" ? play(place, name, seed, green, hose, losses, help) : place === "orange" ? play(place, name, seed, orange, teeth, losses, help) : place === "honey" ? play(place, name, seed, honey, clock, losses, help) : place === "sea" ? play(place, name, seed, sea, umb.umbrella, losses, help) : place === "autumn" ? play(place, name, seed, autumn, bt.boot, losses, help) : place === "farm" ? play(place, name, seed, farm, pt.pot, losses, help) : place === "race" ? play(place, name, seed, race, lt.light, losses, help) : play(place, name, seed, tree, gv.glove, losses, help)); return cache.get(k)!; };
 const iceRuns = () => [runOf("ice", "strong", 1), runOf("ice", "average", 2), runOf("ice", "planner", 3)], redRuns = () => [runOf("red", "strong", 1), runOf("red", "average", 2), runOf("red", "planner", 3)];
 const greenRuns = () => [runOf("green", "strong", 4), runOf("green", "average", 3), runOf("green", "planner", 2)];
 /** After losses, and with the most help: every sign is longer. */
@@ -84,6 +99,8 @@ const honeyRuns = () => [runOf("honey", "strong", 1), runOf("honey", "average", 
 const seaRuns = () => [runOf("sea", "strong", 1), runOf("sea", "average", 3), runOf("sea", "beginner", 2), runOf("sea", "average", 2, 1), runOf("sea", "beginner", 3, 2), runOf("sea", "average", 1, 3, -1)];
 const autumnRuns = () => [runOf("autumn", "strong", 1), runOf("autumn", "average", 3), runOf("autumn", "beginner", 2), runOf("autumn", "average", 2, 1), runOf("autumn", "beginner", 1, 2), runOf("autumn", "average", 1, 3, -1)];
 const farmRuns = () => [runOf("farm", "strong", 1), runOf("farm", "average", 3), runOf("farm", "beginner", 2), runOf("farm", "average", 2, 1), runOf("farm", "beginner", 1, 2), runOf("farm", "average", 1, 3, -1)];
+const raceRuns = () => [runOf("race", "strong", 1), runOf("race", "average", 3), runOf("race", "beginner", 2), runOf("race", "average", 2, 1), runOf("race", "beginner", 1, 2), runOf("race", "average", 1, 3, -1)];
+const treeRuns = () => [runOf("tree", "strong", 1), runOf("tree", "average", 3), runOf("tree", "beginner", 2), runOf("tree", "average", 2, 1), runOf("tree", "beginner", 1, 2), runOf("tree", "average", 1, 3, -1)];
 /** Moments when a number of the state goes over a line. */
 const starts = (r: Run, f: (x: Row) => boolean) => r.rows.filter((x, i) => f(x) && i > 0 && !f(r.rows[i - 1])).map((x) => x.t);
 const is = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -204,9 +221,9 @@ test("hose: a spear that missed is pulled twice and comes out with a plop, and o
   assert.ok(missed >= 4, String(missed));
 });
 test("a bed ends with its reason", () => {
-  for (const r of [...iceRuns(), ...redRuns(), ...greenRuns(), ...orangeRuns(), ...honeyRuns(), ...seaRuns(), ...autumnRuns(), ...farmRuns()]) for (const [i, x] of r.rows.entries()) {
-    if (x.phase !== "planet" && x.phase !== "presents") assert.ok(!r.beds[i].geyserBoil && !r.beds[i].springs && !r.beds[i].fuse && !r.beds[i].lineKettle && !r.beds[i].lampHum && !r.beds[i].windowFire && !r.beds[i].windTone && !r.beds[i].smolder && !(x.phase !== "inside" && r.beds[i].digRun), `${x.phase} at ${x.t}`);
-    if (x.phase !== "bossIntro" && x.phase !== "boss" && x.phase !== "bossOut") for (const k of ["sparkle", "hornSteam", "wheelHiss", "hoseFills", "teethWind", "teethPant", "chatter", "clockGears", "clockSteam", "clockBee", "umbWhirr", "soup", "potFire", "potHiss", "potKettle"]) assert.ok(!r.beds[i][k], `${k} in ${x.phase} at ${x.t}`);
+  for (const r of [...iceRuns(), ...redRuns(), ...greenRuns(), ...orangeRuns(), ...honeyRuns(), ...seaRuns(), ...autumnRuns(), ...farmRuns(), ...raceRuns(), ...treeRuns()]) for (const [i, x] of r.rows.entries()) {
+    if (x.phase !== "planet" && x.phase !== "presents") assert.ok(!r.beds[i].geyserBoil && !r.beds[i].springs && !r.beds[i].fuse && !r.beds[i].lineKettle && !r.beds[i].lampHum && !r.beds[i].windowFire && !r.beds[i].windTone && !r.beds[i].smolder && !(x.phase !== "inside" && r.beds[i].digRun) && !r.beds[i].pitSmoke && !Object.keys(r.beds[i]).some((k) => /^car\d/.test(k) && r.beds[i][k]), `${x.phase} at ${x.t}`);
+    if (x.phase !== "bossIntro" && x.phase !== "boss" && x.phase !== "bossOut") for (const k of ["sparkle", "hornSteam", "wheelHiss", "hoseFills", "teethWind", "teethPant", "chatter", "clockGears", "clockSteam", "clockBee", "umbWhirr", "soup", "potFire", "potHiss", "potKettle", "crossing"]) assert.ok(!r.beds[i][k], `${k} in ${x.phase} at ${x.t}`);
   }
 });
 
@@ -301,7 +318,7 @@ test("umbrella: zip, lick, ting and tremble come in this order before every tong
 });
 
 /** One situation that the players rarely reach, heard from the real rules. */
-const SOUND = { honey: [honey, clock], orange: [orange, teeth], sea: [sea, umb.umbrella], autumn: [autumn, bt.boot], farm: [farm, pt.pot] } as const;
+const SOUND = { honey: [honey, clock], orange: [orange, teeth], sea: [sea, umb.umbrella], autumn: [autumn, bt.boot], farm: [farm, pt.pot], race: [race, lt.light], tree: [tree, gv.glove] } as const;
 function scene(from: "climb" | "arrive" | "inside" | "boss", id: keyof typeof SOUND = "honey") {
   const g = at(from, { place: id }), x = ear(...BANKS[id]), step = g.level.step.bind(g.level), events: { t: number; e: Ev }[] = [];
   g.level.step = (input) => { const list = step(input); for (const e of list) events.push({ t: x.clock.t, e }); x.hear(g.s, list, ...SOUND[id]); return list; };
@@ -452,4 +469,163 @@ test("pot: whoever holds the button while it squats hears it sit down on its fir
   const g = scene("boss", "farm"), b = g.s.boss!;
   g.run(20, () => { g.s.tank = 1; g.s.rocket.safe = 99; return press({ water: b.act === "sign" }); }, () => g.when("cover").length > 0); g.run(1);
   assert.equal(g.when("cover").length, 1); assert.ok(nearest(g.of("potSit"), g.when("cover")[0]) < 0.02); assert.equal(g.of("potCold").length, 0); assert.ok(!g.beds.potFire);
+});
+
+test("race: red and green are two different words, only the newest one is said, and the ring ticks quicker while it runs down", () => {
+  const seen = { red: 0, green: 0, kept: 0, ticks: 0 };
+  for (const r of raceRuns()) {
+    for (const e of r.at("signalRed")) { seen.red++; const h = r.of("signalRed").find((x) => Math.abs(x.t - e.t) < 0.02); assert.ok(h && h.group === "danger" && h.gain! >= 0.8, `red at ${e.t}`); }
+    assert.equal(r.of("signalRed").length, r.at("signalRed").length);
+    for (const e of r.at("signalGreen")) { const other = r.at("signalRed").some((x) => Math.abs(x.t - e.t) < 0.01), heard = nearest(r.of("signalGreen"), e.t) < 0.02; if (other) { seen.kept++; assert.ok(!heard, "two words at once"); } else { seen.green++; assert.ok(heard, `green at ${e.t}`); } }
+    seen.ticks += r.of("signalTick").length; assert.ok(r.of("signalTick").every((h) => h.group === "action"));
+  }
+  assert.ok(seen.red >= 30 && seen.green >= 15 && seen.ticks > 100, JSON.stringify(seen));
+});
+test("race: a car is heard before it is here, higher when it comes and lower when it goes, and from its own side", () => {
+  assert.ok(nearCar(5) > 0.9 && nearCar(35) < 0.06 && nearLight(12) > 0.9);
+  const g = scene("arrive", "race"); g.run(8, IDLE, () => g.s.phase === "planet");
+  const rates: { comes: number; rate: number }[] = [], beds: Record<string, [number, number, number, number]> = {}, voices = { now: 0, play: () => null, stop() {}, hush() {}, duck() {}, quiet() {}, bed: (n: string, _g: string, level: number, rate: number, _c: number, key = n, pan = 0) => { beds[key] = [level, rate, pan, 0]; } };
+  const all = new Beds(voices as unknown as Voices, { tone: () => 72, step: () => 60, key: 0, change() {} } as unknown as Player), was = new Map<number, number>(); let sides = 0, loud = 0;
+  const beside = roadAt(race.place, race.place.track!.lights[0] - 8).pos; let asked = false; // it waits beside the road, away from the light
+  g.run(45, () => { const first = !asked; asked = true; return first ? press({ tap: beside }) : IDLE; }, () => {
+    g.s.rocket.safe = 99; all.update(g.s, STEP, race, null);
+    for (const c of g.s.cars!) { const f = g.s.fires.find((x) => x.id === c.id)!, d = Math.hypot(...f.pos.map((x, i) => x - g.s.rocket.pos[i])), [level, rate, pan] = beds[`car${c.id}`], side = sideOf(g.s, f.pos); if (was.has(c.id) && c.brake === 0 && c.speed > 5) rates.push({ comes: (was.get(c.id)! - d) / STEP, rate: rate / (1 + 0.05 * (c.id % 3)) }); was.set(c.id, d); if (Math.abs(side) > 0.3) { sides++; assert.equal(Math.sign(pan), Math.sign(side)); } if (d < 8) { loud++; assert.ok(level > 0.55); } if (d > 40) assert.ok(level < 0.1); }
+    return false;
+  });
+  const mean = (f: (x: { comes: number; rate: number }) => boolean) => { const l = rates.filter(f); assert.ok(l.length > 20); return l.reduce((n, x) => n + x.rate, 0) / l.length; };
+  assert.ok(mean((x) => x.comes > 3) > mean((x) => x.comes < -3) + 5 * DOPPLER, "it comes higher than it goes"); assert.ok(sides > 100 && loud > 10, `${sides} ${loud}`);
+});
+test("race: brakes, a friendly miss, a saved car that honks, the garage, the tanker with its two reds, and the lemonade", () => {
+  const seen = { brake: 0, by: 0, saved: 0, smoke: 0, loop: 0 };
+  for (const r of raceRuns()) {
+    for (const e of r.at("brake")) if (nearest(r.of("carBrake"), e.t) < 0.02 || nearest(r.of("truckHiss"), e.t) < 0.02) seen.brake++;
+    for (const e of r.at("through")) if (nearest(r.of("carBy"), e.t) < 0.02) seen.by++;
+    for (const e of r.at("fireOut")) if (e.phase === "planet" && e.t < r.at("gate")[0].t) { seen.saved++; assert.ok(r.of("carHonk").filter((h) => h.group === "reward" && h.t === e.t).length === 2 || r.of("carHonk").filter((h) => h.group === "reward" && Math.abs(h.t - e.t) < 0.02).length === 2); }
+    for (const [ev, name] of [["gate", "pitGate"], ["tanker", "truckHorn"], ["slowed", "truckHiss"], ["lemon", "lemon"]] as const) { assert.equal(r.at(ev).length, 1, ev); assert.ok(nearest(r.of(name), r.at(ev)[0].t) < 0.02, name); }
+    for (const e of r.at("looping")) { seen.loop++; assert.ok(nearest(r.of("loopRise"), e.t) < 0.02); }
+    assert.deepEqual(r.tunes.filter((x) => x.t < r.at("lemon")[0].t + 0.05).map((x) => x.id), ["inside", null], "the tanker brings its own music, and the lemonade ends it");
+    // The garage puffs only while the hidden fire waits in it, and it is no cave.
+    const gate = r.at("gate")[0].t; for (const [i, x] of r.rows.entries()) { assert.ok(!r.beds[i].caveRumble && !r.beds[i].caveBreath); if (r.beds[i].pitSmoke > 0) { seen.smoke++; assert.ok(x.phase === "planet" && x.t <= gate + 0.02); } }
+    assert.equal(r.of("lastOut").length, 0);
+  }
+  assert.ok(seen.brake >= 30 && seen.by >= 20 && seen.saved === 18 && seen.smoke > 600 && seen.loop >= 4, JSON.stringify(seen));
+});
+test("race climb: the floating light says red, and the whole row brakes once", () => {
+  const g = scene("climb", "race"), lamp = () => g.s.things.find((t) => t.kind === "signal" && !t.lit && Math.abs(t.pos[1] - g.s.rocket.pos[1]) < 14);
+  g.run(45, () => { g.s.rocket.safe = 99; const t = lamp(); return t ? press({ tap: t.pos }) : IDLE; }, () => g.s.phase !== "climb");
+  assert.ok(g.when("signalRed").length >= 1); for (const t of g.when("signalRed")) assert.ok(nearest(g.of("signalRed"), t) < 0.02);
+  assert.ok(g.of("carBrake").length >= 1 && g.of("carBrake").length <= g.when("signalRed").length, `${g.of("carBrake").length}`);
+});
+test("light: yellow, red and green sound with their acts, and in red everybody holds the breath", () => {
+  assert.equal(lt.SHOT, lightAct.SHOT); assert.deepEqual(lt.HICS, [...lightAct.HICS]); for (const k of ["kids", "see", "yellow", "car", "stop", "green", "there", "proud"] as const) assert.equal(lt.CROSS[k], lightAct.CROSS[k], k);
+  const seen = { green: 0, dazed: 0, mirror: 0, hics: 0 };
+  for (const r of raceRuns()) {
+    for (const t of starts(r, (x) => x.act === "green")) { seen.green++; assert.ok(nearest(r.of("lightGo"), t + 0.05) < 0.03); assert.ok(r.of("bell.86").some((h) => Math.abs(h.t - t - 0.05) < 0.03), "now!"); }
+    for (const t of starts(r, (x) => x.act === "red")) assert.ok(!r.hits.some((h) => (h.group === "boss" || h.group === "danger") && h.t > t + 0.02 && h.t < t + 0.8 && h.name !== "hurt" && h.name !== "lightPhoto"), `somebody talks in red at ${t}`);
+    for (const e of r.at("mirror")) { seen.mirror++; assert.ok(nearest(r.of("lightMirror"), e.t) < 0.02); }
+    for (const t of starts(r, (x) => x.act === "dazed")) { seen.dazed++; assert.ok(nearest(r.of("lightDizzy"), t + 0.15) < 0.03); }
+    for (const t of starts(r, (x) => x.act === "hurt")) for (const at of lt.HICS) { seen.hics++; assert.ok(nearest(r.of("lightHic"), t + at) < 0.03); }
+  }
+  assert.ok(seen.green >= 10 && seen.dazed >= 10 && seen.mirror >= 10 && seen.hics >= 60, JSON.stringify(seen));
+});
+test("light: whoever moves in red gets a photo, and no green", () => {
+  const g = scene("boss", "race"), b = g.s.boss!, ducks: { group: string; db: number; act: string }[] = [];
+  g.run(20, () => { g.s.tank = 1; return press({ water: b.act === "red" && b.t > 1 }); }, () => g.when("caught").length > 0); g.run(0.3);
+  assert.equal(g.when("caught").length, 1); assert.ok(nearest(g.of("lightPhoto"), g.when("caught")[0]) < 0.02); assert.equal(g.of("lightGo").filter((h) => h.t > g.when("caught")[0]).length, 0);
+  // The breath is held to the end of the act: the music asks for silence again and again.
+  const live = lt.light.live!({ now: 0, play: () => null, bed() {}, stop() {}, quiet() {}, duck: (group: string, db: number) => ducks.push({ group, db, act: b.act }) } as unknown as Voices, { step: () => 60, tone: () => 72, key: 0, change() {} } as unknown as Player);
+  Object.assign(b, { act: "red", t: 0, len: 2.6 }); for (let i = 0; i < 150; i++) { b.t = i * STEP; live.step(g.s, STEP, i * STEP); }
+  assert.ok(ducks.filter((d) => d.group === "music" && d.db >= 30).length >= 15);
+});
+
+test("the copies of the rules in the sound of the glove and of the party are right", () => {
+  assert.deepEqual(gv.STRIKE, [...gloveAct.STRIKE]); for (const real of [0, 1]) assert.equal(gv.secondAt(real), gloveAct.secondAt(real));
+  for (const k of Object.keys(gv.FIVE) as (keyof typeof gv.FIVE)[]) assert.equal(gv.FIVE[k], gloveAct.FIVE[k], k);
+  assert.deepEqual(RED, { from: joke.RED.from, to: joke.RED.to });
+  for (const [i, j] of JOKES.entries()) { const real = Object.entries(joke.JOKES)[i]; assert.equal(real[0], j.id); assert.equal(real[1].len, j.len); assert.equal(real[1].hit, j.hit); }
+});
+test("tree: the real ball trembles from its own side, the pictures are silent, and a wrong ball laughs", () => {
+  const seen = { signs: 0, right: 0, wrong: 0, rings: 0, washed: 0, drops: 0 };
+  for (const r of treeRuns()) {
+    const signs = r.at("sign"), found = r.at("lid").find((e) => e.e.e === "lid" && e.e.who < 0);
+    if (signs.length) { const i = r.rows.findIndex((x) => x.t > signs[0].t + 0.1); assert.ok(r.beds[i].glassFire > 0, "the first sign has no sound"); seen.signs++; }
+    for (const e of r.at("lid")) if (e.e.e === "lid") { const laughs = r.of("glassLaugh").some((h) => Math.abs(h.t - e.t) < 0.02); if (e.e.who < 0) { seen.right++; assert.ok(!laughs && nearest(r.of("glassHiss"), e.t) < 0.02); } else { seen.wrong++; assert.ok(laughs); } }
+    if (found) for (const [i, x] of r.rows.entries()) if (x.phase === "planet" && x.t > found.t + 0.05) assert.ok(!r.beds[i].glassFire, "it is still trembling");
+    for (const e of r.at("mirrorRing")) { seen.rings++; assert.ok(nearest(r.of("glassRing"), e.t) < 0.02); }
+    for (const e of r.at("mirrorWet")) { seen.washed++; assert.ok(nearest(r.of("glassWet"), e.t) < 0.02); }
+    seen.drops += r.of("snowDrop").length;
+    assert.equal(r.at("flower").length, r.of("flower").filter((h) => h.group === "reward").length);
+    for (const b of r.beds) assert.ok(!b.caveRumble && !b.caveBreath);
+  }
+  assert.ok(seen.signs === 6 && seen.right === 6 && seen.rings + seen.washed >= 6, JSON.stringify(seen));
+  // The players never open a wrong one. A child does.
+  const x = ear(treeBank, gloveBank), s = runOf("tree", "strong", 1).s; x.hear(s, [], tree, null); x.hear(s, [{ e: "lid", lid: 1, who: 2, pos: [0, 14, 0] } as Ev, { e: "ball", right: false, pos: [0, 14, 0] } as Ev], tree, null);
+  assert.equal(x.of("glassLaugh").length, 2); assert.equal(x.of("glassRing").length, 2); assert.equal(x.of("glassHiss").length, 0);
+});
+test("tree: with closed eyes one can point to the ball that trembles", () => {
+  const g = scene("arrive", "tree"); g.run(8, IDLE, () => g.s.phase === "planet");
+  const q = g.s.lids!; q.signs = 3; let sides = 0;
+  for (let i = 0; i < 5; i++) if (i !== q.hot) assert.ok(Math.hypot(...lidOf(tree.place, i).pos.map((x, k) => x - lidOf(tree.place, q.hot).pos[k])) > 1);
+  for (const x of [-6, 6]) {
+    const pans: number[] = [], p = lidOf(tree.place, q.hot).pos, s = { ...g.s, rocket: { ...g.s.rocket, pos: [p[0] + x, p[1], p[2]] as V3 } };
+    const live = tree.live!({ now: 0, play: () => null, stop() {}, hush() {}, duck() {}, quiet() {}, bed: (n: string, _g: string, level: number, _r: number, _c: number, _k: string, pan: number) => { if (n === "glassFire" && level > 0.4) pans.push(pan); } } as unknown as Voices, { step: () => 60, tone: () => 72, key: 0, change() {} } as unknown as Player);
+    live.step(s, STEP, 9); assert.equal(pans.length, 1); if (Math.abs(sideOf(s, p)) > 0.1) { sides++; assert.equal(Math.sign(pans[0]), Math.sign(sideOf(s, p))); }
+  }
+  assert.ok(sides > 0);
+});
+test("glove: each sign has its own call, again and again, and the true one of two comes with a bell", () => {
+  const seen = { signs: 0, two: 0, stuck: 0, open: 0, hits: 0 };
+  for (const r of treeRuns()) {
+    for (const t of starts(r, (x) => x.act === "sign")) {
+      const row = r.rows.find((x) => x.t === t)!, own = gv.SIGNS[row.v.sign], end = t + row.len;
+      const calls = r.hits.filter((h) => gv.SIGNS.includes(h.name) && h.name && h.t >= t && h.t < end - 0.1); if (r.rows.find((x) => x.t > end - 0.15)?.act !== "sign") continue;
+      seen.signs++; assert.ok(calls.length >= 2, `${own} calls ${calls.length} times`); assert.ok(calls.every((h) => h.name === own && h.group === "danger"));
+    }
+    for (const t of starts(r, (x) => x.act === "signs")) {
+      const all = r.rows.filter((x) => x.t >= t && x.t < t + x.len && x.act === "signs"), v = all.at(-1)!.v; if (all.at(-1)!.b < all[0].len - 0.1) continue;
+      seen.two++; const dings = r.of("gloveDing").filter((h) => h.t >= t && h.t <= all.at(-1)!.t); assert.equal(dings.length, 1, "one bell");
+      const real = gv.SIGNS[v.real > 0.5 ? v.b : v.a], calls = r.hits.filter((h) => gv.SIGNS.includes(h.name) && h.t >= t && h.t <= all.at(-1)!.t);
+      for (const h of calls) assert.equal(h.name === real, (h.gain ?? 1) > 0.6, "the false one is quiet");
+    }
+    for (const e of r.at("stuck")) { seen.stuck++; assert.ok(nearest(r.of("gloveStuck"), e.t) < 0.02); }
+    for (const t of starts(r, (x) => x.act === "open")) { seen.open++; assert.ok(r.of("bell.86").some((h) => Math.abs(h.t - t - 0.07) < 0.05), "now!"); }
+    seen.hits += r.of("gloveFist").length + r.of("gloveFlat").length + r.of("gloveSnip").length;
+  }
+  assert.ok(seen.signs >= 12 && seen.two >= 4 && seen.open >= 12 && seen.hits >= 8, JSON.stringify(seen));
+});
+test("the high five: nobody speaks before it, and then it is there on its frame, once", () => {
+  let slaps = 0, stars = 0;
+  for (const r of treeRuns()) {
+    for (const e of r.at("slap")) {
+      slaps++; assert.equal(r.of("highFive").length, 1); assert.ok(nearest(r.of("highFive"), e.t) < 0.02);
+      assert.ok(!r.hits.some((h) => (h.group === "danger" || h.group === "boss") && h.t > e.t - 1.1 && h.t < e.t - 0.02), "somebody speaks in the silence");
+    }
+    for (const e of r.at("starOn")) { stars++; assert.ok(r.of("bell.86").some((h) => h.t < e.t && h.t > e.t - 0.3)); assert.ok(r.tunes.some((x) => x.id === "win" && Math.abs(x.t - e.t) < 0.02)); }
+  }
+  assert.ok(slaps >= 3 && stars >= 3, `${slaps} ${stars}`);
+});
+test("party: each friend says hello once when it arrives, and nobody else in between", () => {
+  for (const r of treeRuns()) {
+    const from = r.at("party")[0].t, names = ["reed.55", "honk.60", "diva.70", "hosehorn.58", "ivory.82", "bassoon.48", "organ.72", "kazoo.70", "wah.70", "beep.76", "strum.52"];
+    const first = names.map((n) => r.of(n).filter((h) => h.group === "reward" && h.t > from)); for (const [i, h] of first.entries()) assert.equal(h.length, 2, names[i]);
+    for (let i = 1; i < 11; i++) is(first[i][0].t - first[i - 1][0].t, 0.5, 0.05, names[i]);
+  }
+});
+test("party: a joke plays once however often one taps, and at red everybody holds the breath", () => {
+  let names: string[] = []; const ducks: { group: string; db: number; now: number }[] = [], v = { now: 0, play: (n: string) => { names.push(n); return null; }, stop() {}, hush() {}, quiet() {}, bed() {}, duck: (group: string, db: number) => ducks.push({ group, db, now: v.now }) };
+  const player = { step: (n: number) => 72 + n, tone: (m: number) => m, key: 2, change() {} } as unknown as Player, l = tree.live!(v as unknown as Voices, player), s = runOf("tree", "strong", 1).s, pos: V3 = [0, 14, 0];
+  const go = (sec: number, tap: number[]) => { for (let i = 0; i * STEP < sec; i++) { for (const f of tap) if (i % 20 === 0) l.event!({ e: "friend", friend: f, pos } as Ev, s); l.step(s, STEP, v.now); v.now += STEP; } };
+  go(3, [5]); assert.equal(names.filter((n) => n === "clockRing").length, 2); go(2, []); names = [];
+  go(0.7, [9]); names = []; go(1.5, [0, 3, 9]); assert.deepEqual(names, [], "somebody moves at red"); go(1, []); assert.ok((names as string[]).includes("lightGo"));
+  assert.ok(ducks.filter((d) => d.group === "music" && d.db >= 50).length >= 14);
+  // Every joke has its sound at its best moment.
+  for (const [i, j] of JOKES.entries()) { const at: number[] = []; for (let t = 0; t < j.len; t += STEP) playJoke(i as 0, t, t + STEP, { ...v, play: () => { at.push(t); return null; } } as unknown as Voices, player, 0); assert.ok(Math.min(...at.map((t) => Math.abs(t - j.hit))) < 0.2, `${j.id} is silent at ${j.hit}`); assert.ok(Math.max(...at) < j.len); }
+});
+test("party: all play when the last friend is there, and then the band changes with every block, so it does not tire", () => {
+  const m = { ...calm(), party: 1, friends: 4 }; turnOf(0, 12, m); m.friends = 11;
+  const at = (bar: number) => Array.from({ length: 11 }, (_, i) => i).filter((i) => turnOf(i, bar, m)).join();
+  assert.equal(at(14).split(",").length, 11);
+  const blocks = Array.from({ length: 17 }, (_, i) => at(32 + 8 * i)), few = blocks.filter((b) => b.split(",").length < 11);
+  assert.ok(few.every((b) => b.split(",").length === 5)); assert.ok(new Set(few).size >= 9, `${new Set(few).size} bands`); for (let i = 1; i < blocks.length; i++) assert.notEqual(blocks[i], blocks[i - 1]);
+  for (let i = 0; i < 11; i++) assert.ok(few.some((b) => b.split(",").includes(`${i}`)), `friend ${i} never plays again`);
 });

@@ -18,7 +18,7 @@ import { createBits } from "./egg-bits.ts";
 const store = bossFiles("boot");
 export const loadBoot = (tier: Tier, from?: string): Promise<void> => store.load(tier, from);
 export const freeBoot = store.free;
-export type BootActor = BossActor & { nostril: Vector3; inside: Vector3 };
+export type BootActor = BossActor & { nostril: Vector3; inside: Vector3; /** Put the thrown star in here, 1 m in radius: then it sits in the nose instead of the painted one. */ held: Group };
 
 type Shape = { rim: number; hinge: V3; nose: V3; eye: V3; strand: number; joints: number; hair: number; grid: [number, number]; cloth: [number, number] };
 export const SIZE = 1.48;
@@ -28,7 +28,7 @@ const ROOTS: readonly [number, number, number][] = [[-52, 0.9, 1.35], [52, 0.9, 
 
 export function createBoot(): BootActor {
   const files = store.now(); if (!files) throw new Error("Call loadBoot(tier) before createBoot()");
-  const H = files.head as unknown as Shape, CW = H.cloth[0] * 1.4, CT = H.cloth[1] * 1.2, parts = bossMesh("boot", files, bossMaterial("boot", files, bootLook, BOOT_GLSL)), J = parts.joint, bits = createBits(new Color("#7a5434"), "#e8c8a0"), leaves = createLeaves(), fx = createBootBits(), root = new Group(), place = new Group(); root.name = "boot boss"; place.add(parts.mesh); root.add(place, bits.group, leaves.mesh, fx.mesh);
+  const H = files.head as unknown as Shape, CW = H.cloth[0] * 1.4, CT = H.cloth[1] * 1.2, parts = bossMesh("boot", files, bossMaterial("boot", files, bootLook, BOOT_GLSL)), J = parts.joint, bits = createBits(new Color("#7a5434"), "#e8c8a0"), leaves = createLeaves(), fx = createBootBits(), root = new Group(), place = new Group(), held = new Group(); root.name = "boot boss"; held.visible = false; place.add(parts.mesh, held); root.add(place, bits.group, leaves.mesh, fx.mesh);
   const now = POSE.fresh(), from = POSE.fresh(), goal = POSE.fresh(), cue: Cue = { t: 0, len: 1, clock: 0, stage: 0, show: -1, side: 1, react: 0, wrong: 0, free: 1 };
   let act = "", last = 0, clock = 0, calm = false, first = true, blinkAt = 1.5, blinks = 0, puff = 0, crumbs = 0, spray = 0, steam = 0, facing = -1;
   const free = new Lag(), spot = [new Lag(), new Lag()], eyes = [new Lag(), new Lag()], turn = new Lag(), side = new Lag(), soft = [new Spring(), new Spring()], noseS = new Spring(), sway = [new Spring(), new Spring()], flapS = new Spring(), jawS = new Spring(), nostril = new Vector3(), inside = new Vector3();
@@ -66,6 +66,7 @@ export function createBoot(): BootActor {
     const N = noseS.to(p.nose, 420, 15, k3), size = Math.max(0.5, first ? p.nose : N); if (first) noseS.set(p.nose); onToe(noseAt, H.nose[0], H.nose[1] + 0.30 * p.away, H.nose[2] - 0.75 * p.away + 0.55 * (size - 1) + 0.45 * (p.long - 1)); q2.copy(qToe).multiply(q.setFromEuler(e.set(-p.tipUp, 0, 0.05 * Math.sin(clock * 34) * p.gust))); nose.position.copy(noseAt); nose.quaternion.copy(q2); const thin = size / Math.sqrt(p.long); nose.scale.set(thin, thin, size * p.long);
     const stuck = f.what === 0 ? 0 : p.plug; for (let i = 0; i < 2; i++) { const g = 1 + 0.27 * p.flare / (size * size * size) + (i ? 0.75 * stuck : -0.1 * stuck); wings[i].position.copy(wingRest[i]).multiply(nose.scale).multiplyScalar(1 + (0.08 * p.flare - 0.05 * (size - 1)) / size).applyQuaternion(q2).add(noseAt); wings[i].quaternion.copy(q2); wings[i].scale.copy(nose.scale).multiplyScalar(g); }
     const ball = (f.what ?? 1) > 1.5, none = (f.what ?? 1) < 0.5; a.set(0.36, -0.40, 0.84).normalize().multiplyScalar(ball ? 1.06 : 1.16).multiply(nose.scale).multiplyScalar(1 + 0.14 * p.plug).applyQuaternion(q2).add(noseAt); for (const [o, on] of [[star, !ball], [glass, ball]] as const) { o.position.copy(a); o.quaternion.copy(q2).multiply(q.setFromEuler(e.set(0.25, 0.3, 0.3 + 0.12 * Math.sin(clock * 21) * p.held))); o.scale.setScalar(on && !none && p.held > 0.01 ? 1.7 * p.held : 0.0001); }
+    if (held.children.length) { held.visible = !ball && !none && p.held > 0.01; held.position.copy(star.position); held.position.addScaledVector(v.copy(star.position).sub(noseAt).normalize(), 0.18 * p.held); /* a flat star would be a line from the side: it turns to the eye */ held.quaternion.copy(star.quaternion).slerp(q.copy(qBody).invert().multiply(q2.setFromEuler(e.set(-0.15, facing * 0.35, 0.3 + 0.12 * Math.sin(clock * 21) * p.held))), 0.72); held.scale.setScalar(1.25 * Math.max(0.001, p.held)); star.scale.setScalar(0.0001); }
 
     // Eyes sit behind the nose and are pushed up when it swells.
     const E = H.eye, lift = 2.05 * Math.max(0, size - 1) * (1 - p.gust) + 0.08 + p.eyeUp, bt = clock - blinkAt, blink = bt < 0 ? 0 : bt < 0.05 ? bt / 0.05 : Math.max(0, 1 - (bt - 0.05) / 0.12), lid = clamp(Math.max(p.lid, blink)), low = clamp(Math.max(p.low, blink * 0.6)), faceYaw = -yaw * 0.62 * (1 - p.face * 0.5);
@@ -118,5 +119,5 @@ export function createBoot(): BootActor {
     steam += dt * 22 * p.steam * less; while (steam > 1) { steam--; const r = hash(clock * 23 + steam), s = r > 0.5 ? 1 : -1; bits.puff(nostril.x, nostril.y, nostril.z, way.x * 3 + s * 2.2 * way.z, 0.6 + r, way.z * 3 - s * 2.2 * way.x, 0.9 + 0.6 * r, 0.6, 0.4); }
     while (crumbs > 1) { crumbs--; const r = hash(clock * 29 + crumbs), r2 = hash(clock * 7 + crumbs * 3); bits.crumb(ground.x + p.x + (r - 0.5) * 4, ground.y + 0.3, ground.z + p.z + 1.5, (r - 0.5) * 7, 2.5 + 3 * r2, 2 * r2, 0.08 + 0.10 * r2); }
   };
-  return { root, pose, nostril, inside, setCalm(on) { calm = on; }, dispose() { parts.dispose(); bits.dispose(); leaves.dispose(); fx.dispose(); root.removeFromParent(); } };
+  return { root, pose, nostril, inside, held, setCalm(on) { calm = on; }, dispose() { parts.dispose(); bits.dispose(); leaves.dispose(); fx.dispose(); root.removeFromParent(); } };
 }

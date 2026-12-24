@@ -44,7 +44,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     case "launch": return s.launchRing > 0.02 ? null : "launch";
     case "climb":
       if (!k.done.steer) return "steer";
-      if (s.tip === "melt" || s.tip === "wax" || s.tip === "beam") return null; // the picture of flame on ice says it
+      if (s.tip === "melt" || s.tip === "wax" || s.tip === "beam" || s.tip === "signal" || s.tip === "mirror") return null; // the picture of flame on ice says it
       if (!input.water && s.jet.aimOn && s.fires.some((f) => f.size > 0)) return "water";
       return !k.done.pickup && s.things.some((t) => t.kind === w.rules.needs && t.pos[1] > s.rocket.pos[1] && t.pos[1] < s.rocket.pos[1] + 45) ? "pickup" : null;
     case "planet": case "inside": {
@@ -55,7 +55,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       if (s.tip === "box") return holds(w, "wheel") ? null : "pickup";
       if (input.water && s.tank === 0) return "refill";
       if (feeds(w, input)) return "water";
-      if (s.tip === "beam" || s.tip === "mill" || s.tip === "pile" || s.tip === "gap" || s.tip === "hole") return null; // the picture of the lighthouse, the mill, the pile or the sails says it
+      if (s.tip === "beam" || s.tip === "mill" || s.tip === "pile" || s.tip === "gap" || s.tip === "hole" || s.tip === "signal" || s.tip === "mirror") return null; // the picture of the lighthouse, the mill, the pile or the sails says it
       if (s.fires.some((f) => f.miss > 0.6)) return "root";
       if (s.jet.aimOn && !w.aimSpot && !input.water && s.tank > 0.2 && !(k.done.refill && s.tank < 0.9)) return "water";
       if (s.phase === "planet" && s.fires.every((f) => f.size === 0)) {
@@ -76,6 +76,15 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       if (rules.id === "boot") {
         if ((b.act === "sniff" || b.act === "hanky") && (input.water || input.fire)) return "refill"; // it only wipes its nose: let go
         return s.tip === "nose" || (s.tip === "sole" && s.slots.some((x) => x)) ? "slot" : s.tip === "sole" ? (input.water ? null : "water") : b.act === "sniff" && !k.done.dodge ? "dodge" : null;
+      }
+      if (rules.id === "light") {
+        if ((b.act === "yellow" || b.act === "red") && (input.water || input.fire)) return "refill"; // hands off: let go
+        return s.tip === "ball" ? "slot" : s.tip === "go" ? (s.slots.some((x) => x) ? "slot" : input.water ? null : "water") : null; // the big hand says the rest
+      }
+      if (rules.id === "glove") {
+        if ((b.act === "sign" || b.act === "signs" || b.act === "hit") && input.water) return "refill"; // the wool gets wet, and the fist stays closed: let go
+        if (s.tip === "jam") return "slot";
+        return s.open ? (s.slots.some((x) => x) ? "slot" : input.water ? null : "water") : b.act === "sign" && !k.done.dodge ? "dodge" : null;
       }
       if (rules.id === "pot") {
         if ((b.act === "sign" || b.v.cover) && (input.water || input.fire)) return "refill"; // it sits down on its fire: let go
