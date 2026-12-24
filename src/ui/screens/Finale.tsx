@@ -11,10 +11,12 @@ import { useFrames } from "../useFrames.ts";
 const store = createStore({ seen: false }, { key: "rocket-help:end" });
 export const endSeen = (): boolean => (store.load() as { seen: boolean }).seen;
 
-/** Seconds: the first light, from one planet to the next, the way to the one in the middle, and how long the whole picture stays before it opens on the map. */
-const FIRST = .35, EACH = .25, LAST = .75, STAYS = 2.1, LEAVES = .45;
-/** A tap that was meant for the button before does not skip it. */
-const GUARD = .5;
+/** Seconds: the first light, from one planet to the next, the way to the one in the middle, and how long the whole picture stays before it opens on the map. Together about 14. */
+const FIRST = .6, EACH = .68, LAST = 1.5, STAYS = 5.4, LEAVES = .45;
+/** From here on a tap skips it. Before that, a tap was meant for the button before. */
+const GUARD = 3;
+/** While the whole picture stays, stars fly out of the middle again and again. */
+const BURST = 1.7;
 
 /** In percent of the stage: ten planets in a ring, in the order of the game, and the last one in the middle. */
 function places(n: number): [x: number, y: number][] {
@@ -22,10 +24,10 @@ function places(n: number): [x: number, y: number][] {
   return Array.from({ length: n }, (_, i) => { if (i === ring) return [50, 41]; const a = ((118 + (i * 360) / ring) * Math.PI) / 180; return [50 + Math.cos(a) * 40, 50 + Math.sin(a) * 38]; });
 }
 
-/** The end of the game. The rocket flies once more from planet to planet, a line of light follows it, and in the middle everything shines. Then the map is there again. */
+/** The end of the game: once by itself, and again with the star on the map. The rocket flies once more from planet to planet, a line of light follows it, and in the middle everything shines. Then the map is there again. */
 export function Finale({ stops, rocket, onEnd }: { stops: MapStop[]; rocket: RocketId; onEnd(): void }) {
   const root = useRef<HTMLDivElement>(null), [spots] = useState(() => places(stops.length)), last = stops.length - 1, arrives = FIRST + EACH * (last - 1) + LAST;
-  const film = useRef({ t: 0, last: 0, lit: -1, out: false }).current;
+  const film = useRef({ t: 0, last: 0, lit: -1, burst: 0, out: false }).current;
   const end = () => { if (film.out || film.t < GUARD) return; film.out = true; store.save({ seen: true }); root.current?.classList.add("leaves"); setTimeout(onEnd, LEAVES * 1000); };
   useFrames((_, time) => {
     const el = root.current;
@@ -37,12 +39,15 @@ export function Finale({ stops, rocket, onEnd }: { stops: MapStop[]; rocket: Roc
     if (lit !== film.lit) {
       el.querySelectorAll(".world-of").forEach((p, n) => p.classList.toggle("lit", n <= lit));
       if (!lit) speak("Look! Every planet shines!", 1500);
+      if (lit >= 0 && lit < last) uiSound("tap");
       if (lit === last) { el.classList.add("all"); uiSound("choose"); speak("You saved them all! Hooray!", 1500); }
       film.lit = lit;
     }
     el.querySelectorAll<SVGPathElement>("path").forEach((p, n) => { const part = Math.max(0, Math.min(1, on - n)), [x, y] = spots[n]!, [u, v] = spots[n + 1]!; p.setAttribute("d", part ? `M${x} ${y}L${(x + (u - x) * part).toFixed(2)} ${(y + (v - y) * part).toFixed(2)}` : ""); });
     const ship = el.querySelector<HTMLElement>(".ship")!, [ax, ay] = spots[i]!, [bx, by] = spots[i + 1]!;
     ship.style.left = `${(ax + (bx - ax) * k).toFixed(2)}%`; ship.style.top = `${(ay + (by - ay) * k).toFixed(2)}%`;
+    const burst = lit === last ? Math.floor((film.t - arrives) / BURST) : 0;
+    if (burst > film.burst && burst < 3) { film.burst = burst; const all = el.querySelector<HTMLElement>(".sparks")!; all.dataset.turn = String(burst); all.getAnimations({ subtree: true }).forEach((a) => { a.cancel(); a.play(); }); uiSound(burst % 2 ? "stars" : "gold"); }
     if (film.t > arrives + STAYS) end();
   });
   return (

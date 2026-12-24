@@ -69,6 +69,8 @@ export const umbrella: BossRules = {
   introTime: 9.8,
   outTime: 7.8,
   openAct: "stuck",
+  by: "lick",
+  wets: ["tickled", "shield"],
   jamAct: "tickled",
   forget: (w) => { own(w).knows = false; },
   signActs: ["sign"],

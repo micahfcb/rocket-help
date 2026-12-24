@@ -2,7 +2,7 @@ import { useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { ARENA_X, ARENA_Y, GLOBE_R } from "../../contract.ts";
 import type { Ev, Found, Hint, LevelState, Phase, PlaceId, V3 } from "../../contract.ts";
 import type { HudHandle, HudProps } from "../api.ts";
-import { has, img, preload, PLAY_PICTURES } from "../img.ts";
+import { has, img, preload, PLAY_PICTURES, picture } from "../img.ts";
 import { uiSound } from "../sound.ts";
 import { keepStill, onlyThis, speak, talking, HINT_LINES, MOUTH_LINES, NAMES, PRESENT_LINES, WHO_LINES, BEE_LINES, BOAT_LINES, MILL_LINES, GLASS_LINES, PIT_LINES, BALL_LINES, CHILD_LINES } from "../voice.ts";
 import { RescueSteps, type Rescue } from "../steps.tsx";
@@ -20,10 +20,12 @@ import { BEFORE, EYE, STAR } from "../../sim/bosses/light.ts";
 import { lightOf, roadAt } from "../../sim/track.ts";
 import { holesOf, isUnder } from "../../sim/dig.ts";
 import { add, mix, norm, scale, tangent, turn } from "../../sim/math.ts";
-import { Beats, FreePlace, Twin } from "../parts.tsx";
+import { Beats, FreePlace, Look, Twin } from "../parts.tsx";
 import { centerIn, fly, once } from "./motion.ts";
 import { drawGauge, drawLaunch, type Dial } from "./rings.ts";
 import { createTank } from "./tank.ts";
+import { createFingers } from "./fingers.ts";
+import { createSteady } from "./steady.ts";
 import { HintHand, type Pointing } from "./hint.ts";
 import { createBrief, freeNear, gapes, hides, lightNow, rainbowNear, runs, stands, STOPS, STUCK, truck } from "./brief.ts";
 import { createBossRow, landHit, takeHit } from "./blows.ts";
@@ -127,10 +129,10 @@ export function Hud(props: HudProps) {
 
   const hold = (name: Hold) => ({
     "data-hold": name,
-    onPointerDown: (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.setPointerCapture(e.pointerId); engine.press(name, true); },
-    onPointerUp: () => engine.press(name, false),
-    onPointerCancel: () => engine.press(name, false),
-    onLostPointerCapture: () => engine.press(name, false),
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.setPointerCapture(e.pointerId); engine.touch(name, e.pointerId, true); },
+    onPointerUp: (e: React.PointerEvent) => engine.touch(name, e.pointerId, false),
+    onPointerCancel: (e: React.PointerEvent) => engine.touch(name, e.pointerId, false),
+    onLostPointerCapture: (e: React.PointerEvent) => engine.touch(name, e.pointerId, false),
   });
   const pic = (name: string, className = "") => <img src={img(name)} alt="" className={className} />;
 
@@ -182,7 +184,7 @@ export function Hud(props: HudProps) {
       <div className="cargo" aria-hidden="true">{[0, 1, 2].map((i) => <img key={i} src={img("gift")} alt="" />)}</div>
       <div className="flyers" />
       <div className="brief" aria-hidden="true">
-        <span className="do">{pic("port", "rim")}<span className="cinema"><img alt="" className="scene" /><img alt="" className="after" /></span><span className="key" hidden><img alt="" /><img alt="" className="item" /></span><i className="lights"><i /><i /></i><span className="reds"><i /><i /></span><Twin /><FreePlace /><Beats /><svg className="around" viewBox="0 0 100 100"><path d="M52 82C86 80 96 52 83 21" /><path className="tip" d="M71 28 82 14 94 27" /></svg><RescueSteps onReady={engine.rescuer} /><b /></span>
+        <span className="do">{pic("port", "rim")}<span className="cinema"><img alt="" className="scene" /><img alt="" className="after" /></span><span className="key" hidden><img alt="" /><img alt="" className="item" /></span><i className="lights"><i /><i /></i><span className="reds"><i /><i /></span><Twin /><FreePlace /><Look /><Beats /><svg className="around" viewBox="0 0 100 100"><path d="M52 82C86 80 96 52 83 21" /><path className="tip" d="M71 28 82 14 94 27" /></svg><RescueSteps onReady={engine.rescuer} /><b /></span>
         {pic("glove", "glove")}
       </div>
       <div className="go-arrow" aria-hidden="true"><i /></div>
@@ -262,7 +264,9 @@ function createHud(live: { current: HudProps }) {
     if (down && !ok) { once(el, "no"); uiSound("blocked"); }
   }
 
-  function release() { live.current.buttons.tap = null; for (const name of HOLDS) press(name, false); }
+  /** Two thumbs may rest on one button: it is let go when the last one lifts. */
+  const fingers = createFingers<Hold>(press);
+  function release() { live.current.buttons.tap = null; fingers.clear(); for (const name of HOLDS) press(name, false); }
 
   function showPhase(s: LevelState) {
     root.dataset.phase = s.phase;
@@ -333,6 +337,17 @@ function createHud(live: { current: HudProps }) {
   function showRest(s: LevelState) {
     const act = s.phase === "boss" && s.boss?.id === "light" ? s.boss.act : "", now = act === "red" || act === "yellow" ? act : "";
     if ((root.dataset.rest ?? "") !== now) root.dataset.rest = now;
+  }
+
+  /** Blind tapping: in a fight nothing counts, so the buttons sleep. They still give way under a finger. When it counts again, they wake with a pop. */
+  const wild = createSteady();
+  function showWild(s: LevelState, dt: number) {
+    const fight = s.phase === "boss";
+    if (!fight && s.phase !== "planet" && s.phase !== "inside") wild.clear(); else wild.step(!!s.wild, dt);
+    const now = fight && wild.on ? "yes" : "";
+    if ((root.dataset.wild ?? "") === now) return;
+    root.dataset.wild = now;
+    if (!now && fight) { for (const el of [controls.water, controls.fire, ...slots]) once(el, "woke"); uiSound("choose"); }
   }
 
   /** The rules tell why nothing happens. */
@@ -595,8 +610,8 @@ function createHud(live: { current: HudProps }) {
 
   /** The present goes over to the child. */
   function handOver(to: [number, number], look: string) {
-    const el = new Image(), at = (x: number, y: number, k: number, turn = 0) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${k}) rotate(${turn}deg)`, x = to[0] * root.offsetWidth, y = to[1] * root.offsetHeight;
-    el.src = img(look); el.style.width = `${11 * unit}px`; $(".flyers").append(el);
+    const el = picture(img(look)), at = (x: number, y: number, k: number, turn = 0) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${k}) rotate(${turn}deg)`, x = to[0] * root.offsetWidth, y = to[1] * root.offsetHeight;
+    el.style.width = `${11 * unit}px`; $(".flyers").append(el);
     el.animate([{ transform: at(carry.x, carry.y, 1), easing: "ease-out" }, { transform: at((carry.x + x) / 2, Math.min(carry.y, y) - 9 * unit, 1.4, 14), offset: .5, easing: "ease-in" }, { transform: at(x, y, .6) }], { duration: 480 }).onfinish = () => el.remove();
   }
 
@@ -955,7 +970,7 @@ function createHud(live: { current: HudProps }) {
   }
 
   function showHint(s: LevelState, dt: number) {
-    if (brief.rescues || (s.phase === "climb" && s.tip === "wake")) { hintFor = null; hand.hide(); return; }
+    if (brief.rescues || brief.slows || (s.phase === "climb" && s.tip === "wake")) { hintFor = null; hand.hide(); return; }
     // Nobody has followed the sign at the edge: the hand taps on it. Nothing else can be done without that.
     signAge = sign.edge && !s.goal ? signAge + dt : 0;
     // The large picture explains. Only at the start, and while a boss is open, does the hand show the real button at the same time.
@@ -975,10 +990,10 @@ function createHud(live: { current: HudProps }) {
 
   function frame(s: LevelState, dt: number) {
     state = s; clock += dt;
-    if (!rules || rules.def.id !== s.setup.place) { rules = placeRules(s.setup.place); level.place = s.setup.place; level.inside = false; void preload(placePictures(s.setup.place, rules.def.boss)); }
+    if (!rules || rules.def.id !== s.setup.place) { rules = placeRules(s.setup.place); level.place = s.setup.place; level.inside = false; preload(placePictures(s.setup.place, rules.def.boss)); }
     burning = lineIn(s); heap = heapIn(s); away += dt;
     lookedFor = s.tip === "mirror" || inHall(s) ? lookedFor + dt : 0; if (!lookedFor) fooled = false;
-    showRest(s); showArrow(s); showParty(s, dt);
+    showRest(s); showWild(s, dt); showArrow(s); showParty(s, dt);
     if (s.phase === "launch") { rode = false; reds = 0; stood = -1; }
     if (later && (later.after -= dt) <= 0) { const { line } = later; later = null; if ((s.phase === "planet" || s.phase === "exit") && live.current.settings.effects) speak(line, 1500); }
     // From the moment the boss has chosen its place until the blow, its warning must be heard.
@@ -1013,7 +1028,7 @@ function createHud(live: { current: HudProps }) {
       if (moved > 1.6) learn(hintFor === "away" ? "dodge" : hintFor);
     } else startPos = null;
     showCargo(s);
-    brief.step(s, dt, rules.def.boss, live.current.settings.calm, live.current.settings.effects, cardSide(s), !!burning);
+    brief.step(s, dt, rules.def.boss, live.current.settings.calm, live.current.settings.effects, cardSide(s), !!burning, wild.on);
     showHint(s, dt);
     showWay(s, dt);
     // Only now, when the pictures of this moment are known: a line that waits is then said only if it is still right.
@@ -1128,7 +1143,7 @@ function createHud(live: { current: HudProps }) {
     brief = createBrief(root, $(".brief"), $(".level-row"), (what) => rescue?.(what));
     sign.el = $(".way-sign"); sign.tip = $(".way-sign .tip");
     hand = new HintHand($(".hint-layer"), root);
-    void preload(PLAY_PICTURES);
+    preload(PLAY_PICTURES);
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(tankCanvas);
@@ -1138,5 +1153,5 @@ function createHud(live: { current: HudProps }) {
     return () => { keepStill(false); onlyThis(false); watch.disconnect(); removeEventListener("blur", leave); document.removeEventListener("visibilitychange", leave); release(); };
   }
 
-  return { mount, press, follow, home, homeDown, rescuer: (set: (what: Rescue) => void) => { rescue = set; }, handle: { frame, event, release } satisfies HudHandle };
+  return { mount, touch: fingers.touch, follow, home, homeDown, rescuer: (set: (what: Rescue) => void) => { rescue = set; }, handle: { frame, event, release } satisfies HudHandle };
 }

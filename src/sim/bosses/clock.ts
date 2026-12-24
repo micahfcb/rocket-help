@@ -70,6 +70,7 @@ export const clock: BossRules = {
   introTime: 9.6,
   outTime: 8,
   openAct: "open",
+  by: "stomp",
   jamAct: "open",
   forget: (w) => { own(w).knows = false; },
   signActs: ["sign"],

@@ -21,9 +21,22 @@ const rise = (x: number, z: number) => 4.6 * ease((Math.abs(x) - 10.5) / 13) + 5
 function combShape(low: boolean): { geometry: BufferGeometry; tops: Vector3[] } {
   const rnd = randomFrom(61), position: number[] = [], normal: number[] = [], local: number[] = [], kind: number[] = [], index: number[] = [], tops: Vector3[] = [], far = low ? 26 : 31;
   const corner = Array.from({ length: 6 }, (_, i) => [Math.cos(((i * 60 + 30) * Math.PI) / 180), Math.sin(((i * 60 + 30) * Math.PI) / 180)]);
+  type Cell = { x: number; y: number; z: number; type: number; tone: number; deep: number };
+  const cells = new Map<string, Cell>(), next = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]] as const;
   for (let a = -20; a <= 20; a++) for (let b = -20; b <= 12; b++) {
     const x = CELL * 2 * (a + b / 2), z = CELL * ROW * b, reach = Math.hypot(x / far, (z + 12) / 21), ragged = 0.13 * Math.sin(a * 1.9 + b) + 0.08 * Math.sin(b * 2.7 - a); if (reach > 1 + ragged) continue;
     const middle = Math.abs(x) < 10.5 && z > -11, y = COMB + rise(x, z) + (middle ? 0 : (rnd() - 0.4) * 0.95), pick = rnd(), type = middle ? (pick < 0.80 ? 1 : 2) : pick < 0.42 ? 0 : pick < 0.86 ? 1 : 2, tone = rnd(), deep = reach > 0.86 + ragged ? 3.5 + rnd() * 3.5 : 2.4; if (type === 1 && !middle) tops.push(new Vector3(x, y, z));
+    cells.set(`${a},${b}`, { x, y, z, type, tone, deep });
+  }
+  const around = (a: number, b: number) => next.flatMap(([i, j]) => cells.get(`${a + i},${b + j}`) ?? []);
+  // The ragged edge may leave a hole in the middle of the comb. The bright sky would shine through it.
+  for (let a = -20; a <= 20; a++) for (let b = -20; b <= 12; b++) {
+    if (cells.has(`${a},${b}`)) continue;
+    const all = around(a, b); if (all.length === 6) cells.set(`${a},${b}`, { x: CELL * 2 * (a + b / 2), y: all.reduce((sum, c) => sum + c.y, 0) / 6, z: CELL * ROW * b, type: 1, tone: 0.5, deep: 2.4 });
+  }
+  for (const [key, c] of cells) {
+    // Every wall reaches below the rim of its lowest neighbour, or the sky shines through the gap under it.
+    const [a, b] = key.split(",").map(Number), { x, y, z, type, tone } = c, middle = Math.abs(x) < 10.5 && z > -11, deep = Math.max(c.deep, ...around(a, b).map((o) => y - o.y + 0.3));
     // Rings of one cell: its middle, the edge of the honey or the lid, the inner and outer edge of the wall, and the side below.
     const dip = type === 1 ? 0.10 : type === 0 ? -0.10 : -0.55, rings = [[0.86, type === 1 ? -0.03 : dip, 0], [0.89, 0, 1], [0.985, 0, 1], [1.0, -0.05, 1], [1.0, -deep, 1]] as const, from = position.length / 3;
     position.push(x, y + dip, z); normal.push(0, 1, 0); local.push(0, 0); kind.push(type, tone);

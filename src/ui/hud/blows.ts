@@ -1,5 +1,5 @@
 import type { LevelState, V3 } from "../../contract.ts";
-import { img } from "../img.ts";
+import { img, picture } from "../img.ts";
 import { centerIn, once } from "./motion.ts";
 
 const at = (x: number, y: number, scale: number, turn = 0) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) rotate(${turn}deg) scale(${scale})`;
@@ -16,8 +16,7 @@ export function takeHit(root: HTMLElement, layer: HTMLElement, edge: HTMLElement
   if (!place) return;
   const w = root.offsetWidth, h = root.offsetHeight, x = w / 2, y = h * .42, [px, py] = centerIn(place, root), size = 40 * u, small = place.offsetWidth / size;
   HALVES.forEach((clip, i) => {
-    const el = new Image(), side = i ? 1 : -1;
-    el.src = img("heart-big");
+    const el = picture(img("heart-big")), side = i ? 1 : -1;
     el.style.width = `${size}px`; el.style.clipPath = clip;
     layer.append(el);
     const run = calm
@@ -38,8 +37,7 @@ export function takeHit(root: HTMLElement, layer: HTMLElement, edge: HTMLElement
 export function landHit(layer: HTMLElement, x: number, y: number, u: number, count: number, calm: boolean): void {
   if (calm) return;
   for (let i = 0; i < count; i++) {
-    const el = new Image(), a = (i / count) * Math.PI * 2 + .4, far = (i % 2 ? 17 : 27) * u, big = i % 2 ? .75 : 1.15;
-    el.src = img("gold");
+    const el = picture(img("gold")), a = (i / count) * Math.PI * 2 + .4, far = (i % 2 ? 17 : 27) * u, big = i % 2 ? .75 : 1.15;
     el.style.width = `${10 * u}px`;
     layer.append(el);
     const dx = Math.cos(a) * far, dy = Math.sin(a) * far * .8;

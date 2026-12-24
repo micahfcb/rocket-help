@@ -7,6 +7,7 @@ import type { Rnd } from "./rng.ts";
 import { createRnd } from "./rng.ts";
 import { HELD_FULL, HOLD_TIME, REFILL_HELD, REFILL_TIME, REFILL_WAIT, SAFE_TIME, SHOTS, SHOT_GAP, tune, type Tune } from "./tuning.ts";
 import { clamp01, toward } from "./math.ts";
+import { calm, type Wild } from "./wild.ts";
 
 export type PhaseRules = {
   enter?(w: World): void;
@@ -47,6 +48,8 @@ export type World = {
   dryTime: number;
   /** Seconds that `state.why` stays. */
   whyFor: number;
+  /** Blind tapping, see wild.ts. */
+  wild: Wild;
 };
 
 export function createWorld(setup: LevelSetup, rules: PlaceRules): World {
@@ -64,7 +67,7 @@ export function createWorld(setup: LevelSetup, rules: PlaceRules): World {
   };
   return {
     s, rules, tune: t, rnd: createRnd(setup.seed), events: [], own: {}, slotAge: [0, 0, 0],
-    waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(), aimSpot: false, onFire: 0, calm: new Map(), dry: false, drain: 1, dryTime: 0, whyFor: 0,
+    waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(), aimSpot: false, onFire: 0, calm: new Map(), dry: false, drain: 1, dryTime: 0, whyFor: 0, wild: calm(),
   };
 }
 
@@ -80,7 +83,7 @@ export const drop = (w: World, thing: Thing) => { w.s.things = w.s.things.filter
 /** Takes a heart, unless the rocket is still safe from the last hit. Returns true when it hurt. */
 export function hurt(w: World, by: string, to: "boss" | "heat"): boolean {
   const s = w.s;
-  if (s.rocket.safe > 0 || w.next === "lost") return false;
+  if (s.rocket.safe > 0 || w.next === "lost" || (to === "boss" && w.wild.spared)) return false;
   s.hearts--;
   s.rocket.safe = SAFE_TIME;
   w.events.push({ e: "hurt", by, pos: s.rocket.pos });

@@ -1,9 +1,15 @@
 /** The flow: title, level, result or loss, map. One screen on top of the picture at most. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioApi, Ev, Gift as Present, Level, Phase, PlaceId, SceneApi, Tier } from "./contract.ts";
+import { flushSync } from "react-dom";
+import type { AudioApi, Level, LevelSetup, Phase, PlaceId, SceneApi, Tier } from "./contract.ts";
+import { hurry, lastArrival } from "./asset.ts";
+import { createBack } from "./game/back.ts";
+import { createBuilder, type Builder } from "./game/builder.ts";
+import { freshStart, freshStartDone, isCodeLost, isFreshStart } from "./game/code.ts";
+import { createFlight, type Flight, type View } from "./game/flight.ts";
 import { createControls, type Controls } from "./game/input.ts";
 import { createLoop, type Loop } from "./game/loop.ts";
-import { afterLoss, afterWear, afterWin, loadProgress, mapAt, saveProgress, setupFor, stops, type Progress } from "./game/progress.ts";
+import { afterWear, loadProgress, mapAt, saveProgress, setupFor, stops, type Progress } from "./game/progress.ts";
 import { firstTier, lowerTier } from "./game/tier.ts";
 import { Gift, Hud, Loading, Loss, Pause, Result, Rockets, SettingsScreen, SolarMap, Stage, Title } from "./game/screens.ts";
 import { createLevel } from "./sim/level.ts";
@@ -15,17 +21,13 @@ export type AppProps = {
   makeScene(canvas: HTMLCanvasElement, options: { tier: Tier }): Promise<SceneApi> | SceneApi;
   makeAudio(): AudioApi;
 };
-type Over = { goals: { saved: boolean; noHouseLost: boolean; allPresents: boolean }; power?: Present; to: "boss" | "heat"; dry?: boolean };
-type View =
-  | { at: "title" } | { at: "map"; journey?: boolean } | { at: "loading"; progress: number }
-  | { at: "play" } | { at: "pause" } | { at: "gift"; offer: [Present, Present] } | { at: "result"; over: Over } | { at: "loss"; over: Over };
 
 /** Only on the development server: ?place=ice opens a place that is written and not published yet, and the title leads there. */
 const TRY = import.meta.env.DEV ? (new URLSearchParams(location.search).get("place") as PlaceId | null) : null;
 if (TRY) openForTests(TRY);
 
-/** After the level is decided, the last picture stays for this long before the screen comes. */
-const LOSS_WAIT = 1900, WIN_WAIT = 500;
+/** Milliseconds without any sign of the server or the builder. Then the loading page offers a way on. */
+const QUIET = 12000;
 
 export function App({ makeScene, makeAudio }: AppProps) {
   const canvas = useRef<HTMLCanvasElement>(null), hud = useRef<HudHandle>(null), size = useRef<StageSize>(null);
@@ -35,10 +37,36 @@ export function App({ makeScene, makeAudio }: AppProps) {
   const [sheet, setSheet] = useState<"rockets" | "settings" | null>(null);
   const audio = useRef<AudioApi>(null);
   if (!audio.current) { const a = (audio.current = makeAudio()); connectSound((s) => a.ui(s)); }
-  const game = useRef<{ scene: SceneApi | null; tier: Tier; controls: Controls | null; loop: Loop | null; level: Level | null; place: PlaceId; ready: string; wait: number }>(
-    { scene: null, tier: firstTier(), controls: null, loop: null, level: null, place: "pink", ready: "", wait: 0 }).current;
+  const game = useRef<{ tier: Tier; controls: Controls | null; loop: Loop | null; level: Level | null; flight: Flight | null; place: PlaceId; wait: number; /** When the builder last came on. */ sign: number; /** The last thing that needed a picture, to ask for it once more. */ again(): void }>(
+    { tier: firstTier(), controls: null, loop: null, level: null, flight: null, place: "pink", wait: 0, sign: 0, again() {} }).current;
+  const building = useRef<Builder>(null);
+  const builder = (building.current ??= createBuilder(async () => makeScene(canvas.current!, { tier: game.tier }), (scene) => {
+    const s = size.current!, { settings } = now.current;
+    scene.resize(s.w, s.h, s.ratio); scene.setCalm(settings.calm); scene.setSide?.(settings.side); scene.setTier(game.tier);
+  }));
+  /** The graphics card has lost the picture, and it does not stand again yet. */
+  const [dark, setDark] = useState(false);
+  const slow = useRef(false);
 
   const keep = useCallback((next: Progress) => { now.current = next; setProgress(next); saveProgress(next); }, []);
+
+  const keyOf = useCallback((s: LevelSetup) => `${s.place} ${s.rocket} ${game.tier}`, [game]);
+  /** Until the picture of a level stands, the loading page shows. False: it cannot be built now, or somebody went another way meanwhile. `again` is the big button of that page. */
+  const ready = useCallback(async (setup: LevelSetup, again: () => void): Promise<boolean> => {
+    if (builder.stands(keyOf(setup))) return true;
+    game.again = again; game.sign = performance.now();
+    setView({ at: "loading", progress: 0 });
+    try {
+      const stands = await builder.build(keyOf(setup), setup, (progress) => { game.sign = performance.now(); setView((v) => (v.at === "loading" ? { at: "loading", progress } : v)); });
+      if (stands) freshStartDone();
+      return stands;
+    } catch (e) {
+      if (isCodeLost(e) && (await freshStart(() => game.again === again).catch(() => false))) return false;
+      console.warn("This level could not be built", e);
+      setView((v) => (v.at === "loading" ? { ...v, stuck: true, failed: true } : v));
+      return false;
+    }
+  }, [builder, game, keyOf]);
 
   const start = useCallback(async (place: PlaceId) => {
     clearTimeout(game.wait);
@@ -46,83 +74,100 @@ export function App({ makeScene, makeAudio }: AppProps) {
     audio.current!.update(null, 0); // the sound leaves the last level
     game.place = place; keep({ ...now.current, last: place });
     const setup = setupFor(now.current, place, (Date.now() % 1e7) | 0), sound = audio.current!;
-    const ready = `${place} ${setup.rocket} ${game.tier}`;
-    if (game.ready !== ready) {
-      setView({ at: "loading", progress: 0 });
-      game.scene ??= await makeScene(canvas.current!, { tier: game.tier });
-      const s = size.current!, { settings } = now.current;
-      game.scene.resize(s.w, s.h, s.ratio); game.scene.setCalm(settings.calm); game.scene.setSide?.(settings.side); game.scene.setTier(game.tier);
-      const def = placeRules(place).def;
-      // Sound never holds the picture back.
-      void sound.prepare(place, def.boss);
-      await game.scene.prepare(setup, (progress) => setView((v) => (v.at === "loading" ? { at: "loading", progress } : v)));
-      game.ready = ready;
-      if (game.place !== place) return; // another place was chosen meanwhile
-    }
+    // Sound never holds the picture back.
+    sound.prepare(place, placeRules(place).def.boss).catch(() => undefined);
+    if (!(await ready(setup, () => void start(place)))) return;
     // On the development server, ?from=arrive (or inside, bossIntro, presents) starts there.
     const from = import.meta.env.DEV ? (new URLSearchParams(location.search).get("from") as Phase | null) : null;
-    const level = (game.level = createLevel(setup, from ?? "launch")), s = level.state;
-    const finish = (over: () => View, after: number) => { game.wait = window.setTimeout(() => { game.loop?.run(false); setView(over()); }, after); };
-    const onEvent = (ev: Ev) => {
-      if (ev.e === "phase" && ev.phase === "gift") setView({ at: "gift", offer: s.offer! });
-      if (ev.e === "power") {
-        keep(afterWin(now.current, place, s.goals, ev.power));
-        setView({ at: "play" });
-        finish(() => ({ at: "result", over: { goals: { ...s.goals }, power: ev.power, to: "boss" } }), WIN_WAIT);
-      }
-      if (ev.e === "lost") {
-        keep(afterLoss(now.current, place));
-        const over: Over = { goals: { ...s.goals }, to: s.lostTo ?? "heat", dry: s.lostTo === "heat" && (s.dry ?? 0) > 1 / 3 };
-        finish(() => ({ at: "loss", over }), LOSS_WAIT);
-      }
-      // A slower picture steps down between phases, where a hitch does not hurt.
-      if (ev.e === "phase" && slow.current && ev.phase !== "boss") { slow.current = false; const t = lowerTier(game.tier); if (t !== game.tier) { game.tier = t; game.ready = `${place} ${setup.rocket} ${t}`; game.scene!.setTier(t); } }
-    };
+    const level = (game.level = createLevel(setup, from ?? "launch"));
+    const flight = (game.flight = createFlight({
+      level, place, loop: () => game.loop, read: () => now.current, keep, show: setView, later: (f, ms) => { game.wait = window.setTimeout(f, ms); },
+    }));
     game.loop = createLoop({
-      level, scene: game.scene!, audio: sound, controls: game.controls!, hud: () => hud.current, onEvent,
+      level, scene: builder.scene!, audio: sound, controls: game.controls!, hud: () => hud.current,
+      onEvent(ev) {
+        flight.event(ev);
+        // A slower picture steps down between phases, where a hitch does not hurt.
+        if (ev.e === "phase" && slow.current && ev.phase !== "boss") { slow.current = false; const t = lowerTier(game.tier); if (t !== game.tier) { game.tier = t; builder.rename(keyOf(setup)); builder.scene!.setTier(t); } }
+      },
       seen: now.current.seen.includes(place), onPace: (ms) => { if (ms > 26) slow.current = true; },
     });
-    setView({ at: "play" });
+    flushSync(() => setView({ at: "play" }));
+    game.loop.frame(0); // the first picture stands, also when somebody pauses at once
     game.loop.run(!document.hidden);
     if (document.hidden) setView({ at: "pause" });
-  }, [game, keep, makeScene]);
-  const slow = useRef(false);
+  }, [builder, game, keep, keyOf, ready]);
 
-  const pause = useCallback(() => {
-    if (!game.loop?.running || !game.level) return;
-    const phase = game.level.state.phase;
-    if (phase === "won" || phase === "lost") return;
-    game.loop.run(false); hud.current?.release(); // the sound fades by itself
-    // The choice of a power waits by itself.
-    setView((v) => (v.at === "play" ? { at: "pause" } : v));
-  }, [game]);
-  const resume = useCallback(() => { setView({ at: "play" }); game.loop?.run(true); }, [game]);
+  /** Pause, a window without the focus, a hidden page, or a lost picture. */
+  const rest = useCallback(() => { if (game.flight?.rest(document.hidden)) hud.current?.release(); /* the sound fades by itself */ }, [game]);
+  const resume = useCallback(async () => {
+    if (!(await ready(game.level!.state.setup, () => void resume()))) return;
+    setView({ at: "play" }); game.loop?.run(true);
+  }, [game, ready]);
   /** `journey`: a planet was just saved, and the map shows all of them first. */
-  const leave = useCallback((journey: boolean) => { clearTimeout(game.wait); game.loop?.dispose(); game.loop = null; setView({ at: "map", journey }); }, [game]);
+  const leave = useCallback((journey: boolean) => { clearTimeout(game.wait); builder.cancel(); game.again = () => {}; freshStartDone(); game.loop?.dispose(); game.loop = null; setView({ at: "map", journey }); }, [builder, game]);
   const toMap = useCallback(() => leave(false), [leave]);
+  /** The big button of the loading page. What is still on its way is asked for at once. What has failed begins again. */
+  const tryAgain = () => {
+    if (view.at !== "loading") return;
+    game.sign = performance.now(); hurry();
+    if (builder.lost) { const asked = game.again; void freshStart(() => game.again === asked); } // the card did not come back by itself
+    if (view.failed) game.again(); else setView({ at: "loading", progress: view.progress });
+  };
+
+  /** The back button of the browser: pause in a level, and one page back everywhere else. False on the title: there the browser may leave. */
+  const back = useRef<() => boolean>(() => false);
+  back.current = () => {
+    if (sheet) { setSheet(null); return true; }
+    if (view.at === "title") return false;
+    if (view.at === "play") rest();
+    else if (view.at === "pause") { if (!dark) void resume(); }
+    else if (view.at === "map") setView({ at: "title" });
+    else if (view.at !== "gift") leave(view.at === "result"); // the gift page stays: the gift waits there
+    return true;
+  };
 
   useEffect(() => {
     game.controls = createControls(canvas.current!.parentElement!, buttons);
     const c = canvas.current!, wake = () => audio.current!.unlock();
-    const hidden = () => { if (document.hidden) pause(); else if (game.level?.state.phase === "gift") game.loop?.run(true); };
-    const esc = (e: KeyboardEvent) => { if (e.code === "Escape" || e.code === "KeyP") { if (game.loop?.running) pause(); } };
-    // A lost graphics context stops the rules too.
-    const lostGl = (e: Event) => { e.preventDefault(); pause(); game.ready = ""; };
+    const awake = () => { if (document.hidden) rest(); else game.flight?.wake(); };
+    const esc = (e: KeyboardEvent) => { if (e.code === "Escape" || e.code === "KeyP") rest(); };
+    // The graphics card may lose everything, for example after another app. The level waits, and its picture is built again as soon as the card is back.
+    const lost = (e: Event) => { e.preventDefault(); builder.cardLost(); setDark(true); rest(); };
+    const restored = async () => {
+      builder.cardBack();
+      const { loop, level } = game;
+      // When it fails, the big button of the pause page builds it, and shows the loading page.
+      if (loop && level && (await builder.build(keyOf(level.state.setup), level.state.setup).catch(() => false)) && !loop.running) loop.frame(0);
+      setDark(builder.lost);
+    };
+    const steps = createBack(() => back.current());
     // For a finger, only the end of a tap allows sound. For a mouse and a key, the start does.
     const taps = ["pointerdown", "pointerup", "click", "keydown"] as const;
     for (const t of taps) addEventListener(t, wake);
-    addEventListener("blur", pause); document.addEventListener("visibilitychange", hidden); addEventListener("keydown", esc);
-    c.addEventListener("webglcontextlost", lostGl);
+    addEventListener("blur", rest); addEventListener("focus", awake); document.addEventListener("visibilitychange", awake); addEventListener("keydown", esc);
+    c.addEventListener("webglcontextlost", lost); c.addEventListener("webglcontextrestored", restored);
     return () => {
-      game.controls?.dispose(); game.loop?.dispose();
+      game.controls?.dispose(); game.loop?.dispose(); steps.dispose();
       for (const t of taps) removeEventListener(t, wake);
-      removeEventListener("blur", pause); document.removeEventListener("visibilitychange", hidden); removeEventListener("keydown", esc);
-      c.removeEventListener("webglcontextlost", lostGl);
+      removeEventListener("blur", rest); removeEventListener("focus", awake); document.removeEventListener("visibilitychange", awake); removeEventListener("keydown", esc);
+      c.removeEventListener("webglcontextlost", lost); c.removeEventListener("webglcontextrestored", restored);
     };
-  }, [buttons, game, pause]);
+  }, [builder, buttons, game, keyOf, rest]);
+
+  // The page had to load itself anew while a level was on its way: it goes on with that level.
+  useEffect(() => { if (isFreshStart()) void start(now.current.last ?? "pink"); }, [start]);
+
+  // Nothing comes any more: two big buttons on the loading page.
+  const waits = view.at === "loading" && !view.stuck;
+  useEffect(() => {
+    if (!waits) return;
+    const t = setInterval(() => { if (performance.now() - Math.max(game.sign, lastArrival()) > QUIET) setView((v) => (v.at === "loading" ? { ...v, stuck: true } : v)); }, 1000);
+    return () => clearInterval(t);
+  }, [game, waits]);
 
   const { settings, learned, rocket } = progress;
-  useEffect(() => { audio.current!.setMusic(settings.music); audio.current!.setEffects(settings.effects); game.scene?.setCalm(settings.calm); game.scene?.setSide?.(settings.side); }, [game, settings]);
+  useEffect(() => { audio.current!.setMusic(settings.music); audio.current!.setEffects(settings.effects); builder.scene?.setCalm(settings.calm); builder.scene?.setSide?.(settings.side); }, [builder, settings]);
 
   // The loop drives the sound during a level. Here: the music of the title and the map, and the end of a level goes on.
   const quiet = view.at === "title" || view.at === "map", over = view.at === "result" || view.at === "loss";
@@ -133,26 +178,26 @@ export function App({ makeScene, makeAudio }: AppProps) {
   }, [game, quiet, over]);
 
   // For the scripted checks in the browser: only on the development server.
-  useEffect(() => { if (import.meta.env.DEV) Object.assign(window, { __game: { game, start, now } }); }, [game, start]);
+  useEffect(() => { if (import.meta.env.DEV) Object.assign(window, { __game: { game, start, now, builder } }); }, [builder, game, start]);
 
   /** The map comes back after the page. It does not show the whole journey a second time. */
   const overMap = (page: "rockets" | "settings") => { setView({ at: "map" }); setSheet(page); };
   const place = game.place, inLevel = view.at === "play" || view.at === "pause" || view.at === "gift";
   return (
-    <Stage settings={settings} onSize={(s) => { size.current = s; game.scene?.resize(s.w, s.h, s.ratio); }}>
-      <canvas ref={canvas} className="scene" />
+    <Stage settings={settings} onSize={(s) => { size.current = s; builder.scene?.resize(s.w, s.h, s.ratio); }}>
+      <canvas ref={canvas} className={`scene ${dark ? "dark" : ""}`} />
       {inLevel && (
-        <Hud ref={hud} buttons={buttons} onPause={pause} settings={settings} learned={learned} rocket={rocket}
-          onLearned={(h) => keep({ ...now.current, learned: { ...now.current.learned, [h]: true } })} project={(p) => game.scene?.project(p) ?? null} />
+        <Hud ref={hud} buttons={buttons} onPause={rest} settings={settings} learned={learned} rocket={rocket}
+          onLearned={(h) => keep({ ...now.current, learned: { ...now.current.learned, [h]: true } })} project={(p) => builder.scene?.project(p) ?? null} />
       )}
       {sheet === "rockets" ? <Rockets rocket={rocket} onPick={(r) => { keep({ ...now.current, rocket: r }); setSheet(null); }} onBack={() => setSheet(null)}
           looks={progress.looks} wear={progress.wear} onWear={(l) => keep(afterWear(now.current, l))} />
         : sheet === "settings" ? <SettingsScreen settings={settings} onChange={(s) => keep({ ...now.current, settings: s })} onBack={() => setSheet(null)} />
         : view.at === "title" ? <Title onPlay={() => (TRY ? void start(TRY) : Object.keys(progress.saved).length ? toMap() : void start("pink"))} onSettings={() => setSheet("settings")} onRockets={() => setSheet("rockets")} />
         : view.at === "map" ? <SolarMap stops={stops(progress)} at={mapAt(progress)} journey={view.journey} rocket={rocket} onGo={(p) => void start(p)} onRockets={() => overMap("rockets")} onSettings={() => overMap("settings")} />
-        : view.at === "loading" ? <Loading progress={view.progress} rocket={rocket} />
-        : view.at === "pause" ? <Pause onContinue={resume} onAgain={() => void start(place)} onMap={toMap} onSettings={() => setSheet("settings")} />
-        : view.at === "gift" ? <Gift offer={view.offer} rocket={rocket} onChoose={(p) => game.level?.choose(p)} />
+        : view.at === "loading" ? <Loading progress={view.progress} rocket={rocket} stuck={view.stuck} onAgain={tryAgain} onMap={toMap} />
+        : view.at === "pause" ? <Pause waiting={dark} onContinue={() => void resume()} onAgain={() => void start(place)} onMap={toMap} onSettings={() => setSheet("settings")} />
+        : view.at === "gift" ? <Gift offer={view.offer} rocket={rocket} onChoose={(p) => game.flight?.choose(p)} />
         : view.at === "result" ? <Result place={place} rocket={rocket} goals={view.over.goals} power={view.over.power} onNext={() => leave(true)} onAgain={() => void start(place)} />
         : view.at === "loss" ? <Loss to={view.over.to} dry={view.over.dry} boss={placeRules(place).def.boss} place={place} rocket={rocket} onAgain={() => void start(place)} onMap={toMap} />
         : null}

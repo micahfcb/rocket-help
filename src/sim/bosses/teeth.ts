@@ -68,6 +68,7 @@ export const teeth: BossRules = {
   introTime: 7.4,
   outTime: 9,
   openAct: "gape",
+  by: "bite",
   jamAct: "jam",
   forget: (w) => { own(w).knows = false; },
   signActs: ["sign"],

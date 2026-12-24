@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MapStop, SolarMapProps } from "../api.ts";
 import { Knob, LampButton, Press, Screen } from "../parts.tsx";
-import { img } from "../img.ts";
+import { img, picture } from "../img.ts";
 import { planet, rocketPicture, smallPlanet } from "../pictures.ts";
 import { toStage } from "../size.ts";
 import { uiSound } from "../sound.ts";
@@ -93,7 +93,7 @@ export function SolarMap({ stops, at, journey, rocket, onGo, onRockets, onSettin
   return (
     <Screen name="solar-map" className={`${leaving ? "leaving" : ""} ${won ? "won" : ""}`}>
       <div ref={root} className="sky" {...drag}>
-        <div ref={deep} className="deep" /><i className="sun" /><div ref={dust} className="dust" />
+        <div ref={deep} className="deep"><img src={img("nebula")} alt="" /></div><i className="sun"><img src={img("sun")} alt="" /></i><div ref={dust} className="dust" />
         <div ref={world} className="world">
           <svg className="way" viewBox="0 0 100 100" aria-hidden="true">
             {stops.slice(1).map((s, i) => <path key={s.id} className={s.state === "dark" ? "" : "flown"} />)}
@@ -108,6 +108,9 @@ export function SolarMap({ stops, at, journey, rocket, onGo, onRockets, onSettin
           <img src={img("port")} alt="" /><img src={smallPlanet(stops[open]!.id, stops[open]!.state)} alt="" className="globe" /></Press>}
       <Knob sign="rocket" size={15} label="Rockets" sound="open" className="corner-tl" onPress={() => { aside = true; onRockets(); }} />
       <Knob sign="settings" size={12} label="Settings" sound="open" className="corner-tr" onPress={() => { aside = true; onSettings(); }} />
+      {/* Only who has seen the end finds it here. */}
+      {won && !film && !whole && <Press label="See the end again" sound="open" className="end-again corner-tr" onPress={() => setFilm(true)}>
+        <img src={img("slot")} alt="" className="rim" /><i className="star" /><img src={img("small-glass")} alt="" className="rim" /></Press>}
       {film && <Finale stops={stops} rocket={rocket} onEnd={() => setFilm(false)} />}
       {whole && <Journey stops={stops} to={first} rocket={rocket} onEnd={() => setWhole(false)} />}
     </Screen>
@@ -119,9 +122,9 @@ function Planet({ stop, index, near, next, loaded, coming, onPick, moved }: { st
   const [large, setLarge] = useState<string>();
   useEffect(() => {
     if (!near || large) return;
-    const el = new Image(); let gone = false;
-    el.src = planet(stop.id, stop.state);
-    el.decode().then(() => { if (!gone) setLarge(el.src); }, () => undefined);
+    const el = picture(planet(stop.id, stop.state)); let gone = false;
+    // A lost picture is asked for again, and then it loads after all.
+    el.addEventListener("load", () => { const show = () => { if (!gone) setLarge(el.src); }; el.decode().then(show, show); });
     return () => { gone = true; };
   }, [near]);
   return (

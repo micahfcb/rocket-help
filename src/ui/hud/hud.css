@@ -18,7 +18,7 @@
 @keyframes gauge-beat { 0%, 100% { transform: none; } 50% { transform: scale(1.055); } }
 
 .strip { position: absolute; display: flex; align-items: center; border-style: solid; border-color: transparent;
-  border-image: url("../img/strip.webp") 34% 14% 34% 10% fill stretch; }
+  border-image: var(--strip, url("../img/strip.webp")) 34% 14% 34% 10% fill stretch; }
 .hearts { left: calc(var(--u) * 14); top: calc(var(--u) * .7); height: calc(var(--u) * 9.6); padding: 0 calc(var(--u) * 2.4) 0 calc(var(--u) * 3); gap: calc(var(--u) * .1);
   border-width: calc(var(--u) * 3.2) calc(var(--u) * 2.7) calc(var(--u) * 3.2) calc(var(--u) * 2); }
 .heart { position: relative; width: calc(var(--u) * 7.8); height: calc(var(--u) * 7.8); flex: none; }
@@ -141,6 +141,16 @@
 .hud[data-rest="red"] .ctl:not(.down) .flame { visibility: hidden; }
 .hud[data-rest="red"] .ctl.down .body::before, .ctl.caught .body::before { opacity: 1; inset: -26%; background: radial-gradient(closest-side, rgba(255, 60, 60, .98) 66%, rgba(255, 40, 40, .5) 80%, transparent); }
 .hud .ctl.caught .body { animation: shake .42s; }
+/* Blind tapping in a fight: nothing counts, and the buttons sleep. A finger still moves them. */
+.hud[data-wild="yes"] .ctl .body { transform: scale(.88); filter: grayscale(.85) brightness(.55); animation: none; transition: transform .16s var(--settle), filter .2s, opacity .35s; }
+.hud[data-wild="yes"] .ctl.down .body { transform: scale(.78); filter: grayscale(.7) brightness(.72); }
+.hud[data-wild="yes"] .ctl .body::before { opacity: 0; }
+.hud[data-wild="yes"] .pipe { filter: grayscale(.85) brightness(.55); }
+.hud[data-wild="yes"] .ctl .flame { visibility: hidden; }
+.hud .ctl.woke .body { animation: wakes .5s var(--ease-out); }
+.hud .ctl.woke .body::before { animation: wakes-light .5s ease-out; }
+@keyframes wakes { 0% { transform: scale(.88); filter: grayscale(.85) brightness(.55); } 40% { transform: scale(1.24); filter: brightness(1.35); } }
+@keyframes wakes-light { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
 .slot.arrive .body { animation: arrive .45s .32s var(--ease-out) backwards; }
 @keyframes arrive { 0% { transform: scale(.82); } 45% { transform: scale(1.14); } }
 .slot.shot .item { animation: kick .28s ease-out; }
@@ -396,7 +406,7 @@
 .do .key .item { inset: 17%; width: 66%; height: 66%; object-fit: contain; }
 .do .key[data-kind="water"] { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(96, 206, 255, .95)); }
 .do .key[data-kind="land"] { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(130, 240, 70, .95)); }
-.do .key[data-kind="water"]::before { content: ""; position: absolute; z-index: 1; inset: 16%; border-radius: 50%; background: url("../img/caustic.webp") center / 130%, linear-gradient(#4fbdf0, #1a63c4 80%); background-blend-mode: screen; }
+.do .key[data-kind="water"]::before { content: ""; position: absolute; z-index: 1; inset: 16%; border-radius: 50%; background: var(--caustic, url("../img/caustic.webp")) center / 130%, linear-gradient(#4fbdf0, #1a63c4 80%); background-blend-mode: screen; }
 .do .key[data-kind="water"] .item { z-index: 2; inset: 0; width: 100%; height: 100%; }
 .do .key[data-kind="fire"] { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(255, 140, 40, .95)); }
 .do .key[data-kind="fire"] .item { inset: 24%; width: 52%; height: 52%; }
@@ -427,7 +437,7 @@
 .do:is([data-show="hands-off"], [data-show="get-ready"]) b { font-size: calc(var(--u) * 9); color: #fff; -webkit-text-stroke-color: #c0142a; -webkit-text-stroke-width: calc(var(--u) * 2.2); }
 .do[data-show="try-go"] b { font-size: calc(var(--u) * 9); color: #d9ffd9; }
 /* Pink tree: the real flame has smoke and light, and the one in the glass is only a picture. */
-.do:not([data-bare="twin"]) > .twin, .do:not([data-bare="free"]) > .free-place { display: none; }
+.do:not([data-bare="twin"]) > .twin, .do:not([data-bare="free"]) > .free-place, .do:not([data-bare="look"]) > .slow-down { display: none; }
 .twin, .free-place { position: absolute; inset: 11%; border-radius: 50%; overflow: hidden; }
 .twin span { position: absolute; }
 .twin .real { left: 1%; top: 26%; width: 60%; height: 58%; }
@@ -454,6 +464,32 @@
 .do[data-balls="yes"] .twin .fumes i { background: radial-gradient(circle at 40% 30%, #8d8699, #4d4760 46%, rgba(44, 38, 62, .85) 62%, rgba(40, 34, 60, 0) 73%); }
 .calm .twin i, .calm .twin img { animation: none; }
 .calm .twin .fumes i:nth-child(1) { transform: translate(-10%, 10%) scale(.8); } .calm .twin .fumes i:nth-child(2) { transform: translate(14%, -50%); } .calm .twin .fumes i:nth-child(3) { display: none; }
+
+/* Slow down! Hands up, eyes on the boss. It may stand for long, so it is a little smaller than the others. */
+.hud .brief .do[data-show="slow"] { width: calc(var(--u) * 37); height: calc(var(--u) * 37); }
+.hud .brief.at-low .do[data-show="slow"] { width: calc(var(--u) * 31); height: calc(var(--u) * 31); }
+/* Two short lines: one long line would reach the rocket or the sign of the boss. */
+.hud .brief .do[data-show="slow"] b { width: min-content; white-space: normal; text-align: center; line-height: 1.06; color: #ffe070; }
+/* It stands under the hearts of the boss, and away from the clock. */
+.left-hand .hud[data-phase="boss"] .brief:is([data-boss="egg"], [data-boss="letters"], [data-boss="unicorn"]).at-left:has(.do[data-show="slow"]) { top: calc(var(--safe-t) + var(--u) * 27); }
+.stage:not(.left-hand) .hud[data-phase="boss"] .brief[data-boss="clock"].at-left:has(.do[data-show="slow"]) { left: calc(var(--safe-l) + var(--u) * 5); top: calc(var(--safe-t) + var(--u) * 26); }
+.hud .brief[data-boss="clock"]:not(.at-right, .at-low) .do[data-show="slow"] { width: calc(var(--u) * 31); height: calc(var(--u) * 31); }
+/* On a low phone it goes over the buttons, away from the sign. */
+.hud[data-phase="boss"] .brief.at-low:has(.do[data-show="slow"]) { right: calc(var(--safe-r) + var(--u) * 38) !important; }
+.left-hand .hud[data-phase="boss"] .brief.at-low:has(.do[data-show="slow"]) { left: calc(var(--safe-l) + var(--u) * 38) !important; right: auto !important; }
+.hud[data-phase="boss"] .brief.at-low .do[data-show="slow"] { width: calc(var(--u) * 27); height: calc(var(--u) * 27); }
+.slow-down { position: absolute; inset: 0; }
+.slow-down img { position: absolute; object-fit: contain; }
+.slow-down .who { left: 20%; top: 10%; width: 60%; height: 53%; filter: drop-shadow(0 0 calc(var(--u) * 1.4) rgba(255, 214, 90, .95)); animation: look-here 1.6s ease-in-out infinite; }
+.slow-down .eyes { position: absolute; left: 29%; top: 63%; width: 42%; height: 22%; display: flex; justify-content: space-between; }
+.slow-down .eyes i { position: relative; width: 47%; border-radius: 50%; background: radial-gradient(circle at 50% 42%, #fff 62%, #c9d6f6); box-shadow: 0 0 0 calc(var(--u) * .45) #0b1030; animation: blink 3.2s linear infinite; }
+.slow-down .eyes i::before { content: ""; position: absolute; left: 25%; top: 4%; width: 50%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff 0 14%, #10131f 16% 48%, #2f8fe0 52%); animation: eyes-up 3.2s ease-in-out infinite; }
+.slow-down .up { left: -13%; top: 43%; width: 36%; height: 46%; rotate: -13deg; animation: hand-up .5s var(--settle) backwards; filter: drop-shadow(0 calc(var(--u) * .5) calc(var(--u) * .6) rgba(8, 6, 30, .6)); }
+.slow-down .other { left: auto; right: -13%; rotate: 13deg; scale: -1 1; }
+@keyframes look-here { 50% { transform: scale(1.08); } }
+@keyframes blink { 0%, 90%, 100% { transform: none; } 95% { transform: scaleY(.12); } }
+@keyframes eyes-up { 0%, 12%, 88%, 100% { transform: translate(0, 42%); } 24%, 76% { transform: none; } }
+.calm .slow-down :is(img, i, i::before) { animation: none; }
 
 /* The glove. One picture for fist, flat hand and scissors: red is where the hand comes down, and the rocket goes where it is free. --from and --to are the red part, --at the rocket, --goal the free place. */
 .do, .socket { --from: 38%; --to: 62%; --at: 50%; --goal: 80%; }
@@ -526,7 +562,7 @@
 .do:is([data-count="0"], [data-count="1"]) .reds { display: flex; }
 .reds i { width: calc(var(--u) * 7.4); height: calc(var(--u) * 7.4); border-radius: 50%; background: radial-gradient(circle at 38% 30%, #59658f, #232b52 60%); }
 .do[data-count="0"] .reds i:first-child, .do[data-count="1"] .reds i:last-child { animation: next-red .8s ease-in-out infinite; }
-.do[data-count="1"] .reds i:first-child { background: url("../img/button-done.webp") center / 100%; }
+.do[data-count="1"] .reds i:first-child { background: var(--button-done, url("../img/button-done.webp")) center / 100%; }
 @keyframes next-red { 50% { scale: 1.14; background: radial-gradient(circle at 38% 30%, #ffd9d0, #ff4b3e 42%, #b01028); box-shadow: 0 0 calc(var(--u) * 1.8) rgba(255, 80, 60, .95); } }
 /* The clock: the picture counts with the real one. The foot comes down when it does. */
 .do > .beats { display: none; }

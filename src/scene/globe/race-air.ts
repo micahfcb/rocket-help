@@ -7,8 +7,8 @@ import { GLOBE_R } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
 
 export const DESERT = /* glsl */ `
-/** Table mountains on the edge of a flat ground: x how much of one is here, y its tone. */
-vec2 tables(vec3 rd, float far) { float x = atan(rd.x, -rd.z) * mix(7., 11., far) + far * 2.3 + .35, id = floor(x), r = shHash(vec3(id, far * 9., 3.)), u = abs(fract(x) - .5) * 2., tall = mix(.030, .020, far) + mix(.050, .024, far) * r, cut = tall * smoothstep(.62 + .30 * r, .30 + .30 * r, u + .10 * shNoise(vec3(rd.y * 90., id, 1.))) + .006; return vec2(smoothstep(.0016, -.0016, rd.y - cut), .5 + .5 * sin(rd.y * 420. + 2. * shNoise(vec3(x * 3., rd.y * 60., id)))); }
+/** Table mountains on the edge of a flat ground: x how much of one is here, y its tone. The layers of the rock run through from one mountain to the next, so no seam shows where they meet. */
+vec2 tables(vec3 rd, float far) { float x = atan(rd.x, -rd.z) * mix(7., 11., far) + far * 2.3 + .35, id = floor(x), r = shHash(vec3(id, far * 9., 3.)), u = abs(fract(x) - .5) * 2., tall = mix(.030, .020, far) + mix(.050, .024, far) * r, cut = tall * smoothstep(.62 + .30 * r, .30 + .30 * r, u + .10 * shNoise(vec3(rd.y * 90., id, 1.))) + .006; return vec2(smoothstep(.0016, -.0016, rd.y - cut), .5 + .5 * sin(rd.y * 420. + 2. * shNoise(vec3(x * 3., rd.y * 60., far * 9.)))); }
 /** high: radians over the edge of the planet. sunny: 0 away from the sun to 1 below it. */
 vec3 desertSky(float high, float sunny, float party) {
   float h = max(high, 0.); vec3 dust = mix(vec3(.74, .62, .50), vec3(1.10, .88, .62), sunny), c = mix(dust, mix(vec3(.40, .58, .70), vec3(.70, .74, .68), sunny), smoothstep(.01, .11, h)); c = mix(c, vec3(.110, .350, .640), smoothstep(.05, .30, h)); c = mix(c, vec3(.022, .125, .360), smoothstep(.30, 1.05, h));

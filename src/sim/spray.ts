@@ -129,7 +129,7 @@ export function shrink(w: World, f: Fire, by: number) {
   if (f.size === 0) {
     endLeap(w, f);
     f.breath = f.breath === undefined ? undefined : 0;
-    if (!w.burns.get(f.id)?.spark) w.s.heat *= HEAT_KEPT;
+    if (!w.burns.get(f.id)?.spark && !w.s.wild) w.s.heat *= HEAT_KEPT;
     w.events.push({ e: "fireOut", id: f.id, pos: f.pos, last: w.s.fires.every((o) => o.size === 0) });
   } else if (Math.ceil(f.size) < Math.ceil(was)) w.events.push({ e: "fireSmaller", id: f.id, pos: f.pos });
 }

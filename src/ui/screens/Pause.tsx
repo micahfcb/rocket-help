@@ -2,9 +2,9 @@ import type { PauseProps } from "../api.ts";
 import { Knob, LampButton, Screen } from "../parts.tsx";
 
 /** The world stays visible. One large way back, three small ones out. */
-export const Pause = ({ onContinue, onAgain, onMap, onSettings }: PauseProps) => (
+export const Pause = ({ waiting, onContinue, onAgain, onMap, onSettings }: PauseProps) => (
   <Screen name="pause-screen" className="veil">
-    <LampButton sign="play" size={42} label="Go on" sound="choose" className="center" onPress={onContinue} />
+    <LampButton sign="play" size={42} label={waiting ? "Wait" : "Go on"} sound="choose" className={`center ${waiting ? "waits" : ""}`} disabled={waiting} onPress={onContinue} />
     <div className="row-bottom">
       <Labeled word="Again"><Knob sign="redo" size={18} label="Start this planet again" onPress={onAgain} /></Labeled>
       <Labeled word="Map"><Knob sign="map" size={18} label="Map" sound="back" onPress={onMap} /></Labeled>

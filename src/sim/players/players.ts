@@ -1,11 +1,12 @@
 /** Scripted players. They see what the screen shows (the state), late and a little wrong, and answer only with an Input. */
 import type { Fire, Found, Input, LevelState, Thing, V3 } from "../../contract.ts";
-import { STEP } from "../../contract.ts";
+import { ARENA_X, ARENA_Y, STEP } from "../../contract.ts";
 import { DEEP } from "../breath.ts";
 import { inShaft } from "../cave.ts";
 import { angle, dist, norm, rotate, scale } from "../math.ts";
 import { LAND_BIG } from "../phases/climb-plan.ts";
 import { placeRules } from "../places.ts";
+import { targetsOf } from "../targets.ts";
 import { createRnd, type Rnd } from "../rng.ts";
 import { HOUSE_RISK } from "../tuning.ts";
 import { raceFire, trickPot } from "./farm.ts";
@@ -23,9 +24,9 @@ import { fooled, tapBall, trickGlove } from "./tree.ts";
 import { DIGGY, SKILLS, STRONG_WAITER, WAITER, WINDY, type Skill, type Skilled } from "./skills.ts";
 
 export type Player = (s: LevelState) => Input;
-export const LAZY = ["none", "masher", "tapper", "collector"] as const;
-export type PlayerName = (typeof LAZY)[number] | Skilled | "waiter" | "strong waiter" | keyof typeof WINDY | keyof typeof DIGGY;
-export const PLAYERS: PlayerName[] = [...LAZY, "slow", "sloppy", "beginner", "weak", "average", "strong", "shooter", "planner"];
+export const LAZY = ["none", "masher", "tapper", "collector", "pulser", "poker"] as const;
+export type PlayerName = (typeof LAZY)[number] | Skilled | "waiter" | "excited" | "excited long" | "strong waiter" | keyof typeof WINDY | keyof typeof DIGGY;
+export const PLAYERS: PlayerName[] = [...LAZY, "slow", "sloppy", "beginner", "weak", "average", "strong", "shooter", "planner", "excited", "excited long"];
 
 export function createPlayer(name: PlayerName, seed: number): Player {
   const rnd = createRnd(seed * 7919 + 13);
@@ -34,6 +35,9 @@ export function createPlayer(name: PlayerName, seed: number): Player {
     case "masher": return masher(rnd);
     case "tapper": return tapper(rnd);
     case "collector": return collector(rnd);
+    case "pulser": return pulser(rnd);
+    case "poker": return poker(rnd);
+    case "excited": case "excited long": return excited(name === "excited", person(SKILLS.beginner, rnd), rnd);
     case "waiter": return person(WAITER, rnd);
     case "strong waiter": return person(STRONG_WAITER, rnd);
     case "slow": return oneFinger(SKILLS.slow.every, person(SKILLS.slow, rnd));
@@ -93,6 +97,43 @@ function collector(rnd: Rnd): Player {
   };
 }
 
+/** Where a finger lands that hits the picture anywhere, as the pointer of the game would tell it. A thing under it gets the touch: that is luck, and no choice. */
+function anywhere(s: LevelState, rnd: Rnd): V3 {
+  const r = s.rocket, x = rnd.range(-1, 1), y = rnd.range(-1, 1);
+  let at: V3;
+  if (s.phase === "climb") at = [x * 8, r.pos[1], y * 5];
+  else if (s.phase === "planet" || s.phase === "presents" || s.phase === "inside") {
+    const flat = s.phase === "inside", up: V3 = flat ? [0, 1, 0] : norm(r.pos), way = rotate(r.view ?? r.nose, up, x * 0.8), d = 2 + 7 * (y + 1);
+    at = flat ? [r.pos[0] + way[0] * d, 0, r.pos[2] + way[2] * d] : scale(norm([0, 1, 2].map((k) => up[k] * Math.cos(d / 16) + way[k] * Math.sin(d / 16)) as V3), 16);
+  } else at = [x * ARENA_X * 1.1, y * ARENA_Y * 1.1, 0];
+  const near = targetsOf(s).map((t) => ({ t, d: dist(t.pos, at) })).sort((a, b) => a.d - b.d)[0];
+  return near && near.d < 2 ? near.t.pos : at;
+}
+/** Two thumbs that never look: one lets the water run and stops it again, the other taps any place and any weapon. */
+function pulser(rnd: Rnd): Player {
+  const fast = rnd.range(0.2, 0.6); let water = false, turn = 0, next = 0;
+  return (s) => {
+    const i = blank();
+    if (s.phase === "launch") { i.launch = s.launchRing < 0.7; return i; }
+    if (s.time >= turn) { water = !water; turn = s.time + (water ? rnd.range(1, 4) : rnd.range(0.5, 2)); }
+    i.water = water;
+    if (s.time >= next) { next = s.time + fast + rnd.range(0, 0.4); i.launch = true; if (rnd() < 0.5) i.tap = anywhere(s, rnd); else i.slots[Math.floor(rnd() * s.slots.length)] = true; }
+    return i;
+  };
+}
+/** One finger that taps anywhere, buttons too, and sometimes stays for a moment. */
+function poker(rnd: Rnd): Player {
+  let next = 0, until = 0, what = 0, at: V3 = [0, 0, 0];
+  return (s) => {
+    const i = blank();
+    if (s.phase === "launch") { i.launch = s.launchRing < 0.7; return i; }
+    if (s.time >= next) { what = rnd(); at = anywhere(s, rnd); until = s.time + (rnd() < 0.4 ? 0.8 : 0.09); next = Math.max(until, s.time) + rnd.range(0.1, 0.35); i.launch = true; if (what < 0.88 && until - s.time < 0.1) i.tap = at; }
+    if (s.time >= until) return i;
+    if (what < 0.88) { if (until - s.time > 0.1 || i.tap === undefined) { i.touch = true; i.at = at; } } else if (what < 0.92) i.water = true; else if (what < 0.94) i.fire = true; else i.slots[Math.floor((what - 0.94) / 0.06 * s.slots.length)] = true;
+    return i;
+  };
+}
+
 const SMALL = new Set(["wheel", "star", "ornament", "land", "sprinkle"]);
 /** The best thing ahead that the rocket can still reach. */
 function wanted(s: LevelState, worth: (t: Thing) => number): Thing | null {
@@ -123,6 +164,31 @@ function oneFinger(every: number, wants: Player): Player {
     else if ((i.water && !water) || (i.fire && !fire)) { if (free) last = s.time; else i.water = i.fire = false; }
     water = i.water; fire = i.fire;
     return i;
+  };
+}
+
+/**
+ * A child who gets excited in a fight: at the start, and once more in each stage, it presses everything for 6 to 10 s. Then it keeps still for 2 to 3 s, looks, and goes on like the beginner.
+ * With `looks` it stops 1 s after the picture that says slow down (`state.wild`). Without it, it presses on to the end.
+ */
+function excited(looks: boolean, plays: Player, rnd: Rnd): Player {
+  let stage = -1, next = Infinity, until = 0, still = 0, saw = 0, tap = 0;
+  return (s) => {
+    if (s.phase !== "boss") return plays(s);
+    const start = () => { until = s.time + rnd.range(6, 10); still = 0; saw = 0; next = Infinity; };
+    if (s.boss!.stage !== stage) { if (stage < 0) start(); stage = s.boss!.stage; next = s.time + rnd.range(until > s.time ? 12 : 3, 18); }
+    if (s.time >= next && s.time >= still) start();
+    if (s.time < until) {
+      if (s.wild) saw += STEP;
+      if (!looks || saw < 1) {
+        const i = blank(); i.water = s.time % 3 < 2;
+        if (s.time >= tap) { tap = s.time + rnd.range(0.2, 0.5); if (rnd() < 0.5) i.tap = anywhere(s, rnd); else i.slots[Math.floor(rnd() * s.slots.length)] = true; }
+        return i;
+      }
+      until = s.time;
+    }
+    if (until && !still) still = s.time + rnd.range(2, 3);
+    return s.time < still ? blank() : plays(s);
   };
 }
 

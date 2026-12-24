@@ -63,6 +63,9 @@ export const Beats = () => <span className="beats"><i /><i /><i /><svg viewBox="
 /** Pink tree: the flame with smoke and light is real, and the one in the glass is only a picture. `data-balls`: both are in a ball, and dark smoke comes from the cap of the real one. */
 export const Twin = () => <i className="twin"><span className="real"><i className="shine-on" /><span className="fumes"><i /><i /><i /></span><i className="ball" /><img src={img("flame")} alt="" /></span><span className="fake"><i className="ball" /><img src={img("flame")} alt="" /><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 8 32 32M32 8 8 32" /></svg></span></i>;
 
+/** Slow down: both hands are up in the air, and two eyes look at the boss or at the fire. */
+export const Look = () => <i className="slow-down"><img className="who" alt="" /><span className="eyes"><i /><i /></span><img className="up" src={img("glove-flat")} alt="" /><img className="up other" src={img("glove-flat")} alt="" /></i>;
+
 /** The knitted hand in its three signs: fist, flat, scissors. */
 const FINGERS: Record<number, [x: number, y: number, long: number, turn: number][]> = {
   1: [[15, 21, 14, 0], [24, 19, 16, 0], [33, 19, 16, 0], [42, 21, 14, 0]],

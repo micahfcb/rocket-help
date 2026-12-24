@@ -73,6 +73,7 @@ export const egg: BossRules = {
   outTime: 5,
   serve: 1,
   openAct: "open",
+  by: "horns",
   forget: (w) => { own(w).learned = false; },
   signActs: ["sign"],
 

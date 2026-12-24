@@ -80,5 +80,5 @@ export const placePictures = (place: PlaceId, boss: BossId): string[] => [
   ...["try-spray", "try-spray-low", "do-climb", ...(place === "orange" || place === "honey" ? [] : ["do-cave"]), "do-give"].map((n) => stepPicture(n, place)),
   // What only one planet asks for.
   ...["do-", "try-", "hide"].flatMap((n) => named(`${place}-${n}`)),
-  ...(TRY[boss] ?? []).map((t) => (isAction(t) ? actionPicture(t, place) : t)), `boss-${boss}`, ...named(`loss-${boss}`), ...(boss === "light" ? ["glove-flat"] : []),
+  ...(TRY[boss] ?? []).map((t) => (isAction(t) ? actionPicture(t, place) : t)), `boss-${boss}`, ...named(`loss-${boss}`), "glove-flat",
 ];

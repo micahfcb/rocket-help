@@ -14,5 +14,7 @@ A landscape 3D browser game for early readers, made for a low-cost 8 inch tablet
 - At zero hearts the same level starts again from the launch, without what was collected in it. Powers from earlier planets stay.
 - Camera behind the rocket. Landscape. Medium scary, funny and physical, no blood. Original art, sound and music. No ads, real money, chat, links out or data collection.
 - A player who only mashes must lose. A player who plans must earn more.
+- Pressing everything without looking counts for nothing (`src/sim/wild.ts`). The game always shows it: the card "Slow down! Look!" stands and the buttons sleep. Two calm seconds end it, and it takes no heart in its first 15 seconds. No rule may stay hidden from the player.
+- A won planet is saved when the gift page opens. If the page closes before the choice, the next start gives the first gift.
 
 `src/contract.ts` is the interface between rules, picture, sound and screens. `ART.md` is the art direction.

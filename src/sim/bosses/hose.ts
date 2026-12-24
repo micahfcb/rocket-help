@@ -85,6 +85,8 @@ export const hose: BossRules = {
   water: true,
   bends: true,
   openAct: "dizzy",
+  by: "laser",
+  wets: ["dizzy", "gunk"],
   forget: (w) => { own(w).opened = false; },
   signActs: ["aim", "sting", "gunk"],
 

@@ -91,6 +91,7 @@ export const boot: BossRules = {
   introTime: 9.4,
   outTime: 7.5,
   openAct: "back",
+  by: "sneeze",
   forget: (w) => { own(w).knows = false; },
   signActs: ["sniff"],
   any: true,

@@ -51,6 +51,7 @@ export const light: BossRules = {
   introTime: 10.6,
   outTime: 8.4,
   openAct: "green",
+  by: "flash",
   jamAct: "dazed",
   signActs: ["yellow"],
   any: true,

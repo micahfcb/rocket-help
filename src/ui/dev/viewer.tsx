@@ -72,9 +72,9 @@ function App() {
     gift: () => <Gift offer={offer} rocket={5} onChoose={say("power")} />,
     result: () => <Result place={place} rocket={5} goals={goals} onNext={say("next")} onAgain={say("again")} />,
     loss: () => <Loss to={q.get("to") === "heat" ? "heat" : "boss"} boss={(q.get("boss") as BossId) ?? "egg"} place={place} rocket={5} dry={q.has("dry")} onAgain={say("again")} onMap={say("map")} />,
-    pause: () => <Pause onContinue={say("continue")} onAgain={say("again")} onMap={say("map")} onSettings={say("settings")} />,
+    pause: () => <Pause waiting={q.has("waiting")} onContinue={say("continue")} onAgain={say("again")} onMap={say("map")} onSettings={say("settings")} />,
     settings: () => <Settings settings={settings} onChange={setSettings} onBack={say("back")} />,
-    loading: () => <Loading progress={progress} rocket={5} />,
+    loading: () => <Loading progress={progress} rocket={5} stuck={q.has("stuck")} onAgain={say("again")} onMap={say("map")} />,
   };
   return <Stage settings={settings}><Backdrop />{screens[screen]?.()}</Stage>;
 }

@@ -3,7 +3,7 @@ import type { BossId, Hint, Input } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { norm } from "./math.ts";
 import { feeds } from "./tell.ts";
-import { arena, warns } from "./phases/boss.ts";
+import { NO_ANSWER, arena, warns } from "./phases/boss.ts";
 import { along, type Orbit } from "./phases/orbit.ts";
 import { holds, type World } from "./world.ts";
 
@@ -21,7 +21,9 @@ export function giveHint(w: World, input: Input) {
   const patience = w.rules.gentle && s.setup.losses === 0 ? 0.5 : 5;
   // Held water spoils the fight, and the player does not see why: they hear it soon. But not while a place is locked.
   const spoils = want === "refill" && s.phase === "boss" && (arena(w).lost || !SLIPS.includes(s.boss!.id)) && (s.hint === want || !warns(w));
-  s.hint = want && k.since >= (spoils || feeds(w, input) ? 0.5 : k.done[want] ? 9 : patience) ? want : null;
+  // The boss has waited for an answer long enough: no more patience.
+  const waited = s.phase === "boss" && arena(w).none >= NO_ANSWER && !warns(w);
+  s.hint = want && k.since >= (spoils || waited || feeds(w, input) ? 0.5 : k.done[want] ? 9 : patience) ? want : null;
 }
 
 function learn(w: World, k: Know, input: Input) {
@@ -78,7 +80,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
         return s.tip === "nose" || (s.tip === "sole" && s.slots.some((x) => x)) ? "slot" : s.tip === "sole" ? (input.water ? null : "water") : b.act === "sniff" && !k.done.dodge ? "dodge" : null;
       }
       if (rules.id === "light") {
-        if ((b.act === "yellow" || b.act === "red") && (input.water || input.fire)) return "refill"; // hands off: let go
+        if (((b.act === "yellow" || b.act === "red") && (input.water || input.fire)) || (b.act === "yellow" && s.tip === "off" && arena(w).none >= NO_ANSWER)) return "refill"; // hands off: let go
         return s.tip === "ball" ? "slot" : s.tip === "go" ? (s.slots.some((x) => x) ? "slot" : input.water ? null : "water") : null; // the big hand says the rest
       }
       if (rules.id === "glove") {
@@ -106,7 +108,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       if (s.tip === "jam") return "slot";
       if (rules.water && b.act === "idle" && b.t > 2.5) return "refill";
       if (rules.water) return null; // it needs no found thing
-      if (rules.signActs.includes(b.act)) return k.done.dodge ? null : "dodge";
+      if (rules.signActs.includes(b.act)) return k.done.dodge && arena(w).none < NO_ANSWER ? null : "dodge";
       if (b.act === rules.openAct && holds(w, w.rules.needs)) return k.done.slot ? null : "slot";
       if (!holds(w, w.rules.needs) && s.things.some((t) => t.kind === w.rules.needs)) return "pickup";
       return null;

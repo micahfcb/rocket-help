@@ -62,6 +62,8 @@ export const rootRadius = (size: number) => 0.7 + 0.16 * size;
 /** Closer than this, the flames touch the rocket. */
 export const burnRadius = (size: number) => 1.3 + 0.14 * size;
 export const HEAT_TIME = 20;
+/** So long before the end the screens warn. */
+export const TOO_HOT = 15;
 /** A fire that goes out cools the planet: this much of the heat stays. */
 export const HEAT_KEPT = 0.35;
 /** After a loss the outside fires start at this share of their size. */

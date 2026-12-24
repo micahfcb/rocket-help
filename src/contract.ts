@@ -263,6 +263,8 @@ export type LevelState = {
   tooHot?: number;
   /** Boss fight: a long time without a hit on the boss. The two pictures of the loss page help now, not only after a loss. */
   stuck?: boolean;
+  /** The player presses everything all the time and does not look. Nothing counts against the boss, and the planet gets hot. It ends 2 s after the last unasked press. In a fight a shot then does not leave its slot, and for the first 15 s of it no attack takes a heart. */
+  wild?: boolean;
   things: Thing[];
   shots: Shot[];
   jet: Jet;

@@ -58,6 +58,8 @@ export const letters: BossRules = {
   introTime: 5.4,
   outTime: 6,
   openAct: "stuck",
+  by: "sword",
+  wets: ["sign"],
   forget: (w) => { own(w).opened = false; },
   signActs: ["sign"],
   wet: true,

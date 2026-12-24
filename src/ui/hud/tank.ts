@@ -2,7 +2,7 @@
  * The water in the round window. One small canvas: a body of water with a real surface that is seen a little from above,
  * and that swings when the rocket leans, sinks while it sprays, and bubbles while it fills.
  */
-import { img } from "../img.ts";
+import { img, picture } from "../img.ts";
 
 type Bubble = { x: number; y: number; r: number; v: number };
 
@@ -12,8 +12,7 @@ export function createTank(canvas: HTMLCanvasElement) {
   const g = canvas.getContext("2d")!;
   let size = 0, shown = 0, tilt = 0, tiltV = 0, wave = 0, time = 0, last = -1, skip = false;
   let body: CanvasGradient, back: CanvasGradient, edge: CanvasGradient, skin: CanvasGradient, glowUp: CanvasGradient, deep: CanvasGradient;
-  const net = new Image();
-  net.src = img("caustic");
+  const net = picture(img("caustic"));
   const bubbles: Bubble[] = Array.from({ length: 14 }, (_, i) => ({ x: ((i * 37) % 17) / 14 - .6, y: 9, r: .012 + (i % 5) * .006, v: .5 + (i % 4) * .16 }));
 
   function resize(px: number) {

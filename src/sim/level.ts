@@ -12,6 +12,7 @@ import { launch, climb } from "./phases/climb.ts";
 import { boss, bossIntro, bossOut } from "./phases/boss.ts";
 import { gift, lost, presents, won } from "./phases/presents.ts";
 import { placeRules } from "./places.ts";
+import { count, watch } from "./wild.ts";
 import { createWorld, type PhaseRules, type World } from "./world.ts";
 
 const PHASES: Record<Phase, PhaseRules> =
@@ -33,10 +34,12 @@ export function levelOf(w: World, from: Phase = "launch"): Level {
       const s = w.s;
       s.t += STEP; s.time += STEP;
       s.rocket.safe = Math.max(0, s.rocket.safe - STEP);
+      watch(w, input);
       keepGoal(w, input);
       stepBreath(w);
       PHASES[s.phase].step(w, input);
       if (w.next) { const p = w.next; w.next = null; start(w, p); }
+      count(w);
       giveHint(w, input);
       tellPart(w, input);
       if (!w.events.length) return NONE;

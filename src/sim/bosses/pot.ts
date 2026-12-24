@@ -78,6 +78,8 @@ export const pot: BossRules = {
   introTime: 7.4,
   outTime: 7.5,
   openAct: "open",
+  by: "dumpling",
+  wets: ["sign", "toss"],
   steady: true,
   forget: (w) => { own(w).knows = own(w).beside = false; },
   signActs: ["sign"],

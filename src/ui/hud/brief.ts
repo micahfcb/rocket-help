@@ -97,6 +97,9 @@ const CARDS = {
   // Two dangers that belong to no step. Each is stronger than the picture of the step.
   /** On the climb: the space monster opens its eyes. */ wake: { show: "do-wake", line: "It wakes up! Fly around it!", words: "Fly around it!", seconds: 3.2 },
   /** On the planet: the last seconds before it is too hot. */ heat: { show: "try-spray", line: "It gets too hot! Spray the fire!", words: "Spray the fire!", tap: [.64, .5], seconds: 4 },
+  // Blind tapping (`wild`): hands up, eyes open. Each stands until the hands are calm.
+  /** In a fight nothing counts now. */ slow: { show: "slow", line: "Slow down! Watch the boss first!", words: "Slow\u00a0down! Look!", seconds: 1e3 },
+  /** On the planet and in the cave it gets hot. */ slowHere: { show: "slow", line: "Slow down! Look for the fire!", words: "Slow\u00a0down! Look!", seconds: 1e3 },
 } satisfies Record<string, Card>;
 /** A long time without a hit on the boss: the two pictures of the page after a loss. The rules say how long. */
 const RESCUE: Card = { show: "rescue", line: "", words: "Try this!", seconds: 9 };
@@ -258,8 +261,10 @@ const DODGE = new Set(["gunk", "sting", "laser", "hurt"]);
 const tooHot = (s: LevelState) => (s.tooHot ?? 0) > 0 && (s.phase === "planet" || s.phase === "inside") && s.tank > .04;
 
 /** Which step it is now. */
-function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean, /** A car that stood at red got away. */ missed: boolean): Card | null {
+function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean, /** A car that stood at red got away. */ missed: boolean, wild: boolean): Card | null {
   const fight = FIGHTS[boss];
+  // Before everything else: whoever taps blindly sees no other picture.
+  if (wild) return s.phase === "boss" ? CARDS.slow : CARDS.slowHere;
   // Only one message at a time: these three win over every lesson. They never meet: one is on the climb, one on the planet, one in a fight.
   if (s.phase === "climb" && s.tip === "wake") return NEW_HERE.has(s.setup.place) || bitten ? CARDS.wake : null;
   if (tooHot(s)) return CARDS.heat;
@@ -320,6 +325,9 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
   const box = el.querySelector<HTMLElement>(".do")!, stops = [...row.querySelectorAll<HTMLElement>(".leg")];
   let bounced = false, missed = false, woke = false, /** Where the picture stands, and whether it has made room already. */ put: string | null = null, moved = false, part: Part | "" = "", left = 0, again = AGAIN, spoke = false, clue = false, boss = "", place: PlaceId | "" = "", now: Card | null = null, /** The step of this moment, shown or not. */ step: Card | null = null, run: Animation | null = null;
 
+  /** Seconds that the picture has been in the wrong place. */ let astray = 0;
+  const slows = () => now === CARDS.slow || now === CARDS.slowHere;
+
   /** Steps that were explained since the start of the level. */
   const told = new Set<Card>();
   /** What lies in the button that the rules name. */ let right: Found | undefined;
@@ -344,11 +352,12 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     const name = b.or && !has(`${place}-${b.show}`) ? stepPicture(b.or, place as PlaceId) : stepPicture(b.show, place as PlaceId), own = has(name), next = b.then ? stepPicture(b.then, place as PlaceId) : `${name}-low`;
     box.dataset.film = has(next) ? "two" : "";
     // Without a picture the button itself is the picture, or the traffic light.
-    box.dataset.bare = own ? "" : b.key ? "key" : b.show === "do-signal" || b.show === "do-row" ? "light" : TWINS.has(b.show) ? "twin" : b.show === "try-free" || b.show === "do-two" ? "free" : "";
+    box.dataset.bare = own ? "" : b.key ? "key" : b.show === "do-signal" || b.show === "do-row" ? "light" : TWINS.has(b.show) ? "twin" : b.show === "slow" ? "look" : b.show === "try-free" || b.show === "do-two" ? "free" : "";
     box.dataset.balls = b.show === "do-real" ? "" : "yes";
     box.dataset.count = b === CARDS.tanker ? "0" : b === CARDS.twice ? "1" : "";
     box.querySelector<HTMLImageElement>(".scene")!.src = img(name);
     box.querySelector<HTMLImageElement>(".after")!.src = img(has(next) ? next : b.show === "launch" ? "launch-cap" : name);
+    if (b.show === "slow") box.querySelector<HTMLImageElement>(".slow-down .who")!.src = img(b === CARDS.slow ? bossPictureOr(boss, "heart-boss") : "flame");
     box.querySelector("b")!.textContent = b.words;
     const key = box.querySelector<HTMLElement>(".key")!, [face, item] = key.querySelectorAll("img");
     const tool = b.key === "right" ? right : b.key === "held" ? held : b.key;
@@ -364,7 +373,7 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     // The sign of the glove has said it already, at its first moment.
     onlyThis(false);
     if (voice && b !== FIGHTS.glove!.bare) speak(b === RESCUE ? rescueLine(boss as BossId) : b.line, 4000, () => left > 0 && now === b);
-    onlyThis(b === CARDS.wake || b === CARDS.heat || b === RESCUE);
+    onlyThis(b === CARDS.wake || b === CARDS.heat || b === RESCUE || slows());
   }
 
   /** It flies to its place in the row at the top, so that the row explains itself. */
@@ -404,8 +413,10 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     bite() { bitten = true; },
     /** The two pictures for a fight that goes nowhere are there: no hand then, they show enough. */
     get rescues() { return left > 0 && now === RESCUE; },
+    /** "Slow down!" is there: no hand taps on anything then. */
+    get slows() { return left > 0 && slows(); },
     /** `side`: where it has room, when that is not the free side of the hand. "low" is the middle of a low phone, beside the buttons. */
-    step(s: LevelState, dt: number, bossId: string, calm: boolean, voice: boolean, side: "left" | "right" | "low" | null = null, /** A washing line smokes in view. */ burning = false) {
+    step(s: LevelState, dt: number, bossId: string, calm: boolean, voice: boolean, side: "left" | "right" | "low" | null = null, /** A washing line smokes in view. */ burning = false, /** Blind tapping, without the flicker. */ wild = false) {
       right = s.slots[s.right ?? -1]?.kind;
       if (s.jet.on) held = s.jet.kind;
       if (bossId !== boss || s.setup.place !== place) {
@@ -429,19 +440,23 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
       // Nobody has met the fire yet: the picture comes with every second sign.
       if (s.boss && s.boss.act !== act) { act = s.boss.act; const fight = FIGHTS[boss]; if (act === "intro") signs = 0; else if (act === fight?.again && s.tip !== "horn" && !s.boss.v.back && ++signs % 2 === 0) { told.delete(fight.first); if (fight.bare) told.delete(fight.bare); } }
       // Each time the monster wakes, the planet gets too hot or the fight stands still, it is told again.
-      const wakes = s.phase === "climb" && s.tip === "wake", hot = tooHot(s), lost = !!s.stuck && s.phase === "boss", danger = wakes || hot || lost;
-      if (!wakes) told.delete(CARDS.wake); if (!hot) told.delete(CARDS.heat); if (!lost) told.delete(RESCUE);
+      const wakes = s.phase === "climb" && s.tip === "wake", hot = tooHot(s), lost = !!s.stuck && s.phase === "boss", danger = wild || wakes || hot || lost;
+      if (!wakes) told.delete(CARDS.wake); if (!hot) told.delete(CARDS.heat); if (!lost) told.delete(RESCUE); if (!wild) { told.delete(CARDS.slow); told.delete(CARDS.slowHere); }
       if (wakes && !woke && voice && !NEW_HERE.has(place as PlaceId) && !bitten) speakToTheEnd(CARDS.wake.line, 1500);
       woke = wakes;
-      const old = !!now && (danger || now === CARDS.wake || now === CARDS.heat || LAYERS.has(now) || (!!s.wind && now === CARDS.fires) || ((s.tip === "stream" || s.tip === "sprout" || s.tip === "signal" || s.tip === "mirror") && now === CARDS.climb) || (s.tip === "hole" && now === CARDS.fires)), idle = s.idle ?? 0, card = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning, missed), playing = PLAYED.has(s.phase);
+      const old = !!now && (danger || now === CARDS.wake || now === CARDS.heat || slows() || LAYERS.has(now) || (!!s.wind && now === CARDS.fires) || ((s.tip === "stream" || s.tip === "sprout" || s.tip === "signal" || s.tip === "mirror") && now === CARDS.climb) || (s.tip === "hole" && now === CARDS.fires)), idle = s.idle ?? 0, card = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning, missed, wild), playing = PLAYED.has(s.phase);
       // The warning is over: its picture may stay, but it does not begin now.
-      const b = left <= 0 && s.boss?.id === "clock" && s.boss.act === "stomp" ? null : card;
+      const b = left <= 0 && !wild && s.boss?.id === "clock" && s.boss.act === "stomp" ? null : card;
       step = b;
       if (idle < STUCK) { spoke = false; again = AGAIN; }
       const aside = () => { put = side; moved = false; for (const q of ["left", "right", "low"]) el.classList.toggle(`at-${q}`, side === q); };
       if (left <= 0 && !run) aside();
       // The view still turns while the picture stands, and the traffic light must not end up under it.
       else if (left > 0 && s.cars && s.phase === "planet" && side !== put && !moved) { aside(); fit(); moved = true; if (!calm) el.animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); }
+      // "Slow down!" may stand for long, and the boss moves on meanwhile.
+      else if (left > 0 && slows()) { astray = side === put ? 0 : astray + dt; if (astray > (s.boss ? .3 : 1)) { astray = 0; aside(); fit(); if (!calm) el.animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); } }
+      // A picture that it pushes away was not read. It comes again afterwards.
+      if (wild && playing && left > .8 && now && !slows()) told.delete(now);
       if (b && playing) {
         // A new step waits until the picture before it has been read. A boss does not wait.
         if (b.always ? left <= 0 && (b !== now || rest > (b === FIGHTS[boss]?.letGo ? .3 : 4)) : !told.has(b) && !b.later && (left <= 0 || s.boss || old)) { told.add(b); run?.cancel(); aside(); open(b, calm, voice); }

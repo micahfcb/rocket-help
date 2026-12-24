@@ -45,7 +45,7 @@
 
 /* ------------------------------------------------ settings */
 .settings .panel { position: absolute; left: 50%; top: 49%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(4, calc(var(--u) * 31)); padding: calc(var(--u) * 3) calc(var(--u) * 3);
-  border-style: solid; border-width: calc(var(--u) * 5.5); border-image: url("./img/plate.webp") 20% fill stretch; }
+  border-style: solid; border-width: calc(var(--u) * 5.5); border-image: var(--plate, url("./img/plate.webp")) 20% fill stretch; }
 .toggle { display: grid; justify-items: center; gap: calc(var(--u) * 3); font-size: calc(var(--u) * 4.6); white-space: nowrap; }
 .toggle .sign { width: calc(var(--u) * 15); height: calc(var(--u) * 13); object-fit: cover; filter: brightness(.55) saturate(.6); transition: filter .15s; }
 .toggle.is-on .sign, .toggle:last-child .sign { filter: none; }
@@ -192,6 +192,17 @@
 .warm-up canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .warm-up .glow { position: absolute; left: 34%; right: 34%; top: 58%; height: 26%; background: radial-gradient(closest-side, rgba(255, 190, 90, .95), rgba(255, 110, 20, .4) 55%, transparent); animation: flicker .9s linear infinite; }
 .warm-up .craft { position: absolute; left: 31%; top: 21%; width: 38%; animation: rattle .35s linear infinite; }
+/* Nothing comes any more: the ring makes room for two ways on. */
+.warm-up { transition: scale .4s var(--ease-out), translate .4s var(--ease-out); }
+.stuck .warm-up { scale: .62; translate: calc(var(--u) * -48) 0; }
+.stuck .warm-up .craft, .stuck .warm-up .glow { animation: none; }
+.stuck .warm-up .glow { opacity: .25; }
+.ways-on { position: absolute; left: calc(50% - var(--u) * 24); top: 50%; translate: 0 -50%; display: flex; align-items: flex-end; gap: calc(var(--u) * 16); animation: rise .3s .1s var(--ease-out) backwards; }
+
+/* The big button of the pause waits for the picture: it is dark, and a light runs around it. */
+.lamp-button.waits > .halo, .lamp-button.waits > .cap .shine { opacity: 0; animation: none; }
+.lamp-button.waits > .cap { filter: saturate(.25) brightness(.55); }
+.lamp-button.waits::after { content: ""; position: absolute; z-index: 1; inset: -1%; border-radius: 50%; background: conic-gradient(transparent 0 55%, rgba(255, 191, 74, .2) 65%, #ffd98a 99%, transparent); -webkit-mask: radial-gradient(closest-side, transparent 76%, #000 78% 90%, transparent 92%); mask: radial-gradient(closest-side, transparent 76%, #000 78% 90%, transparent 92%); animation: rays-turn 1.1s linear infinite; }
 @keyframes rattle { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(.8%, -.6%); } 50% { transform: translate(-.6%, .4%); } 75% { transform: translate(.4%, .6%); } }
 
 /* ------------------------------------------------ rockets */
@@ -225,9 +236,12 @@
 /* ------------------------------------------------ solar map */
 .solar-map { background: #060a20; overflow: hidden; }
 .sky { position: absolute; inset: 0; touch-action: none; overflow: hidden; }
-.deep { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * -8); height: calc(100% + var(--u) * 128); background: url("./img/nebula.webp") center / 100% 100%; will-change: transform; }
-.dust { position: absolute; left: 0; right: 0; top: calc(var(--u) * -68); bottom: 0; background: url("./img/stars.webp") 0 0 / calc(var(--u) * 68); will-change: transform; }
-.sun { position: absolute; left: calc(var(--u) * -52); top: calc(var(--u) * -56); width: calc(var(--u) * 116); height: calc(var(--u) * 116); background: url("./img/sun.webp") center / contain; animation: breathe-sun 7s ease-in-out infinite; }
+.deep { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * -8); height: calc(100% + var(--u) * 128); will-change: transform; }
+.deep img { display: block; width: 100%; height: 100%; }
+.dust { position: absolute; left: 0; right: 0; top: calc(var(--u) * -68); bottom: 0; background: var(--stars, url("./img/stars.webp")) 0 0 / calc(var(--u) * 68); will-change: transform; }
+.sun { position: absolute; left: calc(var(--u) * -52); top: calc(var(--u) * -56); width: calc(var(--u) * 116); height: calc(var(--u) * 116); animation: breathe-sun 7s ease-in-out infinite;
+  background: radial-gradient(closest-side, transparent 58%, rgba(255, 194, 97, 1.00) 60%, rgba(255, 182, 81, 1.00) 61%, rgba(255, 167, 63, 0.83) 62.5%, rgba(255, 151, 47, 0.62) 64.5%, rgba(255, 137, 35, 0.46) 67%, rgba(255, 126, 28, 0.30) 70%, rgba(255, 118, 23, 0.18) 74%, rgba(255, 112, 21, 0.09) 79%, rgba(255, 109, 21, 0.04) 85%, rgba(255, 108, 20, 0.01) 92%, rgba(255, 107, 20, 0.00) 97%); }
+.sun img { position: absolute; left: 20%; top: 20%; width: 60%; height: 60%; border-radius: 50%; }
 @keyframes breathe-sun { 50% { transform: scale(1.03); } }
 /* The origin of the world is where the chosen planet stands: left of the middle, so that the coming one has room beside it. */
 .world { position: absolute; left: 41%; top: 51%; width: 0; height: 0; }
@@ -265,6 +279,13 @@
 .corner-goals { --size: 17; position: absolute; left: calc(var(--safe-l) + var(--u) * 7); bottom: calc(var(--safe-b) + var(--u) * 7); animation: rise .35s var(--ease-out) backwards; }
 .stage.wide .corner-goals { --size: 14; }
 
+/* The star beside the settings shows the end of the game again. */
+.end-again { width: calc(var(--u) * 15); height: calc(var(--u) * 15); margin: calc(var(--u) * -1.5) calc(var(--u) * 16) 0 0; border-radius: 50%; }
+.end-again::before { content: ""; position: absolute; inset: 13%; border-radius: 50%; background: radial-gradient(circle at 42% 32%, #5a7ce0, #25368c 60%, #141d52); }
+.end-again .rim:last-child { position: relative; }
+.end-again .rim { grid-area: 1 / 1; width: 112%; height: 112%; max-width: none; margin: -6%; }
+.end-again .star { position: relative; grid-area: 1 / 1; width: 64%; aspect-ratio: 1; background: radial-gradient(closest-side, #fffdf0 12%, #ffd75a 40%, #ff9d1f 70%, #b8620a); clip-path: polygon(50% 0, 62% 34%, 98% 35%, 69% 56%, 80% 91%, 50% 70%, 20% 91%, 31% 56%, 2% 35%, 38% 34%); animation: gleam 2.6s ease-in-out infinite; }
+
 /* Every planet is saved: a line of light goes from star to star. */
 .gleam { position: absolute; z-index: 1; left: 62%; top: 4%; width: 26%; aspect-ratio: 1; background: radial-gradient(closest-side, #fffdf0 12%, #ffd75a 40%, #ff9d1f 70%, #b8620a); clip-path: polygon(50% 0, 62% 34%, 98% 35%, 69% 56%, 80% 91%, 50% 70%, 20% 91%, 31% 56%, 2% 35%, 38% 34%); }
 .solar-map:not(.won) .stop .gleam { display: none; }
@@ -275,7 +296,7 @@
 /* ------------------------------------------------ the end of the game */
 .finale { position: absolute; inset: 0; z-index: 5; overflow: hidden; background: radial-gradient(circle at 50% 41%, #2a2f7c, #0d1238 58%, #060a20); transition: opacity .45s, transform .45s ease-in; animation: finale-in .5s backwards; cursor: pointer; }
 @keyframes finale-in { from { opacity: 0; } }
-.finale::before { content: ""; position: absolute; inset: 0; background: url("./img/stars.webp") 0 0 / calc(var(--u) * 68); opacity: .9; }
+.finale::before { content: ""; position: absolute; inset: 0; background: var(--stars, url("./img/stars.webp")) 0 0 / calc(var(--u) * 68); opacity: .9; }
 .finale.leaves { opacity: 0; transform: scale(1.35); }
 .finale svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .finale path { fill: none; stroke: #ffe28a; stroke-width: calc(var(--u) * 1.5); vector-effect: non-scaling-stroke; stroke-linecap: round; filter: drop-shadow(0 0 calc(var(--u) * .9) #ffab2e); }
@@ -330,8 +351,8 @@
 .turned > .turn-device { display: grid; animation: turn-leave 3s forwards; }
 @keyframes turn-leave { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .tablet { width: calc(var(--u) * 44); aspect-ratio: 1.55; border-radius: calc(var(--u) * 5); border: calc(var(--u) * 1.4) solid #a8b0bd; background: linear-gradient(150deg, #2a4aa8, #0c1540); box-shadow: inset 0 0 0 calc(var(--u) * 1.2) #10192f, 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0, 0, 0, .6); animation: turn-over 1.5s .15s var(--ease-out) backwards; display: grid; place-items: center; }
-.tablet i { width: 46%; aspect-ratio: .75; background: url("./img/rocket5.webp") center / contain no-repeat; }
+.tablet i { width: 46%; aspect-ratio: .75; background: var(--rocket5, url("./img/rocket5.webp")) center / contain no-repeat; }
 @keyframes turn-over { 0%, 25% { transform: rotate(-90deg); } }
 
 /* Words over a bright picture stand on a name plate. */
-.name-plate { display: inline-block; padding: calc(var(--u) * 1.2) calc(var(--u) * 5); border-style: solid; border-color: transparent; border-width: calc(var(--u) * 4.4) calc(var(--u) * 4); border-image: url("./img/plate.webp") 24% 14% fill stretch; }
+.name-plate { display: inline-block; padding: calc(var(--u) * 1.2) calc(var(--u) * 5); border-style: solid; border-color: transparent; border-width: calc(var(--u) * 4.4) calc(var(--u) * 4); border-image: var(--plate, url("./img/plate.webp")) 24% 14% fill stretch; }

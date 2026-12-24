@@ -3,12 +3,11 @@
  * Everything is laid out in the unit circle: x to the right, y down, the window's edge at 1.
  */
 import type { Gift, Look, PlaceId, Power, RocketId } from "../contract.ts";
-import { img } from "./img.ts";
+import { img, picture } from "./img.ts";
 import { drawTrail, drawWater, isWater } from "./looks.ts";
 import { rocketPicture } from "./pictures.ts";
 import { createTank } from "./hud/tank.ts";
 
-const load = (src: string) => { const el = new Image(); el.src = src; return el; };
 const ease = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 const between = (t: number, a: number, b: number) => ease((t - a) / (b - a));
 
@@ -20,8 +19,8 @@ const GROUNDS: Partial<Record<PlaceId, [string, string, string]>> = {
 
 export function createDemo(canvas: HTMLCanvasElement, what: Gift, rocketId: RocketId, place: PlaceId = "pink") {
   const g = canvas.getContext("2d")!;
-  const rocket = load(rocketPicture(rocketId)), strip = load(img("flame-strip")), heart = load(img("heart-on")), noHeart = load(img("heart-off"));
-  const slot = load(img("slot")), star = load(img("star")), wheel = load(img("wheel")), orn = load(img("ornament")), gift = load(img("gift")), rim = load(img("water")), glass = load(img("water-glass"));
+  const rocket = picture(rocketPicture(rocketId)), strip = picture(img("flame-strip")), heart = picture(img("heart-on")), noHeart = picture(img("heart-off"));
+  const slot = picture(img("slot")), star = picture(img("star")), wheel = picture(img("wheel")), orn = picture(img("ornament")), gift = picture(img("gift")), rim = picture(img("water")), glass = picture(img("water-glass"));
   const tankCanvas = document.createElement("canvas"), tank = createTank(tankCanvas);
   tank.resize(220); tank.jump(1);
   const stars = Array.from({ length: 34 }, (_, i) => ({ x: Math.sin(i * 12.9) * .98, y: Math.sin(i * 78.2 + 1) * .98, r: .004 + (i % 4) * .003 }));

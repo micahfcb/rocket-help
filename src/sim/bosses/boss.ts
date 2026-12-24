@@ -42,6 +42,10 @@ export type BossRules = {
   water?: boolean;
   /** The found thing turns its attack back, and that opens it (`state.tip` "bend"). Water counts after that. */
   bends?: boolean;
+  /** Acts, besides the opening, in which water may be the answer. Anywhere else it counts as blind tapping, see wild.ts. */
+  wets?: string[];
+  /** What the loss page calls its attack (`by` of the events "hurt" and "lost"). */
+  by: string;
   /** In the opening every found thing does it, not only the one that the place is about. */
   any?: boolean;
   /** Water and shots find the places of `aims` from everywhere. */

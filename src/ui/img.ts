@@ -1,3 +1,5 @@
+import { hurry, wait } from "../asset.ts";
+
 /** Every picture of the interface by its file name. The build gives each a name with a hash, so no old copy stays on a device. */
 const files = import.meta.glob<string>("./img/*.webp", { eager: true, query: "?url&no-inline", import: "default" });
 
@@ -15,19 +17,57 @@ export const named = (start: string): string[] => Object.keys(files).map((f) => 
 export const has = (name: string): boolean => `./img/${name}.webp` in files;
 export const img = (name: string): string => (sharp && larger[`./img/sharp/${name}.webp`]) || files[`./img/${name}.webp`] || NOTHING;
 
-const kept: HTMLImageElement[] = [];
+/** Milliseconds until a lost picture is asked for again. The last one stays. */
+const AGAIN = [400, 1200, 3000, 6000, 10000], MOST = 40;
+const tries = new WeakMap<HTMLImageElement, number>();
 
-/** Loads and unpacks pictures before they are needed, so that nothing is decoded while playing. */
-export function preload(names: string[]): Promise<unknown> {
-  return Promise.all(names.filter(has).map((name) => {
-    const el = new Image(), url = img(name);
-    el.src = url;
-    kept.push(el);
-    // A lost picture is asked for twice more. After that the game goes on without it.
-    const again = (left: number): Promise<unknown> => el.decode().catch(() => left ? new Promise((r) => setTimeout(r, 1500)).then(() => { el.src = ""; el.src = url; return again(left - 1); }) : undefined);
-    return again(2);
-  }));
+/** A picture did not come. It is hidden, so that nobody sees the mark of a broken picture, and asked for again until it is there. */
+function lost(el: HTMLImageElement): void {
+  const url = el.src, n = tries.get(el) ?? 0;
+  if (!url || url.startsWith("data:") || n >= MOST) return;
+  el.dataset.lost = ""; tries.set(el, n + 1);
+  void wait(AGAIN[Math.min(n, AGAIN.length - 1)]!).then(() => {
+    if (el.src !== url) return; // it shows something else now
+    el.removeAttribute("src"); el.src = url;
+  });
+}
+function here(el: HTMLImageElement): void { if (el.src) { tries.delete(el); delete el.dataset.lost; } }
+
+/** One rule for every picture of the page, also for those that get another picture while playing. Call it once, before the first screen. */
+export function watchPictures(): void {
+  const on = (f: (el: HTMLImageElement) => void) => (e: Event) => { if (e.target instanceof HTMLImageElement) f(e.target); };
+  document.addEventListener("error", on(lost), true); document.addEventListener("load", on(here), true);
+  addEventListener("online", hurry);
 }
 
+/** A picture that is drawn on a canvas, or that comes into the page later. The same rule holds for it. */
+export function picture(url: string): HTMLImageElement {
+  const el = new Image();
+  // In the page it is watched like all others.
+  el.onerror = () => { if (!el.isConnected) lost(el); }; el.onload = () => { if (!el.isConnected) here(el); };
+  el.src = url;
+  return el;
+}
+
+const kept = new Map<string, HTMLImageElement>();
+/** Loads and unpacks pictures before they are needed, so that nothing is decoded while playing. */
+export function preload(names: string[]): void {
+  for (const url of new Set(names.filter(has).map(img))) if (!kept.has(url)) { const el = picture(url); kept.set(url, el); el.addEventListener("load", () => { el.decode().catch(() => undefined); }); }
+}
+
+/** The pictures that the style sheets draw, each as a variable of the page. A browser never asks again for one of those, so after a loss it gets a new address. */
+const DRAWN = ["plate", "strip", "stars", "button-done", "rocket5", "caustic"];
+export function watchBackgrounds(): void {
+  for (const name of DRAWN) {
+    const url = img(name), el = picture(url), use = (address: string) => document.documentElement.style.setProperty(`--${name}`, `url("${address}")`); let failed = false;
+    if (url !== files[`./img/${name}.webp`]) use(url);
+    el.addEventListener("error", () => { failed = true; });
+    el.addEventListener("load", () => { if (failed) use(`${el.src}#again`); });
+    kept.set(`drawn ${name}`, el);
+  }
+}
+
+/** The loading page needs these when the server is gone. */
+export const LOADING_PICTURES = ["launch", "button-play", "cap-again", "button-map"];
 export const PLAY_PICTURES = ["water", "water-glass", "water-fire", "fire", "slot", "small-glass", "slot-fire", "pipe3", "launch", "launch-cap",
   "button-pause", "heart-on", "heart-off", "gauge", "gauge-fire", "strip", "flame-strip", "flame", "flame-off", "glove", "pointer", "heart-big", "heart-boss", "gold", "caustic", "wheel", "star", "ornament", "land", "tool-wheel", "tool-star", "tool-ornament", "tool-land", "port", "button-done", "gift", "kid"];

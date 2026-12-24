@@ -5,6 +5,7 @@ import { roadAt } from "../../sim/track.ts";
 import { look, SHADE } from "../shade.ts";
 import { WIND_WAY } from "./race-dunes.ts";
 import { randomFrom } from "./layout.ts";
+import { SOFT_EDGE } from "./red-dust.ts";
 
 const VEILS: Record<Tier, number> = { low: 26, mid: 44, high: 64 }, PUFFS: Record<Tier, number> = { low: 40, mid: 64, high: 88 };
 /** A puff lives so many seconds, and a car leaves one after so many metres. */
@@ -25,13 +26,14 @@ export function createRaceDust(place: PlaceDef, tier: Tier): { group: Group; upd
         float x = position.x, show = smoothstep(0., .25, t) * smoothstep(1., .70, t); vec3 on = normalize(u + way * x * aKind.x / ${R}), side = normalize(cross(way, normalize(cameraPosition - u * ${R}))); if (dot(side, u) < 0.) side = -side; side = normalize(side + u * .8);
         float wave = sin(x * 5. + aKind.z * 40. + uTime * 1.1) * .16; vW = on * (${R} + .30 + wave * .5) + side * (position.y - .22) * aKind.y;
         vec3 toEye = cameraPosition - vW; float dist = length(toEye), back = pow(max(dot(toEye / dist, -sunAt(vW)), 0.), 2.), party = partyAt(vW); vC = vec3(1., .77, .47) * (sunColorAt(vW, party) * (.25 + .26 * back) + skyLight(u, u, party) * .40);
-        vK = vec4(x + .5, position.y, aKind.z, show * smoothstep(4., 9., dist) * step(-.2, dot(u, cameraPosition))); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
+        vK = vec4(x + .5, position.y, aKind.z, show * smoothstep(.97, .75, abs(dot(way, toEye / dist))) * step(-.2, dot(u, cameraPosition))); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
       }`,
     fragmentShader: `#define SHADE_FRAGMENT
       ${SHADE} varying vec3 vC, vW; varying vec4 vK;
+      ${SOFT_EDGE}
       void main() {
         vec4 n = texture2D(uNoise, vec2(vK.x * .38 + vK.z * 7. - uTime * .05, vK.y * .16 + vK.z * 3.)), t = texture2D(uNoise, vec2(vK.x * .30 + vK.z * 3. - uTime * .09, vK.y * .95 + n.g * .12)); float ends = vK.x * (1. - vK.x) * 4., high = vK.y + (n.g - .5) * .45;
-        float a = smoothstep(.30, .72, n.r * .62 + n.b * .2 + .22 * ends) * (.45 + 1.1 * smoothstep(.42, .74, t.r)) * smoothstep(0., .6, ends) * smoothstep(.0, .30, high) * smoothstep(1., .38, high); a = min(a * vK.w * 1.3, .42); if (a < .004) discard;
+        float a = smoothstep(.30, .72, n.r * .62 + n.b * .2 + .22 * ends) * (.45 + 1.1 * smoothstep(.42, .74, t.r)) * smoothstep(0., .6, ends) * smoothstep(.0, .30, high) * smoothstep(1., .38, high); a = .42 * (1. - exp(-a * vK.w * 3.2)) * soft(vK.xy) * smoothstep(8., 20., distance(vW, cameraPosition)); if (a < .004) discard;
         gl_FragColor = vec4(shadeGrade(mix(vC, hazeColor(vW), hazeAt(vW) * .7)), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

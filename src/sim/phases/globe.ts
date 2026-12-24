@@ -16,8 +16,9 @@ import { backHeight, groundNormal, overLake, overSea, surfacePoint, windowOf } f
 import { geyserNear, stepGeysers } from "../geysers.ts";
 import { add, clamp01, cross, dot, ease, lerp, mix, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
 import { easeOff, growFires, sprayFires } from "../spray.ts";
-import { CHIMNEY, HEAT_TIME, HOUSE_RISK, HOUSE_TIME, REACH, SHOT_SPEED, TRAIL_AFTER, burnRadius } from "../tuning.ts";
+import { CHIMNEY, HEAT_TIME, HOUSE_RISK, HOUSE_TIME, REACH, SHOT_SPEED, TOO_HOT, TRAIL_AFTER, burnRadius } from "../tuning.ts";
 import { go, hurt, lose, trigger, type PhaseRules, type World } from "../world.ts";
+import { warm } from "../wild.ts";
 import { along, createOrbit, gather, lead, moveOrbit, orbitGround, type Orbit } from "./orbit.ts";
 
 const ARRIVE_TIME = 2.8;
@@ -253,10 +254,9 @@ function untilHot(w: World, all: number): number {
   for (const f of big) { if (got + (f.from - t) * sum >= need) break; got += (f.from - t) * sum; t = f.from; sum += f.most; }
   return sum ? t + (need - got) / sum : Infinity;
 }
-/** So long before the end the screens warn. */
-const TOO_HOT = 15;
 /** Never while water runs: who sprays is never punished for it. The planet gets too hot while fires stay at full size. With every fire at full size it takes HEAT_TIME, with fewer it takes longer. */
 function heat(w: World) {
+  if (warm(w)) return;
   const s = w.s;
   let full = 0, all = 0;
   for (const f of s.fires) { const b = w.burns.get(f.id)!; if (b.spark) continue; all += b.most; if (f.size >= b.most - 0.01) full += b.most; }

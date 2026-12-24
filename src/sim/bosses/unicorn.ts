@@ -11,6 +11,8 @@
  * It is vain: while water runs and no wheel flies, it hides behind its wings and waits (`v.hide`). So holding the button never works, and
  * whoever lets go sees the show go on.
  *
+ * An answer is an answer to the wheel: water that ran already when the wheel left only makes it harmless. It counts after the button was let go and pressed again.
+ *
  * Nothing else is a mistake that costs a heart. A half wet wheel hurts nobody. Who flies aside loses nothing, and wins nothing.
  * Found things help: ornament (it admires itself, a longer opening), land (blocks a wheel), star (spoils a sign). Flame dries the wings.
  *
@@ -56,7 +58,7 @@ const STAGES = [
 ];
 
 type Wave = { from: V3; t: number; len: number };
-type Own = { age: number; sent: number; faked: boolean; met: boolean; done: boolean; hit: boolean; admired: boolean; shield: number; waves: Map<number, Wave> };
+type Own = { age: number; sent: number; faked: boolean; met: boolean; done: boolean; hit: boolean; admired: boolean; shield: number; /** The water has run since before this wheel left. */ stale: boolean; waves: Map<number, Wave> };
 const own = (w: World) => w.own.unicorn as Own;
 const wheels = (w: World) => w.s.shots.filter((b) => b.kind === "rainbow");
 /** After a loss it blows one wheel at a time. After two, the wheels are slower, and also for whoever has missed them. */
@@ -70,12 +72,14 @@ export const unicorn: BossRules = {
   introTime: 5.6,
   outTime: 7.6,
   openAct: "perch",
+  by: "rainbow",
+  wets: ["sign", "blow"],
   forget: (w) => { own(w).met = own(w).hit = false; },
   signActs: ["sign"],
   water: true,
 
   start(w) {
-    w.own.unicorn = { age: 0, sent: 0, faked: false, met: false, done: false, hit: false, admired: false, shield: 0, waves: new Map() } satisfies Own;
+    w.own.unicorn = { age: 0, sent: 0, faked: false, met: false, done: false, hit: false, admired: false, shield: 0, stale: false, waves: new Map() } satisfies Own;
     return {
       id: "unicorn", pos: HOME, nose: [0, 0, 1], act: "intro", t: 0, len: 1.8, stage: 0,
       v: { side: 0, locked: 0, tx: 0, ty: 0, wet: 0, hx: 0, hy: HORN_Y, bands: 3, dim: 0, fake: 0, hide: 0, react: 0, wrong: 0 },
@@ -110,6 +114,7 @@ export const unicorn: BossRules = {
   step(w, input) {
     const s = w.s, b = s.boss!, v = b.v, o = own(w), st = STAGES[Math.min(2, b.stage)];
     o.age += STEP;
+    if (!input.water) o.stale = false;
     v.wrong = Math.max(0, v.wrong - STEP / 1.8);
     fly(w, b);
     if (w.next) return;
@@ -132,7 +137,7 @@ export const unicorn: BossRules = {
       case "blow": {
         const waves = wavesOf(w), at = FIRST + o.sent * EACH;
         if (o.sent > 0 && o.sent < waves) { if (b.t < at - AGAIN) choose(w, b); }
-        if (o.sent < waves && b.t >= at) { o.sent++; blow(w, b); }
+        if (o.sent < waves && b.t >= at) { o.sent++; if (o.sent === 1) o.stale = input.water; blow(w, b); }
         if (b.t >= b.len) { act(b, "idle", v.fake ? 0.4 : st.idle); v.fake = 0; }
         break;
       }
@@ -179,7 +184,9 @@ export const unicorn: BossRules = {
       return "wrong";
     }
     if (wheel) {
-      wheel.left = Math.max(0, wheel.left! - (power * STEP) / MEET);
+      const left = wheel.left! - (power * STEP) / MEET;
+      if (o.stale && left < HARMLESS) { wheel.left = Math.min(wheel.left!, HARMLESS - 0.01); v.react = 4; v.wrong = 1; return "wrong"; }
+      wheel.left = Math.max(0, left);
       if (wheel.left > 0) return "none";
       w.s.shots = w.s.shots.filter((x) => x !== wheel); o.waves.delete(wheel.id);
       if (wheel.fake) return "none";

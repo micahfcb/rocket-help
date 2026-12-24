@@ -1,12 +1,13 @@
 /** The frame of every boss fight: the rocket moves in the plane z = 0, shoots toward -z, and catches what drifts by. */
-import type { Found, Input, Thing, V3 } from "../../contract.ts";
+import type { Ev, Found, Input, Thing, V3 } from "../../contract.ts";
 import { ARENA_X, ARENA_Y, STEP } from "../../contract.ts";
 import { because } from "../goal.ts";
 import { clamp, dist, ease, norm, toward } from "../math.ts";
 import { steerAcross, type Across } from "../steer.ts";
 import { LONGER, fresh, met, miss, type Patience } from "../patience.ts";
 import { HOLD_R, SHOT_SPEED } from "../tuning.ts";
-import { addThing, carry, drop, fillHold, full, go, holds, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
+import { AGAIN, FED_UP, late } from "../wild.ts";
+import { addThing, carry, drop, fillHold, full, go, holds, hurt, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
 import { LAND_BIG, sizeOf } from "./climb-plan.ts";
 
 export const GAIN = 30; // metres per screen height
@@ -25,7 +26,9 @@ export type Arena = { across: Across; /** Openings in which the player had nothi
   /** Metres per second to the side, after a push. */ shove: number;
   /** Seconds since the last hit on the boss, or since the last help. Above 0 in `help`: the pictures of the loss page are there for so long. */ dull: number; help: number;
   /** Signs without an opening after them, and openings without a hit. `tried`: an attack has come and no opening since. `opened`: seconds of the opening that nobody has hit yet. */ signs: Patience; opens: Patience; tried: boolean; opened: number;
-  /** Seconds since the last hit, and of the whole fight. `worn`: one of them is over. `tired`: the boss waits longer now, see `tire`. */ dry: number; all: number; worn: boolean; tired: boolean; /** How much of the last seconds some button was pressed while the boss was closed, 0 to 1. */ mash: number };
+  /** Seconds since the last hit, and of the whole fight. `worn`: one of them is over. `tired`: the boss waits longer now, see `tire`. */ dry: number; all: number; worn: boolean; tired: boolean; /** How much of the last seconds some button was pressed while the boss was closed, 0 to 1. */ mash: number;
+  /** Seconds in which the boss waited for an answer and nothing useful came. */ none: number;
+  /** How long this opening was before blind tapping made it shorter. */ cut: number };
 export const arena = (w: World) => w.own.arena as Arena;
 /** A soft push to the side, away from what pushed. The player keeps the controls. */
 const SHOVE = 9;
@@ -37,7 +40,8 @@ export const bossIntro: PhaseRules = {
     s.things = []; s.fires = []; s.opening = null; s.shots = [];
     s.hearts = s.maxHearts; s.tank = 1; r.safe = 0;
     r.pos = [0, -1, 0]; r.up = [0, 1, 0]; r.nose = [0, 0, -1]; r.view = undefined;
-    w.own.arena = { lack: 0, was: false, across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0, missed: 0, unused: 0, hit: false, lost: false, shove: 0, dull: 0, help: 0, signs: fresh(), opens: fresh(), tried: false, opened: 0, dry: 0, all: 0, worn: false, tired: false, mash: 0 } satisfies Arena;
+    w.wild.long = 0; w.wild.next = FED_UP;
+    w.own.arena = { lack: 0, was: false, across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0, missed: 0, unused: 0, hit: false, lost: false, shove: 0, dull: 0, help: 0, signs: fresh(), opens: fresh(), tried: false, opened: 0, dry: 0, all: 0, worn: false, tired: false, mash: 0, none: 0, cut: 0 } satisfies Arena;
     s.boss = w.rules.boss.start(w);
   },
   step(w, input) {
@@ -58,14 +62,16 @@ export const boss: PhaseRules = {
     s.boss!.t += STEP;
     w.rules.boss.step(w, input);
     if (w.next) return;
-    // A place is locked: the player flies out of it now, and nothing new asks for a look.
-    if (!tip && warns(w)) s.tip = null;
+    // A place is locked: the player flies out of it now, and nothing new asks for a look. What is there from the first moment of the sign stays.
+    if (!tip && warns(w) && s.boss!.t > STEP * 1.5) s.tip = null;
     aim(w, input);
     fire(w, input);
     drift(w, a);
     wait(w, a);
     tire(w, a, input);
+    fedUp(w, a);
     remind(w, a);
+    prompt(w, a);
     rescue(w, a);
   },
 };
@@ -95,6 +101,17 @@ function remind(w: World, a: Arena) {
     else if (e.e === "bossSign" && (a.missed >= LOST || a.unused >= LOST || a.hit)) { a.lost = a.missed >= LOST || a.lost; a.unused = 0; a.hit = false; w.rules.boss.forget?.(w); }
   }
 }
+/** So long without anything useful while the boss waits for an answer: the picture and the hand come back at once, also in the middle of a sign, and what the player lacks drifts by. While the boss laughs or cries nobody can answer, and that does not count. */
+export const NO_ANSWER = 3.5;
+const ANSWERS = new Set<Ev["e"]>(["bossOpen", "bossHit", "jam", "stick", "ball", "bent"]), BUSY = new Set(["hurt", "angry"]);
+function prompt(w: World, a: Arena) {
+  const s = w.s, rules = w.rules.boss, was = a.none;
+  if (s.open || w.events.some((e) => ANSWERS.has(e.e))) a.none = 0; else if (!BUSY.has(s.boss!.act)) a.none += STEP;
+  if (s.wild) a.none = Math.min(a.none, NO_ANSWER - STEP);
+  if (a.none < NO_ANSWER) return;
+  if (was < NO_ANSWER) rules.forget?.(w);
+  if (!rules.water && !holds(w, w.rules.needs) && !s.things.some((t) => t.kind === w.rules.needs)) a.drift = 0;
+}
 /** These come before the real chance, and nobody can open the boss with them. */
 const NO_CHANCE = new Set(["fake", "gunk", "sting"]);
 /**
@@ -123,6 +140,19 @@ function tire(w: World, a: Arena, input: Input) {
   const tired = a.worn && a.mash < MASHES;
   if (tired !== a.tired) { a.tired = tired; w.tune.openMore += tired ? REST : -REST; }
 }
+/** Who taps blindly (wild.ts) gets no long opening: the boss shakes itself free, but not from whoever becomes calm in time. And when it has enough, its next attack finds the rocket wherever it is. */
+const SHAKES = 4;
+function fedUp(w: World, a: Arena) {
+  const s = w.s, o = w.wild, b = s.boss!, open = b.act === w.rules.boss.openAct || b.act === w.rules.boss.jamAct;
+  // Calm again before it is over: the opening has its whole time back.
+  if (a.cut && (!open || !s.wild)) { if (open) b.len = Math.max(b.len, a.cut); a.cut = 0; }
+  if (!s.wild) { if (!o.long) o.next = FED_UP; return; }
+  if (open) { if (!a.cut) { a.cut = b.len; b.len = Math.min(b.len, b.t + SHAKES); } return; }
+  if (o.long < o.next || (!late(o) && !w.events.some((e) => e.e === "bossAttack" && !NO_CHANCE.has(e.what)))) return;
+  if (hurt(w, w.rules.boss.by, "boss")) o.next = o.long + AGAIN;
+}
+/** It laughs: nothing that comes from blind tapping counts. */
+function laughs(w: World) { const v = w.s.boss!.v; v.wrong = 1; if ("react" in v) v.react = 4; return "wrong" as const; }
 /** So long without a hit on the boss, and the two pictures of the loss page come for a moment. Not while a place is locked. And again after the same time. */
 const STUCK_AFTER = 45, STUCK_SHOWS = 6;
 function rescue(w: World, a: Arena) {
@@ -158,13 +188,12 @@ function move(w: World, input: Input) {
 const PULL_X = 1.4, PULL_Y = 1.8;
 /** While the boss is open, every shot finds it. */
 const OPEN_PULL = 20;
-/** The pull to an eye or a stalk: narrow to the side, so that the player chooses, and wide in height, so that the rocket need not climb to it. */
-const SPOT_X = 1.7, SPOT_Y = 6;
+/** The pull to an eye or a stalk: narrow to the side, so that the player chooses, and the height never matters: from the bottom of the sky the water reaches the eyes too. */
+const SPOT_X = 1.7;
 function target(w: World, tool: "spray" | "shot"): { to: V3; on: boolean } {
   const special = w.rules.boss.aims?.(w, tool), all = !!w.rules.boss.bends || !!w.rules.boss.jamAct || !!w.rules.boss.pulls || (tool === "spray" && !!w.rules.boss.water), side = all || (tool === "shot" && w.s.boss!.act === w.rules.boss.openAct) ? OPEN_PULL : SPOT_X;
   if (special) {
-    const high = all ? Infinity : SPOT_Y;
-    const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side && Math.abs(a[1] - p[1]) < high).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
+    const p = w.s.rocket.pos, near = special.filter((a) => Math.abs(a[0] - p[0]) < side).sort((a, c) => Math.abs(a[0] - p[0]) - Math.abs(c[0] - p[0]))[0];
     if (near) return { to: near, on: true };
     // Straight ahead: whatever part of the body is there.
     const b = w.s.boss!, [hw, hh] = w.rules.boss.size, on = Math.abs(b.pos[0] - p[0]) < hw && Math.abs(b.pos[1] - p[1]) < hh + PULL_Y;
@@ -186,7 +215,7 @@ function aim(w: World, input: Input) {
   };
   const strength = flame ? 1 : power;
   if (!on || strength < 0.3 || s.phase !== "boss") return;
-  const said = w.rules.boss.spray(w, flame ? "fire" : "water", strength, to), a = arena(w);
+  const said = s.wild ? laughs(w) : w.rules.boss.spray(w, flame ? "fire" : "water", strength, to), a = arena(w);
   if (said === "hurt") w.events.push({ e: "bossHit", tool: flame ? "fire" : "water", stage: s.boss!.stage, pos: to });
   if (said === "wash") w.events.push({ e: "wash" });
   if (said === "wrong" && a.talk === 0) { a.talk = 1.6; w.events.push({ e: "bossWrong", tool: flame ? "fire" : "water", pos: to }); }
@@ -196,7 +225,7 @@ function fire(w: World, input: Input) {
   const s = w.s, r = s.rocket, i = trigger(w, input), rules = w.rules.boss;
   if (i >= 0) {
     const kind = s.slots[i]!.kind, from: V3 = [r.pos[0], r.pos[1], -1.3], v = SHOT_SPEED[kind];
-    spend(w, i);
+    if (!s.wild) spend(w, i); // the boss laughs at it, and it is not lost
     const to = kind === "land" ? ([r.pos[0], r.pos[1], -16] as V3) : target(w, "shot").to;
     const d = norm([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
     s.shots.push({ id: w.nextId++, kind, pos: from, vel: [d[0] * v, d[1] * v, d[2] * v], mine: true });
@@ -206,10 +235,14 @@ function fire(w: World, input: Input) {
   for (const b of s.shots) {
     b.pos = [b.pos[0] + b.vel[0] * STEP, b.pos[1] + b.vel[1] * STEP, b.pos[2] + b.vel[2] * STEP];
     if (!b.mine) continue; // the boss file moves and judges its own shots
-    if (b.kind === "land" && b.pos[2] < LAND_Z) { gone.add(b.id); rules.placed?.(w, [b.pos[0], b.pos[1], LAND_Z]); continue; }
+    if (b.kind === "land" && b.pos[2] < LAND_Z) { 
+      gone.add(b.id);
+      if (s.wild) { laughs(w); w.events.push({ e: "bossWrong", tool: "land", pos: b.pos }); } else rules.placed?.(w, [b.pos[0], b.pos[1], LAND_Z]);
+      continue;
+    }
     const at = rules.at?.(w) ?? s.boss!.pos;
     if (Math.abs(b.pos[0] - at[0]) < hw + 0.7 && Math.abs(b.pos[1] - at[1]) < hh + 0.7 && Math.abs(b.pos[2] - at[2]) < 1.6) {
-      const said = rules.hit(w, b.kind as Found, b.pos);
+      const said = s.wild ? laughs(w) : rules.hit(w, b.kind as Found, b.pos);
       if (said === "none") continue;
       gone.add(b.id);
       if (said === "hurt") w.events.push({ e: "bossHit", tool: b.kind as Found, stage: s.boss!.stage, pos: b.pos });

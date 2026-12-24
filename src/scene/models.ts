@@ -279,7 +279,7 @@ export function wakeModels(names: string[], upload: (t: Texture) => void): boole
   for (const { s, pictures } of swapsOf(names)) {
     if (awake(s)) continue;
     if (!s.ready) { all = false; void stirModels(names); continue; }
-    const list = s.ready; pictures.forEach((x, i) => { if (s.on[i]) { list[i].close(); return; } x.dispose(); x.source = new TextureSource(list[i]); x.needsUpdate = true; upload(x); s.on[i] = true; }); s.ready = null; dropFresh(s);
+    const list = s.ready; pictures.forEach((x, i) => { if (s.on[i]) { if (x.image !== list[i]) list[i].close(); /* or the shown picture could not go to the card again */ return; } x.dispose(); x.source = new TextureSource(list[i]); x.needsUpdate = true; upload(x); s.on[i] = true; }); s.ready = null; dropFresh(s);
   }
   return all;
 }

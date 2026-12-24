@@ -129,9 +129,17 @@ export type LossProps = {
   onAgain(): void;
   onMap(): void;
 };
-export type PauseProps = { onContinue(): void; onAgain(): void; onMap(): void; onSettings(): void };
+export type PauseProps = {
+  /** The graphics card has lost the picture, and it is built again: the big button waits. */
+  waiting?: boolean; onContinue(): void; onAgain(): void; onMap(): void; onSettings(): void;
+};
 export type SettingsProps = { settings: Settings; onChange(settings: Settings): void; onBack(): void };
-export type LoadingProps = { progress: number; rocket: RocketId };
+export type LoadingProps = {
+  progress: number; rocket: RocketId;
+  /** Nothing has come for a while, or it has failed: two big buttons come. What is still on its way goes on behind them. */
+  stuck?: boolean;
+  onAgain(): void; onMap(): void;
+};
 
 // ------------------------------------------------------------ sound
 

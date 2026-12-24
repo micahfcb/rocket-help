@@ -25,6 +25,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `track.ts`, `drive.ts` | The road of the race planet (one owner of its shape), and the cars, traffic lights and the tanker on it |
 | `mirrors.ts`, `phases/ball.ts` | The pictures in glass on the pink tree, and the round room that turns |
 | `patience.ts` | The steps by which a thing waits longer for whoever has missed it |
+| `wild.ts` | Blind tapping: how it is measured, and the heat for whoever taps blindly or sprays in vain |
 | `breath.ts` | The breath of the animal on the red planet: `state.breath`, and how strong water is |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
@@ -37,7 +38,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 
 - **Replace vectors, never change them in place.** `r.pos = [x, y, z]`, not `r.pos[0] = x`. The loop keeps a shallow copy of the last step.
 - **Dice:** only `w.rnd`.
-- **Heat:** a fire that goes out cools the planet, and only `HEAT_KEPT` of the heat stays.
+- **Heat:** a fire that goes out cools the planet, and only `HEAT_KEPT` of the heat stays. Water keeps the heat below the end, but not for blind tapping, and not after `VAIN` (100 s) without any step forward while something burns.
 - **Hearts:** only through `hurt(w, by, "boss" | "heat")`. It keeps the 1.5 s of safety.
 - **Next phase:** only through `go(w, phase)`. It starts after the step.
 - **Data that the picture does not need** goes into `w.own.<name>`, and only the file that made it uses it.
@@ -262,6 +263,9 @@ What a fight must keep:
 - The rocket must never need a weapon that is not there: the drift brings it.
 - Three stages. Each one adds one idea.
 - A fight always ends. The egg gets a harder pattern when somebody only runs away. The letters get tired after 60 s, and sooner after a loss: then one wet eye is enough. The unicorn does the same with its wheels of fire.
+- **Blind tapping must never win** (`wild.ts`, `state.wild`). While it lasts nothing counts, the boss laughs, no shot is used up, and an opening ends after 4 s. For 15 s no attack takes a heart. After that the attacks find the rocket everywhere. **Calm hands are free after 2 s** (`CALM`), an opening gets its time back, and no attack harms the rocket for 2 s more. Three careless presses do not bring it back. Four within 3 s do, for the next 20 s. It is measured from the hands: weapon presses and water that nothing asks for, and taps that jump. If water is right in an act besides the opening, name the act in `wets`. `by` is the name of the attack for the loss page.
+- After 3.5 s without an answer (`NO_ANSWER` in `phases/boss.ts`) the frame calls `forget`: the picture of the trick comes back, and what the player lacks drifts by.
+- An answer is an answer to the sign. Water that ran before the wheel of the unicorn left makes the wheel harmless, and does not wet a wing.
 - Holding the water button must never win. The letters open an umbrella, and the unicorn hides until somebody lets go.
 
 A scripted player for a new trick goes into `boss()` in `players/players.ts`.
@@ -274,7 +278,7 @@ A scripted player for a new trick goes into `boss()` in `players/players.ts`.
 
 | Player | Goal |
 |---|---|
-| none, masher, tapper, collector | under 10%, also with help |
+| none, masher, tapper, collector, pulser, poker | no whole level, and at most 5% of the fights alone, also with help. Every level is over after 240 s |
 | sloppy: misses by 60 px, reacts after 0.6 s | 70% or more |
 | beginner | 80 to 85% at the first try |
 | slow: reacts after 1.2 s, taps at most every 1.6 s, never steers | 80% or more on every planet |
@@ -283,6 +287,10 @@ A scripted player for a new trick goes into `boss()` in `players/players.ts`.
 | planner | earns clearly more than shooter, who takes the first fire in sight |
 
 In a boss opening, a player who has not tried anything thinks again every 4 s (`THINKS`).
+
+`node tests/blind.ts 40` plays the lazy players on every planet, whole levels and fights alone. The pulser is two thumbs that never look: one lets water run and stops it, the other taps any place and any weapon. The poker is one finger that taps anywhere.
+
+The excited player is a beginner who presses everything for 6 to 10 s at the start of a fight, and once more in each stage. It stops 1 s after `state.wild` appears, keeps still for 2 to 3 s, and goes on. `excited long` does not stop before the end of its 6 to 10 s. Both are in the balance table and must win at least 93 % of the whole levels.
 
 The table also gives the seconds for each real choice. A real choice has two good options that end differently. `createJudge` in `players/run.ts` lists what counts.
 

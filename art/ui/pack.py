@@ -30,10 +30,10 @@ FILES = {
     "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
     **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
     **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose", "clock", "umbrella", "boot", "pot", "light", "glove")}, "boss-teeth": (250, 74, "middle", 480, 70), "loss-clock": (250, 70, "plain", 480, 66), "loss-umbrella": (250, 70, "plain", 480, 66), "loss-boot": (250, 70, "plain", 480, 66), "loss-pot": (250, 70, "plain", 480, 66), "loss-light": (250, 70, "plain", 480, 66), "loss-glove": (250, 70, "plain", 480, 66),
-    # A planet in a small window: the gauge, and the goals.
-    **{f"{p}-{s}-small": (190, 52, "plain", 400, 54) for p in ("pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree") for s in ("burning", "saved")},
+    # A planet in a small window: the gauge and the goals, and beside the large one on the map.
+    **{f"{p}-{s}-small": (230, 52, "plain", 480, 54) for p in ("pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree") for s in ("burning", "saved")},
     "glove": (130, 78, "part", 256, 76), "glove-flat": (190, 76, "part", 380, 74), "pointer": (156, 74, "part", 310, 72),
-    "nebula": (640, 62, "plain"), "stars": (512, 42, "plain"), "sun": (320, 50, "plain", 640, 60),
+    "nebula": (900, 80, "plain", 1920, 82), "stars": (512, 42, "plain", 1024, 46), "sun": (420, 60, "plain", 1000, 68),
     "caustic": (128, 30, "plain"),
     "flame-strip": (720, 52, "plain", 1300, 56),
     **{f"try-{n}": (240, 62, "round", 480, 56) for n in ("spray", "spray-low", "lake", "bonk", "throw")}, **{f"do-{n}": (240, 62, "round", 480, 56) for n in ("climb", "cave", "give", "wake", "wake-low")},

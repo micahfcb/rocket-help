@@ -1,3 +1,5 @@
+import { picture } from "../img.ts";
+
 /** Plays a named CSS motion once, also when it is already running. */
 export function once(el: HTMLElement, name: string): void {
   el.classList.remove(name);
@@ -15,8 +17,7 @@ export function centerIn(el: HTMLElement, root: HTMLElement): [number, number] {
 
 /** A found thing grows large in the middle, so that everybody sees what it is, and flies into its button. A lost one drifts away. */
 export function fly(layer: HTMLElement, src: string, from: [number, number] | null | "away", socket: HTMLElement, root: HTMLElement): void {
-  const [x, y] = centerIn(socket, root), el = new Image();
-  el.src = src;
+  const [x, y] = centerIn(socket, root), el = picture(src);
   el.style.width = `${socket.offsetWidth * .72}px`;
   layer.append(el);
   const at = (px: number, py: number, scale: number, turn: number) => `translate(${px}px, ${py}px) translate(-50%, -50%) scale(${scale}) rotate(${turn}deg)`;

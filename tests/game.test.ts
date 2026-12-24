@@ -1,7 +1,9 @@
 // The loop around the rules: input from several fingers, fixed steps, hit stops, saving, quiet help.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AudioApi, Ev, Level, SceneApi } from "../src/contract.ts";
+import type { AudioApi, Ev, Gift, Level, PlaceId, SceneApi } from "../src/contract.ts";
+import type { Progress } from "../src/game/progress.ts";
+import type { Goals } from "../src/ui/api.ts";
 import { STEP } from "../src/contract.ts";
 import { createLevel } from "../src/sim/level.ts";
 import { finished } from "../src/sim/places.ts";
@@ -13,7 +15,10 @@ const page = new EventTarget();
 Object.assign(globalThis, { addEventListener: page.addEventListener.bind(page), removeEventListener: page.removeEventListener.bind(page), requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
 const { createControls } = await import("../src/game/input.ts");
 const { createLoop } = await import("../src/game/loop.ts");
-const { afterLoss, afterWear, afterWin, helpFor, loadProgress, mapAt, nextPlace, saveProgress, setupFor, stops } = await import("../src/game/progress.ts");
+const { afterGift, afterLoss, afterSaved, afterWear, helpFor, loadProgress, mapAt, nextPlace, saveProgress, setupFor, stops } = await import("../src/game/progress.ts");
+
+/** A whole win: the gift page opens, and a gift is chosen. */
+const afterWin = (p: Progress, place: PlaceId, goals: Goals, gift: Gift) => afterGift(afterSaved(p, place, goals, [gift, gift]), gift);
 
 const pointer = (type: string, pointerId: number, clientX: number, clientY: number, target: unknown = { closest: () => null }) => {
   const e = new Event(type); Object.defineProperties(e, { target: { value: target } });
@@ -112,4 +117,16 @@ test("saving: a save without looks loads and keeps everything, and a broken one 
 test("the map opens on the next planet, and after all are saved on the last played one, never on the first again", () => {
   let p = loadProgress(); assert.equal(mapAt(p), "pink"); p = afterWin(p, "pink", GOALS, "tank"); assert.equal(mapAt(p), "ice");
   for (const place of finished()) p = afterWin(p, place, GOALS, "tank"); assert.equal(nextPlace(p), null); assert.equal(mapAt(p), finished()[finished().length - 1]); assert.equal(mapAt({ ...p, last: "sea" }), "sea");
+});
+test("saving: every broken value is put right by itself, and the rest stays", () => {
+  const now = loadProgress(), good = { ...now, rocket: 2, powers: ["tank"], saved: { pink: GOALS }, learned: { water: true } };
+  const load = (broken: object) => { saveProgress({ ...good, ...broken } as unknown as typeof now); return loadProgress(); };
+  for (const learned of [null, "x", 3, []]) assert.deepEqual(load({ learned }).learned, {}, String(learned));
+  assert.deepEqual(load({}).learned, { water: true });
+  assert.deepEqual(load({ saved: { pink: null, ice: true, red: { saved: true, noHouseLost: "yes" }, mars: GOALS } }).saved, { ice: { saved: true, noHouseLost: false, allPresents: false }, red: { saved: true, noHouseLost: false, allPresents: false } });
+  for (const broken of [{ saved: null }, { powers: null }, { losses: null }, { losses: { pink: "two" } }, { streak: "x" }, { seen: null }, { settings: null }, { settings: { side: "up", music: "no" } }, { rocket: 9 }, { looks: null, wear: null }, { gift: [null] }, { gift: "tank" }]) {
+    const p = load(broken); assert.ok(p.powers.includes("tank") || "powers" in broken, JSON.stringify(broken)); assert.equal(p.settings.music, true); assert.equal(p.settings.side, "right"); assert.equal(p.gift, undefined);
+    assert.ok(stops(p).length === 11 && mapAt(p) && setupFor(p, "pink", 1).losses === 0 && helpFor(p) === 0);
+  }
+  saveProgress(now);
 });

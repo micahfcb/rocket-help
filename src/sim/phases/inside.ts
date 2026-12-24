@@ -9,6 +9,7 @@ import { easeOff, growFires, shrink, sprayFires, type Ground, type Touch } from 
 import { steerAcross, type Across } from "../steer.ts";
 import { BLOW_EVERY, BLOW_R, BLOW_SIGN, COUGH, FIRE_MAX, REACH, SPLIT, SPLIT_AWAY, SPLIT_COUGH, burnRadius } from "../tuning.ts";
 import { addThing, drop, go, hurt, type PhaseRules, type World } from "../world.ts";
+import { warm } from "../wild.ts";
 import { CAP_R, enterMill, leaveMill, pushMill, turnMill } from "./mill.ts";
 import { byHand } from "../goal.ts";
 import { leaveTrack } from "./looping.ts";
@@ -57,6 +58,7 @@ export const inside: PhaseRules = {
   },
   step(w, input) {
     const s = w.s, c = w.own.inside as Inside;
+    if (!warm(w)) { s.heat = Math.max(0, s.heat - STEP / 8); s.tooHot = Math.max(0, (s.tooHot ?? 0) - STEP); }
     if (!c.cave) { if (w.rules.def.inside.shaft) shaft(w, c, input); else tunnel(w, c, input); return; }
     const o = c.f, def = w.rules.def, r = s.rocket;
     const ground: Ground = {
