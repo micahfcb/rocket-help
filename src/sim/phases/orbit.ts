@@ -104,12 +104,13 @@ export const orbitGround = (w: World, o: Orbit): Ground => ({
   },
 });
 
-/** Lays a trail of sprinkles along the ground from the rocket to a place. An old trail goes away. */
+/** Lays a trail of sprinkles along the ground from the rocket to a place. An old trail goes away. None hangs in flames, or over something large that the rocket flies around: a finger there would mean that thing. */
 export function lead(w: World, o: Orbit, goal: V3): void {
   w.s.things = w.s.things.filter((t) => t.kind !== "sprinkle");
-  const far = angle(o.dir, goal), axis = norm(cross(o.dir, tangent(goal, o.dir)));
+  const big = w.rules.hiding.wall?.(w) ?? w.rules.hiding.hill?.(w), far = angle(o.dir, goal), axis = norm(cross(o.dir, tangent(goal, o.dir)));
   for (let a = 4 / GLOBE_R, i = 0; a < far; a += 2.6 / GLOBE_R, i++) {
     const dir = norm(rotate(o.dir, axis, a));
+    if ((big && along(dir, big.dir) < big.r + 1.2) || w.s.fires.some((f) => f.size > 0 && along(dir, norm(f.pos)) < burnRadius(f.size) + 1.5)) continue;
     addThing(w, "sprinkle", scale(dir, airRadius(w.rules.def, dir) + HOVER), 0.3, i % 6);
   }
 }

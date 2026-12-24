@@ -7,7 +7,8 @@ import { dist, norm } from "../src/sim/math.ts";
 import { offer } from "../src/sim/phases/presents.ts";
 import { carry, hurt } from "../src/sim/world.ts";
 import { FIRE, IDLE, WATER, at, count, has, moveTo, press } from "./help/sim.ts";
-import { PRESENT_TIME } from "../src/sim/tuning.ts";
+import { shrink } from "../src/sim/spray.ts";
+import { HEAT_KEPT, PRESENT_TIME } from "../src/sim/tuning.ts";
 
 const near = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, expected ${b}`);
 /** A planet with one fire, straight ahead of the hovering rocket at `d` metres. */
@@ -85,6 +86,10 @@ test("heat: all fires at size 5 for 40 s lose the pink level, and never while wa
   const g = at("arrive"); g.run(3); for (const f of g.s.fires) f.size = 5;
   g.run(39); assert.equal(g.s.phase, "planet"); assert.ok(g.s.heat > 0.9);
   g.run(2); assert.equal(g.s.phase, "lost"); assert.equal(g.s.lostTo, "heat");
+});
+test("heat: a fire that goes out cools the planet at once, and a spark does not", () => {
+  const g = at("arrive"); g.run(3); const f = g.s.fires[0]; f.size = 0.6; g.s.heat = 0.8; shrink(g.w, f, 1); assert.equal(f.size, 0); assert.ok(Math.abs(g.s.heat - 0.8 * HEAT_KEPT) < 1e-9); assert.ok(HEAT_KEPT < 0.5);
+  const h = at("arrive"); h.run(3); const spark = h.s.fires[0]; h.w.burns.get(spark.id)!.spark = true; spark.size = 0.6; h.s.heat = 0.8; shrink(h.w, spark, 1); assert.equal(h.s.heat, 0.8);
 });
 test("heat: falls again when the fires get smaller", () => {
   const g = at("arrive"); g.run(3); for (const f of g.s.fires) f.size = 1; g.s.heat = 0.5; g.run(2); assert.ok(g.s.heat < 0.3);

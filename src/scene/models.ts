@@ -8,7 +8,7 @@
  */
 import {
   Bone, BufferAttribute, BufferGeometry, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
-  MeshLambertMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3,
+  MeshLambertMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3, DoubleSide,
 } from "three";
 import { HONEY } from "./honey.ts";
 import { ICE } from "./ice.ts";
@@ -18,6 +18,7 @@ import { LAMP_COLOR, LAMPLIGHT, lampUniforms } from "./globe/lamplight.ts";
 import type { Tier } from "../contract.ts";
 import { HERO_HOLE, seaHero } from "./hero-hole.ts";
 import { finish, type Finish } from "./shade.ts";
+import { glazed } from "./farm.ts";
 
 type BoneInfo = { name: string; pos: number[]; rot: number[]; parent: string | null };
 type MeshInfo = { name: string; verts: number; tris: number; min: number[]; max: number[]; bones: BoneInfo[] };
@@ -45,6 +46,10 @@ type PackDef = {
   fill?: [number, number, number];
   /** What stands between the eye and the rocket opens in a soft round hole, see `seaHero`. */
   hole?: boolean;
+  /** The flag z marks sheets with leaves on them. There the alpha of the color picture says where a leaf is, not how shiny. Everything is seen from both sides. */
+  cut?: boolean;
+  /** The flag z 0.3 marks panes of glass with the sky on them, see farm.ts. */
+  panes?: boolean;
   /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
   light?: boolean;
   /** Its pictures can leave the graphics card and come back while playing (`restModels`, `wakeModels`). "asleep": they come only when they are called. */
@@ -111,6 +116,17 @@ export const PACKS: Record<string, PackDef> = {
   seadeck: {
     names: ["deckship", "decklantern0", "decklantern1", "decklantern2"],
     look: { rim: 0.35, snow: 0 }, glow: [1.5, 2.6], village: true, fill: [0.30, 0.23, 0.19], light: true, swaps: "asleep",
+  },
+  /** The wood in autumn. Crowns, vines and loose leaves are cut out of sheets. Pose `puffball` with puffball.ts. */
+  autumn: {
+    names: ["mill", "millfar", "mill-cap", "mill-sail", "gallery", "barrel", "mush0", "mush1", "mush2", "mush0burned", "mush1burned", "mush2burned", "mush0far", "mush1far", "mush2far",
+      "tall0", "tall1", "tall2", "tall0far", "tall1far", "tall2far", "pile0", "pile1", "pile2", "plank", "lantern", "rake", "basket", "kite", "hedgehog", "snail", "puffball"],
+    look: { rim: 0.35, snow: 0, thin: 0.45 }, glow: [1.5, 2.6], village: true, fill: [0.20, 0.16, 0.13], hole: true, cut: true, light: true, swaps: "awake",
+  },
+  /** The vegetable garden at noon. `carrot` sits in `hole`: both have the same origin. */
+  farm: {
+    names: ["greenhouse", "pumpkin0", "cabbage0", "hole", "mole", "carrot"],
+    look: { rim: 0.35, snow: 0, thin: 0.55 }, glow: [1.5, 2.6], village: true, fill: [0.10, 0.12, 0.13], hole: true, cut: true, panes: true, light: true, swaps: "awake",
   },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
   attic: {
@@ -347,13 +363,13 @@ function makeMaterial(pack: string, more?: Change): Material {
   const def = PACKS[pack], { tier, color, relief } = sources.get(pack)!;
   const shiny = def.hero || tier !== "low";
   const material = (shiny ? new MeshStandardMaterial({ map: color, normalMap: relief }) : new MeshLambertMaterial({ map: color, normalMap: relief })) as Material;
-  material.name = pack;
+  material.name = pack; if (def.cut) material.side = DoubleSide;
   const glow = { value: new Vector2(...(def.glow ?? [1, 1])) };
   material.userData.glow = glow;
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""}${def.hole ? " hole" : ""} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""}${def.hole ? " hole" : ""}${def.cut ? " cut" : ""}${def.panes ? " panes" : ""} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -371,8 +387,14 @@ function makeMaterial(pack: string, more?: Change): Material {
           // Round lamps are bright in the middle and darker at the rim. Windows (glow 1) stay flat.
           .replace("(lamp * mix(uGlow.x", "(lamp * (lamp > .5 && lamp < .95 ? mix(.30, 1.45, pow(max(dot(normal, normalize(vViewPosition)), 0.), 1.6)) : 1.) * mix(uGlow.x");
         if (def.hole) { s.uniforms.uSeaHero = seaHero; s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform vec4 uSeaHero;\nvoid main() {${HERO_HOLE}`); }
+        if (def.cut) s.fragmentShader = s.fragmentShader
+          // Far away a small picture is read, where the leaves are thinner, so more of them is kept. A sheet that is seen from its edge goes away.
+          .replace("float lamp = vFlag.y;", `float lamp = vFlag.y; if (vFlag.z > .5) { vec2 wide = fwidth(vMapUv) * vec2(textureSize(map, 0)); vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (tex.a < .5 - .08 * clamp(log2(max(wide.x, wide.y)), 0., 4.) + .7 * smoothstep(.34, .08, abs(dot(flat_, normalize(vViewPosition))))) discard; tex.a = .22; }`)
+          // The back of a leaf takes its light from the same side, or half of every crown would be black.
+          .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (vFlag.z > .5) normal = normalize(normal * faceDirection + normalize(vNormal));");
         if (def.honey) honeyed(s);
         if (def.ice) deepIce(s);
+        if (def.panes) glazed(s);
         more?.change(s);
       },
     },

@@ -75,7 +75,12 @@ def outward(st, g):
     """Mirrored copies of a boss part can be inside out. A picture forgives that, a bake does not."""
     c = g.v.mean(0); t = np.array([(q[0], q[i], q[i + 1]) for q in g.f for i in range(1, len(q) - 1)]); a, b, d = (g.v[t[:, i]] - c for i in range(3)); vol = np.einsum("ij,ij->i", a, np.cross(b, d)).sum() / 6
     if vol > -.02 * np.prod(g.v.max(0) - g.v.min(0)): return g
-    h = g.flip(); KEEP.append(h)
+    return painted(st, g, g.flip())
+
+
+def painted(st, g, h):
+    """The new shape h gets the paint of g, which has the same points."""
+    KEEP.append(h)
     for k in type(st).__mro__:
         if id(g) in getattr(k, "paint", {}): k.paint[id(h)] = k.paint[id(g)]
     return h
@@ -101,10 +106,10 @@ class Friend:
 
     def less(s, n, *ids): return reduce(s.all(*ids), n)
 
-    def tube(s, i, steps, sides, wide=1.0, ends=True, path=None):
-        """A tube along a part that was made as a tube: its points already lie in order along the way."""
-        v = s.world(i).v; w = max(1, len(v) // (steps * 10)); at = np.linspace(w / 2, len(v) - w / 2, steps + 1); mid = np.array([v[int(a - w / 2):max(int(a + w / 2), int(a - w / 2) + 1)].mean(0) for a in at])
-        r = np.array([np.median(np.linalg.norm(v[int(a - w / 2):max(int(a + w / 2), int(a - w / 2) + 1)] - m, axis=1)) for a, m in zip(at, mid)]); return sweep(mid if path is None else path, r * wide, sides, caps=ends)
+    def tube(s, i, steps, sides, wide=1.0, ends=True, win=10):
+        """A tube along a part that was made as a tube: its points already lie in order along the way. win: a small number for coils, so that one step sees a whole turn."""
+        v = s.world(i).v; w = max(1, len(v) // (steps * win)); at = np.linspace(w / 2, len(v) - w / 2, steps + 1); mid = np.array([v[int(a - w / 2):max(int(a + w / 2), int(a - w / 2) + 1)].mean(0) for a in at])
+        r = np.array([np.median(np.linalg.norm(v[int(a - w / 2):max(int(a + w / 2), int(a - w / 2) + 1)] - m, axis=1)) for a, m in zip(at, mid)]); return sweep(mid, r * wide, sides, caps=ends)
 
     def piece(s, geo, bone, ids, cage=.12, dens=1.0, metal=0.0, kind=SKIN, put=None):
         """ids: the detailed parts for the bake. put: a turn and a step after the bake, when a part has to sit somewhere else."""
@@ -182,12 +187,38 @@ def letters(F):
     F.write(3.1)
 
 
+def open_wing(F, s, a, size=.56, lift=-52.0):
+    """The big unicorn folds its wings into a cloak. Here every detailed feather opens into a fan, and a thin plate with seven points carries them.
+    Counted from the shoulder. The arm turns up by `lift`, and the feathers go from almost down (inner) to up and outward (outer)."""
+    from unicorn import cloak, SHOULDER
+    model = F.src[a][3]; ids, feet, tips, ways = [], [], [], []; back = lambda g: g.scale(s, 1, 1).move(-SHOULDER[0], -SHOULDER[1], -SHOULDER[2]); put = lambda g: g.scale(size, size, size).move(*SHOULDER).scale(s, 1, 1)
+    def add(g): F.src.append((painted(F.st, F.src[a][0], Geo(put(g).v - F.st.place[model], F.src[a][0].f)), *F.src[a][1:])); ids.append(len(F.src) - 1)
+    add(back(F.world(a)).rot("z", lift)); spin = lambda q, w: np.array([q[0] * math.cos(w) - q[1] * math.sin(w), q[0] * math.sin(w) + q[1] * math.cos(w), q[2]])
+    for k in range(13):
+        foot, ang = cloak(k); foot = foot - SHOULDER; new = 122 - 112 * (k / 12) ** .9; f = spin(foot, math.radians(lift)); long = (.80, .92)[k > 5]
+        for i in range(3):
+            j = a + 1 + 3 * k + i; g = back(F.world(j)).move(*-foot).rot("z", -180 - ang).scale(1.5, long, 1).rot("z", 180 + new).move(*f); F.src.append((painted(F.st, F.src[j][0], Geo(put(g).v - F.st.place[model], F.src[j][0].f)), *F.src[j][1:])); ids.append(len(F.src) - 1)
+            if i == 0 and k % 2 == 0: w = math.radians(new); d = np.array([math.sin(w), -math.cos(w), 0]); L = (back(F.world(j)).move(*-foot).rot("z", -180 - ang).v[:, 1].max()) * long; feet.append(f); ways.append(d); tips.append(L)
+    # The plate: the line of the arm, the feet of seven feathers, and a zigzag of points and notches. Front and back have their own points, so that the light stays clean on each.
+    n = len(feet); T = [f + d * L * .95 for f, d, L in zip(feet, ways, tips)]; mid = [(feet[k] + ways[k] * tips[k] * .68 + feet[k + 1] + ways[k + 1] * tips[k + 1] * .68) / 2 for k in range(n - 1)]
+    first = feet[0] + spin(ways[0], math.radians(9)) * tips[0] * .72; last = feet[-1] + spin(ways[-1], math.radians(-9)) * tips[-1] * .72; notch = [first, *mid, last]; top = [spin(ways[k], math.radians(90)) * .24 + feet[k] for k in range(n)]
+    v, f = [], []
+    for face in (1, -1):
+        o = len(v); v += [q * [1, 1, 0] + [0, 0, .12 + .13 * face] for q in feet] + [q * [1, 1, 0] + [0, 0, .12] for q in (*T, *notch, *top, np.array([-.15, .16, 0]), np.array([-.15, -.18, 0]))]; A, B, C, D = o, o + n, o + 2 * n, o + 3 * n + 1; m = []
+        for k in range(n): m += [(A + k, C + k, B + k), (A + k, B + k, C + k + 1)]
+        for k in range(n - 1): m += [(A + k, C + k + 1, A + k + 1), (A + k, A + k + 1, D + k + 1), (A + k, D + k + 1, D + k)]
+        m += [(A, D, C), (A + n - 1, D + n - 1, D + n), (A + n - 1, D + n, D + n + 1)]
+        for q in m:
+            z = np.cross(np.subtract(v[q[1]], v[q[0]]), np.subtract(v[q[2]], v[q[0]]))[2]; f.append(q if z * face > 0 else q[::-1])
+    return ids, put(Geo(v, f))
+
+
 def unicorn(F):
     F.bone("root", None, 0, -2.25, 0); F.bone("body", "root", 0, -1.8, -.05); F.bone("head", "body", 0, -.85, 0); F.bone("tail", "body", 0, -1.3, -.6)
     F.piece(F.clay(250, .05, 0, 3, 4, 8, 9), "head", [0, 1, 2, 3, 4, 8, 9], .10, 1.35); F.piece(F.less(34, 6), "head", [6, 7], .06, 1.3, .2)
     F.piece(F.clay(120, .045, 18, 20, 21, 22, 23, 24, 25, 26, 27), "body", [18, 19, 20, 21, 22, 23, 24, 25, 26, 27], .09); F.piece(F.clay(40, .06, 5), "head", [5], .10, .8); F.piece(F.clay(36, .06, 28), "tail", [28], .10, .8)
     for s, n, a in ((-1, "L", 29), (1, "R", 69)):
-        F.bone("wing" + n, "body", s * .55, -.55, -.35); F.piece(F.clay(46, .06, *range(a, a + 40)), "wing" + n, list(range(a, a + 40)), .12); F.eye("head", EYE_L if s < 0 else EYE_R, (s * .47, .46, .585), .455, s * 9, 0)
+        ids, plate = open_wing(F, s, a); F.bone("wing" + n, "body", s * .55, -1.02, -.35); F.piece(plate, "wing" + n, ids, .14, 1.1); F.eye("head", EYE_L if s < 0 else EYE_R, (s * .47, .46, .585), .455, s * 9, 0)
     F.write(3.1, -2.25)
 
 
@@ -205,7 +236,7 @@ def teeth(F):
     U, D = [0] + list(range(4, 24, 2)), [1] + list(range(5, 24, 2)); F.piece(F.clay(196, .06, *U, smooth=2), "up", U, .14, 1.15); F.piece(F.clay(176, .06, *D, smooth=2), "low", D, .14, 1.1); F.piece(Geo([(x, y, z) for x, z in ((-1.85, -.45), (-1.05, -1.2), (1.05, -1.2), (1.85, -.45)) for y in (-1.3, 1.3)], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(3)]), "low", [2], .3, .5)
     F.piece(F.clay(70, .05, 3, smooth=1), "key", [3], .06, .9, .55)
     for n, a, b in (("browL", 24, 25), ("browR", 26, 27)): c = F.all(a).v.mean(0); F.bone(n, "up", *c); F.piece(F.clay(30, .05, a, b, smooth=1), n, [a, b], .06, .9, .3)
-    m = turn(z=100); base = np.array([.6, -1.5, 0]); put = (m, np.array([1.75, -1.15, -.95]) - m @ base); F.piece(F.tube(28, 6, 4, 1.05, False), "tail", [28], .10, .8, put=put); F.piece(ball(.21, 6, 3).move(.86, -3.13, 0), "tail", [29], .05, .7, put=put)
+    m = turn(z=100); base = np.array([.6, -1.5, 0]); put = (m, np.array([1.75, -1.15, -.95]) - m @ base); F.piece(F.tube(28, 6, 4, 1.05, False, 3), "tail", [28], .10, .8, put=put); F.piece(ball(.21, 6, 3).move(.86, -3.13, 0), "tail", [29], .05, .7, put=put)
     F.write(2.5, -1.85, .1)
 
 
@@ -237,7 +268,7 @@ def umbrella(F):
         f += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
         for k in range(len(rings) - 1): a, b = 1 + k * n, 1 + (k + 1) * n; f += [(a + i, b + i, b + (i + 1) % n, a + (i + 1) % n) for i in range(n)]
         g = Geo(v, f); return g if not down else g.flip()
-    F.piece(dome([0, 1], False, (1.3, 2.5, 3.36)), "crown", [0, 1, 3, 4, 5, 6, 7, 8, 9, 10], .12, 1.25); F.piece(dome([2], True, (3.3,)), "crown", [2], .1, .5)
+    F.piece(dome([0, 1], False, (1.3, 2.5, 3.36)), "crown", [0, 1], .24, 1.25); F.piece(dome([2], True, (3.3,)), "crown", [2], .1, .5)
     F.piece(F.less(26, 11), "crown", [11], .06, 1, .3); F.piece(lathe([(.16, 4.3), (.16, 5.3), (.42, 5.4), (.42, 5.9), (.16, 7.4)], 5, 180), blend("head", "crown", 5, 6), [15, 16], .08, .5)
     F.piece(F.clay(214, .05, 17, 20, 21, 26), "head", [17, 20, 21, 26, 27], .10, 1.35); F.piece(F.clay(84, .06, 12, 13), "root", [12, 13, 14], .10, .9)
     # The tongue is as long as the whole umbrella here. The game keeps it short with a joint.
@@ -309,7 +340,7 @@ def pack():
     small = lambda m: m.reshape(m.shape[0] // 2, 2, m.shape[1] // 2, 2, -1).mean((1, 3))
     # Gloss changes slowly, so the alpha keeps only a sixteenth of its points. That saves a third of the file.
     gloss = np.repeat(np.repeat(small(small(color[..., 3:])), 4, 0), 4, 1); gloss = sum(np.roll(gloss, (a, b), (0, 1)) for a in (-1, 0, 1, 2) for b in (-1, 0, 1, 2)) / 16; color[..., 3:] = np.round(gloss * 24) / 24
-    for name, tag, im, q in (("color", "", color, 62), ("color", "-s", small(color), 58), ("relief", "", small(relief), 60), ("relief", "-s", small(small(relief)), 55)):
+    for name, tag, im, q in (("color", "", color, 62), ("color", "-s", small(color), 45), ("relief", "", small(relief), 60), ("relief", "-s", small(small(relief)), 45)):
         tmp = f"/tmp/friends-{name}{tag}.png"; studio.save_png(tmp, (np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)); f = f"{TO}/../friends-{name}{tag}.webp"; subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", str(q), "-alpha_q", "20", "-exact", "-sharp_yuv", tmp, "-o", f], check=True); os.remove(tmp); print(os.path.basename(f), im.shape[1], "x", im.shape[0], round(os.path.getsize(f) / 1024, 1), "kB")
 
 

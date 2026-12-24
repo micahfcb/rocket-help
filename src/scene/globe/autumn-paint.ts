@@ -1,7 +1,7 @@
 /**
  * Paints the floor of the autumn wood, once, while loading. The same two cube pictures as paint.ts, with one difference:
  *   relief: b = fallen leaves, 0 moss, 1 a carpet of leaves.
- * The idea: the floor is cool, so that fire has no rival on it. Blue-green moss and grey grass, and copper leaves only where they fall: under the trees. Around each pile the ground is raked clean, in rings.
+ * The idea: rich green moss, and copper leaves only under the trees. Around each pile nothing lies on the ground for 6 m, and close to it the earth is raked in rings: so the piles are the only heaps of leaves that a child can see.
  */
 import { Vector4 } from "three";
 import { GLOBE_R, type PlaceDef } from "../../contract.ts";
@@ -47,7 +47,7 @@ void main() {
   float shore = 1. - smoothstep(.10, .75, lake + (soft - .5) * .7), path = (1. - smoothstep(.45, .80, way + (shNoise(vP * 5.) - .5) * .3)) * (1. - shore), raked = (1. - smoothstep(1.45, 2.1, pile + (shNoise(vP * 2.5) - .5) * .7));
   float litter = smoothstep(.10, .62, underTrees(u) * (.55 + .9 * shNoise(vP * 1.3 + 5.)) + smoothstep(.60, .74, soft) * .42) * (1. - .75 * path) * (1. - shore) * (1. - raked);
   // Loose leaves lie everywhere, only thin. The wind has pushed them into lines.
-  float loose = smoothstep(.70, .80, shNoise(vP * 1.9 + 33.)) * .5 * (1. - shore) * (1. - raked);
+  float loose = smoothstep(.72, .82, shNoise(vP * 1.9 + 33.)) * .4 * (1. - shore), clean = smoothstep(5.2, 6.6, pile + (soft - .5) * 1.2); loose *= clean; litter *= clean;
   float lies = max(litter, loose), rings = .5 + (.5 * sin(pile * 27. + shNoise(vP * 3.) * 2.2)) * smoothstep(.35, .65, shNoise(vP * 2.2 + 8.));
 #ifdef RELIEF
   float e = .03; vec3 n = normalize(vN), t = normalize(cross(vec3(.31, .85, .42), n)), b = cross(n, t); float h[3]; float leaf0 = 0.;
@@ -56,9 +56,9 @@ void main() {
   gl_FragColor = vec4((n * ballFrame(u)).xy * .5 + .5, lies, mix(.62, 1., vInfo.y) * mix(1., .55 + .45 * leaf0, lies * .8));
 #else
   // Moss and dry grass, cool.
-  vec3 moss = mix(vec3(.052, .115, .098), vec3(.125, .215, .150), smoothstep(.25, .75, shNoise(vP * 1.7 + 3.) * .6 + grain * .4)), grass = mix(vec3(.225, .265, .150), vec3(.370, .355, .190), grain); vec3 c = mix(moss, grass, smoothstep(.40, .66, fbm3(vP * .8 + 40.)) * .75);
+  vec3 moss = mix(vec3(.040, .125, .050), vec3(.125, .270, .075), smoothstep(.25, .75, shNoise(vP * 1.7 + 3.) * .6 + grain * .4)), grass = mix(vec3(.225, .300, .070), vec3(.430, .420, .110), grain); vec3 c = mix(moss, grass, smoothstep(.40, .66, fbm3(vP * .8 + 40.)) * .75);
   // Leaves: copper, rust, old gold, wine. Never as bright as a flame.
-  vec3 l1 = leavesAt(vP, .30), l2 = leavesAt(vP * 1.01 + 5., .23); vec3 l = l1.x > l2.x * .8 ? l1 : l2; vec3 tint = l.y < .30 ? vec3(.250, .092, .036) : l.y < .55 ? vec3(.320, .160, .048) : l.y < .78 ? vec3(.175, .058, .040) : vec3(.390, .250, .080);
+  vec3 l1 = leavesAt(vP, .30), l2 = leavesAt(vP * 1.01 + 5., .23); vec3 l = l1.x > l2.x * .8 ? l1 : l2; vec3 tint = l.y < .30 ? vec3(.330, .105, .030) : l.y < .55 ? vec3(.400, .175, .040) : l.y < .78 ? vec3(.230, .062, .036) : vec3(.440, .250, .060);
   vec3 bed = mix(vec3(.105, .060, .040), tint * (.70 + .5 * l.x) * (1. - .22 * l.z), smoothstep(.05, .25, l.x)); c = mix(c, bed, smoothstep(.12, .55, lies) * mix(smoothstep(.02, .2, l.x), 1., smoothstep(.4, .9, lies)));
   // The raked rings, trodden ways, dark wet earth at the ponds.
   vec3 earth = mix(vec3(.265, .215, .150), vec3(.400, .330, .230), rings * .35 + .6 * grain); c = mix(c, earth, raked * .80);

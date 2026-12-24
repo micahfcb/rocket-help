@@ -4,7 +4,7 @@
  * window.__stage.frame(dt) steps the clock and draws. window.__stage.state is the moment, free to change.
  */
 import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, type Object3D, type Texture } from "three";
-import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
+import type { Fire, Input, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
 import { GLOBE_R, HOVER } from "../contract.ts";
 import { autumn } from "../places/autumn.ts";
 import { green } from "../places/green.ts";
@@ -126,6 +126,7 @@ function build(stage: string): LevelState {
       ...Array.from({ length: 12 }, (_, i) => float("sprinkle", [Math.sin(i * 0.4) * 3, y + 4 + i * 2.6, 0.6], 0.3, i % 6))];
     if (place.opening.kind === "lid") s.things.push({ ...float("waxlump", [-2.6, y + 6, 1.5], 1.3), alert: Number(query.get("soft") ?? 0) }, float("waxlump", [3.0, y + 5.4, 1], 1.3, 1));
     if (place === sea) { const lit = Number(query.get("lit") ?? 1); s.things.push(Object.assign(float("buoy", [-3.2, y + 9, 0.5], 1.2), { lit: 0 }), float("wheel", [-3.4, y + 9.6, -0.4], 0.9), Object.assign(float("buoy", [4.4, y + 13, 0], 1.2), { lit }), { ...float("parasol", [1.2, y + 14, 0.5], 1), alert: 1 }, { ...float("parasol", [-6.4, y + 17, 0], 1), alert: 0 }, { ...float("parasol", [7.6, y + 9, 0], 1), alert: 0.5 }); }
+    if (place === autumn) { s.streams = [{ id: 900, from: [-2.4, y - 14, 0], to: [4.6, y + 44, 0], wide: 2.4, in: Number(query.get("in") ?? 0) }, { id: 901, from: [7, y + 24, 0], to: [-4, y + 82, 0], wide: 2.4, in: 0 }]; s.things.push({ ...float("puffball", [-4.6, y + 7, 0.6], 1.2), alert: Number(query.get("alert") ?? 0.2) }, { ...float("puffball", [6.4, y + 8, 0], 1.2), alert: 0.9 }); }
     if (place === orange) s.things.push(float("apple", [-3.2, y + 3.5, 1.5], 0.8), float("landbite", [3.4, y + 5, 1], 1.3), { ...float("snapper", [0.2, y + 8, 0], 1.3), alert: Number(query.get("open") ?? 0.9) });
     return s;
   }
@@ -135,6 +136,13 @@ function build(stage: string): LevelState {
     s.rocket.pos = out ? [0, CAVE_FLOOR + CAVE_HOVER + up, Z - 4.4] : [Number(query.get("x") ?? 0.6), CAVE_FLOOR + CAVE_HOVER, Z + Number(query.get("z") ?? 5.5)]; s.rocket.nose = s.rocket.view = [0, 0, -1]; s.rocket.up = [0, 1, 0]; Object.assign(s, { deck }); if (out) { s.phase = "exit"; s.rocket.nose = [0, 1, 0]; s.rocket.up = [0, 0, 1]; return s; }
     s.fires = ([[-2.2, 1.5, 3.6], [2.0, -0.4, 4.4], [-0.6, 4.0, 2.4]] as const).map(([x, z, size], i) => ({ id: 10 + i, pos: [x, CAVE_FLOOR, Z + z], normal: [0, 1, 0], size, wet: i === 1 ? 0.5 : 0, miss: 0 })); if (query.get("quiet") !== null) s.fires = [];
     else if (query.get("jet") !== null) s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[1].pos, hit: [0, 1, 0], kind: "water" };
+    return s;
+  }
+  if (stage === "inside" && place === autumn) {
+    // The gallery on the mill. `side`: where the rocket stands, radians around the mill. `turn`: the sails. `free`: the great gust, and `up` how high it has lifted the rocket.
+    const n = (k: string, d: number) => Number(query.get(k) ?? d), s = blank("inside"), Z = caveZ(place), a = n("side", 0), far = n("far", 7.5), free = n("free", 0); s.rocket.pos = [Math.sin(a) * far, CAVE_FLOOR + CAVE_HOVER + n("up", 0), Z + Math.cos(a) * far]; s.rocket.nose = s.rocket.view = [-Math.sin(a), 0, -Math.cos(a)]; s.rocket.up = [0, 1, 0];
+    s.mill = { turn: n("turn", 0.4), speed: n("speed", 0), face: n("face", a), gap: 1, free }; if (free) { s.phase = "exit"; return s; }
+    s.fires = place.inside.fires.map((f, i) => ({ id: 10 + i, pos: f.pos, normal: [0, 1, 0], size: f.size, wet: 0.4, miss: 0 })); if (query.get("jet") !== null) s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[0].pos, hit: [0, 1, 0], kind: "water" };
     return s;
   }
   if (stage === "inside") {
@@ -152,6 +160,7 @@ function build(stage: string): LevelState {
   if (place === green) s.boss = { id: "hose", pos: [0, -1.7, -9], nose: [0, 0, 1], act: "aim", t: 1.1, len: 1.9, stage: 0, v: { ax: -3, ay: 0.7, tx: 0, ty: 0, mx: 0, my: 3, locked: 1, back: 0, gunk: 0, swell: 0, react: 0, wrong: 0 } };
   if (place === orange) s.boss = { id: "teeth", pos: [0, 0.6, -7], nose: [0, 0, 1], act: "sign", t: 1, len: 2.4, stage: 0, v: { tx: -3, ty: -1.2, locked: 1, gone: 0 } };
   if (place.boss === "clock") s.boss = { id: "clock", pos: [0, 1.1, -7], nose: [0, 0, 1], act: query.get("act") ?? "sign", t: Number(query.get("bt") ?? 1.6), len: 2.6, stage: 0, v: { tx: -3, locked: 0, react: 0, wrong: 0 } };
+  if (place.boss === "boot") s.boss = { id: "boot", pos: [0, -4.9, -12], nose: [0, 0, 1], act: query.get("act") ?? "idle", t: Number(query.get("bt") ?? 1), len: Number(query.get("len") ?? 2.4), stage: 0, v: { locked: 0, tx: -3, ty: 3.9, tz: 12, what: 1, react: 0, wrong: 0 } };
   if (place.boss === "umbrella") s.boss = { id: "umbrella", pos: [0, -4.7, -7], nose: [0, 0, 1], act: query.get("act") ?? "idle", t: Number(query.get("bt") ?? 1), len: Number(query.get("len") ?? 2.4), stage: 0, v: { locked: 0, tx: -3, ty: 3.7, tz: 7, what: 1, react: 0, wrong: 0 } };
   s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
   if (place === green) s.things.push(float("ornament", [-2.1, 0.4, -3], 0.75, 1));
@@ -206,6 +215,15 @@ const tool = {
     }
     const x = scene.stats(), out = `${g.log.join(", ")} | now ${state.phase} at ${g.at.toFixed(1)} | peak ${peak.calls} calls ${peak.triangles} triangles | ${x.programs} programs ${x.textures} textures`;
     peak.calls = peak.triangles = 0; return out;
+  },
+  /** Taps a place in the running game of `play`, or holds a button, and lets the rules go on for some seconds. */
+  tap(at: V3 | null, seconds: number, more: Partial<Input> = {}) {
+    const g = game!; let old = g.level.state;
+    for (let i = 0; i < seconds * 60; i++) {
+      if (i % 2 === 0) old = structuredClone(g.level.state);
+      for (const ev of g.level.step({ dx: 0, dy: 0, water: false, fire: false, slots: [false, false, false], launch: false, ...more, ...(at && i === 0 ? { tap: at } : {}) })) scene.event(ev, g.level.state);
+      g.at += 1 / 60; state = g.level.state; if (i % 2) scene.render(old, state, 0.5, 1 / 30);
+    }
   },
   /** Megabytes of pictures that the scene reads, and milliseconds for one frame with the chip waited for. */
   weigh() {

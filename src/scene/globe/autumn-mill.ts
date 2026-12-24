@@ -30,7 +30,7 @@ export function createMill(place: PlaceDef, tier: Tier): Ferry {
   const kid = place.kids[7] ?? place.kids[0], kite = has("kite") ? null : sewBits([{ bits: [...AUTUMN_SHAPES.kite(), { shape: box(0.02, 0.02, 1, 0, 0, 0).translate(0, 0, 0.5).scale(1, 1, 5.4).rotateX(0.93), color: "#e8dcc0", glow: 0.2 }], at: new Matrix4() }]); if (kite) kite.material = woodPaint();
   for (const o of [cap.root, sails.root, kite]) if (o) { o.matrixAutoUpdate = false; o.traverse((x) => { x.frustumCulled = false; }); group.add(o); }
   const a = new Vector3(), b = new Vector3(), side = new Vector3(), front = new Vector3(), q = new Quaternion(), m = new Matrix4(), hold = drawnPoint(place, kid.dir, 1.1), over = hold.clone().normalize(); let turn = 0.35, hot = 0;
-  const mistWas = [look.uMistColor.value.clone(), look.uMistMoon.value.clone()], cool = new Color(0.120, 0.240, 0.245), warm = new Color(0.40, 0.27, 0.15);
+  const mistWas = [look.uMistColor.value.clone(), look.uMistMoon.value.clone()], cool = new Color(0.120, 0.240, 0.245), warm = new Color(0.62, 0.34, 0.17);
   return {
     group, arrow: arrow.mesh, glow,
     update(o, call, eye, calm, rocket) { hot += ((o ? o.smoke : 0) - hot) * 0.12; arrow.update(foot, up, eye, call, calm, rocket); },

@@ -4,8 +4,11 @@
  */
 import { BufferAttribute, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
 import type { Tier } from "../../contract.ts";
-import { MOODS, SEA_MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
+import "../standins.ts"; // first: the shapes of the planets import each other in a ring, and this order works
+import { AUTUMN_MOODS, MOODS, SEA_MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
 import * as models from "../models.ts";
+import { posePuffball } from "../puffball.ts";
+import { seaHero } from "../hero-hole.ts";
 import { createPicture } from "../picture.ts";
 import { finish, look, setEnv } from "../shade.ts";
 import { createSpace } from "../space.ts";
@@ -54,8 +57,14 @@ const AMBER: Mood = {
   ...GOLD, sun: "#ffb850", sunPower: 4.4, sunFrom: [-0.34, 0.74, -0.58], sky: "#b8905a", skyPower: 0.8, bounce: "#8a4418", bouncePower: 0.5, rim: "#ffd890", rimPower: 1.9,
   haze: "#6a3410", hazePower: 0.5, hazeSun: "#ffb040", hazeSunPower: 0.7, fog: [0.012, 24, 0.5], nebulaPower: 0.2, dust: 0.9, dustColor: "#ffd890",
 };
-type ViewMood = MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside };
+/** Bright noon, a proposal for the vegetable planet: a high white sun, short blue shadows, clear air. */
+const NOON: Mood = {
+  sun: "#fff4dc", sunPower: 4.1, sunFrom: [-0.42, 0.80, 0.44], sky: "#6cb0f4", skyPower: 1.0, bounce: "#7c9a4c", bouncePower: 0.5,
+  rim: "#e0f4ff", rimPower: 1.0, haze: "#5a9ce0", hazePower: 0.35, hazeSun: "#fff0c8", hazeSunPower: 0.4, fog: [0.012, 14, 0.5],
+  shade: "#f0f8ff", light: "#fffaf0", grade: [1.0, 1.12, 0.30, 1.04], nebula: "#8cc8ff", nebulaPower: 0.6, dust: 0.3, dustColor: "#ffffe0", glow: 0.11,
+};
+type ViewMood = "noon" | MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck" | "fall";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, noon: NOON, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside, fall: AUTUMN_MOODS.globe };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -72,6 +81,8 @@ type Cell = {
   city?: boolean;
   /** The same globe as ground of wax. */
   honey?: boolean;
+  /** The same globe as garden earth. The pole is at the top: stand things at latitude 90 and look at y 16. */
+  farm?: boolean;
   /** The real islands of the sea planet with plain water. */
   sea?: boolean;
   /** The ferry: 0 a ship, 1 a whale. */
@@ -121,12 +132,12 @@ function setMood(name: ViewMood) {
 
 const dirOf = (lon: number, lat: number) => { const a = (lon * Math.PI) / 180, b = (lat * Math.PI) / 180; return new Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); };
 /** Plain sand with layers, only for judging things that stand on it. The real ground is made in src/scene/globe. */
-function redGlobe(city = false, honey = false): Mesh {
-  const g = new IcosahedronGeometry(GLOBE_R, 48), p = g.attributes.position, colors = new Float32Array(p.count * 3), a = new Color(honey ? "#a07038" : city ? "#8a5a52" : "#a86a48"), b = new Color(honey ? "#dcb068" : city ? "#c08a68" : "#d9a878"), d = new Color(honey ? "#5a3430" : city ? "#553450" : "#70404c"), c = new Color();
+function redGlobe(city = false, honey = false, farm = false): Mesh {
+  const g = new IcosahedronGeometry(GLOBE_R, 48), p = g.attributes.position, colors = new Float32Array(p.count * 3), a = new Color(farm ? "#4a2e20" : honey ? "#a07038" : city ? "#8a5a52" : "#a86a48"), b = new Color(farm ? "#6e4a32" : honey ? "#dcb068" : city ? "#c08a68" : "#d9a878"), d = new Color(farm ? "#4c7a2a" : honey ? "#5a3430" : city ? "#553450" : "#70404c"), c = new Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) / GLOBE_R, y = p.getY(i) / GLOBE_R, z = p.getZ(i) / GLOBE_R, n = noise3(x * 5 + 9, y * 5 + 9, z * 5 + 9) * 0.65 + noise3(x * 15 + 9, y * 15 + 9, z * 15 + 9) * 0.35;
     c.copy(a).lerp(b, Math.min(1, Math.max(0, (n - 0.3) * 2.4))).lerp(d, Math.max(0, 0.36 - n) * 1.6); c.toArray(colors, i * 3);
-    const r = GLOBE_R + (n - 0.5) * 0.3; p.setXYZ(i, x * r, y * r, z * r);
+    const r = GLOBE_R + (n - 0.5) * (farm ? 0.06 : 0.3); p.setXYZ(i, x * r, y * r, z * r);
   }
   g.setAttribute("color", new BufferAttribute(colors, 3)); g.computeVertexNormals();
   return new Mesh(g, finish(new MeshLambertMaterial({ vertexColors: true })));
@@ -194,8 +205,8 @@ async function sheet(o: Sheet): Promise<string> {
       const p = c.city || c.honey || c.sea ? dirOf(q[0], q[1]).multiplyScalar(GLOBE_R + q[2]) : new Vector3(q[0], q[1], q[2]); at.set(p.x, p.y, p.z, q[3]); look.uSpotColor.value[k].set(q[4]);
     }
     let first: Object3D, done = () => {};
-    if (c.sleeper || c.city || c.honey || c.sea) {
-      first = c.sea ? seaGlobe() : redGlobe(c.city, c.honey); stage.push(first); scene.add(first);
+    if (c.sleeper || c.city || c.honey || c.sea || c.farm) {
+      first = c.sea ? seaGlobe() : redGlobe(c.city, c.honey, c.farm); stage.push(first); scene.add(first);
       if (c.sleeper && !c.sleeper.bare) { const s = createSleeper(); s.pose(c.sleeper.breath ?? 0, c.sleeper.mouth ?? 0, c.sleeper.awake ?? 0, o.time ?? 1); stage.push(s.root); scene.add(s.root); done = s.dispose; }
       for (const [name, lon, lat, turn = 0, size = 1, up = 0] of c.stand ?? []) { const m = add(name), u = dirOf(lon, lat); m.position.copy(u).multiplyScalar(GLOBE_R + up); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), u); m.rotateY((turn * Math.PI) / 180); m.scale.setScalar(size); }
     } else if (c.dome) {
@@ -248,5 +259,6 @@ async function sheet(o: Sheet): Promise<string> {
   return new Promise((done) => { const r = new FileReader(); r.onload = () => done((r.result as string).split(",")[1]); r.readAsDataURL(blob); });
 }
 
-Object.assign(window, { sheet, models });
+seaHero.value.w = 0;
+Object.assign(window, { sheet, models, posePuffball });
 label.textContent = "ready";

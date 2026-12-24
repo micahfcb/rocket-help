@@ -24,7 +24,7 @@ export function createShafts(place: PlaceDef, tier: Tier): Mesh {
       }`,
     fragmentShader: `#define SHADE_FRAGMENT
       ${SHADE} varying vec3 vQ, vW; varying float vOn;
-      void main() { float x = 1. - abs(vQ.x), a = x * x * (3. - 2. * x) * smoothstep(0., .25, vQ.y) * smoothstep(1., .55, vQ.y) * smoothstep(-.1, 1.6, vQ.z) * vOn; if (a < .004) discard; gl_FragColor = vec4(shadeGrade(vec3(1., .66, .30) * a * .26), 1.);
+      void main() { float x = 1. - abs(vQ.x), a = x * x * (3. - 2. * x) * smoothstep(0., .25, vQ.y) * smoothstep(1., .55, vQ.y) * smoothstep(-.1, 1.6, vQ.z) * vOn; if (a < .004) discard; gl_FragColor = vec4(shadeGrade(vec3(1., .68, .30) * a * ${tier === "low" ? ".12" : ".46"}), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

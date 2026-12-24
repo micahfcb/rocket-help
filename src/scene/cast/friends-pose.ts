@@ -59,6 +59,7 @@ const hop = (b: number): number => abs(sin(b * PI)), sway = (b: number): number 
 const jump = (j: Joints, n: string, b: number, high: number, e: number): void => { const h = hop(b); j.m(n, 0, high * h * e).tall(n, 1 + 0.10 * e * (h - 0.45)); };
 const SIDES = [["L", -1], ["R", 1]] as const;
 
+
 export const LOOPS: Record<FriendId, (j: Joints, t: Tune) => void> = {
   // Flaps on every beat. Second: laughs, with the head back and the wings on its belly.
   egg(j, { b, two, e }) {
@@ -75,7 +76,7 @@ export const LOOPS: Record<FriendId, (j: Joints, t: Tune) => void> = {
   // Steps from side to side like in a ballroom. Second: waves with one wing.
   unicorn(j, { b, two, e }) {
     const s = sway(b * 0.5); j.m("root", 0.14 * s * e, 0.07 * hop(b) * e).r("body", 0, 0.22 * s * e, -0.05 * s * e).r("head", 0.04 * hop(b) * e, 0.10 * s * e, 0.11 * s * e).r("tail", 0.15, 0, -0.35 * s * e);
-    j.r("wingL", 0, 0.12 * hop(b), -(0.55 + 0.22 * hop(b)) * e).r("wingR", 0, -0.12 * hop(b), (0.55 + 0.22 * hop(b)) * e * (1 - two) + (1.35 + 0.28 * sin(b * PI * 2)) * two).glad(two * 0.8);
+    j.r("wingL", 0, 0.12 * hop(b), -((-0.15 + 0.1 * e) + 0.25 * hop(b) * e)).r("wingR", 0, -0.12 * hop(b), ((-0.15 + 0.1 * e) + 0.25 * hop(b) * e) * (1 - two) + (0.35 + 0.28 * sin(b * PI * 2)) * two).glad(two);
   },
   // The long neck swings like a snake to a flute. Second: nods fast, with clapping jaws.
   hose(j, { b, two, e }) {
@@ -88,32 +89,32 @@ export const LOOPS: Record<FriendId, (j: Joints, t: Tune) => void> = {
   // The case bobs on its spring. Second: taps with the toes and twirls the moustache.
   clock(j, { b, two, e }) {
     const s = sway(b * 0.5); j.m("case", 0.10 * s * e, 0.09 * (hop(b) - 0.5) * e).r("case", 0.05 * hop(b) * e, 0.14 * s * e, -0.10 * s * e).r("spring", 0, 0, -0.10 * s * e).m("hat", 0, 0.05 * hop(b) * e).r("hat", 0, 0, 0.10 * sway(b) * e).r("bells", 0, 0, 0.02 * sin(b * PI * 6) * two);
-    j.r("toes", -0.10 * hop(b) * e - 0.30 * hop(b * 2) * two * e).r("handR", 0, 0, 0.10 * sway(b) * e + 0.30 * hop(b) * two).r("handL", 0, 0, -0.10 * sway(b) * e - 0.30 * hop(b) * two).glad(two * 0.7).look(0.25 * s, 0);
+    j.r("toes", -0.10 * hop(b) * e - 0.30 * hop(b * 2) * two * e).r("handR", 0, 0, 0.10 * sway(b) * e + 0.30 * hop(b) * two).r("handL", 0, 0, -0.10 * sway(b) * e - 0.30 * hop(b) * two).glad(two).look(0.25 * s, 0);
   },
   // The roof turns and pumps. Second: tips the roof like a hat, to the left and to the right.
   umbrella(j, { b, two, e }) {
-    const one = 1 - two, h = hop(b), s = sway(b * 0.5); jump(j, "root", b, 0.10 * one, e); j.r("root", 0, 0, 0.07 * s * e).r("head", 0, 0.16 * s * e, -0.05 * s * e).s("crown", 1 - 0.10 * h * e, 1 + 0.10 * h * e, 1 - 0.10 * h * e).r("crown", 0.12 * two, b * PI * 0.25 * one, 0.36 * s * two * e).s("tongue", 0.6, 0.02, 0.02).glad(two * 0.8);
+    const one = 1 - two, h = hop(b), s = sway(b * 0.5); jump(j, "root", b, 0.10 * one, e); j.r("root", 0, 0, 0.07 * s * e).r("head", 0, 0.16 * s * e, -0.05 * s * e).s("crown", 1 - 0.10 * h * e, 1 + 0.10 * h * e, 1 - 0.10 * h * e).r("crown", 0.12 * two, b * PI * 0.25 * one, 0.36 * s * two * e).s("tongue", 0.6, 0.02, 0.02).glad(two);
   },
   // Stamps. Second: laughs with its loose sole.
   boot(j, { b, two, e }) {
-    const one = 1 - two, h = hop(b); j.r("root", 0, 0.10 * sway(b * 0.5) * e, 0.07 * sway(b) * e * one).r("base", -(0.10 * h * one + (0.16 + 0.09 * sin(b * PI * 4)) * two) * e).r("shaft", 0.05 * h * e, 0, -0.08 * sway(b) * e).r("nose", 0, 0, 0.10 * sway(b * 2) * e * 0.6).tall("nose", 1 + 0.06 * sway(b * 2) * e).r("laces", 0.10 * h * e, 0, 0.18 * sway(b - 0.2) * e).r("flap", -0.18 * h * e).m("browL", 0, 0.05 * h + 0.05 * two).m("browR", 0, 0.05 * hop(b + 0.5) + 0.05 * two).glad(two);
+    const one = 1 - two, h = hop(b); j.r("root", 0, 0.10 * sway(b * 0.5) * e, 0.07 * sway(b) * e * one).r("base", -(0.10 * h * one + (0.16 + 0.09 * sin(b * PI * 4)) * two) * e).r("shaft", 0.05 * h * e, 0, -0.08 * sway(b) * e).r("nose", 0, 0, 0.10 * sway(b * 2) * e * 0.6).tall("nose", 1 + 0.06 * sway(b * 2) * e).r("laces", 0.10 * h * e, 0, 0.18 * sway(b - 0.2) * e).r("flap", -0.18 * h * e).m("browL", 0, 0.05 * h + 0.05 * two - 0.08).m("browR", 0, 0.05 * hop(b + 0.5) + 0.05 * two - 0.08).glad(two);
   },
   // Flaps its handles and lets the lid clap. Second: scratches with one foot like a hen.
   pot(j, { b, two, e }) {
     const one = 1 - two, h = hop(b), s = sway(b); j.s("dumpling", 0.001).m("body", 0, -0.07 * (1 - h) * e).r("body", 0.10 * two, 0.10 * sway(b * 0.5) * e, 0.09 * s * e * one).r("lid", -(0.05 + 0.16 * h) * e).r("jaw", 0.25 * h * e);
     for (const [n, k] of SIDES) j.r("wing" + n, 0, 0, k * (0.15 + 0.50 * h) * e * one).m("brow" + n, 0, 0.03 * h).r("leg" + n, -0.45 * max(0, k * s) * one * e).m("leg" + n, 0, 0.10 * max(0, k * s) * one * e);
-    j.r("legR", (0.35 * sin(b * PI * 2) - 0.10) * two * e).m("legR", 0, 0.08 * two * e).glad(two * 0.6).look(0, -0.4 * two);
+    j.r("legR", (0.35 * sin(b * PI * 2) - 0.10) * two * e).m("legR", 0, 0.08 * two * e).glad(two).look(0, -0.4 * two);
   },
   // Red and green on the beat, and both gloves point up in turns. Second: waves with both hands.
   light(j, { b, two, e }) {
     const s = sway(b * 0.5), one = 1 - two; j.r("root", 0, 0, 0.05 * s * e).r("board", 0, 0.22 * s * e, 0.06 * sway(b) * e).m("board", 0, 0.06 * hop(b) * e).r("hat", 0, 0, -0.10 * sway(b) * e).m("hat", 0, 0.04 * hop(b) * e);
     for (const [n, k] of SIDES) { const up = (0.9 + 0.75 * max(0, k * sway(b * 0.5) * 1.4)) * one * e + (2.1 + 0.22 * sin(b * PI * 2 + (k > 0 ? 0 : 0.6))) * two + 0.4 * (1 - e); j.r("arm" + n, 0, 0, k * up).r("hand" + n, 0, 0, k * 0.25 * sin(b * PI * 2) * two).r("tash" + n, 0, 0, k * 0.10 * hop(b) * e); }
-    j.f.a = 0.2 + 1.1 * clamp(sway(b) * 2); j.f.b = 0.2 + 1.1 * clamp(-sway(b) * 2); j.glad(two * 0.7);
+    j.f.a = 0.2 + 1.1 * clamp(sway(b) * 2); j.f.b = 0.2 + 1.1 * clamp(-sway(b) * 2); j.glad(two);
   },
   // All fingers dance, one after the other. Second: waves.
   glove(j, { b, two, e }) {
     const one = 1 - two; jump(j, "root", b, 0.08 * one, e); j.r("palm", 0, 0.14 * sway(b * 0.5) * e * one, 0.07 * sway(b * 0.5) * e * one + 0.32 * sway(b) * two * e).r("root", 0, 0, -0.03 * sway(b) * e);
-    for (let i = 0; i < 4; i++) j.r(`f${i}`, 0.55 * hop(b * 0.5 - i * 0.12) * one * e - 0.06, 0, (0.18 - i * 0.12) * (0.6 + 0.9 * two)); j.r("thumb", 0, 0, 0.10 + 0.30 * hop(b) * e).m("brow", 0, 0.08 * hop(b)).glad(two * 0.75);
+    for (let i = 0; i < 4; i++) j.r(`f${i}`, 0.55 * hop(b * 0.5 - i * 0.12) * one * e - 0.06, 0, (0.18 - i * 0.12) * (0.6 + 0.9 * two)); j.r("thumb", 0, 0, 0.10 + 0.30 * hop(b) * e).m("brow", 0, 0.08 * hop(b)).glad(two);
   },
 };
 
@@ -132,7 +133,7 @@ export const ACTS: Record<FriendId, (j: Joints, t: number, k: Tune) => void> = {
   },
   unicorn(j, t, { e, dt, throw: out }) {
     const wide = hold(t, 0.1, 0.5, 2.7, 3.2), spin = ramp(t, 0.35, 1.75), bow = hold(t, 1.75, 2.05, 2.35, 2.7), wink = hold(t, 2.45, 2.6, 3.1, 3.3);
-    j.m("root", 0, 0.30 * hump(t, 0.35, 1.75) * e).r("root", 0, spin * PI * 2).r("body", 0.38 * bow).r("head", 0.30 * bow - 0.12 * hump(t, 0.35, 1.75), 0, 0.22 * wink).r("tail", 0.4 * wide); j.r("wingL", 0, 0.25 * wide, -(1.15 * wide + 0.12 * sin(t * 12) * hump(t, 0.35, 1.75))).r("wingR", 0, -0.25 * wide, 1.15 * wide + 0.12 * sin(t * 12) * hump(t, 0.35, 1.75) - 0.5 * bow);
+    j.m("root", 0, 0.30 * hump(t, 0.35, 1.75) * e).r("root", 0, spin * PI * 2).r("body", 0.38 * bow).r("head", 0.30 * bow - 0.12 * hump(t, 0.35, 1.75), 0, 0.22 * wink).r("tail", 0.4 * wide); j.r("wingL", 0, 0.25 * wide, -(-0.05 * (1 - wide) + 0.35 * wide + 0.12 * sin(t * 12) * hump(t, 0.35, 1.75))).r("wingR", 0, -0.25 * wide, -0.05 * (1 - wide) + 0.35 * wide + 0.12 * sin(t * 12) * hump(t, 0.35, 1.75) - 0.5 * bow);
     j.lids(0.16 + 0.55 * hump(t, 0.35, 1.75) + 0.5 * bow, 0); j.f.uR += (1.1 - j.f.uR) * wink; j.f.dR += 0.35 * wink; if (t > 0.4 && t < 1.8) out("star", "head", 16 * dt, 0, 0.9, 0.1, 0.7, 0.4); if (t > 2.6 && t - dt <= 2.6) out("star", "head", 7, 0.35, 0.3, 0.5, 1.2, 1.3);
   },
   hose(j, t, { e, dt, throw: out }) {
@@ -158,7 +159,7 @@ export const ACTS: Record<FriendId, (j: Joints, t: number, k: Tune) => void> = {
   boot(j, t, { e, dt, throw: out }) {
     const itch = hold(t, 0, 0.2, 1.4, 1.6), draw = ramp(t, 0.6, 1.62) * (1 - ramp(t, 1.66, 1.74)), bang = snap(t, 1.66, 1.9), back = ramp(t, 2.6, 3.4), daze = hold(t, 1.95, 2.1, 2.6, 2.9), out1 = hump(t, 1.64, 2.0);
     j.r("nose", 0, 0.12 * sin(t * 24) * itch * (1 - draw), 0.10 * sin(t * 19) * itch * (1 - draw)).s("nose", 1 + 0.42 * draw - 0.16 * out1).r("base", -0.20 * draw + 0.10 * out1).r("shaft", -0.20 * draw + 0.40 * out1).r("laces", -0.35 * draw + 0.9 * out1 + 0.3 * ring(t - 1.9, 20, 4)).r("flap", -0.5 * draw + 0.9 * out1).m("root", 0, 0.28 * out1 * e, (-0.62 * bang) * (1 - back)); j.r("root", 0, 0.10 * sin(t * 7) * daze, 0.05 * sin(t * 9) * daze);
-    j.m("browL", 0, 0.14 * draw).m("browR", 0, 0.14 * draw).lids(0.12 + 0.35 * draw + 0.8 * out1, 0.4 * out1).look(0.30 * sin(t * 24) * itch * 0.4 + 0.5 * sin(t * 9) * daze, -0.7 * itch).glad(hold(t, 2.8, 3.0, 3.4, 3.6)); if (t > 1.68 && t - dt <= 1.68) { out("puff", "nose", 9, 0, -0.1, 0.35, 2.6, 0.5); out("star", "nose", 6, 0, 0, 0.4, 2.6, 1.0); }
+    j.m("browL", 0, 0.14 * draw - 0.08).m("browR", 0, 0.14 * draw - 0.08).lids(0.12 + 0.35 * draw + 0.8 * out1, 0.4 * out1).look(0.30 * sin(t * 24) * itch * 0.4 + 0.5 * sin(t * 9) * daze, -0.7 * itch).glad(hold(t, 2.8, 3.0, 3.4, 3.6)); if (t > 1.68 && t - dt <= 1.68) { out("puff", "nose", 9, 0, -0.1, 0.35, 2.6, 0.5); out("star", "nose", 6, 0, 0, 0.4, 2.6, 1.0); }
   },
   pot(j, t, { e, dt, throw: out }) {
     const squat = hold(t, 0.1, 0.5, 1.95, 2.15), press = hold(t, 0.8, 1.0, 1.8, 1.9), up = hump(t, 1.9, 2.3), look = hold(t, 2.35, 2.6, 3.3, 3.5), glad = hold(t, 3.3, 3.45, 4.0, 4.2), egg = ramp(t, 1.78, 1.95) * (1 - ramp(t, 3.95, 4.15)), z = sin(t * 50) * press * e;

@@ -22,11 +22,11 @@ vec4 swell(vec3 p) {
   k = vec3(1.60, 2.95, -2.40); a = dot(q, k) + uTime * 1.6; s += vec4(k * cos(a) * .019, sin(a) * .10); return s;
 }
 /** Water in the wind of the exhaust: a hollow, a ring of foam, and rings that run away. x slope outward, y foam. */
-/** Long soft lines of foam where a crest breaks. They follow the largest wave, and end where the others are low. */
+/** Short broken caps of foam where a crest breaks. They follow the largest wave for a metre or two and end where the others are low, so they never look like a drawn line. */
 float crestAt(vec3 p, float w) {
-  vec3 q = p + .38 * sin(p.yzx * .85 + uTime * .11 + vec3(0., 2., 4.)); float a = dot(q, vec3(1.05, .62, 1.22)) + uTime * .80 + 1.15 * sin(dot(q, vec3(.75, -1.10, .50)) + uTime * .2) + .35 * sin(dot(q, vec3(-1.9, 1.3, 2.2))), b = dot(q, vec3(-1.35, 1.10, .92)) + uTime * .95 + 2. + .9 * sin(dot(q, vec3(-.9, -.5, 1.0)) + uTime * .15);
+  vec3 q = p + .38 * sin(p.yzx * .85 + uTime * .11 + vec3(0., 2., 4.)); float a = dot(q, vec3(1.05, .62, 1.22)) + uTime * .80 + 0.45 * sin(dot(q, vec3(.75, -1.10, .50)) + uTime * .2) + .20 * sin(dot(q, vec3(-1.9, 1.3, 2.2))), b = dot(q, vec3(-1.35, 1.10, .92)) + uTime * .95 + 2. + .4 * sin(dot(q, vec3(-.9, -.5, 1.0)) + uTime * .15);
   // Sharp in front, soft behind: foam slides down the back of a wave.
-  float f1 = fract(a / 6.28318), f2 = fract(b / 6.28318), line = smoothstep(.0, .025, f1) * smoothstep(.20, .02, f1) * smoothstep(-.15, .65, sin(dot(q, vec3(-.42, .16, .34)) + uTime * .13 + 1.)), two = smoothstep(.0, .025, f2) * smoothstep(.15, .02, f2) * smoothstep(.10, .80, sin(dot(q, vec3(.24, .40, -.30)) - uTime * .10)); return clamp(line + two * .7, 0., 1.) * (.45 + .55 * smoothstep(-.4, .5, w));
+  float f1 = fract(a / 6.28318), f2 = fract(b / 6.28318), line = smoothstep(.0, .025, f1) * smoothstep(.20, .02, f1) * smoothstep(.45, .95, sin(dot(q, vec3(-1.15, .62, .90)) + uTime * .13 + 1.) * (.75 + .25 * sin(dot(q, vec3(.5, .9, -.7))))), two = smoothstep(.0, .025, f2) * smoothstep(.15, .02, f2) * smoothstep(.50, .95, sin(dot(q, vec3(.80, 1.05, -.62)) - uTime * .10) * (.75 + .25 * sin(dot(q, vec3(-.8, .4, .6))))); return clamp(line + two * .7, 0., 1.) * (.45 + .55 * smoothstep(-.4, .5, w));
 }
 /** Small points of light on the water, longer across the way of the moon. Without a texture. */
 float glintAt(vec3 p) { vec3 q = p * 8.4 + .9 * sin(p.zxy * 2.1 + uTime * .5); return shNoise(q + vec3(0., uTime * .55, 0.)) * .62 + shNoise(q * 2.1 - vec3(uTime * .7, 0., 0.)) * .38; }
@@ -54,7 +54,7 @@ export const WATER = /* glsl */ `
   c += vSunC * vec3(.92, 1., 1.) * shade * path * (.19 * (.35 + .75 * smoothstep(-.5, .8, w.w)) + 1.0 * spark * spark);
   for (int i = 0; i < 3; i++) { vec3 l = normalize(uSpot[i].xyz + u * 1.2 - p); c += uSpotColor[i] * pow(max(dot(r, l), 0.), 22.) * min(uSpot[i].w, 14.) * .10 * smoothstep(.40, .75, glint); }
   // Foam: a white hem at the shore, a line that rolls in and dies, and the ring under the rocket.
-  float lace = rip.g * .6 + rip.b * .5, roll = fract(uTime * .085 + rip.r * .16 + .13 * sin(dot(p, vec3(.9, .7, 1.1)))), at1 = mix(.52, .02, roll), foam = smoothstep(.115, .030, depth + (lace - .5) * .13) + .85 * smoothstep(.050, .0, abs(depth - at1 + (lace - .5) * .07)) * smoothstep(.0, .25, roll) * smoothstep(1., .82, roll) + .30 * smoothstep(.36, .10, depth) * smoothstep(.56, .74, lace) + .50 * crestAt(p, w.w) * smoothstep(.25, .60, depth) * (.35 + .65 * smoothstep(.28, .68, lace));
+  float lace = rip.g * .6 + rip.b * .5, roll = fract(uTime * .085 + rip.r * .16 + .13 * sin(dot(p, vec3(.9, .7, 1.1)))), at1 = mix(.52, .02, roll), foam = smoothstep(.115, .030, depth + (lace - .5) * .13) + .85 * smoothstep(.050, .0, abs(depth - at1 + (lace - .5) * .07)) * smoothstep(.0, .25, roll) * smoothstep(1., .82, roll) + .30 * smoothstep(.36, .10, depth) * smoothstep(.56, .74, lace) + .50 * crestAt(p, w.w) * smoothstep(.25, .60, depth) * (.12 + .88 * smoothstep(.36, .66, lace));
   foam = max(foam, wash.y * mix(.25, .62, smoothstep(.34, .70, glint * .5 + lace * .5))); c = mix(c, vec3(.86, .95, 1.) * (skyLight(u, u, party) * .92 + vSunC * .17 * shade + spotLight(p, u) * .6), clamp(foam, 0., 1.) * .92);`;
 
 export function seaGroundMaterial(painted: Painted, tier: Tier): ShaderMaterial {

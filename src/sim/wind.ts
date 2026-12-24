@@ -26,6 +26,8 @@ export const PILE_STOP = 8;
 
 /** Seconds: the wind swings to its new direction, the cap swings, and the marks come. */
 const SWINGS = 1.2, CAP = 1.3, MARKS = 0.4;
+/** So long the rocket looks at the marked pile, in seconds. */
+const LOOKS = 3;
 /** Seconds until leaves begin to fly, from smoke to flames: the first pile of the level, and the others. */
 const LEAVES = 1.5, FIRST = 7, SMOKES = 4.5, COOLS = 4;
 /** Farther away than this a pile only smokes a little. */
@@ -39,12 +41,12 @@ const SMALL = 3.4, MOST = 4.2;
 /** The picture of the mill comes with the first signs, until somebody has been there. */
 const SHOWN = 2;
 
-type Own = { /** Seconds since the wind turned. */ turned: number; signs: number; /** The rocket has been at the mill since the wind turned, and ever. */ asked: boolean; been: boolean; /** Somebody has made a pile safe, and none has burnt since. */ knows: boolean; /** The first pile is wet or burnt, or the wind has turned. */ later: boolean; /** The pile that a held button means, -1 without water, -2 none. */ held: number };
+type Own = { /** Seconds since the wind turned. */ turned: number; signs: number; /** The rocket has been at the mill since the wind turned, and ever. */ asked: boolean; been: boolean; /** Somebody has made a pile safe, and none has burnt since. */ knows: boolean; /** The first pile is wet or burnt, or the wind has turned. */ later: boolean; /** The pile that a held button means, -1 without water, -2 none. */ held: number; /** Seconds since the marks came. */ marks: number };
 const own = (w: World) => w.own.wind as Own;
 
 export function startWind(w: World) {
   const def = w.rules.def.wind!, n = def.axes.length, to = Math.floor(w.rnd() * n), next = (to + 1 + Math.floor(w.rnd() * (n - 1))) % n;
-  w.own.wind = { turned: LEAVES, signs: 0, asked: false, been: false, knows: false, later: false, held: -1 } satisfies Own;
+  w.own.wind = { turned: LEAVES, signs: 0, asked: false, been: false, knows: false, later: false, held: -1, marks: 0 } satisfies Own;
   w.s.wind = { axis: def.axes[to], to, next, cap: 0, left: def.first, ask: 0 };
   w.s.piles = w.rules.def.piles!.map(() => ({ smoke: 0, wet: 0, burnt: false, next: 0 }));
 }
@@ -78,11 +80,20 @@ export function pileSpot(w: World, input: Input): Spot | null {
   return smoking.d < REACH_PILE ? { pos: pilePos(def, smoking.n), r: NEAR, any: true } : null;
 }
 
+/** At the mill, while nobody steers or sprays: the marked pile that is nearest. The rocket turns to it for a moment. */
+export function markedPile(w: World, input: Input): V3 | null {
+  const s = w.s, o = w.own.wind as Own | undefined, def = w.rules.def;
+  if (!o || o.marks <= 0 || o.marks > LOOKS || s.goal || input.touch || input.water || input.fire) return null;
+  const all = s.piles!.map((p, i) => ({ pos: pilePos(def, i), on: p.next > 0 })).filter((p) => p.on).map((p) => ({ ...p, d: flat(s.rocket.pos, p.pos) })).sort((a, b) => a.d - b.d);
+  return all[0]?.pos ?? null;
+}
+
 export function stepWind(w: World, touch: { tool: "water" | "fire"; at: V3; power: number } | null) {
   const s = w.s, o = own(w), def = w.rules.def, burns = s.fires.some((f) => f.size > 0);
   o.turned += STEP;
   blow(w, o, burns);
   const mill = millTop(def), here = burns && flat(s.rocket.pos, mill) < ASK_R, was = s.wind!.ask;
+  o.marks = here ? o.marks + STEP : 0;
   if (here && was === 0) w.events.push({ e: "ask", pos: mill });
   if (here) o.asked = o.been = true;
   // Whoever has asked keeps the marks until the wind turns.

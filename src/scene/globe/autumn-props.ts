@@ -4,10 +4,13 @@
  *   mill        tower with door (front +z), stone foot, gallery at 4.42 m with rail (2.2 m under the axle, as in the room on the mill). Top at 5.9 m, open: the cap stands there                                2600
  *   mill-cap    foot at y 0, 1.2 m radius, 1.5 m high, axle at y 0.72 to z 1.62, a long gold arrow on top that points to -z: the way that the wind will blow      900
  *   mill-sail   one sail, root in the hub at y 0, tip at y 3.4, cloth 1.25 m wide to +x, faces +z. Used four times                                             300
- *   pile0..2    heap of leaves, 2.1 m wide, 0.95 m high, with single leaves at its foot. Dry. Wet, smoke and ash are made by the scene                       700
+ *   pile0..2    round heap of leaves, 2.3 m wide, 1.5 m high, all in one clear light gold: it must look like nothing else, from 25 m too. Dry. Wet, smoke and ash are made by the scene                       700
  *   mush0..2    houses, 1.5 m stem, 2.7 m hat, 2.6 to 3.1 m high, round door +z, warm windows                                                               1300
  *   tall0..2    trees: 5.6 m high, bare stem to 2.6 m, crown 1.25 m wide (the place makes them up to 1.4 times larger). 0 pale stem and gold leaves, 1 copper, 2 dark wine. Never pointed like a flame     500
+ *   lantern     0.95 m high on a stick, stands beside a pile. Its light is small                                                                               150
  *   rake        1.5 m, stands on its teeth, leans to -z                                                                                                       120
+ *   hedgehog    0.8 m long, rolled up asleep, face +z, one red leaf on its back                                                                            500
+ *   snail       0.7 m long, its house is a brown mushroom hat, face +z                                                                                          250
  *   kite        1.1 m high, middle at the origin, faces +z, its string starts at the origin                                                                    200
  * The names `tree0..2` and `bridge` belong to the pink pack already, so the trees are called `tall0..2`.
  */
@@ -23,6 +26,8 @@ import { box, pole, put, round, SEA_SHAPES, sewBits, type Bit } from "./sea-prop
 const PLASTER = "#e8d6b0", STONE = "#6f7370", BARK = "#4a342a", BEAM = "#5a3b28", LIT = "#ffc46a", TEAL = "#2c7a74", GOLD = "#e8b040", CLOTH = "#efe0bd", BAND = "#a8402c";
 /** One leaf: four corners, a little folded. */
 const leaf = (size: number) => { const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0, 0.38, 0.10, 0.45, 0, 0, 1, -0.38, 0.10, 0.45].map((v) => v * size)), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); return g; };
+/** The piles: one light gold. */
+const PILE = ["#f0bc50", "#e8ac40", "#f6cc68", "#e2a038", "#f0c25a"];
 export const LEAVES = ["#c8882a", "#b0521c", "#d8a83c", "#8a3020", "#a86a24"];
 
 function mill(): Bit[] {
@@ -53,12 +58,12 @@ function sail(): Bit[] {
 }
 /** A round heap with a skin of single leaves, and some that lie around it. */
 function pile(k: number): Bit[] {
-  const rnd = randomFrom(90 + k), R = L.pile, H = L.pileHigh * (1 + 0.08 * k), out: Bit[] = [{ shape: round([[R, -0.12], [R * 0.93, 0.12], [R * 0.74, H * 0.5], [R * 0.45, H * 0.82], [R * 0.16, H * 0.97], [0, H * 0.99]], 18), color: "#7c4418" }], n = new Vector3(), m = new Matrix4(), t = new Vector3(), b = new Vector3();
+  const rnd = randomFrom(90 + k), R = L.pile, H = L.pileHigh * (1 + 0.08 * k), out: Bit[] = [{ shape: round([[R, -0.12], [R * 0.97, 0.12], [R * 0.90, H * 0.42], [R * 0.70, H * 0.72], [R * 0.40, H * 0.92], [0, H * 0.99]], 18), color: "#c88a30" }], n = new Vector3(), m = new Matrix4(), t = new Vector3(), b = new Vector3();
   for (let i = 0; i < 230; i++) {
-    const on = i < 205, a = rnd() * 6.283, x = on ? Math.sqrt(rnd()) : 1.08 + rnd() * 0.75, y = on ? H * Math.pow(Math.max(0, 1 - x * x), 0.62) : 0.02; n.set(Math.cos(a) * x * (on ? 0.9 : 0), on ? 0.55 + (1 - x) : 1, Math.sin(a) * x * (on ? 0.9 : 0)).normalize();
+    const on = i < 222, a = rnd() * 6.283, x = on ? Math.sqrt(rnd()) : 1.04 + rnd() * 0.25, y = on ? H * Math.pow(Math.max(0, 1 - x * x), 0.50) : 0.02; n.set(Math.cos(a) * x * (on ? 0.9 : 0), on ? 0.55 + (1 - x) : 1, Math.sin(a) * x * (on ? 0.9 : 0)).normalize();
     // They lie like scales, tips down and a little up from the heap.
     t.set(Math.cos(a) + (rnd() - 0.5) * 1.6, -0.5, Math.sin(a) + (rnd() - 0.5) * 1.6).projectOnPlane(n).normalize().addScaledVector(n, on ? 0.10 + rnd() * 0.5 : 0.06).normalize(); b.crossVectors(n, t).normalize(); n.crossVectors(t, b); m.makeBasis(b, n, t).setPosition(Math.cos(a) * x * R, y, Math.sin(a) * x * R);
-    out.push({ shape: leaf(0.26 + rnd() * 0.18).applyMatrix4(m), color: LEAVES[Math.floor(rnd() * 1.25 * 4) % 5] });
+    out.push({ shape: leaf(0.26 + rnd() * 0.18).applyMatrix4(m), color: PILE[Math.floor(rnd() * 5) % 5] });
   }
   return out;
 }
@@ -81,16 +86,26 @@ function tall(k: number, far = false): Bit[] {
   const f = H / 6.4; for (const [x, y, z, r, c] of clouds) out.push({ shape: put(cloud(k * 9 + y, far), at(y * f) + x * f, y * f, z * f, 0, 0, 0, r * 1.12 * f, r * 1.02 * f, r * 1.12 * f), color: ["#c09038", "#955028", "#a87e30", "#6a3034", "#a8662e", "#7e3c2c"][c] });
   return out;
 }
+const lantern = (): Bit[] => [{ shape: pole(0.025, 0.035, 1.25, 0, 0.6, 0, 6), color: BEAM }, { shape: box(0.34, 0.04, 0.04, 0.15, 1.2, 0), color: BEAM }, { shape: put(new CylinderGeometry(0.11, 0.13, 0.26, 8), 0.28, 0.98, 0), color: LIT, glow: 1.5 }, { shape: put(new ConeGeometry(0.17, 0.13, 8), 0.28, 1.17, 0), color: TEAL }, { shape: put(new CylinderGeometry(0.14, 0.14, 0.04, 8), 0.28, 0.83, 0), color: TEAL }];
 const rake = (): Bit[] => { const out: Bit[] = [{ shape: put(new CylinderGeometry(0.028, 0.03, 1.5, 6), 0, 0.72, -0.24, -0.32), color: "#a8845c" }, { shape: box(0.62, 0.06, 0.06, 0, 0.06, 0), color: "#a8402c" }]; for (let i = 0; i < 7; i++) out.push({ shape: box(0.025, 0.16, 0.03, -0.27 + i * 0.09, 0, 0.03, 0.25), color: "#c8a060" }); return out; };
 const kite = (): Bit[] => { const flat = (pts: number[], color: string): Bit => { const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pts), 3)); g.computeVertexNormals(); return { shape: g, color, glow: 0.18 }; }, a = [0, 0.6, 0], b = [0.42, 0.12, -0.08], c = [0, -0.62, 0], d = [-0.42, 0.12, -0.08], m = [0, 0.12, 0.06];
   const out = [flat([...m, ...b, ...a], "#f0d060"), flat([...m, ...a, ...d], "#2f8a86"), flat([...m, ...d, ...c], "#f0d060"), flat([...m, ...c, ...b], "#2f8a86")]; for (let i = 0; i < 6; i++) { const y = -0.8 - i * 0.26, x = Math.sin(i * 1.1) * 0.10; out.push(flat([x, y, 0, x + 0.15, y + 0.07, 0, x + 0.15, y - 0.07, 0, x, y, 0, x - 0.15, y - 0.07, 0, x - 0.15, y + 0.07, 0], i % 2 ? "#f0d060" : "#c8502c"), { shape: box(0.018, 0.27, 0.018, x, y + 0.13, 0), color: BEAM }); } return out; };
 
+/** Asleep, rolled up on a wet pile, with one red leaf on its back. */
+function hedgehog(): Bit[] {
+  const out: Bit[] = [{ shape: put(new SphereGeometry(0.40, 16, 12), 0, 0.26, -0.04, 0, 0, 0, 1, 0.80, 1.12), color: "#6b4a34" }, { shape: put(new SphereGeometry(0.24, 14, 10), 0, 0.20, 0.34, 0, 0, 0, 1, 0.85, 1), color: "#e2bc8c" }, { shape: put(new SphereGeometry(0.065, 10, 8), 0, 0.21, 0.58), color: "#2a1c1c" }], n = new Vector3(), m = new Matrix4(), t = new Vector3(), b = new Vector3();
+  for (let i = 0; i < 64; i++) { const y = 1 - (i + 0.5) / 64 * 1.15, a = i * 2.4, q = Math.sqrt(Math.max(0, 1 - y * y)); n.set(Math.cos(a) * q, y, Math.sin(a) * q); if (n.z > 0.62) continue; t.set(0, 0.2, -1).projectOnPlane(n).normalize(); n.addScaledVector(t, 0.6).normalize(); b.crossVectors(n, t).normalize(); t.crossVectors(b, n); m.makeBasis(b, n, t).setPosition(Math.cos(a) * q * 0.36, 0.26 + y * 0.29, -0.04 + Math.sin(a) * q * 0.40); out.push({ shape: new ConeGeometry(0.052, 0.24, 4).translate(0, 0.06, 0).applyMatrix4(m), color: i % 3 ? "#8a6244" : "#c89a68" }); }
+  for (const x of [-1, 1]) out.push({ shape: put(new TorusGeometry(0.055, 0.014, 4, 8, Math.PI), x * 0.10, 0.27, 0.545, 0, 0, Math.PI), color: "#2a1c1c" }, { shape: put(new SphereGeometry(0.075, 8, 6), x * 0.17, 0.38, 0.26), color: "#c08a60" }); out.push({ shape: put(leaf(0.42), 0.05, 0.56, -0.24, 0.15, 0.6), color: "#c23a22" }); return out;
+}
+/** With a brown mushroom hat as its house. */
+const snail = (): Bit[] => [{ shape: put(new SphereGeometry(0.12, 12, 8), 0, 0.09, 0.02, 0, 0, 0, 0.85, 0.62, 3.0), color: "#d8a878" }, { shape: put(new SphereGeometry(0.12, 12, 8), 0, 0.22, 0.34), color: "#e0b488" }, { shape: round([[0.10, 0.12], [0.34, 0.16], [0.36, 0.24], [0.27, 0.44], [0.10, 0.54], [0, 0.55]], 18).translate(0, 0, -0.08), color: "#a8683a" }, ...[0, 1, 2, 3, 4].map((i) => ({ shape: put(new SphereGeometry(0.055, 8, 6), Math.sin(i * 1.26) * 0.24, 0.40, -0.08 + Math.cos(i * 1.26) * 0.24, 0, 0, 0, 1, 0.6, 1), color: "#f4e6cc" })), ...[-1, 1].flatMap((x) => [{ shape: put(new CylinderGeometry(0.014, 0.018, 0.2, 5), x * 0.06, 0.38, 0.38, 0.2, 0, x * -0.25), color: "#d8a878" }, { shape: put(new SphereGeometry(0.036, 8, 6), x * 0.085, 0.48, 0.40), color: "#2a1c1c" }])];
+
 export const AUTUMN_SHAPES: Record<string, () => Bit[]> = {
   mill, "mill-cap": cap, "mill-sail": sail, pile0: () => pile(0), pile1: () => pile(1), pile2: () => pile(2), mush0: () => mush(0), mush1: () => mush(1), mush2: () => mush(2),
-  tall0: () => tall(0), tall1: () => tall(1), tall2: () => tall(2), tall0far: () => tall(0, true), tall1far: () => tall(1, true), tall2far: () => tall(2, true), rake, kite,
+  tall0: () => tall(0), tall1: () => tall(1), tall2: () => tall(2), tall0far: () => tall(0, true), tall1far: () => tall(1, true), tall2far: () => tall(2, true), rake, lantern, kite, hedgehog, snail,
 };
 /** What never moves is sewn together by sea-real.ts, which looks for its stand-ins here. */
-SEA_SHAPES.mill = mill; SEA_SHAPES.rake = rake;
+for (const name of ["mill", "mill-cap", "mill-sail", "rake", "lantern", "snail", "pile0", "mush0", "mush1", "mush2", "tall0", "tall1", "tall2", "tall0far", "tall1far", "tall2far"]) SEA_SHAPES[name] = AUTUMN_SHAPES[name];
 /** Trees and cloth: thin, seen from both sides, and they lean with the wind. */
 let wood: MeshLambertMaterial | null = null;
 export const woodPaint = () => (wood ??= finish(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { thin: 0.42, extra: { name: "autumn wood", change(s) {

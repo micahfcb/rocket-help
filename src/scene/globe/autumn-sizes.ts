@@ -9,5 +9,5 @@ export const LAND_AT = {
   /** The tall thin trees: height, height of the bare stem, half width of the crown. */
   tree: 5.6, stem: 2.6, crown: 0.62,
   /** A pile of leaves: half width and height. */
-  pile: 1.05, pileHigh: 0.95,
+  pile: 1.15, pileHigh: 1.5,
 };

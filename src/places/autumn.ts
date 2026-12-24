@@ -49,6 +49,6 @@ export const autumn: PlaceDef = {
   opening: { dir: at(-15, 15), kind: "mill" },
   // The round gallery high on the mill. Its middle is [0, -5.5, -47], and the cap stands there with the fire on top.
   inside: { length: 36, caveR: 13, fires: [{ pos: [0, -1.9, -47], size: 4 }], pools: [[-7.4, -5.4, -42.5]], mill: { hub: 2.2, front: 2.6, long: 3.4 } },
-  arrive: { dir: at(0, -40), heading: at(0, 50) },
+  arrive: { dir: at(-9, -41), heading: at(-2, 50) },
   party: { dir: at(0, -30), heading: at(0, 50) },
 };

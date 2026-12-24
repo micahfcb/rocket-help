@@ -1,3 +1,4 @@
+import { autumn, boot } from "./autumn.ts";
 import { fade, rng, type Sig } from "./dsp.ts";
 import { egg } from "./egg.ts";
 import { fire } from "./fire.ts";
@@ -34,6 +35,8 @@ export const BANKS: Record<string, { rate: number; recipes: Recipe[] }> = {
   clock: { rate: 21, recipes: clock },
   sea: { rate: 21, recipes: sea },
   umbrella: { rate: 21, recipes: umbrella },
+  autumn: { rate: 21, recipes: autumn },
+  boot: { rate: 21, recipes: boot },
 };
 /** Drops the part of a tail that nobody can hear. */
 function trim(x: Sig, loops = false): Sig {

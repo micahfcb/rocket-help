@@ -180,9 +180,9 @@ export const AUTUMN_MOODS: Record<MoodName, Mood> = {
   climb2: { ...MOODS.climb2, sky: "#7ab0b8", bounce: "#6a4a3a", rim: "#ffe0b0", haze: "#2f6a70", hazeSun: "#8a6a48", nebula: "#ffd0a0", dustColor: "#ffc878" },
   climb3: { ...MOODS.climb3, sun: "#ffd098", sky: "#8ac0b8", skyPower: 1.5, bounce: "#7a4a30", rim: "#ffe0a8", haze: "#4a7a78", hazeSun: "#d8a060", nebula: "#ffd8a0", dustColor: "#ffb860" },
   globe: {
-    sun: "#ffbc74", sunPower: 5.0, sunFrom: [0.55, 0.36, -0.55], sky: "#6aa6b0", skyPower: 0.54, bounce: "#3f5a50", bouncePower: 0.36,
-    rim: "#ffe2b0", rimPower: 1.4, haze: "#3f8488", hazePower: 0.27, hazeSun: "#c89058", hazeSunPower: 0.26, fog: [0.018, 13, 0.46],
-    shade: "#e0f4f4", light: "#fff2dc", grade: [1.04, 1.12, 0.32, 1.02], nebula: "#d8b890", nebulaPower: 0.3, dust: 0.6, dustColor: "#ffe0a0", glow: 0.15,
+    sun: "#ffb860", sunPower: 7.0, sunFrom: [0.55, 0.36, -0.55], sky: "#78b4b4", skyPower: 0.60, bounce: "#6a5a38", bouncePower: 0.42,
+    rim: "#ffd890", rimPower: 2.6, haze: "#5a9894", hazePower: 0.30, hazeSun: "#f0a050", hazeSunPower: 0.42, fog: [0.016, 14, 0.42],
+    shade: "#e4f6f0", light: "#fff0d4", grade: [1.12, 1.10, 0.24, 1.06], nebula: "#d8b890", nebulaPower: 0.3, dust: 0.6, dustColor: "#ffe0a0", glow: 0.15,
   },
   inside: {
     sun: "#ffc07a", sunPower: 3.0, sunFrom: [-0.5, 0.36, -0.7], sky: "#6aa6b0", skyPower: 0.66, bounce: "#5a5a48", bouncePower: 0.45,
@@ -190,8 +190,8 @@ export const AUTUMN_MOODS: Record<MoodName, Mood> = {
     shade: "#e0f4f4", light: "#fff2dc", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#000000", nebulaPower: 0, dust: 0.6, dustColor: "#ffe0a0", glow: 0.16,
   },
   boss: {
-    sun: "#ffc484", sunPower: 4.2, sunFrom: [-0.62, 0.40, 0.46], sky: "#78aeb8", skyPower: 0.8, bounce: "#6a5a44", bouncePower: 0.5,
-    rim: "#ffe2b0", rimPower: 1.9, haze: "#4f8a8c", hazePower: 0.5, hazeSun: "#e8b070", hazeSunPower: 0.7, fog: [0.012, 26, 0.55],
+    sun: "#ffc07a", sunPower: 5.0, sunFrom: [-0.76, 0.38, 0.30], sky: "#8ab4b4", skyPower: 0.8, bounce: "#8a6038", bouncePower: 0.5,
+    rim: "#ffdca0", rimPower: 2.4, haze: "#d8a068", hazePower: 0.62, hazeSun: "#ffc078", hazeSunPower: 0.8, fog: [0.030, 46, 0.80],
     shade: "#e2f2f4", light: "#fff2dc", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#ffd0a0", nebulaPower: 0.8, dust: 0.7, dustColor: "#ffd890", glow: 0.15,
   },
   party: {

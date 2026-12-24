@@ -52,8 +52,8 @@ const HONEY = ["hive0", "hive1", "hive2", "hive0burned", "hive1burned", "hive2bu
 const DOME = ["domewall0", "domewall1", "domecrown", "domefloor0", "domefloor1", "waxcone", "waxicicle", "hangcomb0", "hangcomb1", "honeydrop", "splash", "cradle", "honeypot", "domegate"];
 /** The sea and the deck of its ferry. A name that is not baked yet has a stand-in. */
 const SEA = ["lighthouse", "lighthousefar", "sealamp", "isle0", "isle1", "isle2", "stilt0", "stilt1", "stilt2", "stilt0burned", "stilt1burned", "stilt2burned", "stilt0far", "stilt1far", "stilt2far", "ferry", "ferryfar", "barge", "boat0", "boat1", "boat0far", "boat1far",
-  "pier", "buoy", "buoylit", "sealantern0", "sealantern1", "sealantern2", "cord", "post", "net", "searock0", "searock1", "gull", "gullfly", "fish", "paperboat", "parasol", "parasolhat0", "parasolhat1"], SEADECK = ["deckship"];
-const AUTUMN = ["mill", "millfar", "mill-cap", "mill-sail", "pile0", "pile1", "pile2", "mush0", "mush1", "mush2", "mush0burned", "mush1burned", "mush2burned", "tall0", "tall1", "tall2", "tall0far", "tall1far", "tall2far", "rake", "basket", "kite", "hedgehog", "snail"];
+  "pier", "buoy", "buoylit", "sealantern0", "sealantern1", "sealantern2", "cord", "post", "net", "searock0", "searock1", "gull", "gullfly", "fish", "paperboat", "parasol", "parasolhat0", "parasolhat1"], SEADECK = ["deckship", "decklantern0", "decklantern1", "decklantern2"];
+const AUTUMN = ["mill", "millfar", "mill-cap", "mill-sail", "pile0", "pile1", "pile2", "mush0", "mush1", "mush2", "mush0burned", "mush1burned", "mush2burned", "tall0", "tall1", "tall2", "tall0far", "tall1far", "tall2far", "rake", "lantern", "basket", "kite", "hedgehog", "snail", "puffball", "gallery", "barrel", "plank"];
 /** Packs that only one planet needs. */
 export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN];
 
@@ -126,7 +126,7 @@ const WINDY: Style = {
   sky: { deep: "#08202a", cool: "#2f6a78", ice: "#ffe0b0", violet: "#4a6a80", rose: "#e09a5a" },
   ground: { climb: "#3a4a50", globe: "#6a6a48", inside: "#5a5a44", boss: "#6a5a44" }, light: { climb: "#ffd8a0", globe: "#ffd098", inside: "#ffd098", boss: "#ffd098" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#ffd090", light: [-0.5, 0.6, -0.1], dim: 0.7 },
-  win: { high: 9, back: 20, at: 2.7, fov: 42, turn: 0.12 },
+  win: { high: 9.5, back: 18.5, at: 2.7, fov: 42, turn: -0.25, lean: 0.42 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
 const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY, autumn: WINDY };

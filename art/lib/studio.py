@@ -25,6 +25,7 @@ class Surface:
     """A small language over Blender's shader nodes. Every surface ends in color, roughness and height."""
     all = {}
     soft = 0.0          # 0 to 1: weaker baked shade and flatter relief, for leaves
+    cut = False         # a flat sheet with leaves on it: the alpha of the color picture is where a leaf is, not gloss. The pack needs `cut: true` in models.ts, the surface glass=1
 
     def __init__(s, name, metal=0.0, glow=0.0, glass=0.0, sway=0.0):
         s.name = name; s.flags = (metal, glow, glass, sway)
@@ -319,7 +320,10 @@ class Studio:
         t = np.array(tint)[None, None]; tone = shade[..., None] ** (1 + t)          # shade keeps a little color
         col = srgb(np.clip(small["color"] * tone, 0, 1)); gloss = 1 - np.clip(a[..., 1], 0, 1)
         nrm = small["normal"] * 2 - 1; nrm = nrm * (1 - soft[..., None]) + np.array([0, 0, 1.]) * soft[..., None]; nrm /= np.maximum(np.linalg.norm(nrm, axis=2, keepdims=True), 1e-5)
-        s.maps = {"color": np.dstack([dilate(col, mask), dilate(gloss[..., None], mask)]), "relief": dilate(nrm * .5 + .5, mask)}
+        gloss = dilate(gloss[..., None], mask)
+        if any(Surface.all[p.mat].cut for p in s.los):
+            on = s._raster(lambda p: float(Surface.all[p.mat].cut))[..., None] > 0; k = len(maps["color"]) // s.size; there = maps["color"][..., 3:4].reshape(s.size, k, s.size, k, 1).mean((1, 3)); gloss = np.where(on, there, gloss)
+        s.maps = {"color": np.dstack([dilate(col, mask), gloss]), "relief": dilate(nrm * .5 + .5, mask)}
 
     def _raster(s, value):
         """A picture of the layout that holds one number per light part."""

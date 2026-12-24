@@ -11,6 +11,7 @@ import { ice } from "../../places/ice.ts";
 import { orange } from "../../places/orange.ts";
 import { pink } from "../../places/pink.ts";
 import { red } from "../../places/red.ts";
+import { sea } from "../../places/sea.ts";
 import { createKids, SCARVES, type KidAct } from "../../scene/cast/kids.ts";
 import { PAINT, type Paint } from "../../scene/globe/paint.ts";
 import { GROWTH } from "../../scene/globe/plants.ts";
@@ -19,6 +20,7 @@ import { has, thing } from "../../scene/kit.ts";
 import { GREEN_MOODS, HONEY_MOODS, MOODS, ORANGE_MOODS } from "../../scene/moods.ts";
 import { createScene } from "../../scene/index.ts";
 import { chimneyOf, surfacePoint, windowOf } from "../../sim/ground.ts";
+import { lampOf } from "../../sim/beam.ts";
 import { lidOf } from "../../sim/lids.ts";
 import { add, cross, norm, scale } from "../../sim/math.ts";
 
@@ -898,6 +900,137 @@ for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`honey-${mode}
   },
 };
 
+// ------------------------------------------------------------ the same steps on the sea planet
+const wet = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: sea, ...recipe, hide: ["children", ...(recipe.hide ?? [])] });
+const SHORE = sea.fires[0].dir;
+/** The three fires of the sea. `lit`: the beam lies on the first one, and its fog is gone. */
+const foggy = (s: LevelState, lit: boolean, size = 5, soaked = 0) => {
+  s.fires = [{ id: 1, pos: surfacePoint(sea, SHORE), normal: SHORE, size, wet: soaked, miss: 0, source: 0, fog: lit ? 0 : 1 }];
+  s.beam = { on: lit, to: lit ? 0 : null, dir: lit ? SHORE : sea.party!.dir };
+};
+/** The lighthouse and the island with the fire: first only fog, then the light lies on it. */
+const tower = (lit: boolean, near = false): Recipe => wet({
+  seconds: lit ? 2 : 1.4, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(-16, -31, 0), lamp = lampOf(sea); children([]); props.clear(); foggy(s, lit); s.rocket.pos = AWAY;
+    if (near) { view.eye = g.at(1.5, 7.5, 1); view.at = add(lamp, g.up, -2.2); view.up = norm(sea.sea!.light); view.fov = 25; return s; }
+    view.eye = g.at(1.2, 5.6, -3); view.at = g.at(0, 3.3, 8); view.up = g.up; view.fov = 50;
+    const hero = point(0.83, 0.62, 8.6); rocketAt(s, hero, toward(hero, -0.5, 0.8, -0.2), toward(hero, 0.1, 0.15, 1)); return s;
+  },
+});
+const seaSpray = (size: number, soaked: number, seconds: number): Recipe => wet({
+  seconds, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(-22, -14, 0); children([]); foggy(s, true, size, soaked);
+    view.eye = g.at(0.6, 3.9, -4.6); view.at = g.at(0.6, 1.9, 3); view.up = g.up; view.fov = 46;
+    const f = s.fires[0]; f.pos = g.at(2.1, 0, 1.6); f.normal = g.up;
+    const hero = point(0.3, 0.44, 6.6); rocketAt(s, hero, toward(hero, 0.86, 0.5, -0.1), toward(hero, 0, 0.1, 1)); jetTo(s, f.pos, "water"); s.jet.hit = f.normal; return s;
+  },
+});
+/** The big boat with fire in its chimney. */
+const boat: Recipe = wet({
+  seconds: 1.6, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), g = ground(19, -21, 0), d = sea.opening.dir; children([]); s.fires = []; s.beam = { on: true, to: null, dir: d };
+    s.opening = { pos: add(surfacePoint(sea, d), d, 3.8), normal: d, smoke: 1, open: 1 };
+    view.eye = g.at(-0.5, 4.6, -5.5); view.at = g.at(0, 3.2, 5); view.up = g.up; view.fov = 50;
+    const hero = point(0.24, 0.72, 7); rocketAt(s, hero, toward(hero, 0.62, 0.7, -0.3), toward(hero, -0.1, 0.15, 1)); return s;
+  },
+});
+/** The deck of the boat: water on the fire, or the fire blows a ring and the rocket keeps away. */
+const onDeck = (part: "wash" | "wash-low" | "near" | "back"): Recipe => wet({
+  seconds: part === "wash-low" ? 2 : 1.2, hide: ["decals"],
+  make() {
+    const s = blank(), spot: V3 = [0.6, -5.5, -45], blows = part === "near" || part === "back"; s.phase = "inside"; children([]); s.deck = { wave: 1, waves: 3, breath: 0, wake: 0 };
+    s.fires = [{ id: 1, pos: spot, normal: [0, 1, 0], size: part === "wash-low" ? 1 : part === "near" ? 3 : part === "back" ? 5 : 4, wet: part === "wash-low" ? 1 : 0, miss: 0, breath: blows ? 1 : 0, source: 0 }];
+    view.eye = add(spot, [-2.4, 4.8, 11]); view.at = add(spot, [-1.5, 1.7, 0]); view.up = [0, 1, 0]; view.fov = 44;
+    const hero = part === "back" ? point(0.24, 0.6, 8.4) : part === "near" ? point(0.44, 0.52, 9.6) : point(0.27, 0.42, 6.6);
+    rocketAt(s, hero, part === "back" ? toward(hero, -0.7, 0.6, 0.3) : toward(hero, 0.86, 0.5, -0.1), toward(hero, 0, 0.1, 1));
+    if (!blows) { jetTo(s, spot, "water"); s.jet.hit = [0, 1, 0]; } return s;
+  }, then: part === "back" ? (s) => scene.event({ e: "fireFed", id: 1, pos: s.fires[0].pos }, s) : undefined,
+});
+/** The umbrella: the mark at the rocket, the tongue that sticks to a piece of land or to the water, and water into the soft inside. */
+const licker = (part: "stick" | "stuck" | "aside" | "miss" | "belly" | "laugh"): Recipe => wet({
+  seconds: part === "laugh" ? 0.7 : 1.2, hide: ["halos", "decals"],
+  make() {
+    const s = blank(), open = part === "stuck" || part === "miss" || part === "belly" || part === "laugh"; s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4;
+    const rock = part === "stick" || part === "stuck", mark: V3 = part === "aside" ? [0, 4, 7] : part === "miss" ? [0.6, 0.2, 7] : rock ? [2.4, 3.4, 4.5] : [2.8, 0.2, 5.5];
+    s.boss = { id: "umbrella", pos: [0, -4.7, -7], nose: [0, 0, 1], act: (open ? (part === "laugh" ? "tickled" : "stuck") : "sign") as never, t: open ? 1 : 1.5, len: open ? 5 : 2.7, stage: 0, v: { tx: mark[0], ty: mark[1], tz: mark[2], locked: open ? 0 : 1, what: part === "stuck" ? 1 : 0, react: 0, wrong: 0, tickle: part === "laugh" ? 0.6 : 0 } };
+    view.up = [0, 1, 0];
+    if (part === "aside" || part === "miss") { view.eye = [0.9, 1.4, 14]; view.at = [0.9, -0.5, -4]; view.fov = 46; } else { view.eye = [-0.6, 1.6, 12]; view.at = [-0.3, -0.3, -5]; view.fov = 44; }
+    const hero: V3 = part === "aside" ? [0.2, -0.9, 0.4] : part === "miss" ? [5, 0.6, 0.4] : point(rock ? 0.36 : 0.26, 0.68, 10.4);
+    rocketAt(s, hero, toward(hero, 0.6, 0.7, -0.4), toward(hero, 0, 0.2, 1));
+    if (part === "stick") s.things = [float("land", [2.4, -1.3, -2.5], 1, 2)];
+    if (part === "belly" || part === "laugh") jetTo(s, [-2.1, 1.7, -7.4], "water");
+    return s;
+  },
+});
+/** The buoy on the climb, seen as in the game: from behind and below the rocket. */
+const lantern = (lit: 0 | 1): Recipe => ({ ...sky((s) => {
+  view.eye = [0, 52.6, 8.2]; view.at = [0, 62, -0.6]; view.up = [0, 0.7, 0.72]; view.fov = 40;
+  const hero = point(0.32, 0.76, 9), lamp = point(0.56, 0.44, 10); rocketAt(s, hero, [0.25, 1, -0.1], toward(hero, 0, 0.3, 1));
+  s.things = [{ ...float("buoy", lamp, 0.95), lit } as Thing, ...(lit ? [float("ornament", point(0.79, 0.5, 9), 0.8, 1)] : [])];
+}), on: sea, seconds: 1.6 });
+Object.assign(RECIPES, {
+  "sea-try-spray": seaSpray(4.2, 0, 1.2), "sea-try-spray-low": seaSpray(1, 1, 2),
+  "sea-do-light": tower(false), "sea-do-light-low": tower(true), "sea-do-tower": tower(true, true), "sea-do-cave": boat,
+  "sea-do-wash": onDeck("wash"), "sea-do-wash-low": onDeck("wash-low"), "sea-do-back": onDeck("near"), "sea-do-back-low": onDeck("back"),
+  "sea-try-stick": licker("stick"), "sea-try-stick-low": licker("stuck"), "sea-do-aside": licker("aside"), "sea-do-aside-low": licker("miss"), "sea-try-belly": licker("belly"), "sea-try-belly-low": licker("laugh"),
+  // A dark lamp in a cloud, and then what the light has found.
+  "sea-do-buoy": lantern(0), "sea-do-buoy-low": lantern(1),
+  "sea-try-lake": wet({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(8, -40, 0); children([]); s.fires = []; s.beam = { on: false, to: null, dir: sea.party!.dir };
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.1, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "sea-do-climb": { ...sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("wheel", 0.66, 0.27, 7, 1.05, [-0.3, -0.3, 1]); put("ornament1", 0.87, 0.58, 8.6, 0.75, [-0.3, 0.1, 1]); put("star", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "wheel", pos: point(0.64, 0.3, 7.6) }, s)), on: sea },
+  "sea-do-give": wet({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-22.5, -20, -80); s.fires = []; s.beam = { on: false, to: null, dir: sea.party!.dir };
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: -25, lat: -17.5, to: view.eye, body: 0, color: 0, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the boss, and the whole boss with its tongue out for the page after a loss. */
+  "boss-umbrella": { ...wet({
+    seconds: 1.2, only: ["umbrella boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40];
+      s.boss = { id: "umbrella", pos: [0, 0, 0], nose: [0, 0, 1], act: "idle", t: 0.4, len: 9, stage: 0, v: { tx: 0, ty: 3.7, tz: 7, locked: 0, what: 0, react: 0, wrong: 0, tickle: 0 } };
+      view.eye = [0, 4.6, 26]; view.at = [0, 4.4, 0]; view.up = [0, 1, 0]; view.fov = 18; return s;
+    },
+  }), size: [900, 900] },
+  "loss-umbrella": { ...wet({
+    seconds: 0.1, only: ["umbrella boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40];
+      s.boss = { id: "umbrella", pos: [0, 0, 0], nose: [0, 0, 1], act: "lick" as never, t: 0.42, len: 1.3, stage: 0, v: { tx: 3.6, ty: 1.2, tz: 3, locked: 1, what: 0, react: 0, wrong: 0, tickle: 0 } };
+      view.eye = [1, 3.8, 26]; view.at = [1.5, 3.7, 0]; view.up = [0, 1, 0]; view.fov = 23; return s;
+    },
+  }), size: [900, 900] },
+});
+/** The real sea planet: the lighthouse over the islands, and the big boat. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`sea-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: sea, grow: 1.35, gain: { dark: 1.6, burning: 1.2, saved: 1.2 }[mode], night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(-2, -14), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(24 / 90) * 180) / Math.PI;
+    s.beam = { on: false, to: null, dir: sea.party!.dir }; s.opening = null;
+    if (mode === "burning") s.fires = [fire(-32, -17, 8), fire(42, -24, 8), fire(-8, 34, 7), fire(30, 20, 7)].map((f, i) => ({ ...f, source: i, fog: 0 }));
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
 /** Draws only some groups on a clear ground: once on black and once on white, and the difference is how solid each point is. */
 function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanvas {
   const back: Object3D[] = []; const wanted = (o: Object3D) => only.some((n) => o.getObjectByName(n)), outer = world.children.filter((o) => wanted(o) && !only.includes(o.name));
@@ -923,7 +1056,7 @@ async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   // The windows and lamps are lit, as in the evening. The hill of cells has its own light: more would hide the dark lid.
   if (on !== honey) world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
   // The sky of these planets is a ball of light around it: seen from far away it would be a yellow disk.
-  if (on === red || on === green || on === orange || on === honey) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
+  if (on === red || on === green || on === orange || on === honey || on === sea) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
   // The pillar of light over the open present has a hard upper edge from near by.
   world.traverse((o) => { if (((o as Mesh).material as ShaderMaterial | undefined)?.uniforms?.uLight) o.name = "pillar"; });
   const effects = named("fx"); if (effects) { effects.children[0].name = "decals"; effects.children[3].name = "ribbon"; }

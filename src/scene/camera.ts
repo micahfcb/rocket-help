@@ -42,6 +42,12 @@ const FACE = { free: 0.55, buttons: -0.1, pace: 0.8, goal: 2.4, work: 0.6 };
 /** The work on a lid. Where rocket and lid may stand in the picture, -1 to 1, on the side without the buttons (`free`), on their side (`buttons`), below and above. Above the rocket are the hearts. */
 const LID = { rocket: { free: 0.84, buttons: 0.3, low: -0.78, high: 0.52 }, lid: { free: 0.62, buttons: 0.5, low: -0.4, high: 0.56 }, pace: 5, wider: 12 };
 
+/**
+ * The deck of the ferry. The eye always stands on the side of the stern and looks toward the chimney, turned with the rocket by `turn` radians at most. It goes back only as far as it must, so that the rocket
+ * and every fire stay in the free part of the picture, -1 to 1: `free` on the side without the buttons, `buttons` on their side, `low` over the lower edge, `high` under the hearts.
+ */
+const DECK = { turn: 0.5, down: 0.47, fov: 50, free: 0.86, buttons: 0.36, low: -0.66, high: 0.56, near: 9.4, pace: 4, swing: 2.4 };
+
 export type Eye = {
   camera: PerspectiveCamera;
   /** The same view without kicks and shakes, for the finger. */
@@ -77,7 +83,7 @@ export function createEye(): Eye {
   let phase: Phase | null = null, space: SpaceName = "climb", blend = 0, push = 0, shake = 0, wide = 0, fresh = true, clock = 0, buttons = 1, shift = 0, home: { of: PlaceDef; up: Vector3; way: Vector3; head: Vector3 | null } | null = null;
 
   let round = 0, swing = 0;
-  const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let climbing = 0, follows = false, hand = 1, entered = -1, aside = 0, closer = 0, risen = 0, dip = 0, peek = 0, peeked = 0, zoom = 0, turnX = 0, turnY = 0, lens = 0;
+  const near = new Vector3(), way = new Vector3(), film = { t: 99, up: new Vector3(), stand: new Vector3() }, turned = new Quaternion(), u0 = new Vector3(), side1 = new Vector3(); let gustFrom: number | null = null, climbing = 0, follows = false, hand = 1, entered = -1, aside = 0, closer = 0, risen = 0, dip = 0, peek = 0, peeked = 0, zoom = 0, turnX = 0, turnY = 0, lens = 0;
   /** The player goes for the giant present: the eye swings around the rocket until the front, where the tools work, stands in the free part of the picture. Then it swings back. */
   const front = (st: LevelState, place: PlaceDef, dt: number) => {
     const near1 = st.phase === "planet" && (st.opening?.layers?.[2] ?? 0) < 0.15, goes = near1 && st.goal?.kind === "cave", works = near1 && !goes && st.jet.on && (st.tip === "ribbon" || st.tip === "paper" || st.tip === "box"), most = goes ? FACE.goal : FACE.work; let want1 = 0;
@@ -127,6 +133,28 @@ export function createEye(): Eye {
     const far = want.at.distanceTo(want.eye); want.at.copy(want.eye).addScaledVector(s.applyAxisAngle(u0, -turnX).applyAxisAngle(side1, turnY), far); want.fov += lens;
   };
 
+  /** Where the eye stands on the deck, in metres from the middle of the deck along the view of `deckTurn`: to the right, up and ahead. */
+  const seat = new Vector3(); let deckTurn = 0;
+  const holdDeck = (st: LevelState, place: PlaceDef, dt: number) => {
+    const n = st.rocket.view ?? st.rocket.nose, to = MathUtils.clamp(Math.atan2(n[0], -n[2]), -DECK.turn, DECK.turn); deckTurn += (to - deckTurn) * (fresh ? 1 : 1 - Math.exp(-DECK.swing * dt));
+    const half = Math.tan((DECK.fov * Math.PI) / 360), wide = half * camera.aspect, left = -(buttons > 0 ? DECK.free : DECK.buttons), right = buttons > 0 ? DECK.buttons : DECK.free, cos = Math.cos(DECK.down), sin = Math.sin(DECK.down);
+    v.set(Math.sin(deckTurn), 0, -Math.cos(deckTurn)); s.set(-v.z, 0, v.x); u.copy(v).multiplyScalar(sin).setY(cos); q3.copy(v).multiplyScalar(cos).setY(-sin);
+    // Each place gives four limits for the eye: it must see the place between the left and the right edge, and between the lower and the upper one.
+    const mid = caveZ(place); let x0 = -1e9, x1 = 1e9, y0 = -1e9, y1 = 1e9;
+    const hold = (x: number, y: number, z: number, around: number) => {
+      u0.set(x, y, z - mid); const a = u0.dot(s), b = u0.dot(u), c = u0.dot(q3);
+      x0 = Math.max(x0, a + around - right * wide * c); x1 = Math.min(x1, a - around - left * wide * c); y0 = Math.max(y0, b + around - DECK.high * half * c); y1 = Math.min(y1, b - around - DECK.low * half * c);
+    };
+    hold(p.x, p.y, p.z, 1.5); let burning = false; for (const f of st.fires) if (f.size > 0.02) { burning = true; hold(f.pos[0], f.pos[1] + 0.3, f.pos[2], 0.35 + 0.2 * f.size); hold(f.pos[0], f.pos[1] + 0.62 * f.size, f.pos[2], 0.2 * f.size); }
+    const hole = place.inside.deck?.hole; if (hole && !burning) hold(hole[0], hole[1] + 2.4, hole[2], 0.8); // here the next fires come out
+    const ahead = Math.min(u0.copy(p).setZ(p.z - mid).dot(q3) - DECK.near, (x1 - x0) / ((right - left) * wide), (y1 - y0) / ((DECK.high - DECK.low) * half));
+    // Inside these limits the rocket keeps to the middle of the free part.
+    const deep = u0.dot(q3) - ahead, inside = (lo: number, hi: number, x: number) => (lo > hi ? (lo + hi) / 2 : MathUtils.clamp(x, lo, hi));
+    want.at.set(inside(x0 + right * wide * ahead, x1 + left * wide * ahead, u0.dot(s) - ((left + right) / 2) * wide * deep), inside(y0 + DECK.high * half * ahead, y1 + DECK.low * half * ahead, u0.dot(u) + 0.12 * half * deep), ahead);
+    if (fresh) seat.copy(want.at); else seat.lerp(want.at, 1 - Math.exp(-DECK.pace * dt));
+    want.eye.set(0, 0, mid).addScaledVector(s, seat.x).addScaledVector(u, seat.y).addScaledVector(q3, seat.z); want.at.copy(want.eye).addScaledVector(q3, 12); want.fov = DECK.fov;
+  };
+
   const aim = (st: LevelState, place: PlaceDef, dt: number) => {
     const r = st.rocket; p.set(...r.pos); want.up.set(0, 1, 0);
     if (space === "climb") {
@@ -166,7 +194,7 @@ export function createEye(): Eye {
         const k = MathUtils.smootherstep(film.t, 0, FILM.go) * (1 - MathUtils.smootherstep(film.t, FILM.go + FILM.rest, FILM.go + FILM.rest + FILM.back)), far = u.angleTo(film.stand);
         const stop = far * k; side1.crossVectors(u, film.stand).normalize(); turned.setFromAxisAngle(side1, stop); u0.copy(u).applyQuaternion(turned); q3.copy(film.up).addScaledVector(u0, -film.up.dot(u0)).normalize(); // up and ahead there
         const high = GLOBE_R + 7.6 + 5 * Math.sin(k * Math.PI) * Math.min(1, far), soft = MathUtils.smoothstep(k, 0, 0.45);
-        want.eye.lerp(side1.copy(u0).multiplyScalar(high).addScaledVector(q3, -3), soft).setLength(MathUtils.lerp(want.eye.length(), Math.hypot(high, 3), soft)); want.at.lerp(side1.copy(film.up).multiplyScalar(GLOBE_R + 3.4), soft); want.up.lerp(u0, soft).normalize();
+        want.eye.lerp(side1.copy(u0).multiplyScalar(high).addScaledVector(q3, -3), soft).setLength(MathUtils.lerp(want.eye.length(), Math.hypot(high, 3), soft)); want.at.lerp(side1.copy(film.up).multiplyScalar(GLOBE_R + (place.opening.kind === "mill" ? 8.6 : 3.4)), soft); want.up.lerp(u0, soft).normalize(); if (place.opening.kind === "mill") want.fov = MathUtils.lerp(want.fov, 62, soft); // the fire is on the top of the mill, 10 m up
       }
       if (st.search) {
         // The rocket looks in at a window. As soon as the player steers on, the eye goes back.
@@ -192,9 +220,9 @@ export function createEye(): Eye {
         const k = MathUtils.smoothstep(st.t, 0.65, 1.75); before1(place, st.search.house, 1, k * k);
       } else if (st.phase === "gift" || st.phase === "won") {
         // The village that was saved: it stays in the picture between the title and the buttons, and the eye sways a little around it.
-        if (home?.of !== place) home = { of: place, ...villageOf(place), head: place.sleeper ? sleeperPoint(place.sleeper, 0, 1, 2).normalize() : place.opening.kind === "present" ? new Vector3(...place.opening.dir).normalize() : null };
+        if (home?.of !== place) home = { of: place, ...villageOf(place), head: place.sleeper ? sleeperPoint(place.sleeper, 0, 1, 2).normalize() : place.opening.kind === "present" || place.opening.kind === "mill" ? new Vector3(...place.opening.dir).normalize() : null };
         const w = styleOf(place).win, a = w.turn - 0.12 + 0.2 * Math.sin(st.t * 0.16), c = Math.cos(a), d = Math.sin(a); u.copy(home.up); v.copy(home.way);
-        if (home.head && w.lean) { u.lerp(home.head, w.lean).normalize(); v.addScaledVector(u, -v.dot(u)).normalize(); } // the animal that woke, or the present, belongs in the picture
+        if (home.head && w.lean) { u.lerp(home.head, w.lean).normalize(); v.addScaledVector(u, -v.dot(u)).normalize(); } // the animal that woke, the present, or the mill belongs in the picture
         s.crossVectors(v, u);
         want.eye.copy(u).multiplyScalar(GLOBE_R + w.high).addScaledVector(v, -w.back * c).addScaledVector(s, w.back * d); want.at.copy(u).multiplyScalar(GLOBE_R + w.at); want.up.copy(u); want.fov = w.fov;
       }
@@ -203,6 +231,7 @@ export function createEye(): Eye {
       const cave = p.z < -place.inside.length + 2 || !!place.inside.shaft;
       want.eye.copy(p).addScaledVector(v, cave ? -8 : -6.6); want.eye.y += cave ? 4.4 : 1.5;
       want.at.copy(p).addScaledVector(v, cave ? 4 : 7); want.at.y -= cave ? 0.8 : 0.3; want.fov = cave ? 50 : 56;
+      if (st.phase !== "exit") gustFrom = null;
       const deck = place.opening.kind === "ferry", open = deck || !!place.inside.mill; if (open) { want.eye.y -= 1.0; want.at.y += 1.5; } // under the open sky the horizon belongs in the picture
       if (cave) { want.eye.addScaledVector(s, 1.5); want.at.addScaledVector(s, 1.9); } // the jet stays in sight beside the rocket
       if (!cave) {
@@ -239,6 +268,12 @@ export function createEye(): Eye {
       if (st.phase === "exit" && (place.opening.kind === "mouth" || place.opening.kind === "present" || place.opening.kind === "window" || place.opening.kind === "lid")) { want.eye.y = Math.min(want.eye.y, 2.2); want.at.y = Math.min(want.at.y, 5.5); }
       // The whale thanks: the eye goes to the side of its bow, sees face, tail and fountain, and rises after the rocket.
       if (deck && st.phase === "exit") { const z = caveZ(place), up1 = Math.max(0, p.y - (CAVE_FLOOR + 3.8)), wide = Math.max(1, 1.25 / camera.aspect); const back = wide * (1 + Math.min(9, up1) * 0.035); want.eye.set(10.5 * back, CAVE_FLOOR + 1.4 + up1 * 0.10, z - 2 - 15.0 * back); want.at.set(-0.2, CAVE_FLOOR + 0.4 + up1 * 0.40, z - 3.6); want.fov = 52; }
+      else if (deck) holdDeck(st, place, dt);
+      // The great gust: the eye swings out over the rail to the side where the sun stands behind the mill, and looks up after the rocket.
+      else if (place.inside.mill && st.phase === "exit") {
+        const z = caveZ(place), now = Math.atan2(p.x, p.z - z), up1 = p.y - (CAVE_FLOOR + 3.8), goal = Math.atan2(0.5, 0.7) + 0.22; if (gustFrom === null) gustFrom = goal + Math.atan2(Math.sin(now - goal), Math.cos(now - goal));
+        const a = MathUtils.lerp(gustFrom, goal, MathUtils.smootherstep(st.t, 0.2, 2.6)), far = 19.5 * Math.max(1, 1.3 / camera.aspect); want.eye.set(Math.sin(a) * far, CAVE_FLOOR + 5.2, z + Math.cos(a) * far); want.at.set(p.x * 0.35, CAVE_FLOOR + 5.0 + Math.max(0, up1) * 0.55, z + (p.z - z) * 0.35); want.fov = 52;
+      }
       else if (cave && climbing < 0.98) {
         const off = () => { s.copy(want.at).sub(want.eye); u0.copy(p).sub(want.eye); return s.angleTo(u0); }, free = Math.min(Math.max(0.3, off()), 0.3 + 1.2 * Math.abs(aside) + 0.4 * closer);
         if (place.inside.shaft) {

@@ -1,6 +1,7 @@
 /**
  * The last fire of the sea: the deck of the ferry on the open water, with fog all around. It is no cave. The chimney is the hole where the fires come out.
  * Nobody says that the ferry is a whale. After each wave of fire it breathes: the water sinks along its sides, rings run out and the lamps swing. At the end it opens its eyes, lifts its tail and thanks with a fountain.
+ * The real ship is the model `deckship`, posed by whale.ts. Without it, painted stand-ins are drawn.
  * The deck itself never moves, because fires and rocket have fixed places in the rules. So the sea moves instead.
  */
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, Quaternion, RingGeometry, ShaderMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, Vector4, type WebGLRenderer } from "three";
@@ -11,7 +12,10 @@ import { createOpenAir } from "../globe/sea-air.ts";
 import { createFogBanks, createOpenWater, PRE, SOFT } from "../globe/sea-arena.ts";
 import { washUniform } from "../globe/sea-ground.ts";
 import { box, CREAM, DARK, gable, pole, put, RED, round, sewBits, TEAL, WARM, WOOD, type Bit } from "../globe/sea-props.ts";
+import { seaSet } from "../globe/sea-real.ts";
+import { has, thing } from "../kit.ts";
 import { look, SHADE } from "../shade.ts";
+import { poseFerry } from "../whale.ts";
 import type { Cave } from "./index.ts";
 import type { Lamp } from "./plants.ts";
 
@@ -97,12 +101,13 @@ function fountain(u: { uHigh: { value: number }; uPower: { value: number } }, lo
 export async function createDeck(_renderer: WebGLRenderer, place: PlaceDef, tier: Tier, pause: () => Promise<void>): Promise<Cave> {
   const group = new Group(), low = tier === "low", def = deckOf(place), Z = caveZ(place), rnd = randomFrom(29), hole = new Vector3(def.hole[0], 0, def.hole[2] - Z), Y = new Vector3(0, 1, 0); group.name = "deck";
   const air = createOpenAir(MOON_AT), water = createOpenWater(0, Z, MOON_AT, low); group.add(air, water); await pause();
-  const base = new Matrix4().setPosition(0, CAVE_FLOOR, Z), body = sewBits([{ bits: ship(def.half, hole, low), at: base }, { bits: fins(), at: base }]), fluke = sewBits([{ bits: tail(), at: new Matrix4() }]); group.add(body, fluke); fluke.matrixAutoUpdate = false; await pause();
+  const real = has("deckship") ? thing("deckship") : null; if (real) { real.position.set(0, CAVE_FLOOR, Z); real.rotation.y = Math.PI; real.traverse((o) => { o.frustumCulled = false; }); group.add(real); }
+  const base = new Matrix4().setPosition(0, CAVE_FLOOR, Z), body = real ? null : sewBits([{ bits: ship(def.half, hole, low), at: base }, { bits: fins(), at: base }]), fluke = real ? null : sewBits([{ bits: tail(), at: new Matrix4() }]); if (body && fluke) { group.add(body, fluke); fluke.matrixAutoUpdate = false; } await pause();
   // Eyes: one ball and one lid for each side.
-  const eyes = [-1, 1].map((x) => { const ball = sewBits([{ bits: eyeball(), at: new Matrix4() }]), cover = sewBits([{ bits: lid(), at: new Matrix4() }]), at = new Vector3(EYE.x * x, EYE.y + CAVE_FLOOR, EYE.z + Z), out = new Quaternion().setFromAxisAngle(Y, x * 2.05).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.12)); ball.position.copy(at); ball.quaternion.copy(out); cover.position.copy(at); group.add(ball, cover); return { x, ball, cover, out }; });
+  const eyes = (real ? [] : [-1, 1]).map((x) => { const ball = sewBits([{ bits: eyeball(), at: new Matrix4() }]), cover = sewBits([{ bits: lid(), at: new Matrix4() }]), at = new Vector3(EYE.x * x, EYE.y + CAVE_FLOOR, EYE.z + Z), out = new Quaternion().setFromAxisAngle(Y, x * 2.05).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.12)); ball.position.copy(at); ball.quaternion.copy(out); cover.position.copy(at); group.add(ball, cover); return { x, ball, cover, out }; });
   // The paper lamps swing on their posts: one draw call, each copy turns by itself.
   const lampAt: Vector3[] = []; for (let i = 0; i < 12; i++) { const k = ((i + 0.5) / 12) * 6.2832; lampAt.push(new Vector3(Math.sin(k) * def.half[0] * 1.025, CAVE_FLOOR + 1.3, Z + Math.cos(k) * def.half[1] * 1.025)); }
-  const colors = ["#ffb050", "#ff7a5a", "#ffe0a0"], lanterns = sewBits(lampAt.map((p, i) => ({ bits: [{ shape: put(new SphereGeometry(0.26, 14, 10), 0, 0.22, 0, 0, 0, 0, 1, 1.15, 1), color: colors[i % 3], glow: 1.7 }, { shape: pole(0.09, 0.09, 0.06, 0, 0.52, 0, 8), color: WOOD }], at: new Matrix4().setPosition(p) }))); group.add(lanterns); await pause();
+  const colors = ["#ffb050", "#ff7a5a", "#ffe0a0"], hung = has("decklantern0") ? seaSet(lampAt.map((_, i) => { const k = ((i + 0.5) / 12) * 6.2832; return { name: `decklantern${i % 3}`, at: new Matrix4().makeRotationY(k).setPosition(Math.sin(k) * def.half[0] * 1.028, CAVE_FLOOR + 1.34, Z + Math.cos(k) * def.half[1] * 1.028) }; }), "deck lanterns") : null, own = hung ? null : sewBits(lampAt.map((p, i) => ({ bits: [{ shape: put(new SphereGeometry(0.26, 14, 10), 0, 0.22, 0, 0, 0, 0, 1, 1.15, 1), color: colors[i % 3], glow: 1.7 }, { shape: pole(0.09, 0.09, 0.06, 0, 0.52, 0, 8), color: WOOD }], at: new Matrix4().setPosition(p) }))), lanterns = hung?.group ?? own!; group.add(lanterns); await pause();
 
   const ringU = { value: 0 }, foam = hem(def.half, ringU); group.add(foam);
   const n = low ? 16 : 30, at = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + rnd() * 0.15, r = 15 + (i % 3) * 5 + rnd() * 3; at.set([Math.sin(a) * r, WATER_AT + 2.2, Z + Math.cos(a) * r * 1.15, rnd()], i * 4); } const fog = createFogBanks(at, WATER_AT, MOON_AT); fog.material.uniforms.uTall.value = 4.6; group.add(fog);
@@ -122,11 +127,12 @@ export async function createDeck(_renderer: WebGLRenderer, place: PlaceDef, tier
       const over = Math.hypot(r[0] / def.half[0], (r[2] - Z) / def.half[1]) > 1.1; wash.set(r[0], level, r[2], over ? 0.35 : 0);
       // The eyes open from below, look at the rocket and blink once.
       const t = state.t, open = ease(wake) * (out && t > 3.1 && t < 3.25 ? 0.15 : 1);
+      if (real) { v.set(...r).sub(real.position); poseFerry(real, { wake: out ? wake : 0, t: now, look: [Math.max(-1, Math.min(1, -v.z / 8)), Math.max(-1, Math.min(1, (v.y - 3) / 8))], blink: out && t > 3.1 && t < 3.25 ? 1 : 0 }); }
       for (const e of eyes) { e.cover.quaternion.copy(e.out).multiply(q.setFromAxisAngle(X, 1.52 - 2.45 * open)); v.set(...r).sub(e.ball.position).normalize(); m.lookAt(v, MIDDLE, Y); e.ball.quaternion.copy(e.out).slerp(q.setFromRotationMatrix(m), 0.16 * open); }
-      tailUp += ((out && wake > 0.6 ? 1 : 0) - tailUp) * (1 - Math.exp(-2.6 * dt)); fluke.visible = tailUp > 0.01; m.makeRotationX(-0.5 * (1 - tailUp) + 0.10 * Math.sin(now * 2.4) * tailUp).setPosition(0, CAVE_FLOOR - 1.2 - 6.5 * (1 - tailUp), Z + def.half[1] + 0.2); fluke.matrix.copy(m); fluke.matrixWorldNeedsUpdate = true;
+      if (fluke) { tailUp += ((out && wake > 0.6 ? 1 : 0) - tailUp) * (1 - Math.exp(-2.6 * dt)); fluke.visible = tailUp > 0.01; m.makeRotationX(-0.5 * (1 - tailUp) + 0.10 * Math.sin(now * 2.4) * tailUp).setPosition(0, CAVE_FLOOR - 1.2 - 6.5 * (1 - tailUp), Z + def.half[1] + 0.2); fluke.matrix.copy(m); fluke.matrixWorldNeedsUpdate = true; }
       // The fountain carries the rocket: its top is always right under the engine.
       const on = out && wake > 0.95 && Math.hypot(r[0] - def.hole[0], r[2] - def.hole[2]) < 2.2; spray += ((on ? 1 : 0) - spray) * (1 - Math.exp(-(on ? 9 : 5) * dt)); spout.visible = spray > 0.01; jetU.uPower.value = spray; jetU.uHigh.value = Math.max(0.4, (r[1] - 1.6 - spout.position.y) * Math.min(1, spray * 1.1));
     },
-    dispose() { mist.w = 0; wash.w = 0; for (const x of [air, water, foam, fog, spout]) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } for (const x of [body, fluke, lanterns, ...eyes.flatMap((e) => [e.ball, e.cover])]) x.geometry.dispose(); },
+    dispose() { mist.w = 0; wash.w = 0; for (const x of [air, water, foam, fog, spout]) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } hung?.dispose(); for (const x of [body, fluke, own, ...eyes.flatMap((e) => [e.ball, e.cover])]) x?.geometry.dispose(); },
   };
 }

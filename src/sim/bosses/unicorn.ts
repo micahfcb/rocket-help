@@ -69,6 +69,7 @@ export const unicorn: BossRules = {
   introTime: 5.6,
   outTime: 7.6,
   openAct: "perch",
+  forget: (w) => { own(w).met = own(w).hit = false; },
   signActs: ["sign"],
   water: true,
 

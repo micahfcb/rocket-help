@@ -54,11 +54,24 @@ const CARDS = {
   lid: { show: "do-lid", line: "The fire hides behind a lid! Find the hot one!", words: "Find the hot one!", tap: [.72, .6], seconds: 3.6 },
   test: { show: "do-test", line: "Spray it! A hot lid makes steam!", words: "Does it steam?", key: "water", seconds: 3 },
   wax: { show: "do-wax", line: "Melt the lid with fire!", words: "Melt the lid!", key: "fire", seconds: 3 },
+  // Where fog hides the fires, and the light of a lamp shows them. The hand taps the real lamp at the same time. The last fire burns on a big boat.
+  buoy: { show: "do-buoy", line: "The lamp is dark! Tap it!", words: "Tap the lamp!", seconds: 3 },
+  light: { show: "do-light", line: "So much fog! Tap the lighthouse!", words: "Turn on the light!", seconds: 3.6 },
+  lit: { show: "try-spray", line: "There is the fire! Tap it!", words: "Put it out!", tap: [.72, .62], seconds: 2.8 },
+  boat: { show: "do-cave", line: "The last fire is on the big boat! Tap the boat!", words: "Tap the boat!", tap: [.5, .56], seconds: 3 },
+  deck: { show: "do-wash", line: "Fires come out! Spray them all!", words: "Spray them all!", tap: [.7, .62], seconds: 3 },
+  // Where the wind carries burning leaves to one pile, and a windmill shows the next wind. The last fire burns on top of the windmill, behind its sails.
+  stream: { show: "do-stream", or: "do-climb", line: "Fly into the leaves! They carry you!", words: "Into the leaves!", seconds: 3 },
+  pile: { show: "do-pile", or: "try-spray", line: "The wind blows fire to the leaves! Wet them!", words: "Wet the leaves!", key: "water", seconds: 3.6 },
+  mill: { show: "do-mill", or: "do-cave", line: "The wind turns! Tap the windmill!", words: "The wind turns!", seconds: 3.4 },
+  next: { show: "do-next", or: "try-spray", line: "The wind goes there next! Wet these leaves!", words: "Wet these leaves!", key: "water", seconds: 3.2 },
+  top: { show: "do-cave", line: "The last fire is on the windmill! Tap it!", words: "To the windmill!", tap: [.5, .3], seconds: 3 },
+  gap: { show: "do-gap", or: "try-spray", line: "Spray between the sails!", words: "Between the sails!", key: "water", seconds: 3.4 },
   gift: { show: "do-cave", line: "It is open! Tap the light. Fly in!", words: "Fly in!", tap: [.5, .5], seconds: 2.4 },
 } satisfies Record<string, Card>;
 
 /** The layers of the giant present, a line that smokes, and the two searches: as soon as it is done, the picture is wrong and makes room for the next. */
-const LAYERS = new Set<Card>([CARDS.ribbon, CARDS.paper, CARDS.take, CARDS.box, CARDS.line, CARDS.window, CARDS.lump, CARDS.lid, CARDS.test, CARDS.wax]);
+const LAYERS = new Set<Card>([CARDS.ribbon, CARDS.paper, CARDS.take, CARDS.box, CARDS.line, CARDS.window, CARDS.lump, CARDS.lid, CARDS.test, CARDS.wax, CARDS.buoy, CARDS.light, CARDS.stream, CARDS.pile, CARDS.mill, CARDS.next, CARDS.gap]);
 /** While the player searches, the picture says what to look for. It comes again when nothing happens. */
 const SEARCH = new Set<Card>([CARDS.window, CARDS.lid]);
 
@@ -99,6 +112,18 @@ const FIGHTS: Record<string, Fight> = {
     open: { show: "try-door", line: "The door is open! Throw!", words: "Throw it in!", key: "right", seconds: 2.8 },
     rinse: { show: "do-rinse", then: "try-door-low", line: "The door is open! Spray inside!", words: "Spray inside!", key: "water", seconds: 2.8 },
   },
+  umbrella: {
+    first: { show: "try-stick", line: "Throw it at the tongue! It sticks!", words: "Throw it!", key: "right", seconds: 3 },
+    bare: { show: "do-aside", line: "It licks! Fly away!", words: "Fly away!", seconds: 3 },
+    open: { show: "try-belly", line: "It is stuck! Spray its tummy!", words: "Spray its tummy!", key: "water", seconds: 2.6 },
+  },
+  boot: {
+    first: { show: "try-nose", line: "It sniffs! Throw it in its nose!", words: "Into its nose!", key: "right", seconds: 3 },
+    bare: { show: "do-aside", line: "It will sneeze! Fly away!", words: "Fly away!", seconds: 3 },
+    open: { show: "try-sole", line: "The boot is open! Throw it in!", words: "Throw it in!", key: "right", seconds: 2.8 },
+    rinse: { show: "do-rinse", then: "try-sole-low", line: "The boot is open! Fill it with water!", words: "Fill the boot!", key: "water", seconds: 2.8 },
+    calm: { show: "do-calm", line: "It only wipes its nose! Let go of the button!", words: "Let go!", seconds: 3, always: true },
+  },
 };
 
 /** The beats of the clock at which one more red ring goes out, as parts of its warning, and when the foot is down. */
@@ -127,29 +152,43 @@ const holds = (s: LevelState, kind: Found) => s.slots.some((x) => x?.kind === ki
 
 /** The hose spits or stabs: no picture then, only the way out. */
 const DODGE = new Set(["gunk", "sting", "laser", "hurt"]);
+/** The boot takes its handkerchief when a button is held. Every second time the picture says what to do. */
+const WIPES = 2;
+
 /** Which step it is now. */
-function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean): Card | null {
+function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean, wiped: boolean): Card | null {
   const fight = FIGHTS[boss];
   switch (s.part) {
     case "boss":
       if (!fight) return null;
       if (boss === "teeth" && s.boss) return s.boss.act === "hurt" ? null : s.tip === "tooth" ? ((s.right ?? -1) >= 0 ? fight.open : fight.rinse!) : s.tip === "jam" ? fight.first : s.boss.act === "sign" && !holds(s, "land") ? fight.bare! : null;
-      // Before the first warning there is time to read. Later the picture comes with it.
-      if (boss === "clock" && s.boss) return s.boss.act === "hurt" ? null : s.tip === "door" ? ((s.right ?? -1) >= 0 ? fight.open : fight.rinse!) : s.tip === "aside" || s.boss.act === "stomp" || (s.boss.act === "sign" && s.boss.t < .05) || (s.boss.act === "idle" && s.boss.stage === 0) ? fight.first : null;
+      // Only while it counts: between two stomps there is nothing to fly away from.
+      if (boss === "clock" && s.boss) return s.boss.act === "hurt" ? null : s.tip === "door" ? ((s.right ?? -1) >= 0 ? fight.open : fight.rinse!) : s.tip === "aside" || s.boss.act === "stomp" || (s.boss.act === "sign" && s.boss.t < .05) ? fight.first : null;
+      if (boss === "umbrella" && s.boss) return s.tip === "belly" ? fight.open : s.tip === "stick" ? fight.first : s.tip === "aside" ? fight.bare! : null;
+      if (boss === "boot" && s.boss) return s.boss.act === "hurt" ? null : s.tip === "sole" ? ((s.right ?? -1) >= 0 ? fight.open : fight.rinse!) : s.tip === "nose" ? fight.first : s.tip === "aside" ? fight.bare! : s.boss.act === "hanky" && wiped ? fight.calm! : null;
       // Nothing to throw: the hand shows what to catch.
       if (fight.bare && s.boss) return s.open ? (s.tip === "nozzle" ? fight.open : null) : DODGE.has(s.boss.act) ? null : s.slots.some((x) => x?.kind === "ornament") ? fight.first : fight.bare;
       if (s.open) return fight.calm ? (s.tip === "horn" ? fight.open : null) : (s.right ?? -1) >= 0 ? fight.open : null;
       // It hides behind its wings, as long as water runs.
       if (fight.calm && s.boss) return hides(s) ? fight.calm : s.tip === "meet" || (s.boss.stage === 0 && !s.boss.v.wet) ? fight.first : null;
       return (s.boss?.stage ?? 0) > 0 && fight.more ? (s.tip === "eyes" ? fight.more : null) : fight.first;
-    case "climb": return bounced ? (s.setup.place === "orange" ? CARDS.snap : CARDS.bounce) : s.tip === "melt" ? CARDS.chunk : s.tip === "wax" ? CARDS.lump : rainbowNear(s) ? CARDS.puff : CARDS.climb;
+    case "climb": return bounced ? (s.setup.place === "orange" ? CARDS.snap : CARDS.bounce) : s.tip === "melt" ? CARDS.chunk : s.tip === "wax" ? CARDS.lump : s.tip === "beam" ? CARDS.buoy : s.tip === "stream" ? CARDS.stream : rainbowNear(s) ? CARDS.puff : CARDS.climb;
     case "cave":
+      if (s.deck) return s.phase === "inside" ? CARDS.deck : null;
+      if (s.phase === "inside" && s.mill) return s.tip === "gap" ? CARDS.gap : null;
+      if (s.wind) return CARDS.top;
       if (s.phase === "inside") return s.tip === "flood" ? CARDS.flood : s.falls === 1 ? CARDS.wash : CARDS.inside;
+      if (s.beam) return CARDS.boat;
       if (s.lids) return s.tip === "lid" || s.tip === "test" || s.tip === "wax" ? CARDS[s.tip] : null;
       if (s.search) return s.tip === "window" ? CARDS.window : null;
       if (s.opening?.layers) return s.opening.open === 1 ? CARDS.gift : s.tip === "ribbon" || s.tip === "paper" ? CARDS[s.tip] : s.tip === "box" ? ((s.right ?? -1) >= 0 ? CARDS.box : CARDS.take) : null;
       return s.tip === "melt" ? CARDS.melt : s.tip === "gate" ? CARDS.gate : s.opening?.glow ? CARDS.hole : s.breath !== undefined ? CARDS.mouth : CARDS.cave;
-    case "fires": return burning ? CARDS.line : s.lines ? CARDS.roofs : s.tip === "breath" && s.jet.on ? CARDS.breath : s.ribbons?.length ? CARDS.fuse : CARDS.fires; // only who sprays can let go
+    case "fires":
+      // The fog hides all fires but the one in the light.
+      if (s.beam) return s.tip === "beam" ? CARDS.light : s.beam.on && s.beam.to !== null ? CARDS.lit : null;
+      // The wind first: a fire that does not come needs no water. At the start nothing is said until the first leaves smoke.
+      if (s.wind) return s.tip === "pile" ? CARDS.pile : s.tip === "mill" ? CARDS.mill : s.wind.ask > 0 && s.piles!.some((p) => p.next > 0) ? CARDS.next : s.piles!.some((p) => p.smoke > 0 || p.wet > 0 || p.burnt) ? CARDS.fires : null;
+      return burning ? CARDS.line : s.lines ? CARDS.roofs : s.tip === "breath" && s.jet.on ? CARDS.breath : s.ribbons?.length ? CARDS.fuse : CARDS.fires; // only who sprays can let go
     case "launch": case "presents": return CARDS[s.part];
     default: return null;
   }
@@ -162,7 +201,7 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
   /** Steps that were explained since the start of the level. */
   const told = new Set<Card>();
   /** What lies in the button that the rules name. */ let right: Found | undefined;
-  /** Seconds since a card that comes each time was closed. */ let rest = 9, signs = 0, act = "";
+  /** Seconds since a card that comes each time was closed. */ let rest = 9, signs = 0, act = "", /** Handkerchiefs in this fight. */ wipes = 0;
 
   function open(b: Card, calm: boolean, voice: boolean) {
     run?.cancel(); run = null; now = b;
@@ -204,7 +243,11 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     /** On the climb a ball has sent the beam back, or a rock has jammed the shell. Now the picture says what that was, and it covers nothing that matters. */
     bounce() { bounced = true; },
     /** The boss has hit the rocket: its first picture comes with the next warning. */
-    hit() { const fight = FIGHTS[boss]; if (fight && !fight.again) told.delete(fight.first); },
+    hit() { const fight = FIGHTS[boss]; if (fight && !fight.again) { told.delete(fight.first); if (fight.bare) told.delete(fight.bare); } },
+    /** A held button has made the boot wipe its nose. */
+    wipe() { wipes++; },
+    /** A pile has caught fire: the picture comes again with the next leaves that smoke. */
+    burnt() { told.delete(CARDS.pile); },
     /** `side`: where it has room, when that is not the free side of the hand. "low" is the middle of a low phone, beside the buttons. */
     step(s: LevelState, dt: number, bossId: string, calm: boolean, voice: boolean, side: "left" | "right" | "low" | null = null, /** A washing line smokes in view. */ burning = false) {
       right = s.slots[s.right ?? -1]?.kind;
@@ -225,8 +268,8 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
       }
       rest = left > 0 ? 0 : rest + dt;
       // Nobody has met the fire yet: the picture comes with every second sign.
-      if (s.boss && s.boss.act !== act) { act = s.boss.act; const fight = FIGHTS[boss]; if (act === "intro") signs = 0; else if (act === fight?.again && s.tip !== "horn" && !s.boss.v.back && ++signs % 2 === 0) { told.delete(fight.first); if (fight.bare) told.delete(fight.bare); } }
-      const old = !!now && LAYERS.has(now), idle = s.idle ?? 0, card = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning), playing = PLAYED.has(s.phase);
+      if (s.boss && s.boss.act !== act) { act = s.boss.act; const fight = FIGHTS[boss]; if (act === "intro") signs = wipes = 0; else if (act === fight?.again && s.tip !== "horn" && !s.boss.v.back && ++signs % 2 === 0) { told.delete(fight.first); if (fight.bare) told.delete(fight.bare); } }
+      const old = !!now && (LAYERS.has(now) || (!!s.wind && now === CARDS.fires) || (s.tip === "stream" && now === CARDS.climb)), idle = s.idle ?? 0, card = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning, wipes > 0 && wipes % WIPES === 0), playing = PLAYED.has(s.phase);
       // The warning is over: its picture may stay, but it does not begin now.
       const b = left <= 0 && s.boss?.id === "clock" && s.boss.act === "stomp" ? null : card;
       step = b;

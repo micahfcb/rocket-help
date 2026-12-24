@@ -10,10 +10,10 @@ import { createFriends, FRIENDS, friendsLook, JOKES, loadFriends } from "./frien
 function create(): BossActor {
   const all = createFriends(), root = new Object3D(); root.add(all.root); let laid = -1, tapped = "";
   const lay = (kind: number, who: number, yaw: number) => {
-    const wide = all.who.map((w) => w.max[0] - w.min[0] + 0.45), sum = wide.reduce((a, b) => a + b, 0); let x = -sum / 2;
+    const wide = all.who.map((w) => w.max[0] - w.min[0] + 0.7), sum = wide.reduce((a, b) => a + b, 0); let x = -sum / 2;
     all.who.forEach((w, i) => {
-      const mid = (w.max[0] + w.min[0]) / 2, a = ((i - 5) / 11) * Math.PI * 1.15; all.show(i, kind !== 2 || i === who);
-      if (kind === 0) all.place(i, [x + wide[i] / 2 - mid, 0, 0]); else if (kind === 1) all.place(i, [Math.sin(a) * 10.5, 0, Math.cos(a) * 10.5 - 10.5], [Math.sin(a) * 0.6, 0, 1]); else all.place(i, [-mid, 0, 0], [Math.sin(yaw), 0, Math.cos(yaw)]); x += wide[i];
+      const mid = (w.max[0] + w.min[0]) / 2, a = ((i - 5) / 11) * Math.PI * 0.95; all.show(i, kind !== 2 || i === who);
+      if (kind === 0) all.place(i, [x + wide[i] / 2 - mid, 0, 0]); else if (kind === 1) all.place(i, [Math.sin(a) * 13.5, 0, Math.cos(a) * 6 - 6], [Math.sin(a) * 0.6, 0, 1]); else all.place(i, [-mid, 0, 0], [Math.sin(yaw), 0, Math.cos(yaw)]); x += wide[i];
     });
   };
   return {

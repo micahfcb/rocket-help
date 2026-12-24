@@ -1,6 +1,6 @@
 // Pointing, with the real camera and the real ray: a sloppy finger taps the picture 60 pixels beside a thing, and the rocket goes there.
 import assert from "node:assert/strict";
-import { pilePos } from "../src/sim/wind.ts";
+import { millTop, pilePos } from "../src/sim/wind.ts";
 import { test } from "node:test";
 import type { Input, LevelState, PlaceId, V3 } from "../src/contract.ts";
 import { STEP } from "../src/contract.ts";
@@ -9,7 +9,7 @@ import { createEye, spaceOf, type SpaceName } from "../src/scene/camera.ts";
 import { createPick } from "../src/scene/pick.ts";
 import { lidOf } from "../src/sim/lids.ts";
 import { surfacePoint } from "../src/sim/ground.ts";
-import { cross, dist, norm, rotate, tangent } from "../src/sim/math.ts";
+import { cross, dist, norm, rotate, scale, tangent } from "../src/sim/math.ts";
 import { createRnd } from "../src/sim/rng.ts";
 import { Vector3 } from "three";
 import { at, has, press } from "./help/sim.ts";
@@ -226,4 +226,37 @@ test("autumn: a tap on a pile means the pile, also beside a high fire, and a tap
     const fire = g.s.fires[0], mid = g.px(fire.pos, 1.2); assert.ok(mid); g.tap(mid[0], mid[1]); assert.equal(g.s.goal?.kind, "fire");
   }
   assert.ok(seen > 40, `${seen}`);
+});
+test("autumn: at the mill the view turns to the marked pile", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const g = screen("arrive", seed, "autumn"); g.wait(4, () => g.s.phase === "planet"); g.wait(1); const def = g.w.rules.def, at = g.px(millTop(def)); assert.ok(at); g.tap(at[0], at[1]); g.wait(8, () => g.s.wind!.ask === 1); g.wait(2.2);
+    const near = g.s.piles!.map((p, i) => ({ p, pos: pilePos(def, i) })).filter((x) => x.p.next > 0).sort((a, b) => dist(a.pos, g.s.rocket.pos) - dist(b.pos, g.s.rocket.pos))[0]; assert.ok(g.px(near.pos, 0.5), `seed ${seed}`);
+  }
+});
+test("autumn: when the next fire is far away, the view turns to it, and taps on the sprinkles lead there, also when old sprinkles hang elsewhere", () => {
+  for (let seed = 1; seed <= 8; seed++) for (const left of [1, 2]) {
+    const g = screen("arrive", seed, "autumn"); g.wait(4, () => g.s.phase === "planet"); g.s.fires.forEach((f, i) => { if (i !== left) f.size = 0; }); g.s.things = [{ id: 9999, kind: "sprinkle", pos: surfacePoint(g.w.rules.def, norm(scale(g.s.rocket.pos, -1))), skin: 0, r: 0.3, alert: 0 }]; g.wait(4);
+    let t = 0, blind = 0; while (nearest(g.s) > 11 && t < 40) { g.s.heat = 0; const seen = g.s.things.filter((x) => x.kind === "sprinkle").map((x) => g.px(x.pos, 0.3)).filter((p) => p && p[1] > 0.15 * H && p[1] < 0.9 * H)[0]; if (seen) { g.tap(seen[0], seen[1]); blind = 0; } else blind++; g.wait(1); t++; assert.ok(blind < 6, `seed ${seed}, fire ${left}: nothing to tap for ${blind} s`); }
+    assert.ok(t < 25, `seed ${seed}, fire ${left}: ${t} s`);
+  }
+});
+// Every planet: one far fire burns, or only the hidden one, and the player does nothing.
+const PLANETS = ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn"] as const;
+const facing = (g: ReturnType<typeof screen>, turn: number) => { const o = (g.w.own.globe as { orbit: { dir: V3; f: { nose: V3; view: V3 } } }).orbit; o.f.nose = o.f.view = rotate(o.f.view, o.dir, turn); };
+for (const place of PLANETS) test(`${place}: who does nothing has what comes next in the picture within 4 s, a far fire and then the place of the hidden one`, () => {
+  let tries = 0;
+  for (let seed = 1; seed <= 3; seed++) for (let left = -1; left < at("arrive", { place }, seed).s.fires.length; left++) for (const turn of [0, 3]) {
+    const g = screen("arrive", seed, place); g.wait(4, () => g.s.phase === "planet"); g.wait(1); g.s.fires.forEach((x, i) => { if (i !== left) x.size = 0; }); const f = g.s.fires[left]; if (f && dist(f.pos, g.s.rocket.pos) < 11) continue;
+    if (!f) g.wait(3); if (g.s.phase !== "planet") continue; facing(g, turn); tries++;
+    const seen = () => { const p = f ? f.pos : g.w.rules.hiding.view?.(g.w) ?? g.s.opening!.pos; g.s.heat = 0; return g.s.phase !== "planet" || [0, 3, 6, 9].some((up) => g.px(p, up)) || g.s.things.some((x) => x.kind === "sprinkle" && g.px(x.pos)); };
+    assert.ok(g.wait(4, seen) < 4, `seed ${seed}, fire ${left}, turned by ${turn}`);
+  }
+  assert.ok(tries > 5, `${tries}`);
+});
+for (const place of PLANETS) test(`${place}: a hand on the screen, or water, keeps its view while the next fire is far away`, () => {
+  for (const how of ["finger", "water", "fire"] as const) {
+    const g = screen("arrive", 2, place); g.wait(4, () => g.s.phase === "planet"); g.wait(1); const far = [...g.s.fires].sort((a, b) => dist(b.pos, g.s.rocket.pos) - dist(a.pos, g.s.rocket.pos))[0]; for (const x of g.s.fires) if (x !== far) x.size = 0;
+    const o = (g.w.own.globe as { orbit: { dir: V3 } }).orbit; o.dir = norm(rotate(norm(scale(far.pos, -1)), norm(cross(norm(far.pos), [0.3, 0.5, 0.8])), 0.2)); facing(g, 0); const more: Partial<Input> = how === "finger" ? { touch: true } : how === "water" ? { water: true } : { fire: true };
+    g.wait(0.5, () => false, more); const was = g.s.rocket.view!; g.wait(4, () => { g.s.heat = 0; g.s.tank = 1; far.size = 3; return false; }, more); assert.ok(dist(was, g.s.rocket.view!) < 0.2, `${how}: ${dist(was, g.s.rocket.view!)}`);
+  }
 });

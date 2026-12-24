@@ -51,7 +51,7 @@ import { createScenery } from "./scenery.ts";
 import { createLoads } from "./sledges.ts";
 import { createRibbons } from "./ribbons.ts";
 import { squareOf, type Square } from "./square.ts";
-import { propsOf, randomFrom, scatter, type Prop, type Spot } from "./layout.ts";
+import { metres, propsOf, randomFrom, scatter, type Prop, type Spot } from "./layout.ts";
 import { paintGlobe, type Painted } from "./paint.ts";
 import { createAir } from "./air.ts";
 import { createPlants, stand, standFacing } from "./plants.ts";
@@ -90,7 +90,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   const group = new Group(), style = styleOf(place), { cold, dry, wet, town, honey, sea, fall } = style, trees = wet ? style.trees.filter(has) : style.trees, { axis, rise } = style.sun; group.name = "globe";
   const rnd = randomFrom(41), looks = place.trees.map(() => rnd());
   // Trees of one kind stand together.
-  const kind = (i: number) => (fall ? (looks[Math.floor(i / 5)] * 1.7 + looks[i] < 1.0 ? 0 : (i + Math.floor(looks[i] * 5)) % 5 < 3 ? 1 : 2) : !has(trees[0]) ? 0 : trees.length < 3 ? (looks[Math.floor(i / 4)] < 0.55 ? 0 : 1) : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => cold || (kind(i) === 2 && !wet);
+  const byPile = fall ? place.trees.map((t) => (place.piles ?? []).some((p) => metres(p.dir, t.dir) < 6.5)) : [], kind = (i: number) => (fall ? (!byPile[i] && looks[Math.floor(i / 5)] * 1.7 + looks[i] < 1.0 ? 0 : (i + Math.floor(looks[i] * 5)) % 5 < 3 ? 1 : 2) : !has(trees[0]) ? 0 : trees.length < 3 ? (looks[Math.floor(i / 4)] < 0.55 ? 0 : 1) : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => cold || (kind(i) === 2 && !wet);
   const faces = globeFaces(place, CUTS[tier], axis, rise); await pause();
   const small = cold || town || honey || sea || fall ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); if (wet) { small.tufts = small.tufts.filter((_, i) => i % 3 === 0); small.flowers = small.flowers.filter((_, i) => i % 5 < 3); const pools = poolsOf(place), dry1 = (s: Spot) => pools.every((p) => p.w <= 0 || Math.hypot(p.x - s.dir[0], p.y - s.dir[1], p.z - s.dir[2]) * GLOBE_R > p.w + 0.25); small.tufts = small.tufts.filter(dry1); small.flowers = small.flowers.filter(dry1); if (has("mossrock0")) small.bushes = []; else small.bushes = small.bushes.filter(dry1); small.rocks = has("mossrock0") ? [] : small.rocks.filter((r) => r.scale < 0.5); } await pause();
   const props = propsOf(place), drawn = { lamps: cold || has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] }, iceland = cold ? iceLand(place, props, tier === "low") : null, garden = wet ? greenLand(place, props) : null, city = town ? orangeLand(place) : null, coast = sea ? seaLand(place) : null, grove = fall ? autumnLand(place) : null, land = iceland ?? garden ?? city ?? (dry ? redLand(place) : honey ? honeyLand(place) : null);

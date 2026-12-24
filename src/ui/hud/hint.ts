@@ -4,14 +4,19 @@ type Move = "hold" | "tap" | "lift" | "point";
 /** "sign" is the sign at the edge of the picture, "flame" a fire on the ground, "present" one to fetch, "melt" the fire button, "calm" to let go of the water.
  * Green planet: "ribbon", "paper" and "box" are the buttons for the three layers, "take" the wheel that floats there. Its boss: "bend" the button of the ball, "behind" the ball that floats, "nozzle" and "rinse" the water button.
  * Orange planet: "line" is the water button while a washing line smokes, "window" the window of the last fire. Its boss: "jam" and "tooth" the button that the rules name, "scrub" the water button, "rock" a piece of land to catch, "away" a safe place.
- * Honey planet: "lid" is the hot lid, "test" the water button before a lid, "wax" the fire button. Its boss: "hatch" the button that the rules name, "gears" the water button, and "away" again. */
-export type Pointing = Hint | "sign" | "flame" | "present" | "melt" | "eyes" | "calm" | "ribbon" | "paper" | "box" | "take" | "bend" | "behind" | "nozzle" | "rinse" | "line" | "window" | "jam" | "tooth" | "scrub" | "rock" | "away" | "lid" | "test" | "wax" | "hatch" | "gears";
+ * Honey planet: "lid" is the hot lid, "test" the water button before a lid, "wax" the fire button. Its boss: "hatch" the button that the rules name, "gears" the water button, and "away" again.
+ * Sea planet: "light" is the lighthouse, "buoy" the dark lamp on the climb. Its boss: "stick" the button that the rules name, "belly" the water button, and "away" again.
+ * Autumn planet: "pile" is the pile of leaves that is in danger, "leaves" the water button for it, "mill" the windmill, "gap" the water button before the sails, "stream" the leaves on the climb. Its boss: "nose" and "sole" the button that the rules name, "fill" the water button, and "away" again. */
+export type Pointing = Hint | "sign" | "flame" | "present" | "melt" | "eyes" | "calm" | "ribbon" | "paper" | "box" | "take" | "bend" | "behind" | "nozzle" | "rinse" | "line" | "window" | "jam" | "tooth" | "scrub" | "rock" | "away" | "lid" | "test" | "wax" | "hatch" | "gears" | "light" | "buoy" | "stick" | "belly"
+  | "pile" | "leaves" | "mill" | "gap" | "stream" | "nose" | "sole" | "fill";
 const MOVES: Record<Pointing, Move> = {
   steer: "hold", dodge: "tap", flame: "tap", present: "tap", melt: "hold", eyes: "hold", calm: "lift", launch: "hold", water: "hold", refill: "lift", slot: "tap",
   root: "point", smoke: "tap", goIn: "tap", pickup: "tap", give: "tap", sign: "tap",
   ribbon: "hold", paper: "hold", box: "tap", take: "tap", bend: "tap", behind: "tap", nozzle: "hold", rinse: "hold",
   line: "hold", window: "tap", jam: "tap", tooth: "tap", scrub: "hold", rock: "tap", away: "tap",
   lid: "tap", test: "hold", wax: "hold", hatch: "tap", gears: "hold",
+  light: "tap", buoy: "tap", stick: "tap", belly: "hold",
+  pile: "tap", leaves: "hold", mill: "tap", gap: "hold", stream: "tap", nose: "tap", sole: "tap", fill: "hold",
 };
 
 /** One hand at a time. It shows the movement on the real control, or points at the real thing. */

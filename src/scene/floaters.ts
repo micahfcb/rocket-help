@@ -25,7 +25,7 @@ const READY_GREEN: Record<string, number> = { ...READY, shell0: 0, shell1: 0, sh
 const READY_ORANGE: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, apple: 2, landbite: 2, snapper: 1, drop: 1 };
 /** On the way to the honey planet: lumps of wax with a lid. */
 const READY_HONEY: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, waxlump: 5, drop: 1 };
-/** On the way to the sea there is nothing more: sea-floats.ts has its own. */
+/** On the way to the sea and to the autumn planet there is nothing more: sea-floats.ts and autumn-floats.ts have their own. */
 const READY_SEA: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, drop: 1 };
 const SPIN: Record<string, number> = { apple: 0.25, landbite: 0, snapper: 0, wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3, heart: 0, block: 0.22, plant: 0, feather: 0, drop: 0 };
 /** The big piece of land is in the way, the small ones can be carried. */
@@ -36,13 +36,13 @@ const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0"), AMBER = new Color(
 /** Strength of the halos where the game is: strongest in the deep sky. */
 export type Place = "climb" | "globe" | "inside" | "boss";
 const GLOW: Record<Place, number> = { climb: 0.95, globe: 0.3, inside: 0.7, boss: 0.7 };
-const SWEET_MOST = 90, OTHERS = new Set<string>(["lamp", "honeydrop", "buoy", "parasol"]);
+const SWEET_MOST = 90, OTHERS = new Set<string>(["lamp", "honeydrop", "buoy", "parasol", "puffball"]);
 
 /** A ball of lake water, for as long as the pack has no model of it. */
 let ball: Mesh | null = null;
 const waterBall = () => (ball ??= new Mesh(new SphereGeometry(1, 28, 18), finish(new MeshStandardMaterial({ color: "#38b4ea", roughness: 0.06, emissive: "#0a4a78", emissiveIntensity: 0.7 }), { extra: ROLES.catch }))).clone();
 
-export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean; town?: boolean; honey?: boolean; sea?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
+export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean; town?: boolean; honey?: boolean; sea?: boolean; fall?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
 
 export function createFloaters(): Floaters {
   const group = new Group(); group.name = "floaters";
@@ -72,15 +72,15 @@ export function createFloaters(): Floaters {
   const empty = () => { monsters.clear(); snappers.clear(); for (const x of lumps.values()) x.dispose(); lumps.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0; };
   return {
     group, empty,
-    fill({ cold, dry, wet, town, honey, sea } = {}) {
+    fill({ cold, dry, wet, town, honey, sea, fall } = {}) {
       empty();
       for (let i = 0; i < 3; i++) { const o = thing("land2"); dress("land2", o, "dodge"); o.scale.setScalar(0.85); o.visible = false; cinders.push(o); group.add(o); }
-      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : town ? READY_ORANGE : honey ? READY_HONEY : sea ? READY_SEA : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
+      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : town ? READY_ORANGE : honey ? READY_HONEY : sea || fall ? READY_SEA : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
     },
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
       for (const t of state.things) {
-        const [x, y, z] = t.pos; if (OTHERS.has(t.kind)) continue; // bounce.ts draws the lamp with its beam, cave/dome.ts the honey rain, sea-floats.ts the buoys and the shy umbrellas
+        const [x, y, z] = t.pos; if (OTHERS.has(t.kind)) continue; // bounce.ts draws the lamp with its beam, cave/dome.ts the honey rain, sea-floats.ts the buoys and the shy umbrellas, autumn-floats.ts the puffballs
         if (t.kind === "sprinkle") {
           if (n >= SWEET_MOST) continue;
           const big = place === "climb" ? 2.1 : 1.5;
@@ -137,7 +137,7 @@ export function createFloaters(): Floaters {
         const eye = camera.position, near = place === "globe" ? Math.min(1, Math.max(0, (20 - Math.hypot(x - eye.x, y - eye.y, z - eye.z)) / 6)) : 1;
         if (role === "catch" && near > 0) halos.add(x, y, z, k * (t.kind === "racecar" ? 2 : 2.1), t.kind === "racecar" ? GO : t.kind === "heart" ? ROSE : place === "boss" ? AMBER : GOLD, near * glow * (t.kind === "racecar" ? 0.6 : 1) * (place === "boss" ? 0.6 : 1), t.id * 0.37, true, t.hold ?? 0);
       }
-      for (const b of state.shots) { if (b.kind === "water" || b.kind === "fire" || b.kind === "gunk" || b.kind === "laser" || b.kind === "rainbow") continue; put(b, 0, 9, time).scale.setScalar(0.62); }
+      for (const b of state.shots) { if (b.kind === "water" || b.kind === "fire" || b.kind === "gunk" || b.kind === "laser" || b.kind === "rainbow") continue; const held = (b as { held?: number }).held; put(b, 0, held === undefined ? 9 : 0, time).scale.setScalar(held === undefined ? 0.62 : 0.95 * held); }
       // A burning lump on the way up: the rock under the flames.
       let c = 0; if (place === "climb") for (const f of state.fires) if (f.size > 0.02 && cinders[c]) { const o = cinders[c++], n = UPSCREEN; o.visible = true; o.position.set(f.pos[0] - n[0] * 0.55, f.pos[1] - n[1] * 0.55, f.pos[2] - n[2] * 0.55); o.rotation.set(0.3 * Math.sin(time * 0.7), time * 0.4, 0.25); }
       for (; c < cinders.length; c++) cinders[c].visible = false;

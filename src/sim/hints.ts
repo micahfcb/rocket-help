@@ -1,11 +1,14 @@
 /** One hint at a time, and only while the player has not done the thing. The screens show it as a picture and a voice. */
-import type { Hint, Input } from "../contract.ts";
+import type { BossId, Hint, Input } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { norm } from "./math.ts";
 import { feeds } from "./tell.ts";
+import { arena, warns } from "./phases/boss.ts";
 import { along, type Orbit } from "./phases/orbit.ts";
 import { holds, type World } from "./world.ts";
 
+/** Water under the foot, on the tongue or in the mouth: these slip, and nothing opens. */
+const SLIPS: BossId[] = ["clock", "umbrella", "teeth"];
 type Know = { done: Partial<Record<Hint, boolean>>; since: number; want: Hint | null };
 
 export function giveHint(w: World, input: Input) {
@@ -16,7 +19,9 @@ export function giveHint(w: World, input: Input) {
   k.want = want;
   // The gentle planets help soon. Later, and after a loss, a hint waits until the player seems stuck.
   const patience = w.rules.gentle && s.setup.losses === 0 ? 0.5 : 5;
-  s.hint = want && k.since >= (feeds(w, input) ? 0.5 : k.done[want] ? 9 : patience) ? want : null;
+  // Held water spoils the fight, and the player does not see why: they hear it soon. But not while a place is locked.
+  const spoils = want === "refill" && s.phase === "boss" && (arena(w).lost || s.boss!.act === "idle") && (s.hint === want || !warns(w));
+  s.hint = want && k.since >= (spoils || feeds(w, input) ? 0.5 : k.done[want] ? 9 : patience) ? want : null;
 }
 
 function learn(w: World, k: Know, input: Input) {
@@ -62,6 +67,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     }
     case "boss": {
       const b = s.boss!, rules = w.rules.boss;
+      if (arena(w).lost && SLIPS.includes(rules.id) && b.act === "sign" && input.water) return "refill"; // the water is why it never opens: let go
       if (rules.id === "umbrella") {
         if (s.open) return input.water ? null : "water";
         if (b.v.locked || b.act === "lick") return input.water || input.fire ? "refill" : s.tip === "stick" ? "slot" : null; // the tongue gets wet and does not stick: let go

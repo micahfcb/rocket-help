@@ -10,7 +10,7 @@ export const honeyRules: PlaceRules = {
   needs: "wheel",
   growEvery: 24,
   hiding: lids,
-  gentle: { hearts: 5, tank: 5, sign: 0.1, open: 0.4, heat: 2, sparks: true, lookBack: true },
+  gentle: { hearts: 5, tank: 5, sign: 0.25, open: 0.6, heat: 2, sparks: true, lookBack: true },
   offers: ["slot", "tank", "heart", "magnet", "reach", "split"],
   climb: [
     { at: -0.7, trail: 5, x: 0, to: 0 },

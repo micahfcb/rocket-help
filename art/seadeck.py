@@ -102,7 +102,7 @@ def chimney(st):
     prof = [(1.34, -.02), (1.31, .16), (1.06, .30), (.93, .36), (.87, 1.05), (.84, 1.62), (.86, 1.80), (.96, 1.88), (.98, 2.00), (.90, 2.07), (.78, 2.03), (.73, 1.88)]
     lean_ = lambda p: np.stack([p[:, 0] + .03 * np.sin(p[:, 1] * 1.9), p[:, 1], p[:, 2] + HOLE], 1)
     f = lambda d: (lambda g: push(g, fbm(g.v, 1.6, 3, 3) * .03) if d else g)(lathe(fillet([(r, y, 0) for r, y in prof], .06, 5)[:, :2].tolist() if d else [prof[i] for i in (0, 1, 3, 4, 5, 7, 8, 10, 11)], HI(d, 240, 18))).warp(lean_)
-    st.both(f, "bigfunnel", cage=.10, dens=.95, smooth=True); first = count(st); st.both(lambda d: lathe([(.745, 1.90), (.72, 1.60), (.70, .60)], HI(d, 80, 14)).warp(lean_), "soot", cage=.05, dens=.25); st.both(lambda d: _flat([(math.cos(a) * .74, math.sin(a) * .74) for a in np.arange(HI(d, 60, 12)) / HI(d, 60, 12) * TAU], 0).rot("x", -90).move(0, .62, HOLE), "soot", cage=.05, dens=.2); alone(st, (0, 110, 0), *first)
+    st.both(f, "bigfunnel", cage=.10, dens=.95, smooth=True); first = count(st); st.both(lambda d: lathe([(.745, 1.90), (.72, 1.60), (.70, .60)], HI(d, 80, 14)).flip().warp(lean_), "soot", cage=.05, dens=.25); st.both(lambda d: _flat([(math.cos(a) * .74, math.sin(a) * .74) for a in np.arange(HI(d, 60, 12)) / HI(d, 60, 12) * TAU], 0).rot("x", -90).move(0, .62, HOLE), "soot", cage=.05, dens=.2); alone(st, (0, 110, 0), *first)
     st.hi(join(*[loop([(math.cos(a) * r, y, math.sin(a) * r) for a in np.arange(120) / 120 * TAU], .024, 8).warp(lean_) for r, y in ((.905, .80), (.875, 1.40))]), "iron"); st.hi(join(*[ball(.05, 14, 8).move(math.cos(a) * 1.20, .23, math.sin(a) * 1.20 + HOLE) for a in np.arange(16) / 16 * TAU]), "iron")
     pipe = lambda d: sweep(fillet([(.95, .1, HOLE - .62), (.98, .9, HOLE - .52), (.90, 2.0, HOLE - .42), (.92, 2.32, HOLE - .44)], .1, HI(d, 6, 0)), .055, HI(d, 18, 5)); st.both(pipe, "brass", cage=.04, dens=.7); st.both(lambda d: lathe([(0, 0), (.09, .02), (.10, .20), (.05, .28), (0, .30)], HI(d, 24, 7)).move(.92, 2.28, HOLE - .44), "brass", cage=.03, dens=.8)
 
@@ -177,5 +177,5 @@ if __name__ == "__main__":
     for n in names: c = tuple(st.place[n] + [0, .4 if n == "deckship" else .25, 0]); w = 22 if n == "deckship" else .9; V += [(180, 26, tuple(st.place[n] + [0, .8, 1.5]), 14), (35, 12, c, w), (-20, 6, c, w), (180, 62, c, w)] if n == "deckship" else [(20, 8, c, w)]
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/seadeck-{what}.png", V, clay=what == "clay", samples=20, size=700)
-    if "bake" in DO: st.bake(tint=(.20, .24, .30), far=.5, ao_strength=.66)
-    if "bake" in DO or "mesh" in DO: st.write((60, 50), low=(50, 38))
+    if BAKE and not MESH: st.bake(tint=(.20, .24, .30), far=.5, ao_strength=.66)
+    if BAKE: st.write((60, 50), low=(50, 38))

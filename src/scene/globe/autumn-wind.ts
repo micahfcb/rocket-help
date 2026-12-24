@@ -3,7 +3,7 @@
  * The rules own it (`PlaceDef.wind`, `state.wind`). At a place p it blows along cross(axis, p), so the leaves in the air simply turn around the ball.
  * Plain numbers: no models here.
  */
-import { Matrix3, Matrix4, Quaternion, Vector3, Vector4 } from "three";
+import { Matrix3, Matrix4, Quaternion, Vector2, Vector3, Vector4 } from "three";
 import { GLOBE_R, type Dir, type LevelState, type PlaceDef } from "../../contract.ts";
 import { LAND_AT } from "./autumn-sizes.ts";
 import { drawnPoint } from "./shape.ts";
@@ -21,14 +21,20 @@ export const windLook = {
   uWind: { value: new Vector4(0, 1, 0, 1) },
   /** How far the leaves have been carried around the ball since the start. */
   uCarried: { value: new Matrix3() },
+  /** The rivers of leaves run around the axis of the wind: columns are two ways across the axis, and the axis. */
+  uLane: { value: new Matrix3() },
+  /** x how far they have run, in radians, y how thick they are: they thin out while the wind turns. */
+  uRiver: { value: new Vector2(0, 1) },
 };
 /** Reads the wind once for each picture. */
 export function followWind(place: PlaceDef, state: LevelState, dt: number): void {
   const w = windNow(state), a = w?.axis ?? windOf(place).axes[0], u = windLook.uWind.value;
   axis.set(a[0], a[1], a[2]).normalize(); u.set(axis.x, axis.y, axis.z, 1);
   carried.premultiply(turn.makeRotationAxis(axis, (dt * SPEED) / GLOBE_R)); windLook.uCarried.value.setFromMatrix4(carried);
+  const steady = axis.dot(was) > 1 - 1e-6 ? 1 : 0, r = windLook.uRiver.value; was.copy(axis); r.x = (r.x + (dt * SPEED * 1.25) / GLOBE_R) % (Math.PI * 200); r.y += (steady - r.y) * (dt ? 1 - Math.exp(-(steady ? 1.6 : 7) * dt) : 0);
+  e1.set(0.31, 0.2, 0.93).cross(axis).normalize(); e2.crossVectors(axis, e1); windLook.uLane.value.set(e1.x, e2.x, axis.x, e1.y, e2.y, axis.y, e1.z, e2.z, axis.z);
 }
-const axis = new Vector3(), carried = new Matrix4(), turn = new Matrix4();
+const axis = new Vector3(), was = new Vector3(), e1 = new Vector3(), e2 = new Vector3(), carried = new Matrix4(), turn = new Matrix4();
 /** The way of the wind over the ground at `up`. */
 export const windAt = (of: Dir | Vector3, up: Vector3, out: Vector3): Vector3 => out.set(...(of instanceof Vector3 ? (of.toArray() as Dir) : of)).cross(up).normalize();
 

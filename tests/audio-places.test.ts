@@ -1,4 +1,4 @@
-// The sounds of the ice, red, green, orange, honey and sea planets, heard from the real rules: what warns comes early, and what ear and eye share comes together.
+// The sounds of the ice, red, green, orange, honey, sea and autumn planets, heard from the real rules: what warns comes early, and what ear and eye share comes together.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { green as greenBank } from "../src/audio/banks/green.ts";
@@ -7,6 +7,13 @@ import { ice as iceBank } from "../src/audio/banks/ice.ts";
 import { letters as lettersBank } from "../src/audio/banks/letters.ts";
 import { clock as clockBank } from "../src/audio/banks/clock.ts";
 import { honey as honeyBank } from "../src/audio/banks/honey.ts";
+import { autumn as autumnBank } from "../src/audio/banks/autumn.ts";
+import { boot as bootBank } from "../src/audio/banks/boot.ts";
+import * as bt from "../src/audio/bosses/boot.ts";
+import { autumn, heard, PASS, SEES } from "../src/audio/places/autumn.ts";
+import * as bootAct from "../src/scene/cast/boot-pose.ts";
+import { AIM as BOOT_AIM, WIND } from "../src/sim/bosses/boot.ts";
+import { millTop, pilePos } from "../src/sim/wind.ts";
 import { sea as seaBank } from "../src/audio/banks/sea.ts";
 import { umbrella as umbrellaBank } from "../src/audio/banks/umbrella.ts";
 import * as umb from "../src/audio/bosses/umbrella.ts";
@@ -42,9 +49,9 @@ import { createPlayer, type PlayerName } from "../src/sim/players/players.ts";
 import { ear, type Hit } from "./help/ear.ts";
 import { at, IDLE, press } from "./help/sim.ts";
 
-type Row = { t: number; phase: Phase; act: string; b: number; len: number; v: Record<string, number>; geysers: number[]; breath: number; deck: number; left: number; fuse: boolean };
+type Row = { t: number; phase: Phase; act: string; b: number; len: number; v: Record<string, number>; geysers: number[]; breath: number; deck: number; mill: number; left: number; fuse: boolean };
 /** Plays a whole level, and hears it. */
-const BANKS = { ice: [iceBank, lettersBank], red: [redBank, unicornBank], green: [greenBank, hoseBank], orange: [orangeBank, teethBank], honey: [honeyBank, clockBank], sea: [seaBank, umbrellaBank] } as Record<string, Bank[]>;
+const BANKS = { ice: [iceBank, lettersBank], red: [redBank, unicornBank], green: [greenBank, hoseBank], orange: [orangeBank, teethBank], honey: [honeyBank, clockBank], sea: [seaBank, umbrellaBank], autumn: [autumnBank, bootBank] } as Record<string, Bank[]>;
 function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, boss: BossSound, losses = 0, help = 0, seconds = 260) {
   const x = ear(...BANKS[place]), l = createLevel({ place, rocket: 5, powers: [], seed, losses, help }), p = createPlayer(name, seed), s = l.state;
   const events: { t: number; e: Ev; phase: Phase }[] = [], rows: Row[] = [], beds: Record<string, number>[] = [];
@@ -53,14 +60,14 @@ function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, 
     const list = l.step(p(s)), t = x.clock.t;
     for (const e of list) events.push({ t, e, phase: s.phase });
     x.hear(s, list, here, boss);
-    rows.push({ t, phase: s.phase, act: s.boss?.act ?? "", b: s.boss?.t ?? 0, len: s.boss?.len ?? 0, v: { ...s.boss?.v }, geysers: [...(s.geysers ?? [])], breath: s.breath ?? 0, deck: s.deck?.breath ?? 0, fuse: !!s.ribbons?.some((q) => q.front && (s.fires.find((f) => f.source === q.fire && f.size > 0)?.wet ?? 1) <= 0.1), left: Math.min(1, ...s.shots.map((w) => w.left ?? 1)) });
+    rows.push({ t, phase: s.phase, act: s.boss?.act ?? "", b: s.boss?.t ?? 0, len: s.boss?.len ?? 0, v: { ...s.boss?.v }, geysers: [...(s.geysers ?? [])], breath: s.breath ?? 0, deck: s.deck?.breath ?? 0, mill: s.mill?.turn ?? 0, fuse: !!s.ribbons?.some((q) => q.front && (s.fires.find((f) => f.source === q.fire && f.size > 0)?.wet ?? 1) <= 0.1), left: Math.min(1, ...s.shots.map((w) => w.left ?? 1)) });
     beds.push({ ...x.beds });
   }
   return { ...x, events, rows, beds, s, at: (e: Ev["e"]) => events.filter((y) => y.e.e === e) };
 }
 type Run = ReturnType<typeof play>;
 const cache = new Map<string, Run>();
-const runOf = (place: PlaceId, name: PlayerName, seed: number, losses = 0, help = 0) => { const k = place + name + seed + "/" + losses + "/" + help; if (!cache.has(k)) cache.set(k, place === "ice" ? play(place, name, seed, ice, letters) : place === "red" ? play(place, name, seed, red, unicorn) : place === "green" ? play(place, name, seed, green, hose, losses, help) : place === "orange" ? play(place, name, seed, orange, teeth, losses, help) : place === "honey" ? play(place, name, seed, honey, clock, losses, help) : play(place, name, seed, sea, umb.umbrella, losses, help)); return cache.get(k)!; };
+const runOf = (place: PlaceId, name: PlayerName, seed: number, losses = 0, help = 0) => { const k = place + name + seed + "/" + losses + "/" + help; if (!cache.has(k)) cache.set(k, place === "ice" ? play(place, name, seed, ice, letters) : place === "red" ? play(place, name, seed, red, unicorn) : place === "green" ? play(place, name, seed, green, hose, losses, help) : place === "orange" ? play(place, name, seed, orange, teeth, losses, help) : place === "honey" ? play(place, name, seed, honey, clock, losses, help) : place === "sea" ? play(place, name, seed, sea, umb.umbrella, losses, help) : play(place, name, seed, autumn, bt.boot, losses, help)); return cache.get(k)!; };
 const iceRuns = () => [runOf("ice", "strong", 1), runOf("ice", "average", 2), runOf("ice", "planner", 3)], redRuns = () => [runOf("red", "strong", 1), runOf("red", "average", 2), runOf("red", "planner", 3)];
 const greenRuns = () => [runOf("green", "strong", 4), runOf("green", "average", 3), runOf("green", "planner", 2)];
 /** After losses, and with the most help: every sign is longer. */
@@ -68,6 +75,7 @@ const againRuns = () => [runOf("green", "average", 3, 1), runOf("green", "beginn
 const orangeRuns = () => [runOf("orange", "strong", 1), runOf("orange", "average", 3), runOf("orange", "beginner", 2), runOf("orange", "average", 2, 1), runOf("orange", "beginner", 1, 2), runOf("orange", "average", 1, 3, -1)];
 const honeyRuns = () => [runOf("honey", "strong", 1), runOf("honey", "average", 3), runOf("honey", "beginner", 2), runOf("honey", "average", 2, 1), runOf("honey", "beginner", 1, 2), runOf("honey", "average", 1, 3, -1)];
 const seaRuns = () => [runOf("sea", "strong", 1), runOf("sea", "average", 3), runOf("sea", "beginner", 2), runOf("sea", "average", 2, 1), runOf("sea", "beginner", 3, 2), runOf("sea", "average", 1, 3, -1)];
+const autumnRuns = () => [runOf("autumn", "strong", 1), runOf("autumn", "average", 3), runOf("autumn", "beginner", 2), runOf("autumn", "average", 2, 1), runOf("autumn", "beginner", 1, 2), runOf("autumn", "average", 1, 3, -1)];
 /** Moments when a number of the state goes over a line. */
 const starts = (r: Run, f: (x: Row) => boolean) => r.rows.filter((x, i) => f(x) && i > 0 && !f(r.rows[i - 1])).map((x) => x.t);
 const is = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -110,6 +118,7 @@ test("ice: a geyser rumbles before it jumps, and ice cracks before it breaks", (
 });
 
 test("red: the snore follows the breath, and each turn has a mark", () => {
+  const early: number[] = [];
   for (const r of redRuns()) {
     for (const [i, x] of r.rows.entries()) if (x.phase === "planet" || x.phase === "inside") {
       const { snoreIn = 0, snoreOut = 0 } = r.beds[i];
@@ -121,9 +130,10 @@ test("red: the snore follows the breath, and each turn has a mark", () => {
     // A count of two notes comes before the flames duck, so that the ear is earlier than the eye.
     const notes = r.of("mallet.72").filter((h) => h.group === "boss"), burns = turns.filter((e) => e.phase === "planet" && nearest(notes, e.t) < 0.02);
     assert.ok(burns.length > 0, "no count at all");
-    const early = burns.map((e) => e.t - Math.max(...notes.filter((h) => h.t < e.t - 0.1).map((h) => h.t)));
-    assert.ok(early.filter((x) => x > 0.25 && x < 0.65).length >= burns.length * 0.8, `counts ${early.map((x) => x.toFixed(2))}`);
+    early.push(...burns.map((e) => e.t - Math.max(...notes.filter((h) => h.t < e.t - 0.1).map((h) => h.t))));
   }
+  // All runs together: a fire that comes near between the two notes has only the second one.
+  assert.ok(early.filter((x) => x > 0.25 && x < 0.65).length >= early.length * 0.8, `counts ${early.map((x) => x.toFixed(2))}`);
 });
 test("red: rainbow lumps puff, the mouth opens with a yawn, one sneeze, and the snore ends when it wakes up", () => {
   let lumps = 0;
@@ -186,8 +196,8 @@ test("hose: a spear that missed is pulled twice and comes out with a plop, and o
   assert.ok(missed >= 4, String(missed));
 });
 test("a bed ends with its reason", () => {
-  for (const r of [...iceRuns(), ...redRuns(), ...greenRuns(), ...orangeRuns(), ...honeyRuns(), ...seaRuns()]) for (const [i, x] of r.rows.entries()) {
-    if (x.phase !== "planet" && x.phase !== "presents") assert.ok(!r.beds[i].geyserBoil && !r.beds[i].springs && !r.beds[i].fuse && !r.beds[i].lineKettle && !r.beds[i].lampHum && !r.beds[i].windowFire, `${x.phase} at ${x.t}`);
+  for (const r of [...iceRuns(), ...redRuns(), ...greenRuns(), ...orangeRuns(), ...honeyRuns(), ...seaRuns(), ...autumnRuns()]) for (const [i, x] of r.rows.entries()) {
+    if (x.phase !== "planet" && x.phase !== "presents") assert.ok(!r.beds[i].geyserBoil && !r.beds[i].springs && !r.beds[i].fuse && !r.beds[i].lineKettle && !r.beds[i].lampHum && !r.beds[i].windowFire && !r.beds[i].windTone && !r.beds[i].smolder, `${x.phase} at ${x.t}`);
     if (x.phase !== "bossIntro" && x.phase !== "boss" && x.phase !== "bossOut") for (const k of ["sparkle", "hornSteam", "wheelHiss", "hoseFills", "teethWind", "teethPant", "chatter", "clockGears", "clockSteam", "clockBee", "umbWhirr"]) assert.ok(!r.beds[i][k], `${k} in ${x.phase} at ${x.t}`);
   }
 });
@@ -283,7 +293,7 @@ test("umbrella: zip, lick, ting and tremble come in this order before every tong
 });
 
 /** One situation that the players rarely reach, heard from the real rules. */
-const SOUND = { honey: [honey, clock], orange: [orange, teeth], sea: [sea, umb.umbrella] } as const;
+const SOUND = { honey: [honey, clock], orange: [orange, teeth], sea: [sea, umb.umbrella], autumn: [autumn, bt.boot] } as const;
 function scene(from: "climb" | "arrive" | "inside" | "boss", id: keyof typeof SOUND = "honey") {
   const g = at(from, { place: id }), x = ear(...BANKS[id]), step = g.level.step.bind(g.level), events: { t: number; e: Ev }[] = [];
   g.level.step = (input) => { const list = step(input); for (const e of list) events.push({ t: x.clock.t, e }); x.hear(g.s, list, ...SOUND[id]); return list; };
@@ -329,4 +339,56 @@ test("clock: water under the foot makes it slip, and that is heard at once", () 
   o.first = false; o.stomps = 1; b.act = "idle"; b.t = 9; g.run(0.05); assert.equal(b.act, "sign"); o.gurgled = true;
   g.run(6, () => { g.s.tank = 1; g.s.things = []; return press({ water: true, ...(b.v.locked || b.act === "stomp" ? { touch: true, at: [b.pos[0] + b.v.tx > 0 ? -4 : 4, 0, 0] as V3 } : {}) }); }, () => b.act === "idle" || b.act === "open");
   assert.equal(g.when("slip").length, 1); assert.ok(nearest(g.of("clockSlip"), g.when("slip")[0]) < 0.02);
+});
+
+test("autumn: the creak comes 5 s before each turn, a near pile calls twice before it burns, a far one stays quiet, and a wet one is safe", () => {
+  const seen = { creak: 0, turn: 0, smoke: 0, farAway: 0, burn: 0, wet: 0, gust: 0, sails: 0 };
+  for (const r of autumnRuns()) {
+    for (const e of r.at("windSign")) { seen.creak++; const h = r.of("capCreak").filter((x) => x.group === "danger" && Math.abs(x.t - e.t) < 0.02); assert.equal(h.length, 1); }
+    for (const e of r.at("windTurn")) { seen.turn++; assert.ok(nearest(r.of("windTurn"), e.t) < 0.02); assert.ok(r.of("capCreak").some((h) => h.group === "danger" && Math.abs(e.t - h.t - 5) < 0.1), "five seconds before"); }
+    for (const e of r.at("pileSmoke")) { seen.smoke++; const h = r.of("pileSmoke").find((x) => Math.abs(x.t - e.t) < 0.02)!; if (h.group === "world") { seen.farAway++; assert.ok(h.gain! < 0.3, `${h.gain}`); } else assert.ok(h.gain! > 0.5); }
+    for (const e of r.at("pileBurn")) if (e.e.e === "pileBurn") { seen.burn++; const pile = e.e.pile, from = r.at("pileSmoke").filter((x) => x.e.e === "pileSmoke" && x.e.pile === pile && x.t < e.t).at(-1)!.t; assert.ok(r.of("pileSmoke").filter((h) => h.t > from - 0.02 && h.t < e.t).length >= 2, "two calls"); assert.ok(r.of("pileSmoke").some((h) => h.t < e.t - 1.2 && h.t >= from - 0.02)); }
+    for (const e of r.at("pileWet")) { seen.wet++; assert.ok(nearest(r.of("pileWet"), e.t) < 0.02); }
+    for (const e of r.at("gust")) { seen.gust++; assert.ok(nearest(r.of("gust"), e.t) < 0.02); assert.ok(r.quiet.some((q) => q.name === "lastOut" && Math.abs(q.t - e.t) < 0.02)); }
+    // The loudest point of a sail lies where the sail is before the fire.
+    const gate = r.rows.filter((x, i) => i > 0 && x.phase === "inside" && r.rows[i - 1].phase === "inside" && Math.floor(x.mill / (Math.PI / 2)) !== Math.floor(r.rows[i - 1].mill / (Math.PI / 2))).map((x) => x.t);
+    for (const h of r.of("sailPass")) { const top = h.t + PASS / h.rate!; if (r.rows.find((x) => x.t >= top)?.phase === "inside") { seen.sails++; assert.ok(Math.min(...gate.map((t) => Math.abs(t - top))) < 0.12, `${top}`); } }
+    for (const [i, x] of r.rows.entries()) if (x.phase === "planet") assert.ok(!r.beds[i].caveRumble && !r.beds[i].caveBreath);
+  }
+  assert.ok(seen.creak >= 6 && seen.turn >= 4 && seen.smoke >= 12 && seen.burn >= 2 && seen.wet >= 4 && seen.gust >= 6 && seen.sails >= 12, JSON.stringify(seen));
+  assert.ok(heard(2) > 0.95 && heard(SEES) < 0.3 && heard(40) < 0.02);
+});
+test("boot: three breaths, each higher, and a held one before every sneeze, and nothing of it is left when the nose is wiped or plugged", () => {
+  for (const k of ["HELD", "FALL", "GULP", "POP", "STAND", "TOOT", "BLOW"] as const) assert.equal(bt[k], bootAct[k], k);
+  assert.deepEqual(bt.BREATHS, [...bootAct.BREATHS]); for (const k of ["blow", "free", "fly", "land", "mice"] as const) assert.equal(bt.FAREWELL[k], bootAct.FAREWELL[k]);
+  const seen = { sneezes: 0, falls: 0, hurt: 0 };
+  for (const r of autumnRuns()) {
+    for (const e of r.at("bossAttack")) {
+      const from = r.at("bossSign").filter((x) => x.t < e.t).at(-1)!.t, len = e.t - from, part = (n: string) => r.of(n).filter((h) => h.group === "danger" && h.t >= from - 0.02 && h.t < e.t), breaths = part("bootBreath");
+      seen.sneezes++; assert.equal(breaths.length, 3); breaths.forEach((h, i) => { is((h.t - from) / len, bt.BREATHS[i], 0.03, "breath"); if (i) assert.ok(h.rate! > breaths[i - 1].rate! && h.gain! > breaths[i - 1].gain!); });
+      assert.equal(part("bootHeld").length, 1); assert.ok(breaths[2].t - from < len * BOOT_AIM, "the third breath is heard before the place is chosen"); assert.ok(e.t + WIND[0] - breaths[2].t > 0.9, "time to fly aside after the third breath");
+    }
+    for (const t of starts(r, (x) => x.act === "back" && x.b > bt.FALL)) { seen.falls++; assert.ok(nearest(r.of("bootThud"), t) < 0.05); }
+    for (const t of starts(r, (x) => x.act === "hurt")) { seen.hurt++; assert.ok(nearest(r.of("bootGulp"), t + bt.GULP) < 0.05); assert.ok(nearest(r.of("bootCork"), t + bt.POP) < 0.05); }
+  }
+  assert.ok(seen.sneezes >= 8 && seen.falls > 12 && seen.hurt > 10, JSON.stringify(seen));
+});
+test("autumn: whoever flies to the mill gets an answer, and the cap creaks, but not as a danger", () => {
+  const g = scene("arrive", "autumn"), top = millTop(autumn.place);
+  g.run(30, () => { g.s.rocket.safe = 99; return g.s.phase === "planet" ? press({ tap: top }) : IDLE; }, () => g.when("ask").length > 0); g.run(0.3);
+  assert.equal(g.when("ask").length, 1); assert.ok(g.of("nylon.69").filter((h) => h.group === "reward" && h.t >= g.when("ask")[0] - 0.02).length >= 4); assert.ok(g.of("capCreak").length >= 1);
+});
+test("autumn climb: a stream lifts with rising notes, and a puffball sneezes like the boss, but small", () => {
+  const g = scene("climb", "autumn"), free = () => g.s.streams?.find((x) => x.from[1] > g.s.rocket.pos[1] - 2);
+  g.run(45, () => { g.s.rocket.safe = 99; const x = free(); return x ? press({ touch: true, at: x.from }) : IDLE; }, () => g.s.phase !== "climb");
+  assert.ok(g.when("stream").length > 0 && g.when("puff").length > 0, `${g.when("stream").length} ${g.when("puff").length}`);
+  for (const t of g.when("stream")) assert.ok(nearest(g.of("windTurn"), t) < 0.02);
+  for (const t of g.when("puff")) { assert.ok(nearest(g.of("bootSneeze"), t) < 0.02); assert.ok(g.of("bootBreath").some((h) => h.group === "world" && t - h.t > 0.2 && t - h.t < 1.5), "it breathes in first"); }
+});
+test("boot: a tickled nose is wiped, and a thing in the nose plugs it. The danger stops at once", () => {
+  const g = scene("boss", "autumn"), b = g.s.boss!;
+  g.run(20, () => { g.s.tank = 1; g.s.rocket.safe = 99; return b.act === "sniff" && b.t > 0.6 ? press({ water: true }) : IDLE; }, () => g.when("wipe").length > 0); g.run(2);
+  assert.equal(g.when("wipe").length, 1); assert.ok(g.quiet.some((q) => q.name === "bootBreath" && Math.abs(q.t - g.when("wipe")[0]) < 0.05)); assert.ok(g.of("bootToot").length > 0);
+  g.run(25, () => { g.s.rocket.safe = 99; g.s.slots[0] ??= { kind: "star", uses: 1 } as never; return b.act === "sniff" && b.t > b.len * 0.7 ? press({ slots: [true, false, false] }) : IDLE; }, () => g.when("plug").length > 0); g.run(3);
+  assert.equal(g.when("plug").length, 1); const t = g.when("plug")[0]; assert.ok(nearest(g.of("bootPlug"), t) < 0.02); assert.ok(g.of("bootBack").some((h) => h.t > t && h.t < t + 1.8), "the sneeze goes the wrong way");
 });

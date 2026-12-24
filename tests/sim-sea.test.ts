@@ -148,3 +148,10 @@ test("held or tapped water or flame makes the tongue slippery: no opening, also 
 });
 test("everything flies back while it spins, and a wrong thing never costs a heart", () => { for (const kind of ["wheel", "star", "ornament"] as const) { const g = fight(); give(g, kind); until(g, "shield"); const ev = g.run(1, SLOT); assert.ok(has(ev, "bossWrong"), kind); assert.equal(g.s.hearts, g.s.maxHearts); } });
 test("after two licks that landed the last lick of the next turn goes past", () => { const g = fight(4, 1); g.w.own.umbrella = { ...(g.w.own.umbrella as object), full: 2 }; g.s.rocket.safe = 999; const ev = until(g, "stuck", IDLE, 20); assert.equal(count(ev, "bossAttack"), 2); });
+test("the deck: the view keeps to the stern side, however long the rocket turns, and a drag up flies up in the picture", () => {
+  for (const hold of [[1, 0], [-1, 0], [0, -1], [0.7, -0.7]] as [number, number][]) {
+    const g = deck(), turned = () => { const v = g.s.rocket.view!; return Math.abs(Math.atan2(v[0], -v[2])); }; let nose = 0;
+    g.run(6, () => { assert.ok(turned() <= 0.501, `${hold}: ${turned()}`); nose = Math.max(nose, Math.abs(Math.atan2(g.s.rocket.nose[0], -g.s.rocket.nose[2]))); g.s.rocket.safe = 9; return press({ hold }); });
+    assert.ok(nose > 1, "the nose is free"); const z = g.s.rocket.pos[2]; g.run(1, press({ hold: [0, 1] })); assert.ok(g.s.rocket.pos[2] < z - 1, `${hold}: up is up`);
+  }
+});

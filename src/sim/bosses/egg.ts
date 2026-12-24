@@ -73,6 +73,7 @@ export const egg: BossRules = {
   outTime: 5,
   serve: 1,
   openAct: "open",
+  forget: (w) => { own(w).learned = false; },
   signActs: ["sign"],
 
   start(w) {
@@ -268,7 +269,7 @@ function warn(w: World, b: BossState, o: Own) {
 
 /** Who has not stood behind a rock yet: the one next to the rocket glows until a charge runs into it. */
 function teach(w: World, b: BossState, o: Own) {
-  const on = b.stage === 0 && !o.learned && o.charges >= TEACH_AFTER && b.act !== "attack" && b.act !== "miss", x = w.s.rocket.pos[0];
+  const on = !o.learned && o.charges >= TEACH_AFTER && b.act !== "attack" && b.act !== "miss", x = w.s.rocket.pos[0];
   if (on && (o.glow === 0 || !o.rocks.some((r) => r.id === o.shows)))
     o.shows = o.rocks.reduce<Rock | null>((best, r) => (!best || Math.abs(r.home[0] - x) < Math.abs(best.home[0] - x) ? r : best), null)?.id ?? 0;
   o.glow = toward(o.glow, on ? 1 : 0, STEP * 3);

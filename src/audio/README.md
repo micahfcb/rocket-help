@@ -65,6 +65,8 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 | clock | The danger is a count: three ticks at equal distances, each higher, the **ring** on the fourth beat, then the foot. His own soft tocks stop while he counts. His `sign` is `null`, because `live` plays the ticks from the length of the act. Water makes the bells gurgle and ends the count. Gears and a heart run while the back door is open. The farewell: a bee, a click, a yawn, two snores. A tap skips it. |
 | sea | The lamp of the lighthouse (`lampTurn`) is the signature: a switch, a heavy roll, a warm hum, and then the fog pulls away like a breath. A fire behind fog is dull (`fire.fog` closes a filter in `beds.ts`). When the light swings to the ferry, a ship's horn answers. The deck breathes after each wave, and the ship sounds get fewer. At the end the whale sings the first three notes of the planet, breathes in, and the fountain comes. Each lit buoy rings one step higher. |
 | umbrella | The danger has four parts in one order: zip, a long lick around the lips, **ting** when the place is chosen, a tremble. Then the tongue slaps. `sign` is `null`, because `live` plays the parts from the length of the act. It pulls and snaps back while the tongue sticks. It laughs only while it is tickled, higher and higher, and small notes count the quarters. |
+| autumn | Two sounds carry the planet. **`capCreak`**: the cap of the mill swings 5 s before the wind turns. It is heard everywhere, in the group "danger". **`pileSmoke`**: a pile begins to smoke. Within 17 m it is a danger call, with a higher one at 60 % of the smoke. Farther away it is almost silent. Piles that start in one moment make one call. The wind is one long note, and each of the three winds has its own. A wet pile always gets the same happy notes. In the gallery each sail is loudest when it covers the fire (`PASS`). |
+| boot | "Haa, haaa, HAAA, iiii, TSCHI": three breaths, each higher and louder, and a held one. The third breath comes before the place is chosen. `sign` is `null`, because `live` plays them from the length of the act. A plug or a handkerchief stops the danger at once. The puffballs of the climb use the same sounds, small and high. |
 
 `bosses/letters.ts` keeps a copy of two rules, because an import of the rules would run in a circle. A test compares them.
 
@@ -76,6 +78,7 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 | the last heart | two soft knocks every 3 s, silent while the boss gives a sign |
 | the boss is hurt | a crack, a chime that climbs with each stage, a silly groan |
 | water on a fire | the hiss follows how fast the fire shrinks |
+| a fire goes out on a planet that is hot | `fireOut`, then a short breath of cool air |
 | fire on a fire | `whoomp`, at most once in 0.7 s |
 | the button of an empty tank | `gurgle`, then drips |
 | a weapon is caught | its own material and its own little tune |
@@ -89,7 +92,7 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-sounds.test.ts` checks the recipes. `TABLE=1` in front prints the numbers.
 - `node --test tests/audio-music.test.ts` checks the scores and the player.
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
-- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange, honey and sea, also after losses, and checks that warnings come early enough.
+- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange, honey, sea and autumn, also after losses, and checks that warnings come early enough.
 - `node --test tests/audio-later.test.ts` checks that bosses name only sounds they have, and that every planet and boss sounds different in its first three seconds.
 - `lab.breath()` measures how far the count and the breath in stand over everything else on red.
 - `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them.
@@ -125,5 +128,6 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 | orange, teeth | 135 / 142 | when orange starts |
 | honey, clock | 117 / 123 | when honey starts |
 | sea, umbrella | 138 / 146 | when sea starts |
+| autumn, boot | 103 / 110 | when autumn starts |
 
-In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey, 24 on sea. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.
+In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey, 24 on sea, 23 on autumn. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.

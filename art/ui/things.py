@@ -107,6 +107,7 @@ SHOTS = {
     "green-house": ("green", "teapot0", 14, 28, 0, 0, 256, 256),
     "orange-house": ("orange", "town2", 14, 28, 0, 0, 256, 256),
     "honey-house": ("honey", "hive1", 14, 28, 0, 0, 256, 256),
+    "sea-house": ("sea", "stilt0", 12, 30, 0, 0, 256, 256),
     "boss-egg": ("egg", "egg", 4, -18, 0, 0, 400, 400),
     **{n: ("floats", f"present{i}", 28, 34, 0, 0, 256, 256) for i, n in enumerate(("gift", "gift1", "gift2"))},
 }

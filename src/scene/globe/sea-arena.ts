@@ -29,7 +29,7 @@ export const PRE = { transparent: true, depthWrite: false, premultipliedAlpha: t
 
 /** Flat open water that melts into the sky. `level`: its height. Also around the deck of the ferry. */
 export function createOpenWater(level: number, middle: number, moon: Vector4, low: boolean, /** The dark night of the umbrella: deep water, a path of broken moonlight, sharp crests near the eye. */ dark = false): Mesh<PlaneGeometry, ShaderMaterial> {
-  const water = new Mesh((dark ? new PlaneGeometry(620, 420, 1, 1).rotateX(-Math.PI / 2).translate(0, level, middle - 115) : new PlaneGeometry(260, 190, 1, 1).rotateX(-Math.PI / 2).translate(0, level, middle)), new ShaderMaterial({
+  const water = new Mesh((dark ? new PlaneGeometry(620, 420, 1, 1).rotateX(-Math.PI / 2).translate(0, level, middle - 115) : new PlaneGeometry(340, 300, 1, 1).rotateX(-Math.PI / 2).translate(0, level, middle)), new ShaderMaterial({
     uniforms: { ...look, ...washUniform, uMoonAt: { value: moon } }, dithering: true, defines: { PATH: "70.", ...(low ? { PLAIN: 1 } : {}), ...(dark ? { DARK: 1 } : {}) },
     vertexShader: "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
@@ -64,7 +64,7 @@ export function createOpenWater(level: number, middle: number, moon: Vector4, lo
         #else
         ${WATER}
         // Far away the water melts into the milky air over it.
-        c = mix(c, moonSky(-view, u, way, .01, 0.) * .96, smoothstep(34., 120., dist)); gl_FragColor = vec4(shadeFinish(c, p), 1.);
+        float low = asin(clamp(-view.y, -1., 1.)) + .02, melt = smoothstep(20., 92., dist); vec3 air = moonSky(-view, u, way, max(low, 0.) * 2.7, 0.); /* the same as createOpenAir and without haze of its own, so there is no line */ gl_FragColor = vec4(mix(shadeFinish(c, p), shadeGrade(air), melt), 1.);
         #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

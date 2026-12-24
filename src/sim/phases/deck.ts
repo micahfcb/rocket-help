@@ -5,7 +5,7 @@
 import type { Fire, V3 } from "../../contract.ts";
 import { ROCKET_H, STEP } from "../../contract.ts";
 import { CAVE_FLOOR, CAVE_HOVER, caveZ } from "../cave.ts";
-import { dist, ease, mix, norm, smooth, tangent } from "../math.ts";
+import { clamp, dist, ease, mix, norm, smooth, tangent } from "../math.ts";
 import { BLOW_EVERY, BLOW_R, BLOW_SIGN } from "../tuning.ts";
 import { addThing, drop, go, type World } from "../world.ts";
 
@@ -22,6 +22,10 @@ const HIGH = 9;
 type Wave = { act: "wait" | "glow" | "run" | "burn" | "breathe"; t: number; /** Seconds until each fire blows. */ blow: number[]; drops: Map<number, V3> };
 const own = (w: World) => w.own.deck as Wave;
 const deckOf = (w: World) => w.rules.def.inside.deck!;
+
+/** The eye stands on the stern side, and turns at most so far away from the chimney (radians, as in the camera). So "drag up" is up in the picture too. The nose turns all the way round. */
+export const DECK_TURN = 0.5;
+export function deckView(view: V3): V3 { const a = clamp(Math.atan2(view[0], -view[2]), -DECK_TURN, DECK_TURN); return [Math.sin(a), 0, -Math.cos(a)]; }
 
 export function enterDeck(w: World) {
   const s = w.s, cz = caveZ(w.rules.def);

@@ -94,7 +94,8 @@ export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: Leve
           if (place.opening.kind === "lid") { const p = state.rocket.pos; want *= Math.min(1, Math.max(0, (Math.hypot(p[0] - c.at.x, p[1] - c.at.y, p[2] - c.at.z) - 13) / 7)); }
           // Over the lid of the giant present. Near it the smoke of the gap is seen, and the column only shows the way from far.
           if (place.opening.kind === "present") { const l = c.at.length() || 1, p = state.rocket.pos; c.at.multiplyScalar(1 + 5.4 / l); want *= 0.75 * Math.min(1, Math.max(0, (Math.hypot(p[0] - c.at.x, p[1] - c.at.y, p[2] - c.at.z) - 17) / 8)); } }
-        c.on += ((flying ? want : 0) - c.on) * (1 - Math.exp(-(want || place.comb ? 3 : 1.1) * dt)); if (c.on < 0.02) return;
+        if (!flying) { c.on = 0; return; } // the planet is saved: no dark smoke is left from before the boss
+        c.on += (want - c.on) * (1 - Math.exp(-(want || place.comb ? 3 : 1.1) * dt)); if (c.on < 0.02) return;
         // It begins in the upper half of the flames, or low in the opening.
         const start = i < place.fires.length ? 0.35 + c.size * 0.4 : c.size < 0 ? 0.1 : 0.3, k = 1 + start / (c.at.length() || 1);
         at.setXYZW(n, c.at.x * k, c.at.y * k, c.at.z * k, c.on); kind.setXY(n, 11 + c.size * 1.5, i * 0.31 + 0.1); n++;

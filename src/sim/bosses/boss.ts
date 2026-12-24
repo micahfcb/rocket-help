@@ -46,6 +46,8 @@ export type BossRules = {
   pulls?: boolean;
   /** Where the body is now, when the picture moves it away from `boss.pos`. Shots are judged there. */
   at?(w: World): V3;
+  /** The player seems lost (two attacks without an opening, two openings without a hit, or a lost heart): the picture of the trick (`state.tip`) has to come again. */
+  forget?(w: World): void;
   /** Openings without the needed thing in which nothing comes yet. Without it: it always comes at once. */
   serve?: number;
 };

@@ -46,8 +46,8 @@ const make: Record<string, () => Part[]> = {
   racecar: () => [{ shape: new BoxGeometry(1.1, 0.5, 2.4), material: shiny("#f0b21a", 0.3) }],
 };
 export function standIn(full: string): Part[] {
-  if (SEA_SHAPES[full]) { let own = cache.get(full); if (!own) cache.set(full, own = [{ shape: sewProps([{ name: full, at: new Matrix4() }]).geometry, material: seaPaint() }]); return own; }
   if (AUTUMN_SHAPES[full]) { let own = cache.get(full); if (!own) { const m = autumnStandIn(full); cache.set(full, own = [{ shape: m.geometry, material: m.material as Material }]); } return own; }
+  if (SEA_SHAPES[full]) { let own = cache.get(full); if (!own) cache.set(full, own = [{ shape: sewProps([{ name: full, at: new Matrix4() }]).geometry, material: seaPaint() }]); return own; }
   const name = full.startsWith("rocket") ? "rocket5" : full.replace(/burned$/, "").replace(/\d+$/, "");
   let parts = cache.get(name);
   if (!parts) { parts = (make[name] ?? (() => [{ shape: new IcosahedronGeometry(0.7, 3), material: flat("#8a8f9a") }]))(); cache.set(name, parts); }

@@ -23,6 +23,8 @@ from orange import DO, HI, ONLY, OUT, count, flat_sides, gauss, unit
 from honey import facing, grid
 from village import _beam, _fine, _flat, arch, frame_ring, soft_box
 
+MESH = "mesh" in DO                 # writes the forms again without new pictures. The layout is only the same if everything stands where it stood for the bake
+if MESH and "bake" not in DO: DO.append("bake") if isinstance(DO, list) else DO.add("bake")
 BAKE = "bake" in DO
 WATER = 15.7                                                       # radius of the water
 sink = lambda r2: np.sqrt(np.maximum(1, WATER ** 2 - r2)) - WATER   # height of the water beside an island, by the square of the distance
@@ -756,7 +758,7 @@ if __name__ == "__main__":
     for i, n in enumerate(names):
         place = ((i % 5) * 18.0, 0, (i // 5) * -28.0); st.model(n, place); ALL[n](st)
         if n in HOUSES: st.model(n + "burned", (place[0], 0, place[2] + 10.0)); burned(st, n); st.share(n, n + "burned", SHARED, w=.5)
-        if n == "buoy": st.model("buoylit", (place[0], 0, place[2] + 10.0)); buoy(st, True); st.share("buoy", "buoylit", ("buoypaint", "ropethick", "brass", "tealtin"), w=0)
+        if n == "buoy": st.model("buoylit", (place[0], 0, place[2] + 10.0)); buoy(st, True)      # only the bright bulb, at the same place
         if n in FAR:
             near = [(*h[:3],) for h in st.his if h[3] == n] + KEPT.get(n, []); st.model(n + "far", (place[0], -60.0, place[2])); far(st, n)
             if BAKE: [st.hi(*h) for h in near]
@@ -768,5 +770,5 @@ if __name__ == "__main__":
         if n + "burned" in st.place: V += [(24, 14, tuple(st.place[n + "burned"] + [0, h, 0]), w)]
     for what in ("clay", "color"):
         if what in DO: st.picture(f"{OUT}/sea-{what}{'-' + ONLY[0] if ONLY else ''}.png", V, clay=what == "clay", samples=20, size=560)
-    if "bake" in DO: st.bake(tint=(.20, .24, .30), far=.3, ao_strength=.66)
-    if "bake" in DO or "mesh" in DO: st.write((62, 52), low=(42, 30))
+    if BAKE and not MESH: st.bake(tint=(.20, .24, .30), far=.3, ao_strength=.66)
+    if BAKE: st.write((56, 47), low=(38, 26))

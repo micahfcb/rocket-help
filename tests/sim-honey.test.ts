@@ -5,7 +5,7 @@ import type { Ev, Found, Input, V3 } from "../src/contract.ts";
 import { GLOBE_R } from "../src/contract.ts";
 import { flat, overHoney, overLake } from "../src/sim/ground.ts";
 import { lidGate, lidOf } from "../src/sim/lids.ts";
-import { cross, dist, norm, rotate, tangent } from "../src/sim/math.ts";
+import { cross, dist, dot, norm, rotate, tangent } from "../src/sim/math.ts";
 import type { Orbit } from "../src/sim/phases/orbit.ts";
 import { playRound, setupOf } from "../src/sim/players/run.ts";
 import { FIRE, IDLE, WATER, at, count, has, moveTo, press } from "./help/sim.ts";
@@ -143,4 +143,11 @@ test("two stomps from stage 2 on, and he is stuck only after the last one", () =
 test("holding every button never wins, tapping without moving neither, and a small child mostly does", () => {
   for (const name of ["masher", "tapper", "collector"] as const) for (const losses of [0, 2]) for (let seed = 1; seed <= 4; seed++) assert.ok(playRound(name, setupOf(seed, { ...HONEY, losses }), { from: "bossIntro", stop: "bossOut" }).stage < 3, `${name} ${losses} ${seed}`);
   let won = 0; for (let seed = 1; seed <= 12; seed++) won += Number(playRound("beginner", setupOf(seed, HONEY)).won); assert.ok(won >= 9, `${won} of 12`);
+});
+test("before a tapped lid the view comes round behind the nose, for every lid and from every side", () => {
+  let most = 0; for (const lid of ALL) for (const turn of [0, 1.5, 3, 4.6]) {
+    const g = calm(planet(3)); stand(g, def.opening.dir, 13, turn); g.run(0.1); g.run(1 / 60, press({ tap: lidOf(def, lid).pos })); g.run(9, IDLE, () => g.s.lids!.at === lid); assert.equal(g.s.lids!.at, lid); g.run(3);
+    const r = g.s.rocket, up = norm(r.pos), to = tangent(lidOf(def, lid).pos, up), off = Math.acos(Math.min(1, dot(tangent(r.view!, up), to))); most = Math.max(most, off); assert.equal(g.s.goal?.kind, "lid"); assert.ok(off < 0.65, `lid ${lid} from ${turn}: ${off}`);
+  }
+  assert.ok(most > 0.2);
 });

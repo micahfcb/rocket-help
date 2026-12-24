@@ -125,6 +125,10 @@
 .of-clock .culprit { z-index: 1; left: -9%; top: -11%; width: 116%; animation: none; }
 .of-clock .tumble { width: 38%; left: 38%; top: 49%; animation: squashed 1.6s ease-in-out infinite; }
 @keyframes squashed { 0%, 100% { transform: rotate(97deg) scale(.8, 1); } 50% { transform: rotate(91deg) translateY(-4%) scale(.94, 1.04); } }
+/* The tongue has the rocket at its end. */
+.of-umbrella .culprit { left: 0; top: -1%; width: 100%; animation: none; }
+.of-umbrella .tumble { width: 30%; left: 56%; top: 52%; animation: licked 1.7s ease-in-out infinite; }
+@keyframes licked { 0%, 100% { transform: rotate(24deg); } 50% { transform: rotate(48deg) translateY(-7%); } }
 .loss .words { position: absolute; left: calc(var(--safe-l) + var(--u) * 65); top: calc(var(--safe-t) + var(--u) * 7); font-size: calc(var(--u) * 8.4); animation: rise .35s .08s var(--ease-out) backwards; }
 .stage.wide .loss .words { top: calc(var(--safe-t) + var(--u) * 3.5); }
 .try { position: absolute; left: calc(var(--safe-l) + var(--u) * 65); top: calc(var(--safe-t) + var(--u) * 21); display: flex; align-items: center; animation: rise .35s .16s var(--ease-out) backwards; }

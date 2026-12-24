@@ -197,6 +197,8 @@ export class Director {
       return;
     }
     this.say("fireOut", "reward");
+    // The whole planet cools a little: one soft breath of fresh air, and it sinks.
+    if (s.phase === "planet" && s.heat > 0.12) this.voices.play("wind", { group: "reward", at: t + 0.35, rate: 1.25, gain: 1.6, cut: 3200, length: 0.55, fadeIn: 0.25, fadeOut: 0.75 });
     this.mixer.duck("music", 5, 0.7);
     for (const [i, n] of [0, 2, 3, 5].entries()) this.voices.play("mallet.72", { group: "reward", note: p.step(n), gain: 0.95, at: t + 0.1 + i * 0.09 });
     this.voices.play("bell.86", { group: "reward", note: p.tone(p.step(8)), gain: 0.9, at: t + 0.46 });

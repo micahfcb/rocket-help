@@ -1,8 +1,8 @@
 /** The burning planet: fly around it, put the fires out, find the way in to the hidden one. */
 import type { Found, Input, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
-import { startBeam, stepBeam } from "../beam.ts";
-import { ASK_R, pileSpot, startWind, stepWind } from "../wind.ts";
+import { lampOf, startBeam, stepBeam } from "../beam.ts";
+import { ASK_R, markedPile, pileSpot, startWind, stepWind } from "../wind.ts";
 import { lightFires, runs, stepFires, wetLines, wetRibbon } from "../fires.ts";
 import { lean, settle } from "../fly.ts";
 import { byHand } from "../goal.ts";
@@ -11,7 +11,7 @@ import { facesHill, lidOf, onLids } from "../lids.ts";
 import { facesTown, faceTown } from "../search.ts";
 import { backHeight, groundNormal, overLake, overSea, surfacePoint, windowOf } from "../ground.ts";
 import { geyserNear, stepGeysers } from "../geysers.ts";
-import { add, clamp01, cross, ease, lerp, mix, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
+import { add, clamp01, cross, dot, ease, lerp, mix, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
 import { easeOff, growFires, sprayFires } from "../spray.ts";
 import { CHIMNEY, HEAT_TIME, HOUSE_RISK, HOUSE_TIME, REACH, SHOT_SPEED, TRAIL_AFTER, burnRadius } from "../tuning.ts";
 import { go, hurt, lose, trigger, type PhaseRules, type World } from "../world.ts";
@@ -27,22 +27,22 @@ const LID_IN = 2;
 const SHOW_TIME = 1.5;
 /** The tank refills at once over a lake, and this far over its shore, in radians. */
 const SHORE = 0.07;
-/** From this far, in metres, sprinkles lead to the place that the light shows. */
+/** From this far, in metres, sprinkles lead to what comes next. */
 const LEADS = 11;
-/** Autumn: seconds without a fire near, until they do. */
-const LEADS_AFTER = 1.2;
+/** Seconds without a fire near, until they do, and until the view turns there. Nearer than HERE to the way in, there is nothing to turn to. */
+const LEADS_AFTER = 1.2, HERE = 3;
 /** Over the sea the held button empties the tank this much slower. */
 export const SEA_DRAIN = 0.45;
 
 /** A shot finds the present from this far, and this far beside the nose (radians). */
 const SHOT_FAR = 15, SHOT_SIDE = 1.1;
 
-type Globe = { orbit: Orbit; toys: Map<number, { dir: V3; heading: V3; left: number }>; quiet: number; show: number };
+type Globe = { orbit: Orbit; toys: Map<number, { dir: V3; heading: V3; left: number }>; quiet: number; show: number; /** Seconds since the player steered or sprayed, while what comes next is far away. */ still: number; /** Seconds without sprinkles that lead there. */ bare: number };
 
 export const arrive: PhaseRules = {
   enter(w) {
     const s = w.s, def = w.rules.def;
-    w.own.globe = { orbit: createOrbit(w), toys: new Map(), quiet: 0, show: 0 } satisfies Globe;
+    w.own.globe = { orbit: createOrbit(w), toys: new Map(), quiet: 0, show: 0, still: 0, bare: 0 } satisfies Globe;
     lightFires(w);
     const way = w.rules.hiding.start?.(w) ?? def.opening.dir;
     const { high, gate } = def.opening, pos = add(surfacePoint(def, way), way, high ?? 0);
@@ -79,8 +79,9 @@ export const planet: PhaseRules = {
     w.drain = 1;
     // Before the mouth the nose looks into it.
     const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
-    const window = s.search?.at ?? null, lid = s.lids?.at ?? null;
-    lean(o.f, o.dir, window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look ?? (facesHill(w, o.dir) ? ground.see(w.rules.def.opening.dir) : null), REACH, STEP, input.water || input.fire);
+    const marked = markedPile(w, input), window = s.search?.at ?? null, lid = s.lids?.at ?? null;
+    const far = look ? null : farAway(w, g, input);
+    lean(o.f, o.dir, marked ? ground.see(marked) : window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look ?? (facesHill(w, o.dir) ? ground.see(w.rules.def.opening.dir) : far && ground.see(far)), REACH, STEP, !far && (input.water || input.fire));
     // It waits before a tapped lid: the goal stays, and the view still comes round behind the nose.
     if (lid !== null && s.goal?.kind === "lid" && !byHand(input) && o.f.effort === 0) settle(o.f, o.dir, {}, STEP);
     if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
@@ -151,19 +152,37 @@ function trail(w: World, g: Globe) {
   // The light shows the way too.
   const light = w.s.beam && w.events.find((e) => e.e === "beam");
   if (light && along(g.orbit.dir, norm(light.pos)) > LEADS) { lead(w, g.orbit, norm(light.pos)); g.quiet = w.rules.hiding.trailAfter ?? TRAIL_AFTER; return; }
-  if (w.s.fires.some((f) => f.size > 0)) { if (w.s.wind) leavesLead(w, g); return; }
+  leadOn(w, g);
+  if (w.s.fires.some((f) => f.size > 0)) return;
   const was = g.quiet, after = w.rules.hiding.trailAfter ?? TRAIL_AFTER;
   g.quiet += STEP;
   if (was < after && g.quiet >= after) lead(w, g.orbit, norm(gateOf(w) ?? w.s.opening!.pos));
 }
 
-/** Autumn: no fire is near. Sprinkles fly in the leaves and lead to the next one. */
-function leavesLead(w: World, g: Globe) {
-  const near = w.s.fires.filter((f) => f.size > 0).sort((a, b) => along(g.orbit.dir, norm(a.pos)) - along(g.orbit.dir, norm(b.pos)))[0], far = along(g.orbit.dir, norm(near.pos));
-  if (far < LEADS || w.s.things.some((t) => t.kind === "sprinkle")) { g.quiet = 0; return; }
-  g.quiet += STEP;
-  if (g.quiet < LEADS_AFTER) return;
-  g.quiet = 0; lead(w, g.orbit, norm(near.pos));
+/** What comes next: the nearest fire, on the sea the one in the light, and when nothing burns outside the place where the last fire hides. `pos` is for the view, `dir` for the sprinkles. */
+function nextOf(w: World, g: Globe): { pos: V3; dir: V3; far: number; fire: boolean } {
+  const s = w.s, all = s.fires.filter((f) => f.size > 0), d = (f: { pos: V3 }) => along(g.orbit.dir, norm(f.pos));
+  // On the sea with a dark lamp: the lighthouse, and never a fire that the fog hides.
+  if (s.tip === "beam") { const pos = lampOf(w.rules.def); return { pos, dir: norm(pos), far: d({ pos }), fire: false }; }
+  const f = all.find((x) => s.beam?.on && s.beam.to !== null && x.source === s.beam.to) ?? all.sort((a, b) => d(a) - d(b))[0];
+  if (f) return { pos: f.pos, dir: norm(f.pos), far: d(f), fire: true };
+  // The search: only the town, never the right window.
+  const pos = w.rules.hiding.view?.(w) ?? s.opening!.pos, dir = s.search ? norm(pos) : norm(gateOf(w) ?? pos);
+  return { pos, dir, far: along(g.orbit.dir, dir), fire: false };
+}
+/** Nobody steers or sprays, and what comes next is far away: the rocket and the view turn to it. A hand on the screen always wins. */
+function farAway(w: World, g: Globe, input: Input): V3 | null {
+  const next = nextOf(w, g), busy = input.touch || byHand(input) || input.water || input.fire || w.s.goal || w.s.show;
+  g.still = busy || next.far < (next.fire ? LEADS : HERE) ? 0 : g.still + STEP;
+  return g.still > LEADS_AFTER ? next.pos : null;
+}
+/** Sprinkles lead to what comes next while it is far away. Old ones that are out of sight make room. */
+function leadOn(w: World, g: Globe) {
+  const s = w.s, next = nextOf(w, g), way = tangent(next.dir, g.orbit.dir), ahead = (t: { pos: V3 }) => { const d = along(g.orbit.dir, norm(t.pos)); return d < LEADS && dot(tangent(norm(t.pos), g.orbit.dir), way) > 0.5; };
+  if (next.far < LEADS || s.things.some((t) => t.kind === "sprinkle" && ahead(t))) { g.bare = 0; return; }
+  g.bare += STEP;
+  if (g.bare < LEADS_AFTER) return;
+  g.bare = 0; lead(w, g.orbit, next.dir);
 }
 
 function touchFlames(w: World, o: Orbit, pos: V3, size: number) {

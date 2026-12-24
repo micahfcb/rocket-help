@@ -31,9 +31,9 @@ export function autumnGroundMaterial(painted: Painted, tier: Tier): ShaderMateri
         vec2 burnt = scorchAt(u, grain.r) * (1. - vParty); n = normalize(n + (e * (grain.g - .5) + g * (grain.r - .5)) * .22 * close); n = normalize(mix(n, u, burnt.x * .6));
         vec3 c = paint.rgb * mix(1., .80 + .40 * grain.g, close); c = mix(c, vec3(.026, .018, .016) * (.6 + grain.g), burnt.x * .93);
         float shade = paint.a * rocketShade(vW, sun), lit = max(dot(n, sun), 0.) * shade, behind = pow(max(dot(view, -sun), 0.), 3.), leaves = form.b * (1. - burnt.x);
-        vec3 col = c * (vSunC * lit * .72 + skyLight(n, u, vParty) * form.a);
+        vec3 col = c * (vSunC * lit * .80 + skyLight(n, u, vParty) * form.a);
         // Leaves and grass tips shine when the low sun stands behind them.
-        float graze = pow(1. - max(dot(n, view), 0.), 3.) * (1. - burnt.x); col += c * vSunC * shade * (behind * (.16 + .30 * leaves) + graze * .10) + c * skyLight(u, u, vParty) * graze * .35;
+        float graze = pow(1. - max(dot(n, view), 0.), 3.) * (1. - burnt.x); col += c * vSunC * shade * (behind * (.24 + .34 * leaves) + graze * .16) + c * skyLight(u, u, vParty) * graze * .35;
         vec3 spots = spotLight(vW, n) * mix(.55, 1., form.a); col += mix(vec3(dot(c, vec3(.3, .5, .2))), c, .7) * spots;
         float ember = burnt.y * smoothstep(.80, .97, 1. - abs(grain.g - .5) * 2.) * (.6 + .4 * sin(uTime * 3. + grain.r * 20.)); col += vec3(1.8, .32, .04) * ember * min(dot(spots, vec3(.5)), 1.6);
         gl_FragColor = vec4(shadeFinish(col, vW), 1.);

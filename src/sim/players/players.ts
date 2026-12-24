@@ -253,9 +253,12 @@ function water(m: Mind, s: LevelState, i: Input, burning: LevelState["fires"]) {
 /** Sprinkles that lead somewhere are followed. */
 const trailOf = (s: LevelState) => s.things.filter((t) => t.kind === "sprinkle").sort((a, b) => dist(a.pos, s.rocket.pos) - dist(b.pos, s.rocket.pos))[0];
 
+/** Nobody stops at every sprinkle of a trail: the hand goes to the last one in the picture. */
+const trailEnd = (s: LevelState) => { const near = trailOf(s), all = near && s.things.filter((t) => t.kind === "sprinkle" && Math.abs(bearing(s, t.pos).off) < 1 && bearing(s, t.pos).d < 13); return all?.sort((a, b) => dist(b.pos, s.rocket.pos) - dist(a.pos, s.rocket.pos))[0] ?? near; };
+
 /** Nothing in view: fly on, and look around. */
 function search(m: Mind, s: LevelState, i: Input) {
-  const trail = trailOf(s);
+  const trail = trailEnd(s);
   if (trail) { flyTo(m.h, s, i, trail.pos, 0.2); return; }
   m.wander -= STEP;
   if (m.wander <= 0) { m.wander = m.rnd.range(1.5, 3); m.heading = m.rnd.range(-0.7, 0.7); }

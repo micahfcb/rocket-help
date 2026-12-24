@@ -10,7 +10,7 @@ import { steerAcross, type Across } from "../steer.ts";
 import { BLOW_EVERY, BLOW_R, BLOW_SIGN, COUGH, FIRE_MAX, REACH, SPLIT, SPLIT_AWAY, SPLIT_COUGH, burnRadius } from "../tuning.ts";
 import { addThing, drop, go, hurt, type PhaseRules, type World } from "../world.ts";
 import { CAP_R, enterMill, leaveMill, pushMill, turnMill } from "./mill.ts";
-import { enterDeck, hot, leaveDeck, overWater, waves } from "./deck.ts";
+import { deckView, enterDeck, hot, leaveDeck, overWater, waves } from "./deck.ts";
 import { SEA_DRAIN } from "./globe.ts";
 import { aimOf, keepOff } from "./orbit.ts";
 
@@ -57,6 +57,7 @@ export const inside: PhaseRules = {
     const spec = { ...GLOBE_FLY, speed: 9 * easeOff(w, ground) * (r.gunk > 0 ? STICKY : 1), right: w.rules.gentle?.lookBack }, to = aimOf(w, input), flat = (p: V3) => { const v: V3 = [p[0] - r.pos[0], 0, p[2] - r.pos[2]]; return { d: len(v), way: norm(v) }; };
     if (to) { const at = flat(to.pos), left = at.d - to.stop; flyToward(o, UP, left < 0 ? o.nose : at.way, left, spec, STEP); if (left < 0.6 && s.goal && s.goal.kind !== "melt" && (s.goal.kind === "spot" || s.tank > 0.98 && s.goal.kind === "lake")) s.goal = null; }
     else fly(o, input, UP, spec, STEP);
+    if (def.inside.deck) o.view = deckView(o.view);
     o.vel = keepOff(w, o.vel, flat, UP);
     let x = r.pos[0] + o.vel[0] * STEP, z = r.pos[2] + o.vel[2] * STEP;
     // The wall: the rocket slides along it.
@@ -78,6 +79,7 @@ export const inside: PhaseRules = {
     // On the deck the next fires come out of the chimney: between two waves the rocket turns to it.
     const next = def.inside.deck && !left ? ground.see(def.inside.deck.hole) : null;
     lean(o, UP, look ?? left ?? next, REACH, STEP, input.water || input.fire);
+    if (def.inside.deck) o.view = deckView(o.view);
     if (s.mill) pushMill(w, input.water && s.jet.aimOn! && w.onFire === s.fires[0].id && !w.dry && s.tank > 0);
     if (def.inside.rain) rain(w, c, def.inside.rain, input.water && !w.dry && s.tank > 0);
     const small = s.fires.slice(def.inside.fires.length), was = small.map((f) => f.size);

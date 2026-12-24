@@ -33,6 +33,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 
 - **Replace vectors, never change them in place.** `r.pos = [x, y, z]`, not `r.pos[0] = x`. The loop keeps a shallow copy of the last step.
 - **Dice:** only `w.rnd`.
+- **Heat:** a fire that goes out cools the planet, and only `HEAT_KEPT` of the heat stays.
 - **Hearts:** only through `hurt(w, by, "boss" | "heat")`. It keeps the 1.5 s of safety.
 - **Next phase:** only through `go(w, phase)`. It starts after the step.
 - **Data that the picture does not need** goes into `w.own.<name>`, and only the file that made it uses it.
@@ -47,8 +48,9 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - A tap 56 px beside a thing still counts. The smoke of a fire and of the cave counts too.
 - `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
 
+- **Nobody steers and nothing is near:** after 1.2 s the rocket and the view turn to the next fire, and sprinkles lead there. When nothing burns outside, they turn to the place of the hidden fire. This holds on every planet (`farAway` and `leadOn` in `phases/globe.ts`). A hand on the screen, water or flame always wins.
 - `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
-- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend`, `nozzle`, `window`, `jam`, `tooth`, `lid`, `test`, `wax`, `aside` or `door`. A rule sets it only until the trick has worked.
+- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend`, `nozzle`, `window`, `jam`, `tooth`, `lid`, `test`, `wax`, `aside` or `door`. A rule sets it only until the trick has worked. In a boss fight the picture comes back at the next sign after a lost heart, after two attacks without an opening, or after two openings without a hit (`remind` in `phases/boss.ts`, `forget` in the boss file). A picture never begins while a place is locked (`warns`). Who holds water that spoils the opening also gets the hint `refill` (let go).
 - `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow. Flame on a fire makes the water button glow.
 
 **Water always works.** Whoever holds the button near a fire puts it out:
@@ -106,6 +108,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - **What nobody can see waits:** a pile farther than 17 m from the rocket only smokes a little.
 - **The mill:** 5 s before the wind turns its cap swings to the next side. A tap on it at any time flies there, and a mark stands on the next pile of each fire that burns.
 - **Who reads the wind is fastest,** who ignores it is slower, and who sprays all piles is slowest. A change of the numbers must keep that order for the slow and the average player.
+- **At the mill** the view turns to the marked pile while nobody steers.
 - **The gallery** (`phases/mill.ts`): the phase `inside` without a tunnel. Four sails turn before the fire on the cap, always on the side of the rocket. Water passes between them. Water on a sail makes the mill faster, and the gaps shorter. A held button works, but slower.
 - **Streams** (`streams.ts`): a rocket that lets go is carried to something good. A push to the side frees it at once.
 - **The boot** (`bosses/boot.ts`): a star or a glass ball in the breath makes the sneeze go backward, and the sole is open for a long time. Who only leaves the wind, or hides behind land, gets a short opening. One mouthful for stage 1, two for the others. Water or flame that is held while it breathes in makes it wipe its nose, so holding everything never wins.

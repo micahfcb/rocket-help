@@ -18,7 +18,9 @@ const LAND_Z = -2.5;
 const FETCH = 3.4, FETCH_FAST = 11, FETCH_HIGH = 9;
 const OTHERS: Found[] = ["land", "star", "ornament", "wheel"];
 
-export type Arena = { across: Across; /** Openings in which the player had nothing that works. */ lack: number; was: boolean; drift: number; count: number; moving: Map<number, { vel: V3; age: number; y: number; /** Where it waits during an opening. */ wait?: [number, number] }>; talk: number; /** Seconds until the next heart may come. */ heart: number };
+export type Arena = { across: Across; /** Openings in which the player had nothing that works. */ lack: number; was: boolean; drift: number; count: number; moving: Map<number, { vel: V3; age: number; y: number; /** Where it waits during an opening. */ wait?: [number, number] }>; talk: number; /** Seconds until the next heart may come. */ heart: number;
+  /** Attacks since the last opening, openings since the last hit, and whether a heart went since the last sign. */ missed: number; unused: number; hit: boolean;
+  /** The player has not found the trick again: the picture of it is back, until the next opening. */ lost: boolean };
 export const arena = (w: World) => w.own.arena as Arena;
 
 export const bossIntro: PhaseRules = {
@@ -27,7 +29,7 @@ export const bossIntro: PhaseRules = {
     s.things = []; s.fires = []; s.opening = null; s.shots = [];
     s.hearts = s.maxHearts; s.tank = 1; r.safe = 0;
     r.pos = [0, -1, 0]; r.up = [0, 1, 0]; r.nose = [0, 0, -1]; r.view = undefined;
-    w.own.arena = { lack: 0, was: false, across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0 } satisfies Arena;
+    w.own.arena = { lack: 0, was: false, across: { x: 0, y: -1, vx: 0, vy: 0 }, drift: FIRST_DRIFT, count: 0, moving: new Map(), talk: 0, heart: 0, missed: 0, unused: 0, hit: false, lost: false } satisfies Arena;
     s.boss = w.rules.boss.start(w);
   },
   step(w, input) {
@@ -42,15 +44,18 @@ export const bossIntro: PhaseRules = {
 export const boss: PhaseRules = {
   enter(w) { w.rules.boss.begin(w); },
   step(w, input) {
-    const s = w.s, a = arena(w);
+    const s = w.s, a = arena(w), tip = s.tip;
     move(w, input);
     a.talk = Math.max(0, a.talk - STEP);
     s.boss!.t += STEP;
     w.rules.boss.step(w, input);
     if (w.next) return;
+    // A place is locked: the player flies out of it now, and nothing new asks for a look.
+    if (!tip && warns(w)) s.tip = null;
     aim(w, input);
     fire(w, input);
     drift(w, a);
+    remind(w, a);
   },
 };
 
@@ -63,6 +68,20 @@ export const bossOut: PhaseRules = {
     if (w.s.t >= w.rules.boss.outTime || (input.launch && w.s.t > 1)) { w.s.boss = null; w.s.things = []; go(w, "presents"); }
   },
 };
+/** The place of the attack is locked, and the attack comes in a moment. */
+export const warns = (w: World) => { const b = w.s.boss!; return b.v.locked === 1 && w.rules.boss.signActs.includes(b.act); };
+/** So many attacks without an opening, or openings without a hit: then the player needs the picture of the trick again. */
+const LOST = 2;
+/** The picture of the trick comes back for a player who seems lost, also in the same stage. It waits for the next sign, so it is there from the first moment of it. */
+function remind(w: World, a: Arena) {
+  for (const e of w.events) {
+    if (e.e === "bossAttack") a.missed++;
+    else if (e.e === "hurt") a.hit = true;
+    else if (e.e === "bossOpen") { a.missed = 0; a.unused++; a.lost = a.hit = false; }
+    else if (e.e === "bossHit") a.unused = a.missed = 0;
+    else if (e.e === "bossSign" && (a.missed >= LOST || a.unused >= LOST || a.hit)) { a.lost = a.missed >= LOST || a.lost; a.unused = 0; a.hit = false; w.rules.boss.forget?.(w); }
+  }
+}
 /** The boss file calls this when the last stage is done. */
 export const beaten = (w: World) => go(w, "bossOut");
 

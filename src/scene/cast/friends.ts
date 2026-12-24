@@ -27,7 +27,10 @@ friendsLook.uFace.value.set("#fff2e8").multiplyScalar(1.45);
 /** aFlag: metal, the place on the eye, and 16 times the kind plus the number of the friend. Kinds: 1 left eye, 2 right eye, 3 and 4 lamps. */
 const GLSL = {
   rim: 0.42,
-  head: `uniform vec4 uLid[${COUNT}], uGaze[${COUNT}]; uniform vec3 uIris[${COUNT}], uSkinL[${COUNT}], uSkinR[${COUNT}]; uniform vec2 uLamp[${COUNT}]; uniform float uSize[${COUNT}];`,
+  head: `uniform vec4 uLid[${COUNT}], uGaze[${COUNT}]; uniform vec3 uIris[${COUNT}], uSkinL[${COUNT}], uSkinR[${COUNT}]; uniform vec2 uLamp[${COUNT}]; uniform float uSize[${COUNT}];
+float rimKeep = 1.;
+#define uRimColor (uRimColor * rimKeep)
+`,
   color: /* glsl */ `diffuseColor.rgb *= gl_FrontFacing ? 1. : .42; int code = int(vFlag.w * 255. + .5), kind = code / 16, who = code - kind * 16; float isEye = kind == 1 || kind == 2 ? 1. : 0., onLid = 0., shineAt = 0.;
     if (isEye > .5) {
       vec2 p = vFlag.yz * 2. - 1.; float soft = max(fwidth(p.x) + fwidth(p.y), .01), up = kind == 1 ? uLid[who].x : uLid[who].y, low = kind == 1 ? uLid[who].z : uLid[who].w, size = uSize[who]; vec2 q = p - uGaze[who].xy * (1.25 - size) * .75; float d = length(q);
@@ -36,8 +39,10 @@ const GLSL = {
       shineAt = max(smoothstep(.19 + soft, .19 - soft, length(q - vec2(-.20, .24))), .75 * smoothstep(.09 + soft, .09 - soft, length(q - vec2(.20, -.20)))); c = mix(c, vec3(1.), shineAt);
       // Lids are painted. The lower one bulges up, so that a laughing eye becomes a bow.
       float top = mix(1.30, -.42, up) - .22 * p.x * p.x * (1. - up), bottom = mix(-1.30, .16, low) - .62 * p.x * p.x * low, shadow = smoothstep(top - .30, top, p.y); c *= 1. - .45 * shadow; float lid = max(smoothstep(-soft, soft, p.y - top), smoothstep(-soft, soft, bottom - p.y)), edge = top < bottom ? bottom : (p.y - top > bottom - p.y ? top : bottom);
-      vec3 skin = (kind == 1 ? uSkinL[who] : uSkinR[who]) * (.82 + .30 * p.y); skin = mix(skin, skin * .12, smoothstep(.10 + soft, .10 - soft, abs(p.y - edge))); c = mix(c, skin, lid); onLid = lid; diffuseColor.rgb = c;
-    }`,
+      float joy = smoothstep(.75, 1., low) * smoothstep(.55, .70, up); lid = max(lid, joy); edge = mix(edge, .16 - .78 * p.x * p.x, joy); float line = mix(.10, .115, joy);
+      vec3 skin = (kind == 1 ? uSkinL[who] : uSkinR[who]) * (.82 + .30 * p.y); skin = mix(skin, skin * .12, smoothstep(line + soft, line - soft, abs(p.y - edge)) * (joy > .5 ? step(abs(p.x), .80) : 1.)); c = mix(c, skin, lid); onLid = lid; diffuseColor.rgb = c;
+    }
+    rimKeep = gl_FrontFacing ? mix(.10, 1., smoothstep(.02, .26, dot(diffuseColor.rgb, vec3(.33)))) : .1; // Else the pink light of the tree would shine inside of every dark mouth.`,
   rough: "if (isEye > .5) roughnessFactor = mix(.16, .55, onLid);",
   glow: /* glsl */ `{ float own = step(.01, uFace.x), bright = dot(diffuseColor.rgb, vec3(.3, .55, .15)); totalEmissiveRadiance += own * diffuseColor.rgb * (.08 + .16 * isEye); totalEmissiveRadiance += own * vec3(.9) * shineAt * (1. - onLid) * isEye;
       if (kind == 3 || kind == 4) { float on = kind == 3 ? uLamp[who].x : uLamp[who].y; // The traffic light glows as a whole. On the letters only the bulbs and the tube do.
@@ -47,11 +52,11 @@ const GLSL = {
 const POOL = 72, TAU = Math.PI * 2;
 /** Shadows on the ground, drops, stars and dust in one draw call. */
 function createBits() {
-  const g = new InstancedBufferGeometry(), all = COUNT + POOL, spot = new InstancedBufferAttribute(new Float32Array(all * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(all * 4), 4), up = new InstancedBufferAttribute(new Float32Array(all * 3), 3);
+  const g = new InstancedBufferGeometry(), all = COUNT + POOL + 2, spot = new InstancedBufferAttribute(new Float32Array(all * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(all * 4), 4), up = new InstancedBufferAttribute(new Float32Array(all * 3), 3);
   g.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute("aSpot", spot); g.setAttribute("aKind", kind); g.setAttribute("aUp", up); g.instanceCount = all;
   const m = new ShaderMaterial({
     uniforms: look as never, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-    // aSpot: place and size. aKind: 0 shadow, 1 drop, 2 star, 3 dust; how much; turn; colour.
+    // aSpot: place and size. aKind: 0 shadow, 1 drop, 2 star, 3 dust, 4 light around a lamp; how much; turn; colour.
     vertexShader: `attribute vec4 aSpot, aKind; attribute vec3 aUp; varying vec2 vP; varying vec4 vKind; void main() { vP = position.xy; vKind = aKind; vec4 v;
       if (aKind.x < .5) { vec3 a = normalize(abs(aUp.y) > .9 ? cross(aUp, vec3(0., 0., 1.)) : cross(aUp, vec3(0., 1., 0.))), b = cross(aUp, a); v = viewMatrix * modelMatrix * vec4(aSpot.xyz + (a * position.x + b * position.y) * aSpot.w + aUp * .02, 1.); }
       else { float c = cos(aKind.z), s = sin(aKind.z); vec2 q = position.xy * (aKind.x < 1.5 ? vec2(.72, 1.15) : vec2(1.)); v = viewMatrix * modelMatrix * vec4(aSpot.xyz, 1.); v.xy += vec2(c * q.x - s * q.y, s * q.x + c * q.y) * aSpot.w; }
@@ -62,7 +67,8 @@ function createBits() {
       void main() { float d = length(vP), a, w = fwidth(d) + .01; vec3 c;
         if (vKind.x < .5) { a = smoothstep(1., .15, d) * .62; c = vec3(.05, .025, .09); }
         else if (vKind.x < 1.5) { float y = vP.y * .5 + .5, r = mix(.80, .10, smoothstep(.35, 1., y)); vec2 q = vec2(vP.x, vP.y + .22); float e = length(vec2(q.x / max(r, .05), q.y * mix(1.25, .85, y))); a = smoothstep(1., .9, e); c = mix(vec3(.12, .48, 1.05), vec3(.55, 1.05, 1.5), smoothstep(.2, .95, e)); c = mix(c, vec3(1.9), smoothstep(.24, .16, length(q - vec2(-.24, .12)))); a *= .92; }
-        else if (vKind.x < 2.5) { float an = atan(vP.x, vP.y), r = mix(.95, .40, abs(fract(an * 5. / 6.2832) - .5) * -2. + 1.); a = smoothstep(r + w, r - w, d); float h = vKind.w; c = h < .33 ? vec3(1.7, 1.05, .16) : h < .66 ? vec3(1.6, .32, .72) : vec3(.35, 1.15, 1.45); c = mix(c, vec3(1.9, 1.8, 1.6), smoothstep(r * .55, 0., d) * .8); }
+        else if (vKind.x < 2.5) { float an = atan(vP.x, vP.y), th = (.5 - abs(fract(an * .79577) - .5)) * 1.25664, r = .2345 / (.95 * sin(th) + .42 * sin(.62832 - th)); a = smoothstep(r + w, r - w, d); float h = vKind.w; c = h < .33 ? vec3(1.7, 1.05, .16) : h < .66 ? vec3(1.6, .32, .72) : vec3(.35, 1.15, 1.45); c = mix(c, vec3(1.9, 1.8, 1.6), smoothstep(r * .55, 0., d) * .8); }
+        else if (vKind.x > 3.5) { float core = smoothstep(.42, .30, d); a = max(pow(max(1. - d, 0.), 1.5), core * .95); c = (vKind.w < .5 ? vec3(2.2, .05, .03) : vec3(.04, 1.7, .42)) * (1. + .5 * core); }
         else { float n = shFbm(vec3(vP * 1.6, vKind.w * 9.)); a = smoothstep(.95, .25, d + (n - .5) * .7) * .75; c = mix(vec3(.62, .60, .80), vec3(1.1, 1.05, 1.15), smoothstep(-.6, .7, vP.y + (n - .5))); }
         a *= vKind.y; if (a < .004) discard; gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -134,7 +140,7 @@ export function createFriends(): Friends {
       // Eyes: they follow the rocket when it is near, else the others.
       let gx = 0.35 * Math.sin(clock * 0.7 + i * 2.1), gy = 0.12 * Math.sin(clock * 0.9 + i); if (rocket) { const h = (who[i].max[1] - who[i].min[1]) * s.size; v.set(...rocket).sub(w3.copy(w.seat.position).addScaledVector(s.up, h * 0.7)); const far = v.length(); v.applyQuaternion(q.copy(w.seat.quaternion).invert()); s.near += ((far < 12 && v.z > -0.3 * far ? 1 : 0) - s.near) * Math.min(1, dt * 4); gx += (clamp((v.x / Math.max(1, far)) * 1.3, -0.8, 0.8) - gx) * s.near; gy += (clamp((v.y / Math.max(1, far)) * 1.2, -0.6, 0.7) - gy) * s.near; } else s.near = 0;
       const quick = dt > 0 ? 1 - Math.exp(-dt * 14) : 1; if (run > 0.5) { s.x += (gx - s.x) * quick; s.y += (gy - s.y) * quick; } s.blink -= step; const shut = s.blink < 0 ? clamp(1 - Math.abs(s.blink + 0.08) / 0.08) : 0; if (s.blink < -0.17) s.blink = 1.6 + 3.2 * hash(clock * 3.1 + i);
-      const a = s.faceA, L = (n: keyof typeof a) => a[n] + (f0[n] - a[n]) * k, blink = 1.05 * shut; friendsLook.uLid.value[i].set(Math.max(L("uL") - (i ? 0 : 0.14), blink), Math.max(L("uR") - (i ? 0 : 0.14), blink), L("dL"), L("dR")); friendsLook.uGaze.value[i].set(clamp(s.x * (1 - k) + L("x"), -1, 1), clamp(s.y * (1 - k) + L("y"), -1, 1), 0, 0); friendsLook.uLamp.value[i].set(L("a"), L("b"));
+      const a = s.faceA, L = (n: keyof typeof a) => a[n] + (f0[n] - a[n]) * k, blink = 1.05 * shut; friendsLook.uLid.value[i].set(Math.max(L("uL") - (i ? 0 : 0.14 * (1 - L("dL"))), blink), Math.max(L("uR") - (i ? 0 : 0.14 * (1 - L("dR"))), blink), L("dL"), L("dR")); friendsLook.uGaze.value[i].set(clamp(s.x * (1 - k) + L("x"), -1, 1), clamp(s.y * (1 - k) + L("y"), -1, 1), 0, 0); friendsLook.uLamp.value[i].set(L("a"), L("b"));
     }
     root.updateMatrixWorld(true); draw(dt);
   };
@@ -145,6 +151,8 @@ export function createFriends(): Friends {
       const p = pool[i], n = COUNT + i; if (p.life <= 0) { bits.kind.setY(n, 0); continue; } p.life -= dt; const pull = (p.kind === 1 ? 7.5 : p.kind === 2 ? 2.4 : 0) * dt, drag = p.kind === 1 ? 1 : Math.exp(-dt * 2.4); p.vx = p.vx * drag - p.up.x * pull; p.vy = p.vy * drag - p.up.y * pull; p.vz = p.vz * drag - p.up.z * pull; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const t = clamp(p.life / p.all), grow = p.kind === 3 ? 1.5 - 0.8 * t : Math.min(1, (1 - t) * 9 + 0.3);
       bits.spot.setXYZW(n, p.x, p.y, p.z, p.size * grow); bits.kind.setXYZW(n, p.kind, t <= 0 ? 0 : clamp(t * (p.kind === 3 ? 1.6 : 5)), p.kind === 2 ? p.spin + clock * 2 : p.kind === 1 ? 0 : p.spin, p.hue);
     }
+    // Low and mid have no glow in the picture, so the lamps of the traffic light bring their own.
+    for (let i = 0; i < 2; i++) { const L = FRIENDS.indexOf("light"), n = COUNT + POOL + i, on = i ? friendsLook.uLamp.value[L].y : friendsLook.uLamp.value[L].x; v.set(0, i ? 0.30 : 1.26, 0.42).applyMatrix4(bones[names.get("light.board")!].matrixWorld).applyMatrix4(m); bits.spot.setXYZW(n, v.x, v.y, v.z, state[L].size * 0.80); bits.kind.setXYZW(n, 4, state[L].shown ? clamp((on - 0.75) * 0.6, 0, 0.92) : 0, 0, i); }
     bits.spot.needsUpdate = bits.kind.needsUpdate = bits.up.needsUpdate = true;
   };
   return {
