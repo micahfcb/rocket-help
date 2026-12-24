@@ -20,6 +20,7 @@ import { honeyLakes } from "./honey-ground.ts";
 import { orangeGround } from "./orange-paint.ts";
 import { redGround } from "./red-paint.ts";
 import { seaGround } from "./sea-paint.ts";
+import { autumnGround, autumnPaintUniforms } from "./autumn-paint.ts";
 import { styleOf } from "../styles.ts";
 import { pathsOf, type Props, type Scatter } from "./layout.ts";
 import { sunOver } from "./shape.ts";
@@ -174,13 +175,14 @@ void main() {
 /** Soft shapes on the ground. They only change alpha, which holds the light. */
 const DECAL_VERTEX = `attribute vec4 aShape; varying vec2 vQ; varying vec4 vShape;
   void main() { vQ = uv * 2. - 1.; vShape = aShape; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }`;
-/** x kind: 0 round tree, 1 pointed tree, 2 house, 3 bush or stone. vQ.y runs away from the sun, -1 at the root. */
+/** x kind: 0 round tree, 1 pointed tree, 2 house, 3 bush or stone, 4 tall thin tree. vQ.y runs away from the sun, -1 at the root. */
 const SHADOW = `varying vec2 vQ; varying vec4 vShape;
   void main() {
     float far = vQ.y * .5 + .5, x = abs(vQ.x), blur = mix(.05, .34, far), k;
     float stem = 1. - smoothstep(.07 - .02, .07 + .06, x); stem *= step(.02, far) * (1. - smoothstep(.5, .6, far));
     if (vShape.x < .5) { vec2 q = vec2(vQ.x / .78, (far - .62) / .34); k = max(1. - smoothstep(1. - blur * 2., 1. + blur, length(q)), stem); }
     else if (vShape.x < 1.5) { float w = .74 * (1. - (far - .12) / .84); k = (1. - smoothstep(w - blur, w + blur * .6, x)) * smoothstep(.08, .16, far) * (1. - smoothstep(.8, 1., far)); k = max(k, stem * step(far, .3)); }
+    else if (vShape.x > 3.5) { float trunk = (1. - smoothstep(.045, .10 + .10 * far, x)) * smoothstep(.0, .02, far) * (1. - smoothstep(.55, .65, far)), lump = .60 + .30 * abs(sin(far * 17. + vShape.x * 9.)), crown = (1. - smoothstep(lump - .10 - .25 * far, lump + .10, x)) * smoothstep(.40, .46, far) * (1. - smoothstep(.86, 1., far)); k = max(trunk, crown); }
     else if (vShape.x < 2.5) { float top = .60 + .30 * (1. - x / .7); k = (1. - smoothstep(.68 - blur * .5, .68 + blur * .6, x)) * (1. - smoothstep(top - blur * .4, top + blur * .3, far)); }
     else { k = 1. - smoothstep(.55, 1., length(vec2(vQ.x, vQ.y))); }
     gl_FragColor = vec4(0., 0., 0., 1. - k * vShape.y);
@@ -210,7 +212,7 @@ function castersOf(place: PlaceDef, small: Scatter, props: Props | null, pointed
   return [
     ...(props?.wells ?? []).map((p) => ({ dir: p.dir, kind: 2, wide: 0.7, high: 1.4, dark: 0.95, turn: 0 })),
     ...[...(props?.lamps ?? []), ...(props?.fences ?? [])].map((p) => ({ dir: p.dir, kind: 3, wide: 0.42, high: 0.7, dark: 0.7, turn: 0 })),
-    ...place.trees.map((t, i) => ({ dir: t.dir, kind: pointed(i) ? 1 : 0, wide: 1.15 * t.scale, high: 3.1 * t.scale, dark: 0.92, turn: 0 })),
+    ...(place.wind ? [] : place.trees).map((t, i) => ({ dir: t.dir, kind: pointed(i) ? 1 : 0, wide: 1.15 * t.scale, high: 3.1 * t.scale, dark: 0.92, turn: 0 })),
     ...place.houses.map((h) => ({ dir: h.dir, kind: 2, wide: 1.55, high: 2.6, dark: 1, turn: h.turn })),
     ...small.bushes.map((b) => ({ dir: b.dir, kind: 3, wide: 0.62 * b.scale, high: 0.75 * b.scale, dark: 0.8, turn: 0 })),
     ...small.rocks.map((b) => ({ dir: b.dir, kind: 3, wide: 0.6 * b.scale, high: 0.6 * b.scale, dark: 0.85, turn: 0 })),
@@ -223,7 +225,7 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
   const options = { depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 2 } as const;
   const colour = new WebGLCubeRenderTarget(size, { ...options, colorSpace: SRGBColorSpace });
   // The sleeping animal and the giant present need their own pictures, so on the middle step their ground has a smaller relief.
-  const relief = new WebGLCubeRenderTarget((place.sleeper || styleOf(place).wet || glows || place.honey) && size === 768 ? 576 : size, { ...options, colorSpace: NoColorSpace });
+  const relief = new WebGLCubeRenderTarget((place.sleeper || styleOf(place).wet || glows || place.honey || place.wind) && size === 768 ? 576 : size, { ...options, colorSpace: NoColorSpace });
 
   const paint = PAINT[place.id] ?? PAINT.pink, paths = pathsOf(place);
   const v3 = (d: Dir | undefined) => new Vector3(...(d ?? [0, 0, 0]));
@@ -239,8 +241,9 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
   const frozen = place.lakes.some((l) => l.frozen); if (frozen) Object.assign(uniforms, iceUniforms(place));
   const wet = !!styleOf(place).wet; if (wet) Object.assign(uniforms, { uPools: { value: poolsOf(place) } });
   const waxen = !!styleOf(place).honey, balls = (list: { dir: Dir; angle: number }[]) => ({ value: Array.from({ length: HONEY_LAKES }, (_, i) => (list[i] ? new Vector4(...list[i].dir, list[i].angle) : new Vector4(0, 0, 0, 0))) }); if (waxen) Object.assign(uniforms, { uHoney: balls(honeyLakes(place)), uDrops: balls(place.lakes) });
+  if (place.wind) Object.assign(uniforms, autumnPaintUniforms(place));
   if (glows) Object.assign(uniforms, { uChalk: { value: Array.from({ length: 3 }, (_, i) => { const c = place.chalk?.[i]; return c ? new Vector4(...c.dir, c.size) : new Vector4(0, 0, 0, 0); }) } });
-  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : wet ? greenGround(RELIEF) : waxen ? honeyGround(RELIEF) : glows ? orangeGround(RELIEF) : place.sea ? seaGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
+  const ground = (defines: Record<string, number>) => new ShaderMaterial({ uniforms, defines, vertexShader: VERTEX, fragmentShader: frozen ? iceGround(RELIEF) : place.sleeper ? redGround(RELIEF) : wet ? greenGround(RELIEF) : waxen ? honeyGround(RELIEF) : glows ? orangeGround(RELIEF) : place.sea ? seaGround(RELIEF) : place.wind ? autumnGround(RELIEF) : GROUND, side: DoubleSide, blending: NoBlending, toneMapped: false });
   const land = { colour: ground({}), relief: ground({ RELIEF: 1 }) };
   const scene = new Scene(), meshes = faces.map((f) => { const m = new Mesh(f, land.colour); m.frustumCulled = false; scene.add(m); return m; });
 
@@ -266,7 +269,8 @@ export function paintGlobe(renderer: WebGLRenderer, place: PlaceDef, faces: Buff
   const shadows = layer(SHADOW, (c, m) => {
     up.set(...c.dir); const sun = new Vector3(...sunOver(axis, rise, c.dir));
     const high = sun.dot(up); along.copy(sun).addScaledVector(up, -high).normalize().negate();
-    if (c.kind === 3) basis(c, along, c.wide * 2.3, c.wide * 2.2 + c.high * 0.9, -c.wide * 1.0, m);
+    if (c.kind === 4) basis(c, along, c.wide * 2.7, Math.min((c.high * Math.sqrt(1 - high * high)) / high, 13), 0, m);
+    else if (c.kind === 3) basis(c, along, c.wide * 2.3, c.wide * 2.2 + c.high * 0.9, -c.wide * 1.0, m);
     else basis(c, along, c.wide * (c.kind === 2 ? 2.4 : 2.5), Math.min(c.high * Math.sqrt(1 - high * high) / high, c.high * 2) * 1.12 + 0.2, c.kind === 2 ? -0.3 : 0, m);
   });
   const contact = layer(CONTACT, (c, m) => {

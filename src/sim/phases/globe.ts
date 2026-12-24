@@ -2,8 +2,9 @@
 import type { Found, Input, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
 import { startBeam, stepBeam } from "../beam.ts";
+import { ASK_R, pileSpot, startWind, stepWind } from "../wind.ts";
 import { lightFires, runs, stepFires, wetLines, wetRibbon } from "../fires.ts";
-import { lean } from "../fly.ts";
+import { lean, settle } from "../fly.ts";
 import { byHand } from "../goal.ts";
 import { GATE_R, gateOf } from "../hiding.ts";
 import { facesHill, lidOf, onLids } from "../lids.ts";
@@ -28,6 +29,8 @@ const SHOW_TIME = 1.5;
 const SHORE = 0.07;
 /** From this far, in metres, sprinkles lead to the place that the light shows. */
 const LEADS = 11;
+/** Autumn: seconds without a fire near, until they do. */
+const LEADS_AFTER = 1.2;
 /** Over the sea the held button empties the tank this much slower. */
 export const SEA_DRAIN = 0.45;
 
@@ -48,6 +51,7 @@ export const arrive: PhaseRules = {
     if (w.rules.hiding.place) s.opening = { ...s.opening, ...w.rules.hiding.place(w) };
     if (def.sleeper) s.breath = 0;
     if (def.sea) startBeam(w);
+    if (def.wind) startWind(w);
     s.geysers = def.geysers?.map(() => 0);
     place(w, 0);
   },
@@ -71,12 +75,14 @@ export const planet: PhaseRules = {
     w.rules.hiding.aim?.(w, input);
     moveOrbit(w, o, input, easeOff(w, ground));
     w.drain = overSea(w.rules.def, o.dir, SHORE) ? SEA_DRAIN : 1;
-    const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), w.rules.hiding.spot?.(w));
+    const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), s.piles ? pileSpot(w, input) : w.rules.hiding.spot?.(w));
     w.drain = 1;
     // Before the mouth the nose looks into it.
     const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
     const window = s.search?.at ?? null, lid = s.lids?.at ?? null;
     lean(o.f, o.dir, window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look ?? (facesHill(w, o.dir) ? ground.see(w.rules.def.opening.dir) : null), REACH, STEP, input.water || input.fire);
+    // It waits before a tapped lid: the goal stays, and the view still comes round behind the nose.
+    if (lid !== null && s.goal?.kind === "lid" && !byHand(input) && o.f.effort === 0) settle(o.f, o.dir, {}, STEP);
     if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
     s.dry = w.dryTime / Math.max(STEP, s.t);
     reached(w, o);
@@ -85,6 +91,7 @@ export const planet: PhaseRules = {
     growFires(w);
     stepFires(w);
     if (s.beam) stepBeam(w);
+    if (s.wind) stepWind(w, touch);
     if (touch?.tool === "water" && s.ribbons) wetRibbon(w, touch.at);
     if (touch?.tool === "water" && s.lines) wetLines(w, touch.at);
     for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
@@ -107,7 +114,9 @@ export function reached(w: World, o: Orbit) {
   const s = w.s, g = s.goal;
   // Before the hill, and no lid is chosen yet: here he compares them.
   if (g?.kind === "cave" && onLids(w) && along(o.dir, gateOf(w)!) < 0.7) { s.goal = null; return; }
-  if (!g || g.kind === "fire" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
+  // At the mill: the marks are there.
+  if (g?.kind === "mill" && along(o.dir, norm(g.pos)) < ASK_R - 0.3) { s.goal = null; return; }
+  if (!g || g.kind === "fire" || g.kind === "pile" || g.kind === "mill" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
   if ((g.kind !== "lake" && g.kind !== "geyser") || s.tank > 0.98) s.goal = null;
 }
 
@@ -142,10 +151,19 @@ function trail(w: World, g: Globe) {
   // The light shows the way too.
   const light = w.s.beam && w.events.find((e) => e.e === "beam");
   if (light && along(g.orbit.dir, norm(light.pos)) > LEADS) { lead(w, g.orbit, norm(light.pos)); g.quiet = w.rules.hiding.trailAfter ?? TRAIL_AFTER; return; }
-  if (w.s.fires.some((f) => f.size > 0)) return;
+  if (w.s.fires.some((f) => f.size > 0)) { if (w.s.wind) leavesLead(w, g); return; }
   const was = g.quiet, after = w.rules.hiding.trailAfter ?? TRAIL_AFTER;
   g.quiet += STEP;
   if (was < after && g.quiet >= after) lead(w, g.orbit, norm(gateOf(w) ?? w.s.opening!.pos));
+}
+
+/** Autumn: no fire is near. Sprinkles fly in the leaves and lead to the next one. */
+function leavesLead(w: World, g: Globe) {
+  const near = w.s.fires.filter((f) => f.size > 0).sort((a, b) => along(g.orbit.dir, norm(a.pos)) - along(g.orbit.dir, norm(b.pos)))[0], far = along(g.orbit.dir, norm(near.pos));
+  if (far < LEADS || w.s.things.some((t) => t.kind === "sprinkle")) { g.quiet = 0; return; }
+  g.quiet += STEP;
+  if (g.quiet < LEADS_AFTER) return;
+  g.quiet = 0; lead(w, g.orbit, norm(near.pos));
 }
 
 function touchFlames(w: World, o: Orbit, pos: V3, size: number) {
@@ -219,8 +237,8 @@ function toys(w: World, g: Globe, input: Input) {
 export const enter: PhaseRules = {
   step(w, input) {
     const s = w.s, r = s.rocket, op = s.opening!, k = ease(3.5, STEP);
-    // It sinks to the ferry, and the fog closes around it.
-    if (w.rules.def.inside.deck) { r.pos = mix(r.pos, add(op.pos, op.normal, 2.6), k); return leaveGlobe(w, input); }
+    // It sinks to the ferry, and the fog closes around it. Or it rises to the top of the mill.
+    if (w.rules.def.inside.deck || w.rules.def.inside.mill) { r.pos = mix(r.pos, add(op.pos, op.normal, 2.6), k); return leaveGlobe(w, input); }
     r.pos = mix(r.pos, gateOf(w) ? add(op.pos, op.normal, -2.5) : op.pos, k);
     r.nose = norm(mix(r.nose, scale(op.normal, -1), k)); r.up = tangent(r.up, r.nose);
     leaveGlobe(w, input);

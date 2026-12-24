@@ -18,10 +18,76 @@ TILE, COLS, ROWS = 384, 4, 3
 SKIN, EYE_L, EYE_R, LAMP_A, LAMP_B = 0, 16, 32, 48, 64
 
 
+def solid(g):
+    """Drops crumbs and hollow spaces inside, which cost triangles and are never seen."""
+    up = np.arange(len(g.v)); q = np.array([(f[0], x) for f in g.f for x in f[1:]])
+    while True:
+        low = np.minimum(up[q[:, 0]], up[q[:, 1]]); new = up.copy(); np.minimum.at(new, q[:, 0], low); np.minimum.at(new, q[:, 1], low); new = new[new]
+        if (new == up).all(): break
+        up = new
+    size = {}
+    for f in g.f:
+        for i in range(1, len(f) - 1): size[up[f[0]]] = size.get(up[f[0]], 0) + float(np.dot(g.v[f[0]], np.cross(g.v[f[i]], g.v[f[i + 1]])))
+    keep = {k for k, x in size.items() if x > .01 * max(size.values())}; return Geo(g.v, [f for f in g.f if up[f[0]] in keep])
+
+
+def wrap(g, h, close=2):
+    """A closed skin around sheets, shells and loose parts: fills everything that the air cannot reach through holes smaller than about 2 * close * h."""
+    p = [g.v]
+    for q in g.f:
+        if len(q) < 5:
+            a, b, c = g.v[q[0]], g.v[q[1]], g.v[q[-2] if len(q) == 4 else q[2]]; d = g.v[q[-1]]; n = int(max(abs(b - a).max(), abs(d - a).max(), abs(c - b).max()) / (h * .7)) + 1
+            if n > 1: s = np.linspace(0, 1, n + 1); u, w = [x.ravel()[:, None] for x in np.meshgrid(s, s)]; p.append((a * (1 - u) + b * u) * (1 - w) + (d * (1 - u) + c * u) * w)
+    p = np.concatenate(p); pad = close + 2; lo = p.min(0) - pad * h; at = np.floor((p - lo) / h).astype(int); size = at.max(0) + pad + 1; occ = np.zeros(size, bool); occ[tuple(at.T)] = True
+    def grow(m):
+        o = m.copy()
+        for k in range(3): u = [slice(None)] * 3; v = [slice(None)] * 3; u[k], v[k] = slice(1, None), slice(None, -1); o[tuple(u)] |= m[tuple(v)]; o[tuple(v)] |= m[tuple(u)]
+        return o
+    wall = occ
+    for _ in range(close): wall = grow(wall)
+    air = np.zeros(size, bool); air[0, 0, 0] = True
+    while True:
+        new = grow(air) & ~wall
+        if new.sum() == air.sum(): break
+        air = new
+    for _ in range(close): air = grow(air)
+    full = ~air | occ; ids, v, f = {}, [], []
+    def corner(c):
+        if c not in ids: ids[c] = len(v); v.append(lo + np.array(c) * h)
+        return ids[c]
+    for k in range(3):
+        a, b = (k + 1) % 3, (k + 2) % 3
+        for s in (1, -1):
+            for c in np.argwhere(full & ~np.roll(full, -s, k)):
+                o = np.array(c); o[k] += s > 0; q = []
+                for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)): e = o.copy(); e[a] += x; e[b] += y; q.append(corner(tuple(int(i) for i in e)))
+                f.append(q if s > 0 else q[::-1])
+    m = melt([Geo(v, f)], h * .8, 7); key = at @ np.array([1, 1000, 1000000]); _, inv = np.unique(key, return_inverse=True); n = np.bincount(inv); mean = np.stack([np.bincount(inv, p[:, k]) / n for k in range(3)], 1)
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(mean)); [tree.insert(x, i) for i, x in enumerate(mean)]; tree.balance(); out = m.v.copy()
+    for i, x in enumerate(m.v):
+        q, _, d = tree.find(x)
+        if d < h * 1.6: out[i] = x + (np.array(q) - x) * .7
+    return solid(Geo(out, m.f))
+
+
+def outward(st, g):
+    """Mirrored copies of a boss part can be inside out. A picture forgives that, a bake does not."""
+    c = g.v.mean(0); t = np.array([(q[0], q[i], q[i + 1]) for q in g.f for i in range(1, len(q) - 1)]); a, b, d = (g.v[t[:, i]] - c for i in range(3)); vol = np.einsum("ij,ij->i", a, np.cross(b, d)).sum() / 6
+    if vol > -.02 * np.prod(g.v.max(0) - g.v.min(0)): return g
+    h = g.flip(); KEEP.append(h)
+    for k in type(st).__mro__:
+        if id(g) in getattr(k, "paint", {}): k.paint[id(h)] = k.paint[id(g)]
+    return h
+
+
+KEEP = []
+
+
 class Friend:
     """Collects light pieces. Each piece knows which detailed parts are baked onto it, and which joint it follows."""
     def __init__(s, st, name):
-        s.st, s.name, s.src, s.bones, s.pieces, s.eyes = st, name, list(st.his), [], [], []; st.los = []; st.his = []
+        s.st, s.name, s.src, s.bones, s.pieces, s.eyes = st, name, [(outward(st, h[0]), *h[1:]) for h in st.his], [], [], []; st.los = []; st.his = []
         s.world = lambda i: Geo(s.src[i][0].v + st.place[s.src[i][3]], s.src[i][0].f)
 
     def bone(s, name, parent, *p): s.bones.append((name, parent, tuple(float(x) for x in p)))
@@ -29,13 +95,15 @@ class Friend:
 
     def clay(s, n, voxel, *ids, smooth=4):
         """One closed skin around some parts, with n triangles."""
-        return reduce(melt([s.world(i) for i in ids], voxel, smooth), n)
+        return reduce(solid(melt([s.world(i) for i in ids], voxel, smooth)), n)
+
+    def hull(s, n, h, *ids, close=2, more=()): return reduce(wrap(join(*[s.world(i) for i in ids], *more), h, close), n)
 
     def less(s, n, *ids): return reduce(s.all(*ids), n)
 
     def tube(s, i, steps, sides, wide=1.0, ends=True, path=None):
         """A tube along a part that was made as a tube: its points already lie in order along the way."""
-        v = s.world(i).v; w = max(1, len(v) // (steps * 3)); at = np.linspace(w / 2, len(v) - w / 2, steps + 1); mid = np.array([v[int(a - w / 2):max(int(a + w / 2), int(a - w / 2) + 1)].mean(0) for a in at])
+        v = s.world(i).v; w = max(1, len(v) // (steps * 10)); at = np.linspace(w / 2, len(v) - w / 2, steps + 1); mid = np.array([v[int(a - w / 2):max(int(a + w / 2), int(a - w / 2) + 1)].mean(0) for a in at])
         r = np.array([np.median(np.linalg.norm(v[int(a - w / 2):max(int(a + w / 2), int(a - w / 2) + 1)] - m, axis=1)) for a, m in zip(at, mid)]); return sweep(mid if path is None else path, r * wide, sides, caps=ends)
 
     def piece(s, geo, bone, ids, cage=.12, dens=1.0, metal=0.0, kind=SKIN, put=None):
@@ -44,7 +112,7 @@ class Friend:
         for i in ids:
             g, mat, hard, model = s.src[i]; k = f"{model}@{key}"; s.st.place[k] = s.st.place[model] + aside; s.st.his.append((g, mat, hard, k))
         import studio
-        p = studio.Part(geo, s.src[ids[0]][1], key, None, cage, dens, None, 180); s.st.los.append(p); s.pieces.append((bone, metal, kind, put))
+        p = studio.Part(geo, s.src[ids[0]][1], key, None, cage * 2.2, dens, None, 180); p.piece, p.kind, p.skin = None, "skin", "body"; s.st.los.append(p); s.pieces.append((bone, metal, kind, put))
 
     def eye(s, bone, side, at, R, yaw=0, pitch=0, wide=1.0, n=12): s.eyes.append((bone, side, at, R, yaw, pitch, wide, n))
 
@@ -103,7 +171,7 @@ def letters(F):
     sets = {"S": ([18, 19, 21, 22, 23], -3.05), "O": ([7, 8, 10, 11, 12, 13, 14, 15, 16, 17], -1.0), "B": ([0, 1, 3, 4, 5, 6], 1.35), "Z": ([24, 25, 27, 28, 29], 3.75)}; F.bone("root", None, 0, 0, 0)
     for n, (ids, x) in sets.items():
         g = F.all(ids[0]); lo, hi = g.v.min(0), g.v.max(0); mid = (lo[0] + hi[0]) / 2; put = (np.eye(3), np.array([x - mid, -lo[1], 0])); F.bone(n, "root", x, 0, 0); F.bone(n + "1", n, x, (hi[1] - lo[1]) * .5, 0)
-        F.piece(F.clay({"S": 150, "O": 96, "B": 140, "Z": 118}[n], .06, ids[0], smooth=2), blend(n, n + "1", (hi[1] - lo[1]) * .3, (hi[1] - lo[1]) * .75), ids, .16, 1.15, kind={"B": LAMP_A, "S": LAMP_B}.get(n, SKIN), put=put)
+        F.piece(F.hull({"S": 142, "O": 92, "B": 130, "Z": 108}[n], .07, *ids[:2]), blend(n, n + "1", (hi[1] - lo[1]) * .3, (hi[1] - lo[1]) * .75), ids, .16, 1.15, kind={"B": LAMP_A, "S": LAMP_B}.get(n, SKIN), put=put)
         for stalk, letter, top, i in (("eyeR", "S", (42, 44), 32), ("nose", "O", (46,), 31), ("eyeL", "B", (38, 40), 30)):
             if letter != n: continue
             c = F.all(43 if stalk == "eyeR" else 39 if stalk == "eyeL" else 46).v; c = (c.min(0) + c.max(0)) / 2 + put[1]; F.bone(stalk, n + "1", *(F.world(i).v[:200].mean(0) + put[1])); F.bone(stalk + "1", stalk, *c)
@@ -128,13 +196,13 @@ def hose(F):
     def way(q):
         up = float(smoothstep(1.7, 2.4, q[1])); top = float(smoothstep(2.9, 3.3, q[1])); return [("head", up * top), ("neck", up * (1 - top)), ("root", 1 - up)]
     g = F.tube(0, 24, 7, 1.02); F.piece(g, way, [0], .12, 1.2); F.piece(F.clay(66, .05, 1, 2), "head", [1, 2], .10, 1.0); F.piece(F.less(44, 4), "head", [4], .06, 1.2, .55); F.piece(F.less(40, 5), "jaw", [5], .06, 1.1, .55)
-    F.piece(F.less(26, 10), "head", [10], .04); F.piece(F.clay(40, .04, 11, 12), "root", [11, 12], .06, 1.1); F.piece(F.tube(15, 4, 5, 1.05), "tail", [15], .05); F.piece(F.less(34, 13), "tail", [13, 14], .08)
+    F.piece(F.less(26, 10), "head", [10], .04); F.piece(F.less(44, 11), "root", [11], .05, 1.1); F.piece(F.tube(15, 4, 5, 1.05), "tail", [15], .05); F.piece(F.less(34, 13), "tail", [13, 14], .08)
     F.eye("head", EYE_L, (.01, 3.94, .22), .47, -14, 0); F.write(2.9, 0, .1)
 
 
 def teeth(F):
     F.bone("root", None, 0, -1.85, 0); F.bone("low", "root", 0, -1.2, -1.2); F.bone("up", "low", 0, 0, -1.45); F.bone("key", "up", .05, 1.7, -.1); F.bone("tail", "low", 1.75, -1.15, -.95)
-    U, D = [0] + list(range(4, 24, 2)), [1] + list(range(5, 24, 2)); F.piece(F.clay(196, .06, *U, smooth=2), "up", U, .14, 1.15); F.piece(F.clay(176, .06, *D, smooth=2), "low", D, .14, 1.1); F.piece(F.clay(16, .12, 2), "low", [2], .3, .5)
+    U, D = [0] + list(range(4, 24, 2)), [1] + list(range(5, 24, 2)); F.piece(F.clay(196, .06, *U, smooth=2), "up", U, .14, 1.15); F.piece(F.clay(176, .06, *D, smooth=2), "low", D, .14, 1.1); F.piece(Geo([(x, y, z) for x, z in ((-1.85, -.45), (-1.05, -1.2), (1.05, -1.2), (1.85, -.45)) for y in (-1.3, 1.3)], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(3)]), "low", [2], .3, .5)
     F.piece(F.clay(70, .05, 3, smooth=1), "key", [3], .06, .9, .55)
     for n, a, b in (("browL", 24, 25), ("browR", 26, 27)): c = F.all(a).v.mean(0); F.bone(n, "up", *c); F.piece(F.clay(30, .05, a, b, smooth=1), n, [a, b], .06, .9, .3)
     m = turn(z=100); base = np.array([.6, -1.5, 0]); put = (m, np.array([1.75, -1.15, -.95]) - m @ base); F.piece(F.tube(28, 6, 4, 1.05, False), "tail", [28], .10, .8, put=put); F.piece(ball(.21, 6, 3).move(.86, -3.13, 0), "tail", [29], .05, .7, put=put)
@@ -146,10 +214,10 @@ def clock(F):
     way = lambda q: (lambda t: [("root", 1 - t), ("toes", t)])(float(smoothstep(1.2, 2.2, q[0] * .55 + q[2] * .8)))
     F.piece(F.clay(196, .06, 0, 2, 6, 7, 8, 9), way, [0, 2, 3, 4, 5, 6, 7, 8, 9], .12, 1.1)
     F.piece(lathe([(.86, 2.42), (.9, 2.9), (.58, 2.92), (.58, 4.0), (.72, 4.2)], 8, 180), blend("spring", "case", 2.9, 3.95), [1, 10, 15], .16, .8)
-    F.piece(F.clay(128, .07, 11, 12, 16, 17), "case", [11, 12, 13, 16, 17, 28, 35, 36], .12, 1.3)
+    F.piece(lathe([(0, -.92), (1.52, -.74), (1.72, .40), (1.62, .87), (1.41, .73), (0, .74)], 14).rot("x", 90).move(0, 5.61, 0), "case", [11, 12, 13, 17, 28, 35, 36], .14, 1.3); F.piece(ball(.24, 6, 3).move(0, 5.61, 1.0), "case", [16], .06, .8)
     for i, n in ((26, "handR"), (27, "handL")): F.piece(F.clay(26, .035, i), n, [i], .06, 1.1)
     for i in (24, 25): F.piece(F.clay(14, .04, i), "case", [i], .06)
-    F.piece(F.clay(74, .06, 29, 30, 31, 32, 33), "bells", [29, 30, 31, 32, 33], .10, .9, .4); F.piece(F.clay(40, .05, 34), "hat", [34], .08)
+    F.piece(F.hull(38, .08, 29), "bells", [29], .10, .9, .35); F.piece(F.hull(38, .08, 30), "bells", [30], .10, .9, .35); F.piece(F.clay(40, .05, 34), "hat", [34], .08)
     for s, n in ((-1, EYE_L), (1, EYE_R)): F.eye("case", n, (s * .52, 6.01, .64), .40, 0, 0)
     F.write(3.2, 0, .2)
 
@@ -164,14 +232,14 @@ def umbrella(F):
                 p = (r * k * math.sin(a), 20 if not down else -20, r * k * math.cos(a)); h = tree.ray_cast(Vector(p), Vector((0, -1 if not down else 1, 0)))
                 if h[0] is not None: return tuple(h[0])
             return (r * math.sin(a), 6.2, r * math.cos(a))
-        v.append(at(.02, 0))
+        v.append((0, 7.72 if not down else 7.6, 0))
         for r in rings: v += [at(r * (1 if i % 2 == 0 else .925), i / n * TAU) for i in range(n)]
         f += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
         for k in range(len(rings) - 1): a, b = 1 + k * n, 1 + (k + 1) * n; f += [(a + i, b + i, b + (i + 1) % n, a + (i + 1) % n) for i in range(n)]
         g = Geo(v, f); return g if not down else g.flip()
-    F.piece(dome([0, 1], False, (1.9, 3.36)), "crown", [0, 1, 3, 4, 5, 6, 7, 8, 9, 10], .12, 1.25); F.piece(dome([2], True, (3.3,)), "crown", [2], .1, .5)
+    F.piece(dome([0, 1], False, (1.3, 2.5, 3.36)), "crown", [0, 1, 3, 4, 5, 6, 7, 8, 9, 10], .12, 1.25); F.piece(dome([2], True, (3.3,)), "crown", [2], .1, .5)
     F.piece(F.less(26, 11), "crown", [11], .06, 1, .3); F.piece(lathe([(.16, 4.3), (.16, 5.3), (.42, 5.4), (.42, 5.9), (.16, 7.4)], 5, 180), blend("head", "crown", 5, 6), [15, 16], .08, .5)
-    F.piece(F.clay(180, .05, 17, 20, 21, 26), "head", [17, 20, 21, 26, 27], .10, 1.35); F.piece(F.clay(84, .06, 12, 13), "root", [12, 13, 14], .10, .9)
+    F.piece(F.clay(214, .05, 17, 20, 21, 26), "head", [17, 20, 21, 26, 27], .10, 1.35); F.piece(F.clay(84, .06, 12, 13), "root", [12, 13, 14], .10, .9)
     # The tongue is as long as the whole umbrella here. The game keeps it short with a joint.
     t = F.world(28).v; zs = np.linspace(.7, 5.9, 6); v, f = [], []
     for z in zs:
@@ -184,7 +252,7 @@ def umbrella(F):
 
 def boot(F):
     F.bone("root", None, 0, 0, 0); F.bone("base", "root", 0, .34, -1.6); F.bone("shaft", "base", 0, 3.3, -.6); F.bone("nose", "base", 0, 1.7, 1.9); F.bone("laces", "shaft", 0, 5.2, -.6); F.bone("flap", "shaft", 0, 5.0, .4)
-    F.piece(F.clay(236, .07, 0, 14, 22), blend("base", "shaft", 2.8, 4.2), [0, 14, 22], .14, 1.25); F.piece(F.clay(64, .07, 1), "root", [1, 2, 3, 4], .12, .8); F.piece(F.clay(84, .06, 5), "nose", [5], .10, 1.1)
+    F.piece(F.hull(236, .09, 0, 14, 22, more=[lathe([(.02, 5.0), (.80, 5.0)], 24).move(0, 0, -.62)]), blend("base", "shaft", 2.8, 4.2), [0, 14, 22], .14, 1.25); F.piece(F.hull(64, .08, 1), "root", [1, 2, 3], .12, .8); F.piece(F.clay(84, .06, 5), "nose", [5], .10, 1.1)
     for i in range(15, 21): F.piece(F.tube(i, 2, 3, 1.15, False), "laces", [i], .06, .7)
     F.piece(F.clay(30, .06, 21), "flap", [21], .08, .8)
     for i, s in ((12, "browL"), (13, "browR")): F.bone(s, "base", *F.world(i).v.mean(0)); F.piece(F.clay(16, .05, i), s, [i], .06)
@@ -194,9 +262,9 @@ def boot(F):
 
 def pot(F):
     F.bone("root", None, 0, 0, 0); F.bone("body", "root", 0, 2.7, 0); F.bone("lid", "body", 0, 5.25, -1.4); F.bone("jaw", "body", 0, 3.55, 1.3)
-    F.piece(F.clay(120, .07, 0), "body", [0], .12, 1.1); F.piece(F.clay(120, .06, 2, 3), "lid", [2, 3], .12, 1.1); F.piece(F.clay(30, .05, 14), "body", [14], .08, 1.1); F.piece(F.clay(18, .05, 15), "jaw", [15], .08, .8); F.piece(F.clay(36, .07, 22, 23), "body", [22, 23], .14, .8)
+    F.bone("dumpling", "root", 0, 0, 0); F.piece(F.clay(38, .05, 24), "dumpling", [24], .06, .8, put=(np.eye(3), np.array([-2.8, 0, -.5]))); F.piece(F.hull(110, .09, 0, 1), "body", [0, 1], .12, 1.1); F.piece(F.hull(110, .08, 2, 3), "lid", [2, 3], .12, 1.1); F.piece(F.clay(30, .05, 14), "body", [14], .08, 1.1); F.piece(F.clay(18, .05, 15), "jaw", [15], .08, .8); F.piece(F.clay(36, .07, 22, 23), "body", [22, 23], .14, .8)
     for s, n, a, t, i, f, b in ((1, "R", 4, 16, 18, 20, 13), (-1, "L", 5, 17, 19, 21, 12)):
-        F.bone("wing" + n, "body", s * 1.55, 4.3, 0); F.bone("leg" + n, "root", s * 1.0, 2.7, -.3); F.piece(F.tube(a, 6, 4, 1.05, False), "wing" + n, [a], .07, .8, .5); F.piece(F.clay(84, .055, t, i, f, smooth=2), "leg" + n, [t, i, f], .10, .8)
+        F.bone("wing" + n, "body", s * 1.55, 4.3, 0); F.bone("leg" + n, "root", s * 1.0, 2.7, -.3); F.piece(F.tube(a, 6, 4, 1.05, False), "wing" + n, [a], .07, .8, .5); F.piece(F.clay(74, .055, t, i, f, smooth=2), "leg" + n, [t, i, f], .10, .8)
         F.bone("brow" + n, "body", *F.world(b).v.mean(0)); F.piece(F.clay(16, .05, b), "brow" + n, [b], .06, 1, .4); F.eye("body", EYE_L if s < 0 else EYE_R, (s * .57, 4.41, 1.19), .55, 0, 0)
     F.write(2.9)
 
@@ -205,17 +273,18 @@ def light(F):
     F.bone("root", None, 0, 0, 0); F.bone("board", "root", 0, 2.9, 0); F.bone("hat", "board", 0, 7.2, 0)
     F.piece(F.clay(84, .07, 0, 1, smooth=1), "board", [0, 1, 2, 10], .12, 1.35); F.piece(F.clay(64, .06, 15), "hat", [15], .10, 1.1); F.piece(F.tube(16, 1, 6, 1.02, False), blend("root", "board", 1, 3), [16, 19], .08, .7); F.piece(F.clay(64, .08, 17, 18), "root", [17, 18], .14, .8)
     for i, y, k in ((3, 6.27, LAMP_A), (4, 3.71, LAMP_B)): F.piece(Geo([(0, y, .76)] + [(.52 * math.sin(a), y + .52 * math.cos(a), .42) for a in np.arange(8) / 8 * TAU], [(0, 1 + (j + 1) % 8, 1 + j) for j in range(8)]), "board", [i], .10, .9, kind=k)
-    for i in (5, 6, 9): F.piece(F.less(30, i), "board", [i], .05, .6)
+    for i, y, R in ((5, 6.27, .64), (6, 3.71, .64), (9, 5.10, .90)):
+        a = np.radians(np.linspace(-82, 82, 7)); v = [(R * math.sin(q), y + R * math.cos(q), z) for q in a for z in (.50, .62 + .90 * math.cos(q * .9))]; F.piece(Geo(v, [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(6)]), "board", [i], .08, .7)
     for i, n in ((13, "tashR"), (14, "tashL")): F.bone(n, "board", 0, 4.45, .9); F.piece(F.clay(36, .05, i), n, [i], .08, 1.1)
     for s, n, a, j, h in ((1, "R", 20, 22, 24), (-1, "L", 21, 23, 25)):
-        end = np.array([s * 2.62, 2.45, 0]); F.bone("arm" + n, "board", s * 1.0, 5.1, 0); F.bone("hand" + n, "arm" + n, *end); F.piece(F.tube(a, 2, 4, 1.05, False), "arm" + n, [a, j], .08, .6); g = F.world(h).v; m = turn(z=-149 * s); base = np.array([(g[:, 0].min() + g[:, 0].max()) / 2, g[:, 1].min() + .05, .3]); F.piece(F.clay(66, .05, h, smooth=2), "hand" + n, [h], .08, .9, put=(m, end - m @ base))
+        end = np.array([s * 2.62, 2.45, 0]); F.bone("arm" + n, "board", s * 1.0, 5.1, 0); F.bone("hand" + n, "arm" + n, *end); F.piece(F.tube(a, 2, 4, 1.05, False), "arm" + n, [a, j], .08, .6); g = F.world(h).v; m = turn(z=-149 * s); base = np.array([(g[:, 0].min() + g[:, 0].max()) / 2, g[:, 1].min() + .30, .3]); F.piece(F.clay(66, .05, h, smooth=2), "hand" + n, [h], .08, .9, put=(m, end - m @ base))
     F.eye("board", EYE_L, (0, 5.1, .34), .72, 0, 0); F.write(3.4)
 
 
 def glove(F):
-    F.bone("root", None, 0, 0, 0); F.bone("palm", "root", 0, 1.8, 0); F.piece(F.clay(140, .09, 0, 1), blend("root", "palm", 1.2, 2.6), [0, 1], .16, 1.25); F.piece(F.clay(72, .10, 7), "root", [7], .16)
-    for k, p in enumerate(((-1.28, 5.42), (-.44, 5.72), (.44, 5.68), (1.26, 5.32))): F.bone(f"f{k}", "palm", *p, 0); F.piece(F.clay(42, .08, 2 + k), f"f{k}", [2 + k], .14)
-    F.bone("thumb", "palm", -1.1, 3.0, .1); F.piece(F.clay(44, .08, 6), "thumb", [6], .14); F.bone("brow", "palm", 0, 5.2, 1.0); F.piece(F.clay(24, .06, 11), "brow", [11], .08); F.piece(F.clay(24, .06, 12), "root", [12, 13], .06)
+    F.bone("root", None, 0, 0, 0); F.bone("palm", "root", 0, 1.8, 0); F.piece(F.clay(140, .09, 0, 1), blend("root", "palm", 1.2, 2.6), [0, 1], .16, 1.25); F.piece(F.hull(72, .12, 7), "root", [7], .12)
+    for k, p in enumerate(((-1.28, 5.42), (-.44, 5.72), (.44, 5.68), (1.26, 5.32))): F.bone(f"f{k}", "palm", *p, 0); F.piece(F.clay(58, .08, 2 + k), f"f{k}", [2 + k], .14)
+    F.bone("thumb", "palm", -1.1, 3.0, .1); F.piece(F.clay(58, .08, 6), "thumb", [6], .14); F.bone("brow", "palm", 0, 5.2, 1.0); F.piece(F.clay(24, .06, 11), "brow", [11], .08); F.piece(F.clay(24, .06, 12), "root", [12, 13], .06)
     F.eye("palm", EYE_L, (0, 3.98, .26), 1.03, 0, 0, n=14); F.write(3.2)
 
 
@@ -231,14 +300,17 @@ def pack():
         lo, hi = v[:, :3].min(0), v[:, :3].max(0); tris.append(d["tris"] + at); vs.append(v); at += len(v); who.append({"name": n, "min": lo.round(3).tolist(), "max": hi.round(3).tolist(), "tris": len(d["tris"])})
     vs, tris = np.concatenate(vs), np.concatenate(tris); order = {}
     for i in tris.ravel(): order.setdefault(int(i), len(order))
-    inv = np.array(sorted(order, key=order.get)); vs = vs[inv]; tris = np.vectorize(order.get)(tris); lo, hi = vs[:, :3].min(0), vs[:, :3].max(0); w = np.round(vs[:, 16:20] * 255); w[:, 0] += 255 - w.sum(1); d8 = lambda x, m: studio.delta8(np.round(np.clip(x, -1, 1) * m))
-    data = [studio.planes16(np.round((vs[:, k] - lo[k]) / (hi[k] - lo[k]) * 65535)) for k in range(3)] + [studio.planes16(np.round(np.clip(vs[:, 6 + k], 0, 1) * 65535)) for k in range(2)] + [d8(vs[:, 3 + k], 127) for k in range(3)] + [d8(vs[:, 8 + k], 255) for k in range(4)] + [studio.delta8(vs[:, 12 + k]) for k in range(4)] + [studio.delta8(w[:, k]) for k in range(4)] + [studio.planes16(tris.ravel())]
+    inv = np.array(sorted(order, key=order.get)); vs = vs[inv]; tris = np.vectorize(order.get)(tris); lo, hi = vs[:, :3].min(0), vs[:, :3].max(0); w = np.round(vs[:, 16:20] * 16) * 15; w[:, 0] += 255 - w.sum(1); d8 = lambda x, m: studio.delta8(np.round(np.clip(x, -1, 1) * m))
+    # Fine steps cost space and nobody sees them at this distance: under a millimetre for places, a quarter of a point in the picture.
+    data = [studio.planes16(np.round((vs[:, k] - lo[k]) / (hi[k] - lo[k]) * 4095) * 16) for k in range(3)] + [studio.planes16(np.round(np.clip(vs[:, 6 + k], 0, 1) * 4095) * 16) for k in range(2)] + [studio.delta8(np.round(np.clip(vs[:, 3 + k], -1, 1) * 31) * 4) for k in range(3)] + [d8(vs[:, 8 + k], 255) for k in range(4)] + [studio.delta8(vs[:, 12 + k]) for k in range(4)] + [studio.delta8(w[:, k]) for k in range(4)] + [studio.planes16(tris.ravel())]
     h = json.dumps({"verts": len(vs), "tris": [len(tris), 0, 0], "gap": False, "min": lo.round(5).tolist(), "max": hi.round(5).tolist(), "bones": bones, "who": who}, separators=(",", ":")).encode(); h += b" " * (-len(h) % 4); blob = zlib.compress(struct.pack("<I", len(h)) + h + b"".join(data), 9)
     for tag in ("", "-s"): open(f"{TO}/../friends{tag}.bin", "wb").write(blob)
     print("friends", len(tris), "triangles", len(vs), "points", len(bones), "joints", round(len(blob) / 1024, 1), "kB", {q["name"]: q["tris"] for q in who})
     small = lambda m: m.reshape(m.shape[0] // 2, 2, m.shape[1] // 2, 2, -1).mean((1, 3))
-    for name, tag, im, q in (("color", "", color, 74), ("color", "-s", small(color), 72), ("relief", "", small(relief), 72), ("relief", "-s", small(small(relief)), 72)):
-        tmp = f"/tmp/friends-{name}{tag}.png"; studio.save_png(tmp, (np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)); f = f"{TO}/../friends-{name}{tag}.webp"; subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", str(q), "-alpha_q", "50", "-exact", "-sharp_yuv", tmp, "-o", f], check=True); os.remove(tmp); print(os.path.basename(f), im.shape[1], "x", im.shape[0], round(os.path.getsize(f) / 1024, 1), "kB")
+    # Gloss changes slowly, so the alpha keeps only a sixteenth of its points. That saves a third of the file.
+    gloss = np.repeat(np.repeat(small(small(color[..., 3:])), 4, 0), 4, 1); gloss = sum(np.roll(gloss, (a, b), (0, 1)) for a in (-1, 0, 1, 2) for b in (-1, 0, 1, 2)) / 16; color[..., 3:] = np.round(gloss * 24) / 24
+    for name, tag, im, q in (("color", "", color, 62), ("color", "-s", small(color), 58), ("relief", "", small(relief), 60), ("relief", "-s", small(small(relief)), 55)):
+        tmp = f"/tmp/friends-{name}{tag}.png"; studio.save_png(tmp, (np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)); f = f"{TO}/../friends-{name}{tag}.webp"; subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", str(q), "-alpha_q", "20", "-exact", "-sharp_yuv", tmp, "-o", f], check=True); os.remove(tmp); print(os.path.basename(f), im.shape[1], "x", im.shape[0], round(os.path.getsize(f) / 1024, 1), "kB")
 
 
 if __name__ == "__main__":

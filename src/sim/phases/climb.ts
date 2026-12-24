@@ -3,6 +3,7 @@ import type { Fire, Found, Input, Thing, V3 } from "../../contract.ts";
 import { CLIMB_X, CLIMB_Z, STEP } from "../../contract.ts";
 import { clamp, clamp01, dist, ease, norm, toward } from "../math.ts";
 import { steerAcross, type Across } from "../steer.ts";
+import { CARRIES, STREAM_LONG, STREAM_R, rideStreams } from "../streams.ts";
 import { BESIDE, BOOST, CLIMB_GAIN, CLIMB_SPEED, EMBER, EMBER_AHEAD, EMBER_STAY, HOLD_R, LIFT_TIME, RING_BEST, RING_TIME, SHOT_SPEED, SPRINKLES_PER_BOOST } from "../tuning.ts";
 import { addThing, carry, drop, fillHold, full, go, hurt, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
 import { LAND_BIG, planClimb, sizeOf, type Planned } from "./climb-plan.ts";
@@ -63,12 +64,12 @@ export const climb: PhaseRules = {
   enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
   step(w, input) {
     const s = w.s, c = w.own.climb as Climb, r = s.rocket;
-    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = ((s.tip === "melt" && input.fire && !input.water) || ((s.tip === "wax" || s.tip === "beam") && g?.kind !== "melt" && (input.fire || input.water) && !s.fires.some((f) => f.size > 0 && f.pos[1] > r.pos[1] && f.pos[1] < r.pos[1] + 15))) && !input.at ? chunkFor(s.things, r.pos) : null, to = input.at ?? ice?.pos ?? g?.pos;
+    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = ((s.tip === "melt" && input.fire && !input.water) || ((s.tip === "wax" || s.tip === "beam") && g?.kind !== "melt" && (input.fire || input.water) && !s.fires.some((f) => f.size > 0 && f.pos[1] > r.pos[1] && f.pos[1] < r.pos[1] + 15))) && !input.at ? chunkFor(s.things, r.pos) : null, carried = s.streams ? rideStreams(w, input) : null, to = input.at ?? ice?.pos ?? g?.pos ?? carried;
     steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z, 30, to ? [to[0], to[2]] : null);
     if (g?.kind === "spot" && g.t > 0.8) s.goal = null;
     s.boost = Math.max(0, (s.boost ?? 0) - STEP);
     c.slow = Math.max(0, c.slow - STEP);
-    const want = CLIMB_SPEED * (s.boost > 0 ? 1 + BOOST : 1) * (c.slow > 0 ? 0.55 : 1);
+    const want = CLIMB_SPEED * (s.boost > 0 ? 1 + BOOST : 1) * (c.slow > 0 ? 0.55 : 1) * (carried ? 1 + CARRIES : 1);
     r.speed += (want - r.speed) * ease(4, STEP);
     const y = r.pos[1] + r.speed * STEP;
     r.pos = [c.across.x, y, c.across.y];
@@ -82,7 +83,7 @@ export const climb: PhaseRules = {
     spray(w, c, input);
     shoot(w, input);
     for (const t of s.things) meet(w, c, t);
-    if (s.climb >= 1) { s.things = []; s.fires = []; go(w, "arrive"); }
+    if (s.climb >= 1) { s.things = []; s.fires = []; s.streams = undefined; go(w, "arrive"); }
   },
 };
 
@@ -100,6 +101,7 @@ function appear(w: World) {
       w.s.fires = [...w.s.fires, f]; c.embers.set(f.id, { base: pos, near: 0 });
       continue;
     }
+    if (p.stream !== undefined) { w.s.streams = [...(w.s.streams ?? []), { id: w.nextId++, from: [p.x, p.y + c.start, 0], to: [p.stream, p.y + c.start + STREAM_LONG, 0], wide: STREAM_R, in: 0 }]; continue; }
     const t = addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin);
     float(w, c, t);
     if (p.kind === "buoy") t.lit = 0;
@@ -165,6 +167,12 @@ function meet(w: World, c: Climb, t: Thing) {
   }
   if (t.kind === "buoy" && m.hides && t.lit) t.lit = Math.max(0, t.lit - STEP * 0.5);
   if (t.kind === "parasol" && dy < 24) { t.alert = Math.min(1, t.alert + STEP / 1.2); m.vel = [Math.sign(m.base[0] || 1) * 1.6 * t.alert, 3 * t.alert, 0]; }
+  if (t.kind === "puffball") {
+    // It smells the rocket, breathes in, and sneezes itself away.
+    if (dy < 24 && dy > 0 && !m.gone) t.alert = Math.min(1, t.alert + STEP / 1.4);
+    if (t.alert === 1 && !m.gone) { m.gone = true; m.vel = [Math.sign(m.base[0] || 1) * 5, 9, 0]; w.events.push({ e: "puff", pos: t.pos }); }
+    if (m.gone) { t.alert = Math.max(0, t.alert - STEP * 2); m.vel = [m.vel[0] * 0.985, m.vel[1] * 0.985, 0]; }
+  }
   if (m.comes && !full(w, t.kind as Found)) m.vel = [(r.pos[0] - m.base[0]) * 2.5, m.age < 0.6 ? r.speed : r.speed * 0.55, (r.pos[2] - m.base[2]) * 2.5];
   if (t.kind === "waxlump" && t.steam) t.steam = Math.max(0, t.steam - STEP * 0.5);
   if (t.kind === "monster" && !m.gone) {

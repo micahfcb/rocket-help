@@ -11,6 +11,7 @@ import { orange, teeth } from "./orange.ts";
 import { party } from "./party.ts";
 import { red } from "./red.ts";
 import { rocket } from "./rocket.ts";
+import { sea, umbrella } from "./sea.ts";
 import { unicorn } from "./unicorn.ts";
 import { water } from "./water.ts";
 import { weapons } from "./weapons.ts";
@@ -31,6 +32,8 @@ export const BANKS: Record<string, { rate: number; recipes: Recipe[] }> = {
   teeth: { rate: 21, recipes: teeth },
   honey: { rate: 21, recipes: honey },
   clock: { rate: 21, recipes: clock },
+  sea: { rate: 21, recipes: sea },
+  umbrella: { rate: 21, recipes: umbrella },
 };
 /** Drops the part of a tail that nobody can hear. */
 function trim(x: Sig, loops = false): Sig {

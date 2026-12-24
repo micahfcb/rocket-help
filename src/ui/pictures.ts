@@ -5,7 +5,7 @@ export const planet = (id: PlaceId, state: "dark" | "burning" | "saved"): string
   img(has(`${id}-${state}`) ? `${id}-${state}` : `${id}-dark`);
 
 /** The same for a small window. */
-export const smallPlanet = (id: PlaceId, state: "burning" | "saved"): string => (has(`${id}-${state}-small`) ? img(`${id}-${state}-small`) : planet(id, state));
+export const smallPlanet = (id: PlaceId, state: "dark" | "burning" | "saved"): string => (has(`${id}-${state}-small`) ? img(`${id}-${state}-small`) : planet(id, state));
 
 /** The place of the level that is played now. The Hud keeps it, so that a screen over the level can match it. */
 export const level: { place: PlaceId } = { place: "pink" };
@@ -16,6 +16,9 @@ export const hasBoss = (id: BossId): boolean => has(`boss-${id}`);
 
 export const bossPictureOr = (id: string, other: string): string => (has(`boss-${id}`) ? `boss-${id}` : other);
 
+/** Who hit the rocket, for the page after a loss. The clock shows its foot there. */
+export const culpritPicture = (id: BossId): string => img(has(`loss-${id}`) ? `loss-${id}` : `boss-${id}`);
+
 /** The name of the picture for one step: the one of this place, or the general one, or the one of the only place that has it. */
 export const stepPicture = (name: string, place: PlaceId): string => [`${place}-${name}`, name, `ice-${name}`].find(has) ?? name;
 /** Where the last fire hides, for the row at the top and the sign: the closed present on the green planet, elsewhere the way in. */
@@ -24,7 +27,7 @@ export const hidePicture = (place: PlaceId): string => (has(`${place}-hide`) ? `
 export const housePicture = (place: PlaceId): string => img(has(`${place}-house`) ? `${place}-house` : "house");
 
 /** What to try after a loss, in order. An action is a picture of the rocket doing it, made with the game's own scene. */
-const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut", "breath", "meet", "horn", "bend", "nozzle", "jam", "tooth", "line"] as const;
+const ACTIONS = ["spray", "lake", "bonk", "throw", "give", "eyes", "cut", "breath", "meet", "horn", "bend", "nozzle", "jam", "tooth", "line", "aside", "door"] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Try = Found | "water" | Action;
 export const isAction = (t: Try): t is Action => (ACTIONS as readonly string[]).includes(t);
@@ -34,6 +37,7 @@ export const TRY: Partial<Record<BossId, Try[]>> & { heat: Try[]; dry: Try[] } =
   unicorn: ["meet", "horn"],
   hose: ["bend", "nozzle"],
   teeth: ["jam", "tooth"],
+  clock: ["aside", "door"],
   heat: ["spray"],
   dry: ["lake", "spray"],
 };
@@ -44,6 +48,7 @@ export const heatTries = (place: PlaceId): Try[] => (place === "red" ? ["breath"
 const LOSS_LINES: Partial<Record<BossId, string>> = {
   egg: "Hide behind a rock. Then throw the wheel!", letters: "Spray its eyes. Then throw the stars!", unicorn: "Spray the rainbow fire. Then spray the horn!",
   hose: "Throw the ball into the red light. Then spray its mouth!", teeth: "It bit you! Throw a rock in its mouth. Then hit the gray tooth!",
+  clock: "It stomped on you! Fly away from the shadow. Then throw something in the open door!",
 };
 export const lossLine = (to: "boss" | "heat", boss: BossId, place: PlaceId, dry?: boolean): string =>
   to === "boss" ? LOSS_LINES[boss] ?? "Try again!" : dry ? "Get water at the lake. Then spray the fires!" : place === "red" ? "Too hot! Let go. Then splash!" : place === "orange" ? "Too hot! Spray the fires. And spray the clothes!" : "Too hot! Spray the fires!";
@@ -56,8 +61,8 @@ export const POWER_WORDS: Record<Power, string> = {
 
 /** The pictures that only this level shows. */
 export const placePictures = (place: PlaceId, boss: BossId): string[] => [
-  ...["try-spray", "try-spray-low", "do-climb", ...(place === "orange" ? [] : ["do-cave"]), "do-give"].map((n) => stepPicture(n, place)),
+  ...["try-spray", "try-spray-low", "do-climb", ...(place === "orange" || place === "honey" ? [] : ["do-cave"]), "do-give"].map((n) => stepPicture(n, place)),
   // What only one planet asks for.
   ...["do-", "try-", "hide"].flatMap((n) => named(`${place}-${n}`)),
-  ...(TRY[boss] ?? []).map((t) => (isAction(t) ? stepPicture(`try-${t}`, place) : t)), `boss-${boss}`,
+  ...(TRY[boss] ?? []).map((t) => (isAction(t) ? stepPicture(`try-${t}`, place) : t)), `boss-${boss}`, ...named(`loss-${boss}`),
 ];

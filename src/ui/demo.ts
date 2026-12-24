@@ -14,7 +14,7 @@ const between = (t: number, a: number, b: number) => ease((t - a) / (b - a));
 /** The ground in the films, from the light edge down into the dark. */
 const GROUNDS: Partial<Record<PlaceId, [string, string, string]>> = {
   pink: ["#c25a92", "#7c2f66", "#2a1036"], ice: ["#e4f5ff", "#7fb4e0", "#1d3b74"], red: ["#f08a50", "#a23c2c", "#3c1228"],
-  green: ["#a4d860", "#3f8c40", "#123c2c"], orange: ["#ffc878", "#c87434", "#4a2218"],
+  green: ["#a4d860", "#3f8c40", "#123c2c"], orange: ["#ffc878", "#c87434", "#4a2218"], honey: ["#ffd866", "#cc8a26", "#4c2a56"],
 };
 
 export function createDemo(canvas: HTMLCanvasElement, power: Power, rocketId: RocketId, place: PlaceId = "pink") {

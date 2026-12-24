@@ -42,6 +42,8 @@ export type BossRules = {
   bends?: boolean;
   /** In the opening every found thing does it, not only the one that the place is about. */
   any?: boolean;
+  /** Water and shots find the places of `aims` from everywhere. */
+  pulls?: boolean;
   /** Where the body is now, when the picture moves it away from `boss.pos`. Shots are judged there. */
   at?(w: World): V3;
   /** Openings without the needed thing in which nothing comes yet. Without it: it always comes at once. */

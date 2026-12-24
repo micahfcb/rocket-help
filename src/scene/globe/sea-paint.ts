@@ -29,7 +29,7 @@ void main() {
   // Under water: the pale sand shines through at the shore, then light blue with wide soft patches.
   float deep = -z; vec3 sea = mix(vec3(.380, .740, .780), vec3(.170, .510, .650), smoothstep(.02, .42, deep)); sea = mix(sea, vec3(.075, .335, .500), smoothstep(.38, .80, deep) * (.55 + .45 * smoothstep(.35, .7, wide))); sea *= .92 + .16 * fbm3(vP * .9);
   vec3 sand = mix(vec3(.640, .560, .440), vec3(.760, .690, .560), grit) * mix(1., .80, smoothstep(.70, .84, shNoise(vP * 6.5 + 8.)));
-  vec3 grass = mix(vec3(.050, .130, .125), vec3(.170, .300, .230), smoothstep(.25, .8, shNoise(vP * 6.) * .6 + shNoise(vP * 14.) * .4)); grass = mix(grass, vec3(.360, .380, .240), smoothstep(.55, .75, fbm3(vP * 1.4 + 55.)) * .6);
+  vec3 grass = mix(vec3(.075, .175, .160), vec3(.235, .390, .285), smoothstep(.25, .8, shNoise(vP * 6.) * .6 + shNoise(vP * 14.) * .4)); grass = mix(grass, vec3(.360, .380, .240), smoothstep(.55, .75, fbm3(vP * 1.4 + 55.)) * .6);
   float yard = 9.; for (int i = 0; i < 8; i++) if (uYards[i].w > 0.) yard = min(yard, distance(u, uYards[i].xyz) * 16.);
   vec3 land = mix(sand, grass, grassAt(vP, z) * smoothstep(1.2, 1.9, yard + (grit - .5) * .8)); land *= mix(.62, 1., smoothstep(.02, .16, z)); // wet sand
   gl_FragColor = vec4(mix(sea, land, smoothstep(-.012, .012, z)), vInfo.x);

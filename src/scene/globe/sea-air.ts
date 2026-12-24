@@ -17,6 +17,22 @@ vec3 moonSky(vec3 rd, vec3 up, vec3 way, float high, float party) {
   return mix(c, c * vec3(1.06, .98, .98) + vec3(.150, .060, .050) * exp(-h * 4.), party * .8);
 }`;
 
+/** The fight with the umbrella: the same night, but darker away from the moon, and a band of haze where the water ends. Sky and water use the same haze, so there is no line between them. */
+export const OPEN_NIGHT = /* glsl */ `
+vec3 hazeAt(vec3 rd, vec3 way) { float s = .5 + .5 * dot(normalize(vec3(rd.x, 0., rd.z) + 1e-4), way); s = smoothstep(.80, 1., s); return mix(vec3(.060, .145, .270), vec3(.240, .410, .560), s * s); }
+vec3 nightSky(vec3 rd, vec3 way, float e) {
+  float s = .5 + .5 * dot(normalize(vec3(rd.x, 0., rd.z) + 1e-4), way), near = smoothstep(.84, 1., s), h = max(e, 0.);
+  vec3 c = mix(mix(vec3(.030, .080, .215), vec3(.075, .175, .360), near), vec3(.018, .024, .110), smoothstep(.02, .30, h));
+  return mix(c, hazeAt(rd, way), exp(-h * 19.));
+}
+/** Far shapes in the haze: an island with a small tower, a flat one, and two sails. x: radians from straight ahead, e: over the water. */
+float farAway(vec2 q) {
+  float a = q.x, ground = .021 * exp(-pow((a + .165) / .050, 2.)) + .013 * exp(-pow((a + .105) / .035, 2.)) + .012 * exp(-pow((a - .270) / .060, 2.)) + .0012 * sin(a * 170.) - .0045, k = smoothstep(.0015, -.0015, q.y - ground);
+  k = max(k, smoothstep(.0012, -.0005, abs(a + .180) - .0022) * step(q.y, .036)); // the small tower
+  for (int i = 0; i < 2; i++) { vec2 p = (q - (i == 0 ? vec2(.022, .001) : vec2(.066, .001))) * (i == 0 ? 1. : 1.5); float sail = max(max(-.0095 - p.x * .15 + p.y * .20, p.x - .0100 + p.y * .32), .0032 - p.y), jib = max(abs(p.x) - .0135, abs(p.y - .0012) - .0014); k = max(k, smoothstep(.0012, -.0008, min(sail, jib))); }
+  return k;
+}`;
+
 const VERTEX = "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }";
 /** Moon with its halo, thin long clouds, a few stars. Needs rd, up, way, c, high, party. */
 const NIGHT = (moonHigh: string, size: string) => /* glsl */ `
@@ -55,17 +71,23 @@ export function createMoonAir(): Mesh<SphereGeometry, ShaderMaterial> {
 }
 
 /** The same night over the flat open water of the arena. `level`: height of the water. */
-export function createOpenAir(at: Vector4): Mesh<SphereGeometry, ShaderMaterial> {
+export function createOpenAir(at: Vector4, /** The dark night of the umbrella, see `OPEN_NIGHT`. */ dark = false): Mesh<SphereGeometry, ShaderMaterial> {
   const m = new Mesh(new SphereGeometry(180, 24, 16), new ShaderMaterial({
-    uniforms: { ...look, uMoonAt: { value: at } }, side: BackSide, transparent: true, depthWrite: false, dithering: true, vertexShader: VERTEX,
+    uniforms: { ...look, uMoonAt: { value: at } }, defines: dark ? { DARK: 1 } : {}, side: BackSide, transparent: true, depthWrite: false, dithering: true, vertexShader: VERTEX,
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
       #include <dithering_pars_fragment>
-      ${SHADE} ${MOONLIT} varying vec3 vW; uniform vec4 uMoonAt;
+      ${SHADE} ${MOONLIT} ${OPEN_NIGHT} varying vec3 vW; uniform vec4 uMoonAt;
       void main() {
         vec3 rd = normalize(vW - cameraPosition), up = vec3(0., 1., 0.); float e = asin(clamp(rd.y, -1., 1.)) + .02, high = max(e, 0.), party = 0.;
         vec3 way = normalize(vec3(uMoonAt.x, 0., uMoonAt.z)); vec3 c = moonSky(rd, up, way, e * 2.7, 0.); high *= 1.6;
+        #ifdef DARK
+          c = nightSky(rd, way, e - .02);
+        #endif
         ${NIGHT("1.5708 + uMoonAt.w", ".062")}
+        #ifdef DARK
+          float low = e + .010, veiled = exp(-max(low, 0.) * 16.); c = mix(c, hazeAt(rd, way), veiled); c = mix(c, hazeAt(rd, way) * .58, farAway(vec2(atan(rd.x, -rd.z), low)) * mix(.45, .80, smoothstep(.0, .012, low)));
+        #endif
         gl_FragColor = vec4(shadeGrade(c), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -11,6 +11,7 @@ import { stageSize } from "../ui/size.ts";
 import type { Finger } from "./input.ts";
 import { targetsOf } from "../sim/targets.ts";
 import { lampOf } from "../sim/beam.ts";
+import { millTop } from "../sim/wind.ts";
 import { groundHeight } from "../sim/ground.ts";
 import { lidOf } from "../sim/lids.ts";
 import { defOf } from "../places/index.ts";
@@ -18,13 +19,15 @@ import { defOf } from "../places/index.ts";
 /** Touch areas: this many pixels around a thing, and never more than this part of the height. */
 const TOUCH_PX = 56, TOUCH_MOST = 0.12;
 /** Smoke columns stand this high, in metres. A tap on one means the fire or the way in below it, also when that is behind a house or over the horizon. */
-const SMOKE = [0, 1, 2, 4, 6, 8, 10, 12], SMOKE_PX = 60, GEYSER = [0, 1, 2, 3.5], FALLS = [0, 1.5, 3, 4.5, 6, 7.5];
+const SMOKE = [0, 1, 2, 4, 6, 8, 10, 12], SMOKE_PX = 60, GEYSER = [0, 1, 2, 3.5], PILE = [0.3, 0.9], PILE_SMOKE = [0.3, 0.9, 2, 3.5, 5], FALLS = [0, 1.5, 3, 4.5, 6, 7.5];
 /** A finger that rests on a flame means the fire, and not the ground far behind it. */
 const FLAME = [0.4, 0.9, 1.4], FLAME_PX = 44;
 /** A lid of the honey planet: its radius in metres, and the least that a finger gets, in pixels. */
 const LID_R = 0.9, LID_PX = 40;
-/** The lighthouse: a tap this near to its tower, in pixels, between its foot and its lamp. */
+/** The lighthouse, or the windmill: a tap this near to its tower, in pixels, between its foot and its lamp. */
 const TOWER_PX = 46, TOWER_STEPS = 9;
+/** A pile of leaves is this wide, in metres, and a finger on it gets at least so many pixels. */
+const PILE_R = 1.2, PILE_PX = 26;
 /** Who slides this far away from the thing steers by hand again. */
 const LEAVE_PX = 48;
 /** In the climb and in the fight the rocket flies this part of the height above the finger, so that the finger does not hide it. */
@@ -56,6 +59,8 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
     // A geyser is a column too, also while it rests. Who taps the light under the ice means the way in.
     const near = (p: V3, m: number, foot: V3) => { const k = 1 + m / Math.hypot(...p), spot: V3 = [p[0] * k, p[1] * k, p[2] * k], at = overHorizon(state, spot) ? scene.project(spot) : null, d = at ? Math.hypot(at[0] * w - x, at[1] * h - y) : 1e9; if (d < least) { least = d; found = foot; } };
     for (const t of targetsOf(state)) if (t.kind === "geyser") for (const m of GEYSER) near(t.pos, m, t.pos);
+    // A pile of leaves, and its smoke.
+    if (state.piles) for (const t of targetsOf(state)) if (t.kind === "pile") for (const m of state.piles[t.id!].smoke > 0.15 ? PILE_SMOKE : PILE) near(t.pos, m, t.pos);
     if (state.opening?.glow && state.opening.open < 1) for (const p of [state.opening.pos, state.opening.glow]) near(p, 0, state.opening.pos);
     return found;
   };
@@ -74,16 +79,28 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
     return found;
   };
 
-  /** Sea planet: the lighthouse, any part of it. A flame that burns nearer to the finger comes first. */
+  /** Sea planet: the lighthouse, any part of it. Autumn planet: the windmill. A flame that burns nearer to the finger comes first. */
   const light = (x: number, y: number, w: number, h: number): V3 | null => {
-    const def = defOf(state.setup.place); if (!def.sea || state.phase !== "planet") return null;
-    const lamp = lampOf(def), foot = GLOBE_R + groundHeight(def, def.sea.light), top = Math.hypot(...lamp) + 0.8; let least = Math.min(TOWER_PX, h * TOUCH_MOST), found = false;
+    const def = defOf(state.setup.place); if (!(def.sea || def.wind) || state.phase !== "planet") return null;
+    const lamp = def.sea ? lampOf(def) : millTop(def), foot = GLOBE_R + groundHeight(def, norm(lamp)), top = Math.hypot(...lamp) + 0.8; let least = Math.min(TOWER_PX, h * TOUCH_MOST), found = false;
     for (let i = 0; i <= TOWER_STEPS; i++) {
       const k = (foot + ((top - foot) * i) / TOWER_STEPS) / Math.hypot(...lamp), spot: V3 = [lamp[0] * k, lamp[1] * k, lamp[2] * k], at = overHorizon(state, spot) ? scene.project(spot) : null, d = at ? Math.hypot(at[0] * w - x, at[1] * h - y) : 1e9;
       if (d < least) { least = d; found = true; }
     }
     if (found) for (const f of state.fires) if (f.size > 0 && overHorizon(state, f.pos)) { const at = scene.project(add(f.pos, f.normal, 0.8)); if (at && Math.hypot(at[0] * w - x, at[1] * h - y) < least) return null; }
     return found ? lamp : null;
+  };
+
+  /** Autumn planet: a finger on a pile means the pile, also close beside a high fire. A flame that is nearer to the finger comes first. */
+  const pile = (x: number, y: number, w: number, h: number): V3 | null => {
+    if (!state.piles || state.phase !== "planet") return null;
+    let found: V3 | null = null, least = 1e9;
+    for (const t of targetsOf(state)) if (t.kind === "pile" && overHorizon(state, t.pos)) {
+      const up = norm(t.pos), at = scene.project(add(t.pos, up, 0.5)), top = scene.project(add(t.pos, up, 0.5 + PILE_R)); if (!at || !top) continue;
+      const d = Math.hypot(at[0] * w - x, at[1] * h - y); if (d < Math.max(PILE_PX, Math.hypot((at[0] - top[0]) * w, (at[1] - top[1]) * h)) && d < least) { least = d; found = t.pos; }
+    }
+    if (found) for (const f of state.fires) if (f.size > 0) for (const m of FLAME) { const at = scene.project(add(f.pos, f.normal, m * (0.5 + f.size * 0.3))); if (at && Math.hypot(at[0] * w - x, at[1] * h - y) < least) return null; }
+    return found;
   };
 
   /** For a moment the picture shows the way in alone, without the rocket. Then a tap anywhere means the way in. */
@@ -109,7 +126,7 @@ export function createPointer(scene: Pick<SceneApi, "pick" | "project">, state: 
     input.dx = input.dy = 0;
     if (finger.pressed && first) {
       const thing = (p: V3 | null) => (p && targetsOf(state).some((t) => t.kind !== "lake" && same(t.pos, p)) ? p : null);
-      const p = film() ?? light(finger.x, finger.y, w, h) ?? lid(finger.x, finger.y, w, h) ?? thing(scene.pick(x, y, Math.min(TOUCH_MOST, TOUCH_PX / h))) ?? smoke(finger.x, finger.y, w, h);
+      const p = film() ?? light(finger.x, finger.y, w, h) ?? lid(finger.x, finger.y, w, h) ?? pile(finger.x, finger.y, w, h) ?? thing(scene.pick(x, y, Math.min(TOUCH_MOST, TOUCH_PX / h))) ?? smoke(finger.x, finger.y, w, h);
       locked = !!p;
       if (locked) input.tap = p!;
     }

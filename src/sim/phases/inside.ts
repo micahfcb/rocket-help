@@ -9,6 +9,7 @@ import { easeOff, growFires, shrink, sprayFires, type Ground, type Touch } from 
 import { steerAcross, type Across } from "../steer.ts";
 import { BLOW_EVERY, BLOW_R, BLOW_SIGN, COUGH, FIRE_MAX, REACH, SPLIT, SPLIT_AWAY, SPLIT_COUGH, burnRadius } from "../tuning.ts";
 import { addThing, drop, go, hurt, type PhaseRules, type World } from "../world.ts";
+import { CAP_R, enterMill, leaveMill, pushMill, turnMill } from "./mill.ts";
 import { enterDeck, hot, leaveDeck, overWater, waves } from "./deck.ts";
 import { SEA_DRAIN } from "./globe.ts";
 import { aimOf, keepOff } from "./orbit.ts";
@@ -43,7 +44,7 @@ export const inside: PhaseRules = {
       addThing(w, "sprinkle", [x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, z], 0.3, i % 6);
     }
     w.own.inside = { z: 0, across: { x: 0, y: 0, vx: 0, vy: 0 }, f: createFlyer([0, 0, -1]), cave: false, blow: 0, deep: 0, wet: 0, rest: 0, drop: 2.5, drops: 0 } satisfies Inside;
-    if (def.inside.deck) { s.things = []; enterDeck(w); (w.own.inside as Inside).cave = true; }
+    if (def.inside.deck || def.inside.mill) { s.things = []; if (def.inside.deck) enterDeck(w); else enterMill(w); (w.own.inside as Inside).cave = true; }
   },
   step(w, input) {
     const s = w.s, c = w.own.inside as Inside;
@@ -61,11 +62,14 @@ export const inside: PhaseRules = {
     // The wall: the rocket slides along it.
     const cz = caveZ(def), most = def.inside.caveR - 2, out = Math.hypot(x, z - cz);
     if (out > most) { x *= most / out; z = cz + ((z - cz) * most) / out; }
+    // The cap of the mill: the rocket slides around it.
+    if (s.mill && out < CAP_R) { const k = CAP_R / Math.max(out, 0.01); x *= k; z = cz + (z - cz) * k; }
     r.pos = [x, r.pos[1] + (CAVE_FLOOR + CAVE_HOVER - r.pos[1]) * ease(3, STEP), z];
     r.nose = o.nose; r.up = UP; r.view = o.view; r.bank = o.bank; r.speed = len(o.vel);
 
     const pool = poolsOf(w).some((p) => Math.hypot(p[0] - x, p[2] - z) < POOL_R) || (!!def.inside.deck && overWater(w, x, z)), falls = def.inside.falls;
     if (def.inside.deck && pool) w.drain = SEA_DRAIN;
+    if (s.mill) turnMill(w);
     const { look, touch } = sprayFires(w, input, ground, pool && !input.water, falls && s.falls! < 1 ? { pos: falls.pos, r: FALLS_R } : null);
     w.drain = 1;
     if (falls) { if (s.falls! < 1) melt(w, falls.pos, touch); c.rest = input.water ? WATER_REST : Math.max(0, c.rest - STEP); s.tip = s.falls! < 1 && (c.rest === 0 || input.fire) && !input.water ? "flood" : null; }
@@ -74,6 +78,7 @@ export const inside: PhaseRules = {
     // On the deck the next fires come out of the chimney: between two waves the rocket turns to it.
     const next = def.inside.deck && !left ? ground.see(def.inside.deck.hole) : null;
     lean(o, UP, look ?? left ?? next, REACH, STEP, input.water || input.fire);
+    if (s.mill) pushMill(w, input.water && s.jet.aimOn! && w.onFire === s.fires[0].id && !w.dry && s.tank > 0);
     if (def.inside.rain) rain(w, c, def.inside.rain, input.water && !w.dry && s.tank > 0);
     const small = s.fires.slice(def.inside.fires.length), was = small.map((f) => f.size);
     growFires(w);
@@ -198,7 +203,7 @@ function deepBreath(w: World, c: Inside, f: Fire) {
   c.deep = 2; c.blow = 0; f.breath = 0;
   w.events.push({ e: "fireFed", id: f.id, pos: f.pos });
   const r = w.s.rocket.pos, side = rotate(norm([r[0] - f.pos[0], 0, r[2] - f.pos[2]]), UP, Math.PI / 2);
-  for (const k of [-1, 1]) w.s.fires = [...w.s.fires, { id: w.nextId++, pos: [f.pos[0] + side[0] * k * SPLIT_AWAY, f.pos[1], f.pos[2] + side[2] * k * SPLIT_AWAY], normal: UP, size: cough ? SPLIT_COUGH : SPLIT, wet: 0, miss: 0, source: f.source }];
+  for (const k of [-1, 1]) w.s.fires = [...w.s.fires, { id: w.nextId++, pos: [f.pos[0] + side[0] * k * SPLIT_AWAY, CAVE_FLOOR, f.pos[2] + side[2] * k * SPLIT_AWAY], normal: UP, size: cough ? SPLIT_COUGH : SPLIT, wet: 0, miss: 0, source: f.source }];
   if (cough) shrink(w, f, 1); else if (Math.hypot(f.pos[0] - r[0], f.pos[2] - r[2]) < BLOW_R) burn(w, c, f.pos, "breath");
 }
 
@@ -223,7 +228,7 @@ function burn(w: World, c: Inside, from: V3, by: string) {
 export const exit: PhaseRules = {
   enter(w) { w.s.rocket.gunk = 0; w.s.things = w.s.things.filter((t) => t.kind !== "honeydrop"); w.s.opening = { ...w.s.opening!, smoke: 0, open: 1 }; },
   step(w, input) {
-    if (w.s.deck) { leaveDeck(w); if (input.launch && w.s.t > 0.4) go(w, "bossIntro"); return; }
+    if (w.s.deck || w.s.mill) { if (w.s.deck) leaveDeck(w); else leaveMill(w); if (input.launch && w.s.t > 0.4) go(w, "bossIntro"); return; }
     const s = w.s, r = s.rocket, k = smooth(s.t / 1.1);
     r.nose = norm([r.nose[0] * (1 - k), 0.02 + k, r.nose[2] * (1 - k) - 0.02]);
     r.up = tangent(scale(r.view!, -1), r.nose);

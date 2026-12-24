@@ -6,9 +6,11 @@ import { AddEquation, CustomBlending, DoubleSide, InstancedBufferAttribute, Inst
 import type { LevelState, PlaceDef } from "../../contract.ts";
 import { look, SHADE } from "../shade.ts";
 import { lidOf } from "../../sim/lids.ts";
+import { surfaceRadius } from "../../sim/ground.ts";
 import { styleOf } from "../styles.ts";
 import { BREATH, breathUniforms } from "./breath.ts";
 import { drawnPoint } from "./shape.ts";
+import { WIND, windLook } from "./autumn-wind.ts";
 
 const MOST = 8;
 /** Age 0 to 1 of the smoke at a height 0 to 1, and back: it leaves the fire fast and slows down. Puffs get larger with age. */
@@ -23,18 +25,18 @@ const PINKISH = { dark: "vec3(.020, .018, .036)", light: "vec3(.180, .158, .285)
 type Column = { at: Vector3; on: number; size: number };
 
 export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: LevelState, dt: number): void; dispose(): void } {
-  const columns: Column[] = Array.from({ length: Math.min(MOST, place.fires.length + (place.comb ? 2 : 1)) }, () => ({ at: new Vector3(0, 1, 0), on: 0, size: 0 }));
+  const columns: Column[] = Array.from({ length: Math.min(MOST, place.fires.length + (place.comb ? 2 : place.wind ? 1 + place.fires.length : 1)) }, () => ({ at: new Vector3(0, 1, 0), on: 0, size: 0 }));
   const shape = new InstancedBufferGeometry(), strip = new PlaneGeometry(2, 1, 1, 16).translate(0, 0.5, 0); shape.index = strip.index; shape.setAttribute("position", strip.getAttribute("position"));
   const at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(MOST * 2), 2); shape.setAttribute("aAt", at); shape.setAttribute("aKind", kind); shape.instanceCount = 0;
   const dry = !!place.sleeper, tone = dry ? DUSTY : styleOf(place).wet ? PEARLY : PINKISH, homes = { value: place.houses.slice(0, 6).map((h) => { const p = drawnPoint(place, h.dir, 1.3); return new Vector4(p.x, p.y, p.z, 1); }) }; while (homes.value.length < 6) homes.value.push(new Vector4(0, 0, 0, 0));
   const mesh = new Mesh(shape, new ShaderMaterial({
-    uniforms: dry ? { ...look, ...breathUniforms, uHomes: homes } : look, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-    vertexShader: `${SHADE} ${dry ? BREATH : ""} attribute vec4 aAt; attribute vec2 aKind; varying vec3 vQ, vL, vW; varying vec4 vK;
+    uniforms: place.wind ? { ...look, ...windLook } : dry ? { ...look, ...breathUniforms, uHomes: homes } : look, transparent: true, depthWrite: false, side: DoubleSide, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    vertexShader: `${SHADE} ${dry ? BREATH : place.wind ? WIND : ""} attribute vec4 aAt; attribute vec2 aKind; varying vec3 vQ, vL, vW; varying vec4 vK;
       ${PUFF}
       void main() {
         // One wind for the planet. The column stands up from the fire, then leans with it more and more.
         vec3 up = normalize(aAt.xyz), wind = normalize(cross(up, vec3(.2, .9, .35))); float h = position.y, tall = aKind.x, thick = .55 + tall * .022;
-        ${dry ? "wind = awayAt(up); " : ""}float lean = tall * ${dry ? "(.03 * h + h * h * (.16 + .34 * uBreath))" : "(.05 * h + .30 * h * h)"}, sway = sin(uTime * .32 - h * 4. + aKind.y * 9.) * h * .55;
+        ${dry ? "wind = awayAt(up); " : place.wind ? "wind = windWay(up); " : ""}float lean = tall * ${dry ? "(.03 * h + h * h * (.16 + .34 * uBreath))" : "(.05 * h + .30 * h * h)"}, sway = sin(uTime * .32 - h * 4. + aKind.y * 9.) * h * .55;
         vec3 mid = aAt.xyz + up * (h * tall) + wind * (lean + sway), along = normalize(up + wind * ${dry ? "(.03 + 2. * h * (.16 + .34 * uBreath))" : "(.05 + .6 * h)"}), eye = normalize(cameraPosition - mid), side = normalize(cross(along, eye));
         float x = position.x * sizeAt(ageAt(h)) * thick * 1.95; vW = mid + side * x;
         vec3 sun = sunAt(vW); vL = vec3(dot(side, sun), dot(along, sun), dot(eye, sun));
@@ -81,6 +83,8 @@ export function createColumns(place: PlaceDef): { mesh: Mesh; update(state: Leve
         if (i < place.fires.length) {
           let best = 0; for (const f of state.fires) if ((f.source ?? state.fires.indexOf(f)) === i && f.size > best) { best = f.size; c.at.set(f.pos[0], f.pos[1], f.pos[2]); }
           want = best > 0.1 ? 1 : 0; if (best > 0) c.size += (Math.min(best, 5) - c.size) * (c.on < 0.02 ? 1 : 1 - Math.exp(-2 * dt));
+        } else if (i > place.fires.length && place.wind) { // Autumn: the pile that smokes, first a thread, then a column. A burning one is a fire of its own.
+          const of = i - place.fires.length - 1; let most = 0; state.piles?.forEach((p, k) => { if (place.piles![k].fire === of && !p.burnt && p.wet < 1 && p.smoke > most) { most = p.smoke; const u = place.piles![k].dir, r = surfaceRadius(place, u) + 0.75; c.at.set(u[0] * r, u[1] * r, u[2] * r); } }); want = most > 0.02 ? 0.35 + 0.6 * most : 0; if (most > 0) c.size = -5.6 + 3.2 * most;
         } else if (i > place.fires.length) { // A thin thread of smoke out of the hot lid, when somebody has looked for a while, and the steam after the test with water.
           const q = state.lids; if (!q || q.all[q.hot].open > 0.5) want = 0; else { const p = lidOf(place, q.hot).pos; want = Math.min(0.9, Math.max(q.all[q.hot].steam, 0.8 * Math.max(0, (q.tell - 0.6) / 0.4))); c.at.set(p[0], p[1], p[2]).multiplyScalar(1 + 0.6 / c.at.length()); c.size = -4.4; }
         } else if (state.opening) { want = state.opening.smoke > 0.05 ? 0.6 + 0.4 * state.opening.smoke : 0; c.size = 4; c.at.set(state.opening.pos[0], state.opening.pos[1], state.opening.pos[2]);

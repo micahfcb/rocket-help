@@ -63,6 +63,8 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 | teeth | A breath in while the spring winds up, three hard clicks when the place is sure, then the bite: the biggest hit of the game, with a spring that wobbles after it. Land in the mouth stops the sign at once and clonks (`teethJam`). Then the grey tooth squeaks. Happy panting only while they hang open. |
 | honey | The hot lid boils and drips fast, only from near by. Other lids drip slowly, so the ear can compare. No lid breathes: `HIDES` in `beds.ts`. A wrong lid: a yawn. The right one: a sticky plop, steam, and notes that climb. A falling drop slides down for 1.2 s before it is as low as the rocket: a warning when it is closer than 3 m. Bees pass and never stay. |
 | clock | The danger is a count: three ticks at equal distances, each higher, the **ring** on the fourth beat, then the foot. His own soft tocks stop while he counts. His `sign` is `null`, because `live` plays the ticks from the length of the act. Water makes the bells gurgle and ends the count. Gears and a heart run while the back door is open. The farewell: a bee, a click, a yawn, two snores. A tap skips it. |
+| sea | The lamp of the lighthouse (`lampTurn`) is the signature: a switch, a heavy roll, a warm hum, and then the fog pulls away like a breath. A fire behind fog is dull (`fire.fog` closes a filter in `beds.ts`). When the light swings to the ferry, a ship's horn answers. The deck breathes after each wave, and the ship sounds get fewer. At the end the whale sings the first three notes of the planet, breathes in, and the fountain comes. Each lit buoy rings one step higher. |
+| umbrella | The danger has four parts in one order: zip, a long lick around the lips, **ting** when the place is chosen, a tremble. Then the tongue slaps. `sign` is `null`, because `live` plays the parts from the length of the act. It pulls and snaps back while the tongue sticks. It laughs only while it is tickled, higher and higher, and small notes count the quarters. |
 
 `bosses/letters.ts` keeps a copy of two rules, because an import of the rules would run in a circle. A test compares them.
 
@@ -87,7 +89,7 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-sounds.test.ts` checks the recipes. `TABLE=1` in front prints the numbers.
 - `node --test tests/audio-music.test.ts` checks the scores and the player.
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
-- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange and honey, also after losses, and checks that warnings come early enough.
+- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange, honey and sea, also after losses, and checks that warnings come early enough.
 - `node --test tests/audio-later.test.ts` checks that bosses name only sounds they have, and that every planet and boss sounds different in its first three seconds.
 - `lab.breath()` measures how far the count and the breath in stand over everything else on red.
 - `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them.
@@ -122,5 +124,6 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 | green, hose | 145 / 154 | when green starts |
 | orange, teeth | 135 / 142 | when orange starts |
 | honey, clock | 117 / 123 | when honey starts |
+| sea, umbrella | 138 / 146 | when sea starts |
 
-In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.
+In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey, 24 on sea. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.

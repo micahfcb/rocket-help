@@ -2,6 +2,7 @@
 import type { Dir, Found, Input, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
 import { TOWER_R } from "./beam.ts";
+import { MILL_R, millTop } from "./wind.ts";
 import { ferrySpot, onIce, surfacePoint } from "./ground.ts";
 import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
 import { hurryBreath, knowsBreath } from "./breath.ts";
@@ -55,6 +56,13 @@ export const ferry: HideRules = {
   place(w) { const pos = ferrySpot(w.rules.def, CHIMNEY_TOP); return { pos, normal: norm(pos) }; },
   // The rocket flies around the lighthouse.
   hill: (w) => ({ dir: w.rules.def.sea!.light, r: TOWER_R }),
+};
+
+/** The last fire burns on the cap of the windmill. While something burns outside, the mill only shows the next wind. */
+export const mill: HideRules = {
+  ...cave,
+  place(w) { const pos = millTop(w.rules.def); return { pos, normal: norm(pos) }; },
+  hill: (w) => ({ dir: w.rules.def.wind!.mill.dir, r: MILL_R }),
 };
 
 /** Metres from the gate at which somebody waits for the mouth. */

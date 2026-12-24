@@ -80,11 +80,15 @@ export function fly(f: Flyer, input: Input, up: V3, spec: FlySpec, dt: number): 
     // sin: strongest sideways, nothing when the finger points straight up or down.
     f.view = norm(rotate(f.view, up, -spec.viewRate * sx * dt));
   } else {
-    // Hovering: the view settles behind the nose, but a little to the side. Else the rocket hides the fire that it sprays.
-    const a = turn(f.view, f.nose, up), side = spec.ahead ? 0 : a > 0.1 && !spec.right ? QUARTER : -QUARTER;
-    f.view = norm(rotate(f.view, up, (a - side) * ease(1.9, dt)));
+    settle(f, up, spec, dt);
   }
   f.bank += (lean - f.bank) * ease(8, dt);
+}
+
+/** Hovering: the view settles behind the nose, but a little to the side. Else the rocket hides the fire that it sprays. */
+export function settle(f: Flyer, up: V3, spec: Pick<FlySpec, "ahead" | "right">, dt: number): void {
+  const a = turn(f.view, f.nose, up), side = spec.ahead ? 0 : a > 0.1 && !spec.right ? QUARTER : -QUARTER;
+  f.view = norm(rotate(f.view, up, (a - side) * ease(1.9, dt)));
 }
 
 /**

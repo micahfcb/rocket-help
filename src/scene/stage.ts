@@ -6,6 +6,7 @@
 import { HalfFloatType, Vector3, type BufferGeometry, type Material, type Mesh, type Object3D, type Texture } from "three";
 import type { Fire, Level, LevelState, Phase, PlaceDef, Thing, ThingKind, Tier, V3 } from "../contract.ts";
 import { GLOBE_R, HOVER } from "../contract.ts";
+import { autumn } from "../places/autumn.ts";
 import { green } from "../places/green.ts";
 import { honey } from "../places/honey.ts";
 import { ice } from "../places/ice.ts";
@@ -24,7 +25,7 @@ import { createPlayer, type Player, type PlayerName } from "../sim/players/playe
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = ({ ice, red, green, orange, honey, sea } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
+const place: PlaceDef = ({ ice, red, green, orange, honey, sea, autumn } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
 /** Where the smoke of the hero picture stands, in radians to the right of the view. */
@@ -68,6 +69,14 @@ function combMoment(s: LevelState) {
   s.lids = { hot: Number(query.get("hot") ?? 1), at: null, tell: Number(query.get("tell") ?? 0.4), all }; s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 0, open: 0 };
 }
 
+/** Three fires and nine piles in the wind. `to` and `next`: the winds, `cap`: how far the cap has swung. `wet`, `smoke` and `burnt` name one pile each. */
+function windMoment(s: LevelState) {
+  const n = (k: string, d: number) => Number(query.get(k) ?? d); s.fires = place.fires.map((f, i) => ({ ...fireAt(i, i ? f.size : n("size", 4.4)), source: i })); s.opening = { pos: scale(place.opening.dir, GLOBE_R + place.wind!.mill.high), normal: place.opening.dir, smoke: 0, open: 0 };
+  s.piles = place.piles!.map((_, i) => ({ smoke: i === n("smoke", -1) ? 0.8 : 0, wet: i === n("wet", -1) ? 1 : 0, burnt: i === n("burnt", -1), next: 0 })); windTo(s, n("to", 0), n("next", 1), n("cap", 0));
+}
+/** Turns the wind, as the rules will do it. */
+const windTo = (s: LevelState, to: number, next = (to + 1) % 3, cap = 0) => { s.wind = { axis: place.wind!.axes[to], to, next, cap, left: 9, ask: 0 }; };
+
 /** Fires in the fog. `beam=0`: the light lies on this fire already. Without it the lamp only turns. */
 function seaMoment(s: LevelState) {
   s.fires = place.fires.map((f, i) => ({ ...fireAt(i, f.size), source: i, fog: 1 })); s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 0, open: 0 }; const b = query.get("beam"); if (b !== null) seaBeam(s, Number(b));
@@ -98,9 +107,9 @@ function build(stage: string): LevelState {
     } else if (stage === "hero" && place.opening.kind === "present") {
       // The first view: the village, and the giant present behind it.
       const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; s.fires = [fireAt(0, 2.6)];
-    } else if (stage === "hero" && (place === orange || place === honey || place === sea)) {
+    } else if (stage === "hero" && (place === orange || place === honey || place === sea || place === autumn)) {
       // The first view: the market, and the town on its hill.
-      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else if (place === honey) combMoment(s); else seaMoment(s);
+      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else if (place === honey) combMoment(s); else if (place === autumn) windMoment(s); else seaMoment(s);
     } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
@@ -162,7 +171,7 @@ const tool = {
   /** Hangs the floating things of the hero picture at places of the frame. */
   hang(name: string) {
     if (name !== "hero" && name !== "party" && name !== "globe") return;
-    for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green || kind === "ornament") state.things.push(float(kind, this.point(x, y, far), r, skin));
+    for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green && place !== autumn || kind === "ornament" || (place === autumn && kind === "land" && x > 0.8)) state.things.push(float(kind, this.point(x, y, far), r, skin));
   },
   view: GLOBE_VIEW, win: styleOf(place).win, globe: GLOBE_R,
   frame(dt = 1 / 60) { state.time += dt; state.t += dt; scene.render(state, state, 1, dt); return scene.stats(); },
@@ -171,6 +180,7 @@ const tool = {
   fly(i: number, back: number, turn: number, look = 0, high = HOVER) {
     over(state, place.fires[i].dir, back, turn, high); state.rocket.view = rotate(state.rocket.view!, state.rocket.up, look); state.jet.from = add(state.rocket.pos, state.rocket.nose, 1); state.jet.to = state.jet.aim = surfacePoint(place, place.fires[i].dir); state.jet.hit = place.fires[i].dir;
   },
+  wind(to: number, next?: number, cap?: number) { windTo(state, to, next, cap); },
   /** Before the window of a house, as the rules put the rocket there. */
   peek(house: number, who = -1, open = 1) {
     const w = windowOf(place, house), s = state.search!, u = norm(w.pos); state.rocket.pos = add(add(w.pos, w.out, LOOK_AWAY), u, 0.3); state.rocket.nose = state.rocket.view = scale(w.out, -1); state.rocket.up = u; state.jet.on = false; s.at = house; s.look = 1; s.windows.forEach((x, i) => { x.open = i === house && who >= 0 ? open : 0; if (i === house && who >= 0) x.who = who; });

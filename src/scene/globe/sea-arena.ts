@@ -9,9 +9,10 @@ import type { UmbrellaActor } from "../cast/umbrella.ts";
 import { finish, look, SHADE } from "../shade.ts";
 import type { Arena } from "./honey-arena.ts";
 import { randomFrom } from "./layout.ts";
-import { MOONLIT } from "./sea-air.ts";
+import { MOONLIT, OPEN_NIGHT } from "./sea-air.ts";
 import { SWELL, washUniform, WATER } from "./sea-ground.ts";
-import { LAMP_UP, sewProps, type SeaPiece } from "./sea-props.ts";
+import { LAMP_UP, type SeaPiece } from "./sea-props.ts";
+import { seaSet } from "./sea-real.ts";
 
 /** Height of the water: the hook of the umbrella stands on it, see run/notes/umbrella.md. */
 export const OPEN_SEA = -4.85;
@@ -27,14 +28,14 @@ export const SOFT = `
 export const PRE = { transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const;
 
 /** Flat open water that melts into the sky. `level`: its height. Also around the deck of the ferry. */
-export function createOpenWater(level: number, middle: number, moon: Vector4, low: boolean): Mesh<PlaneGeometry, ShaderMaterial> {
-  const water = new Mesh(new PlaneGeometry(260, 190, 1, 1).rotateX(-Math.PI / 2).translate(0, level, middle), new ShaderMaterial({
-    uniforms: { ...look, ...washUniform, uMoonAt: { value: moon } }, dithering: true, defines: { PATH: "70.", ...(low ? { PLAIN: 1 } : {}) },
+export function createOpenWater(level: number, middle: number, moon: Vector4, low: boolean, /** The dark night of the umbrella: deep water, a path of broken moonlight, sharp crests near the eye. */ dark = false): Mesh<PlaneGeometry, ShaderMaterial> {
+  const water = new Mesh((dark ? new PlaneGeometry(620, 420, 1, 1).rotateX(-Math.PI / 2).translate(0, level, middle - 115) : new PlaneGeometry(260, 190, 1, 1).rotateX(-Math.PI / 2).translate(0, level, middle)), new ShaderMaterial({
+    uniforms: { ...look, ...washUniform, uMoonAt: { value: moon } }, dithering: true, defines: { PATH: "70.", ...(low ? { PLAIN: 1 } : {}), ...(dark ? { DARK: 1 } : {}) },
     vertexShader: "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
       #include <dithering_pars_fragment>
-      ${SHADE} ${MOONLIT} ${SWELL} varying vec3 vW; uniform vec4 uMoonAt;
+      ${SHADE} ${MOONLIT} ${OPEN_NIGHT} ${SWELL} varying vec3 vW; uniform vec4 uMoonAt;
       void main() {
         vec3 p = vW, u = vec3(0., 1., 0.), to = cameraPosition - p; float dist = length(to), party = 0., shade = 1., depth = .8; vec3 view = to / dist, way = normalize(vec3(uMoonAt.x, 0., uMoonAt.z)), vSun = normalize(vec3(uMoonAt.x, .35, uMoonAt.z)), vSunC = vec3(2.1, 2.7, 3.3); // the moon, not the lamp that lights the umbrella
         vec2 drift = vec2(.013, .009) * uTime; vec4 rip = texture2D(uNoise, p.xz * .30 + drift);
@@ -42,9 +43,29 @@ export function createOpenWater(level: number, middle: number, moon: Vector4, lo
           rip = clamp(((rip + texture2D(uNoise, p.zx * .43 - drift * 1.3 + .31)) * .5 - .5) * 1.45 + .5, 0., 1.);
         #endif
         float far = smoothstep(16., 74., dist), glint = mix(glintAt(p), .5, far); rip = mix(rip, vec4(.5), far * .8); vec4 w = swell(p) * mix(1., .25, far); vec3 paint = mix(vec3(.080, .345, .510), vec3(.120, .420, .580), .5 + .5 * w.w);
+        #ifdef DARK
+          // Wavelets: each is a sharp bright brow over a dark hollow. They grow toward the eye, and far away the water is calm.
+          float close = smoothstep(46., 13., dist); vec2 q = p.xz + .5 * w.xz + vec2(uTime * .10, uTime * .16); vec4 a = texture2D(uNoise, q * vec2(.050, .115)), b = texture2D(uNoise, q.yx * vec2(.260, .110) + vec2(.3, -uTime * .010));
+          float h1 = a.r * .62 + b.g * .38 + w.w * .10, brow = 1. - abs(h1 * 2. - 1.), crest = smoothstep(.90, .985, brow) * smoothstep(.42, .66, b.r * .6 + rip.g * .5), hollow = smoothstep(.52, .30, h1);
+          vec3 n = normalize(vec3((rip.r - .5) * .30 * close - w.x * .8 + (a.g - .5) * .5, 1., (rip.g - .5) * .40 * close - w.z * .8 + (b.b - .5) * .6)); vec3 r = reflect(-view, n); r.y = abs(r.y) + .01;
+          float graze = 1. - max(dot(n, view), 0.), fres = .04 + .60 * graze * graze * graze * graze;
+          vec3 body = mix(vec3(.012, .072, .150), vec3(.026, .150, .250), smoothstep(.30, .70, h1)) * (1. - .45 * hollow * close), c = mix(body, nightSky(r, way, asin(clamp(r.y, 0., 1.))), fres);
+          #ifdef PLAIN
+            float broken = a.b * .45 + b.b * .55;
+          #else
+            float broken = texture2D(uNoise, vec2(p.x * .16, p.z * .21) + uTime * vec2(.006, .010)).r * .75 + .25 * b.r;
+          #endif
+          // The path of the moon: broken lights that lie under it and come toward the eye, wide near and narrow far.
+          vec3 flat1 = normalize(vec3(-view.x, 0., -view.z)); float off = acos(clamp(dot(flat1, way), -1., 1.)), wide = mix(.120, .070, smoothstep(12., 80., dist)) * (.75 + .6 * a.g), path = exp(-off * off / (wide * wide)), fine = mix(glintAt(vec3(p.x * .62, 0., p.z * 1.15)), broken, smoothstep(30., 62., dist)), spark = smoothstep(.56, .70, fine * .72 + b.g * .30 + .05 * w.w);
+          c += vec3(.42, .60, .74) * path * (.10 + .30 * smoothstep(.45, .7, h1)) + vec3(2.1, 2.35, 2.35) * spark * path * mix(1., .42, smoothstep(30., 62., dist)); c += vec3(.30, .48, .62) * spark * exp(-off * off * 9.) * .16;
+          c += vec3(.20, .42, .56) * crest * close * (.55 + 1.5 * path); c += spotLight(p, n) * body * 1.6;
+          vec3 away; vec2 wash = washAt(p, away); c = mix(c, vec3(.42, .62, .76), clamp(wash.y * smoothstep(.34, .70, glint * .5 + rip.g * .5), 0., 1.) * .55);
+          c = mix(c, hazeAt(-view, way), smoothstep(26., 105., dist) * .97); gl_FragColor = vec4(shadeGrade(c), 1.);
+        #else
         ${WATER}
         // Far away the water melts into the milky air over it.
         c = mix(c, moonSky(-view, u, way, .01, 0.) * .96, smoothstep(34., 120., dist)); gl_FragColor = vec4(shadeFinish(c, p), 1.);
+        #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <dithering_fragment>
@@ -64,14 +85,14 @@ export function createFogBanks(at: Float32Array, level: number, moon: Vector4): 
 }
 
 export function createSeaArena(tier: Tier, umbrella: UmbrellaActor): Arena {
-  const group = new Group(), low = tier === "low", rnd = randomFrom(37), water = createOpenWater(OPEN_SEA, -60, MOON_AT, low); group.name = "arena"; group.add(water);
+  const group = new Group(), low = tier === "low", rnd = randomFrom(37), water = createOpenWater(OPEN_SEA, -60, MOON_AT, low, true); group.name = "arena"; group.add(water);
   // Islands, boats and the tower, all in one mesh. Dark rocks first, so that the bright water has an edge.
   const pieces: SeaPiece[] = [], put = (name: string, x: number, y: number, z: number, size: number, turn = 0, flat = 1) => pieces.push({ name, at: new Matrix4().compose(new Vector3(x, OPEN_SEA + y, z), new Quaternion().setFromAxisAngle(Y, turn), new Vector3(size, size * flat, size)) });
-  const isle = (x: number, z: number, wide: number, house: string | null, turn: number) => { for (let i = 0; i < 5; i++) { const a = i * 1.257 + rnd(), r = wide * (i ? 0.62 : 0); put(`rock${i % 2}`, x + Math.sin(a) * r, -0.25, z + Math.cos(a) * r, wide * (i ? 0.42 + rnd() * 0.2 : 0.95), rnd() * 6, i ? 1 : 0.75); } if (house) put(house, x, wide * 0.42, z, wide * 0.52, turn); };
+  const isle = (x: number, z: number, wide: number, house: string | null, turn: number) => { for (let i = 0; i < 5; i++) { const a = i * 1.257 + rnd(), r = wide * (i ? 0.62 : 0); put(`searock${i % 2}`, x + Math.sin(a) * r, -0.25, z + Math.cos(a) * r, wide * (i ? 0.42 + rnd() * 0.2 : 0.95), rnd() * 6, i ? 1 : 0.75); } if (house) put(house, x, wide * 0.42, z, wide * 0.52, turn); };
   isle(TOWER.x, TOWER.z, 4.2, null, 0); put("lighthouse", TOWER.x, 1.9, TOWER.z, BIG, 0.5); isle(16, -34, 3.0, "stilt1", -0.4); isle(27, -30, 2.6, "stilt2", -0.7); isle(-31, -30, 2.8, "stilt0", 0.8); isle(2, -58, 3.4, null, 0); isle(-13.5, -17, 0.9, null, 0); isle(14.5, -15, 1.0, null, 0); isle(-9, -46, 2.2, null, 0);
   put("pier", 15.2, 0, -30.6, 1.3, -0.5); put("boat0", -12.2, 0, -12.5, 1.35, 0.9); put("boat1", 12.4, 0, -11.5, 1.35, -0.8); put("boat1", 20, 0, -25, 1.3, 1.1); put("boat0", -21, 0, -24, 1.3, -0.5); for (const [x, z] of [[-9, -20], [9.5, -22], [-17, -8], [18, -7]] as const) put("buoy", x, 0, z, 1.05, x);
-  const props = sewProps(pieces); props.frustumCulled = false; group.add(props);
-  const top = TOWER.clone().add(new Vector3(0, 1.9 + LAMP_UP * BIG, 0)), lamp = sewProps([{ name: "lamp", at: new Matrix4().compose(top, new Quaternion().setFromAxisAngle(Y, 0.6), new Vector3(BIG, BIG, BIG)) }]); lamp.frustumCulled = false; group.add(lamp);
+  const top = TOWER.clone().add(new Vector3(0, 1.9 + LAMP_UP * BIG, 0)); put("sealamp", top.x, top.y - OPEN_SEA, top.z, BIG, 0.6);
+  const props = seaSet(pieces); group.add(props.group);
 
   // The beam: from the lamp to the umbrella, always broad side to the eye. It ends behind it. And fog that drifts over the water.
   const beamU = { ...look, uFrom: { value: top }, uTo: { value: new Vector3() }, uPower: { value: 0.5 } }, beam = new Mesh(new PlaneGeometry(1, 2, 8, 1).translate(0.5, 0, 0), new ShaderMaterial({
@@ -98,6 +119,6 @@ export function createSeaArena(tier: Tier, umbrella: UmbrellaActor): Arena {
       for (let i = 0; i < 3; i++) kids.place(4 + i, now === "friend" ? umbrella.seats[i] : gone); kids.update(dt);
       power += ((stuck ? 1.25 : over ? 0.9 : 0.55) - power) * (1 - Math.exp(-5 * dt)); beamU.uPower.value = power * (low ? 1.45 : 1) * (0.96 + 0.04 * Math.sin(time * 2)); const sway = stuck ? 0 : Math.sin(time * 0.35) * 2.2; beamU.uTo.value.set((b?.pos[0] ?? 0) + sway, 1.2, (b?.pos[2] ?? -7) - 3);
     },
-    dispose() { mist.w = 0; wash.w = 0; kids.dispose(); for (const x of [water, beam, fog]) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } props.geometry.dispose(); lamp.geometry.dispose(); rings.geometry.dispose(); (rings.material as MeshLambertMaterial).dispose(); rings.dispose(); },
+    dispose() { mist.w = 0; wash.w = 0; kids.dispose(); for (const x of [water, beam, fog]) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } props.dispose(); rings.geometry.dispose(); (rings.material as MeshLambertMaterial).dispose(); rings.dispose(); },
   };
 }

@@ -8,6 +8,7 @@ import { LAND_BIG } from "../phases/climb-plan.ts";
 import { placeRules } from "../places.ts";
 import { createRnd, type Rnd } from "../rng.ts";
 import { HOUSE_RISK } from "../tuning.ts";
+import { betweenSails, tendPiles, trickBoot } from "./autumn.ts";
 import { bearing, blank, createHand, dragTo, flyTo, letGo, type Hand } from "./finger.ts";
 import { openPresent, trickHose } from "./green.ts";
 import { findLid, trickClock } from "./honey.ts";
@@ -16,11 +17,11 @@ import { dreaming, noticed, type Mind } from "./mind.ts";
 import { findWindow, trickTeeth } from "./orange.ts";
 import { trickUnicorn } from "./red.ts";
 import { lookForLight, trickUmbrella } from "./sea.ts";
-import { SKILLS, STRONG_WAITER, WAITER, type Skill, type Skilled } from "./skills.ts";
+import { SKILLS, STRONG_WAITER, WAITER, WINDY, type Skill, type Skilled } from "./skills.ts";
 
 export type Player = (s: LevelState) => Input;
 export const LAZY = ["none", "masher", "tapper", "collector"] as const;
-export type PlayerName = (typeof LAZY)[number] | Skilled | "waiter" | "strong waiter";
+export type PlayerName = (typeof LAZY)[number] | Skilled | "waiter" | "strong waiter" | keyof typeof WINDY;
 export const PLAYERS: PlayerName[] = [...LAZY, "sloppy", "beginner", "weak", "average", "strong", "shooter", "planner"];
 
 export function createPlayer(name: PlayerName, seed: number): Player {
@@ -32,7 +33,7 @@ export function createPlayer(name: PlayerName, seed: number): Player {
     case "collector": return collector(rnd);
     case "waiter": return person(WAITER, rnd);
     case "strong waiter": return person(STRONG_WAITER, rnd);
-    default: return person(SKILLS[name], rnd);
+    default: return person(name in WINDY ? WINDY[name as keyof typeof WINDY] : SKILLS[name as Skilled], rnd);
   }
 }
 /** A finger that is not on the glass starts from nothing at the next touch. */
@@ -175,6 +176,7 @@ function fight(m: Mind, s: LevelState, i: Input) {
   }
   if (s.phase === "inside" && meltFalls(m, s, i)) return;
   if (s.beam && s.phase === "planet" && lookForLight(m, s, i)) return;
+  if (s.piles && s.phase === "planet" && !m.refill && tendPiles(m, s, i)) return;
   // Refill: let go until it is full enough. The planner goes over a lake if one is near.
   if (s.tank === 0) m.empty += STEP; else m.empty = 0;
   if (m.empty > k.stubborn) m.refill = true;
@@ -196,7 +198,7 @@ function fight(m: Mind, s: LevelState, i: Input) {
   // The planner arrives with a full tank.
   if (k.plans && s.tank < Math.min(1, work(s, f) / 5) - 0.1 && bearing(s, f.pos).d > (wayOf(s, f) === "group" ? 8 : 12) && s.phase === "planet") { m.refill = true; return; }
   const there = flyTo(h, s, i, f.pos, s.setup.powers.includes("reach") ? 7 : 5.8), at = bearing(s, f.pos);
-  if (there || (at.d < 8.5 + k.wrong * 2 && Math.abs(at.off) < 0.5 + k.wrong)) i.water = !k.waits || flamesDuck(m, s);
+  if (there || (at.d < 8.5 + k.wrong * 2 && Math.abs(at.off) < 0.5 + k.wrong)) i.water = (!k.waits || flamesDuck(m, s)) && (s.phase !== "inside" || !s.mill || f.id !== s.fires[0].id || betweenSails(m, s));
 }
 /** It sees or hears the breath, and answers half as late as to something new: the breath comes again and again. */
 function flamesDuck(m: Mind, s: LevelState) {
@@ -290,6 +292,7 @@ function boss(m: Mind, s: LevelState, i: Input) {
   if (rules.boss.id === "hose" && trickHose(m, s, i)) return;
   if (rules.boss.id === "teeth" && trickTeeth(m, s, i)) return;
   if (rules.boss.id === "umbrella" && trickUmbrella(m, s, i)) return;
+  if (rules.boss.id === "boot" && trickBoot(m, s, i)) return;
   if (rules.boss.id === "clock" && trickClock(m, s, i)) return;
   const sees = noticed(m, s, "act"), slot = s.slots.findIndex((x) => x?.kind === need);
 

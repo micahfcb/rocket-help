@@ -8,7 +8,7 @@ export type Edge = "top" | "right" | "bottom" | "left";
 
 /** Seconds without a goal in view before the sign comes. The view turns to the cave by itself first. */
 export const WAIT = { flame: 1, smoke: 2, drop: 0, gift: 1, kid: 0, wheel: .4, house: 1, line: 0 };
-/** The search for the burning window: the player looks alone. The sign shows the right one after this many seconds of the search, after so many without a tap, or after so many wrong windows. Who has lost here before gets it soon. */
+/** The search for the burning window or the hot lid: the player looks alone. The sign shows the right one after this many seconds of the search, after so many without a tap, or after so many wrong ones. Who has lost here before gets it soon. */
 const SEEK = 18, STILL = 10, WRONG = 2, AFTER_LOSS = 3, /** So long after a wrong window the fire has moved. */ MOVES = 1.8;
 /** A new goal must be this much nearer, in metres, so that the sign does not jump between two fires. */
 const STICK = 2.5;
@@ -47,14 +47,23 @@ export function inView(spot: V3, s: LevelState, project: (p: V3) => [number, num
   return angle(norm(eye), norm(spot)) < reach(eye) + reach(spot);
 }
 
+/** The hidden fire that is looked for now: how many wrong places are open, and whether everybody can see it already. */
+function hunt(s: LevelState): { wrong: number; known: boolean } | null {
+  if (s.phase !== "planet" || !s.opening) return null;
+  if (s.search) return s.tip === "window" ? { wrong: s.search.windows.filter((w) => w.open > 0).length, known: false } : null;
+  if (s.lids) return s.tip === "lid" || s.tip === "test" || s.tip === "wax" ? { wrong: s.lids.all.filter((l, i) => i !== s.lids!.hot && l.open > 0).length, known: s.lids.all[s.lids.hot].wet === 1 } : null;
+  return null;
+}
+
 export function createWay() {
   let lost = 0, kind: Way["kind"] = "flame", held: number | null = null, sought = 0, told = false, wrong = 0, calm = 0;
   return {
-    /** The right window has its sign: the hand may tap on it. */
+    /** The right window or lid has its sign: the hand may tap on it. */
     get told() { return told; },
     /** Null while nothing must be shown. `lakes` only while the tank is empty: then water comes first. `kids` are the places of all children. */
-    step(s: LevelState, dt: number, project: (p: V3) => [number, number] | null, lakes: V3[] | null = null, kids: V3[] = [], /** The middle of a washing line that smokes in view. */ line: V3 | null = null, /** The windows of the houses that nobody has opened. */ windows: V3[] = []): Way | null {
-      if (!s.search || s.phase !== "planet") { sought = wrong = calm = 0; told = false; }
+    step(s: LevelState, dt: number, project: (p: V3) => [number, number] | null, lakes: V3[] | null = null, kids: V3[] = [], /** The middle of a washing line that smokes in view. */ line: V3 | null = null, /** The windows or lids that nobody has opened. */ places: V3[] = [], /** Where the fire is, when `state.opening` does not say it. */ hot: V3 | null = null): Way | null {
+      const seek = hunt(s), hides = !!s.search || !!s.lids;
+      if (!hides || s.phase !== "planet") { sought = wrong = calm = 0; told = false; }
       if (line) { kind = "line"; lost = 0; held = null; return { kind, target: line, bearing: 0, at: project(line)! }; }
       if (s.phase === "presents" && s.give && s.party <= 0) {
         // A present is on board. The child that gets it is marked at once, and stays marked until it has it.
@@ -80,26 +89,27 @@ export function createWay() {
         const target = lakes.reduce((a, b) => (far(b) < far(a) ? b : a)), seen = inView(target, s, project);
         return { kind, target, bearing: bearing(target), ...(seen ? { at: project(target)! } : {}) };
       }
-      if (s.search && s.tip === "window" && s.opening && s.phase === "planet") {
+      if (seek) {
         sought += dt;
-        const seen = inView(s.opening!.pos, s, project), now = s.search.windows.filter((w) => w.open > 0).length;
-        // Somebody looks out, and then the fire moves on: until then no sign.
-        if (now !== wrong) { wrong = now; calm = MOVES; }
+        const target = hot ?? s.opening!.pos, seen = inView(target, s, project);
+        // Somebody looks out, and behind a window the fire then moves on: until then no sign.
+        if (seek.wrong !== wrong) { wrong = seek.wrong; calm = MOVES; }
         if ((calm -= dt) > 0) { lost = 0; return null; }
-        told ||= wrong >= WRONG || sought > (s.setup.losses > 0 ? AFTER_LOSS : SEEK) || (s.idle ?? 0) > STILL;
+        told ||= seek.known || wrong >= WRONG || sought > (s.setup.losses > 0 ? AFTER_LOSS : SEEK) || (s.idle ?? 0) > STILL;
         // For a moment the picture shows the town, and the rocket is somewhere else.
         if (s.show) { lost = 0; return null; }
-        if (told) { kind = "smoke"; held = null; const target = s.opening!.pos; return { kind, target, bearing: bearing(target), ...(seen ? { at: project(target)! } : {}) }; }
-        // Until then it shows the way to the town, and only when no house is in view.
-        if (!windows.length || windows.some((w) => inView(w, s, project))) { lost = 0; return null; }
+        if (told) { kind = "smoke"; held = null; return { kind, target, bearing: bearing(target), ...(seen ? { at: project(target)! } : {}) }; }
+        // Until then it shows the way to the houses or the hill, and only when none of them is in view.
+        if (!places.length || places.some((w) => inView(w, s, project))) { lost = 0; return null; }
         lost = kind === "house" ? lost + dt : 0; kind = "house"; held = null;
         if (lost < WAIT.house) return null;
-        const target = windows.reduce((a, b) => (far(b) < far(a) ? b : a));
-        return { kind, target, bearing: bearing(target) };
+        // A tap on the sign flies to the front of the hill: from there all lids are in the picture.
+        const near = s.lids ? s.opening!.pos : places.reduce((a, b) => (far(b) < far(a) ? b : a));
+        return { kind, target: near, bearing: bearing(near) };
       }
-      if (s.search && kind === "house") kind = "smoke";
+      if (hides && kind === "house") kind = "smoke";
       const left = goals(s, kids);
-      if (s.search && left?.kind === "smoke") { lost = 0; held = null; return null; }
+      if (hides && left?.kind === "smoke") { lost = 0; held = null; return null; }
       if (!left?.list.length || left.kind !== kind || left.list.some((g) => g.spots.some((p) => inView(p.high, s, project)))) {
         lost = 0; held = null; kind = left?.kind ?? "flame";
         return null;

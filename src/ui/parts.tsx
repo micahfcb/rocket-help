@@ -57,11 +57,15 @@ export const Knob = ({ sign, size = 13, ...rest }: Omit<PressProps, "children"> 
   </Press>
 );
 
-/** The rocket does it. Spraying is a film of two pictures: the fire burns, and then it is out. */
-export const ActionPicture = ({ of, place }: { of: Action; place: PlaceId }) => {
+/** The count of the alarm clock: three beats, then the foot. */
+export const Beats = () => <span className="beats"><i /><i /><i /><svg viewBox="0 0 44 52" aria-hidden="true"><path d="M12 49c-7-2-8-10-5-17 2-6-1-10 1-15 3-6 13-7 20-3 6 4 5 10 1 16-3 5-1 9-4 14-3 5-8 6-13 5Z" /><ellipse cx="9" cy="8" rx="5.6" ry="7" /><ellipse cx="19.5" cy="6" rx="3.9" ry="5" /><ellipse cx="27.5" cy="7.5" rx="3.5" ry="4.4" /><ellipse cx="34" cy="11.5" rx="3.2" ry="4" /><ellipse cx="38.5" cy="17.5" rx="2.9" ry="3.7" /></svg></span>;
+
+/** The rocket does it. Spraying is a film of two pictures: the fire burns, and then it is out. `still` shows and loads only the first. */
+export const ActionPicture = ({ of, place, still = false }: { of: Action; place: PlaceId; still?: boolean }) => {
   const name = actionPicture(of, place), low = `${name}-low`;
   return <span className={`socket action ${of}`}>
     <img src={img("port")} alt="" className="rim" />
-    <span className="cinema"><img src={img(name)} alt="" />{has(low) && <img src={img(low)} alt="" className="after" />}</span>
+    <span className="cinema"><img src={img(name)} alt="" />{!still && has(low) && <img src={img(low)} alt="" className="after" />}</span>
+    {of === "aside" && <Beats />}
   </span>;
 };

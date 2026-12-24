@@ -7,9 +7,9 @@ import { changed, has, many } from "../kit.ts";
 export type Piece = { name: string; at: Matrix4; tint?: Color; base?: number };
 export type Scenery = { group: Group; update(camera: Camera): void; dispose(): void };
 
-/** `middles`: how many parts the ball is cut into. 1: no ball, all in one. `rough`: from this many metres a part is drawn with the `far` shapes of its models. */
-export function createScenery(pieces: Piece[], middles: number, name = "scenery", rough = 0): Scenery {
-  const group = new Group(), parts = Array.from({ length: middles }, (_, i) => { const y = 1 - (2 * i + 1) / middles, r = Math.sqrt(1 - y * y), a = i * 2.399963; return new Vector3(Math.cos(a) * r, y, Math.sin(a) * r); });
+/** `cut`: how many parts the ball is cut into, or the middle of each part. 1: no ball, all in one. `rough`: from this many metres a part is drawn with the `far` shapes of its models. */
+export function createScenery(pieces: Piece[], cut: number | Vector3[], name = "scenery", rough = 0): Scenery {
+  const middles = typeof cut === "number" ? cut : cut.length, group = new Group(), parts = typeof cut !== "number" ? cut : Array.from({ length: middles }, (_, i) => { const y = 1 - (2 * i + 1) / middles, r = Math.sqrt(1 - y * y), a = i * 2.399963; return new Vector3(Math.cos(a) * r, y, Math.sin(a) * r); });
   const v = new Vector3(), n = new Vector3(), n3 = new Matrix3(), sets: Piece[][] = parts.map(() => []), dirs: { mesh: Mesh; far: Mesh | null; middle: Vector3; edge: number; /** How far below the horizon it still shows. */ over: number }[] = []; group.name = name;
   const tinted = pieces.some((p) => p.tint || p.base !== undefined); let own: Material | null = null;
   const shapes = new Map<string, Mesh>(); for (const p of pieces) for (const n of [p.name, `${p.name}far`]) if (!shapes.has(n) && has(n)) shapes.set(n, many(n, 1)[0]);

@@ -32,7 +32,7 @@ export function createBurns(place: PlaceDef) {
       const source = f.source ?? i, def = place.fires[source], way = def?.way; if (!def || f.size <= 0.02 || f.roof !== undefined) return; // in a chimney it burns no ground
       if (way?.kind === "leap" && (threatAt(state, place, i) > 0 || above(place, f.pos) > 0.3)) return; // the spark, or in the air
       const group = way?.kind === "group", dir = group ? def.dir : unit(f.pos), want = (group ? way.spread + 0.5 : 1.1) + f.size * 0.42;
-      let p = patches.find((x) => x.source === source && (way?.kind !== "leap" || metres(x.to, dir) < 2));
+      let p = patches.find((x) => x.source === source && (way?.kind !== "leap" && !place.wind || metres(x.to, dir) < 2));
       if (!p) { if (patches.length >= SCORCHES) return; patches.push(p = { source, from: dir, to: dir, r: 0 }); }
       p.to = dir; p.r = Math.max(p.r, want);
     });

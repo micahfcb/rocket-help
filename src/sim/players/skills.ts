@@ -30,6 +30,8 @@ export type Skill = {
   taps?: boolean;
   /** Red planet: lets go of the water while the animal breathes out, and sprays when the flames duck. */
   waits?: boolean;
+  /** Autumn planet: it reads the wind and sprays the one pile in danger, sprays all piles of a fire, or cares only for fires. Without it: it reads the wind when it notices it. */
+  wind?: "reads" | "all" | "never";
 };
 export const SKILLS = {
   beginner: { late: 1, wrong: 0.3, hand: 1.2, dodge: 0.4, stubborn: 1.4, waste: 0.35, uses: 0.5, sees: 1.1, dreams: 0.28, plans: false, lures: 0.1, learns: 0.05 },
@@ -43,4 +45,6 @@ export const SKILLS = {
 } satisfies Record<string, Skill>;
 /** The same beginner, and the same strong player, who have understood one thing: spray when the flames duck. Only for the red planet. */
 export const WAITER: Skill = { ...SKILLS.beginner, waits: true }, STRONG_WAITER: Skill = { ...SKILLS.strong, waits: true };
+/** Autumn planet: the same people, and each one always does the same about the piles. */
+export const WINDY = Object.fromEntries((["beginner", "average"] as const).flatMap((n) => (["reads", "all", "never"] as const).map((wind) => [`${n} ${wind}`, { ...SKILLS[n], wind }]))) as Record<`${"beginner" | "average"} ${"reads" | "all" | "never"}`, Skill>;
 export type Skilled = keyof typeof SKILLS;

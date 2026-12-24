@@ -1,6 +1,6 @@
 /** What is different from planet to planet: models, light, sky, sun. One table, so that no other file asks for the name of a place. */
 import type { Dir, PlaceDef, V3 } from "../contract.ts";
-import { GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RED_MOODS, SEA_MOODS, type Mood, type MoodName } from "./moods.ts";
+import { AUTUMN_MOODS, GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RED_MOODS, SEA_MOODS, type Mood, type MoodName } from "./moods.ts";
 import type { SkyPalette } from "./space.ts";
 
 export type Style = {
@@ -16,6 +16,8 @@ export type Style = {
   honey?: boolean;
   /** Open water under the moon. */
   sea?: boolean;
+  /** A wood in the wind: tall thin trees, leaves in the air, a windmill. */
+  fall?: boolean;
   /** Colour of the dark smoke over a flame. */
   soot?: V3;
   models: string[];
@@ -48,8 +50,12 @@ const ATTIC = ["storey0", "storey1", "atticbay", "atticfloor", "atticwall", "hor
 const HONEY = ["hive0", "hive1", "hive2", "hive0burned", "hive1burned", "hive2burned", "hive0far", "hive1far", "hive2far", "combhill", "comb0", "comb1", "lid", "lidhot", "lidopen", "drip", "driphot",
   "bee", "beefly", "beeyawn", "beefar", "lampflower0", "lampflower1", "lampflower0far", "cellfloor0", "cellfloor1", "cellfloor2", "cellfloor0far", "cellfloor1far", "cellfloor2far", "dewdrop", "landwax"];
 const DOME = ["domewall0", "domewall1", "domecrown", "domefloor0", "domefloor1", "waxcone", "waxicicle", "hangcomb0", "hangcomb1", "honeydrop", "splash", "cradle", "honeypot", "domegate"];
+/** The sea and the deck of its ferry. A name that is not baked yet has a stand-in. */
+const SEA = ["lighthouse", "lighthousefar", "sealamp", "isle0", "isle1", "isle2", "stilt0", "stilt1", "stilt2", "stilt0burned", "stilt1burned", "stilt2burned", "stilt0far", "stilt1far", "stilt2far", "ferry", "ferryfar", "barge", "boat0", "boat1", "boat0far", "boat1far",
+  "pier", "buoy", "buoylit", "sealantern0", "sealantern1", "sealantern2", "cord", "post", "net", "searock0", "searock1", "gull", "gullfly", "fish", "paperboat", "parasol", "parasolhat0", "parasolhat1"], SEADECK = ["deckship"];
+const AUTUMN = ["mill", "millfar", "mill-cap", "mill-sail", "pile0", "pile1", "pile2", "mush0", "mush1", "mush2", "mush0burned", "mush1burned", "mush2burned", "tall0", "tall1", "tall2", "tall0far", "tall1far", "tall2far", "rake", "basket", "kite", "hedgehog", "snail"];
 /** Packs that only one planet needs. */
-export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -107,12 +113,21 @@ const AMBER: Style = {
 };
 /** Milky moonlight over the sea. The full moon stands in front of the arriving rocket, so rocks and boats are dark shapes before bright water. */
 const MOONY: Style = {
-  cold: false, sea: true, soot: [0.095, 0.115, 0.135], models: [...FLOATS], trees: [], house: (skin) => `stilt${skin}`, moods: SEA_MOODS, sun: { axis: [-0.94, 0.16, 0.30], rise: 0.46 },
+  cold: false, sea: true, soot: [0.095, 0.115, 0.135], models: [...SEA, ...SEADECK, ...FLOATS], room: { inside: SEADECK, outside: SEA }, trees: [], house: (skin) => `stilt${skin}`, moods: SEA_MOODS, sun: { axis: [-0.94, 0.16, 0.30], rise: 0.46 },
   sky: { deep: "#0a2440", cool: "#3f8fc8", ice: "#e4f6ff", violet: "#5a86c8", rose: "#a8d8f0" },
   ground: { climb: "#2a5a8a", globe: "#5aa0c8", inside: "#3a7088", boss: "#4a8cb0" }, light: { climb: "#e8f6ff", globe: "#e8f6ff", inside: "#ffd9a0", boss: "#e8f6ff" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#d0ecff", light: [-0.5, 0.6, -0.1], dim: 0.8 },
   win: { high: 9, back: 20, at: 2.7, fov: 42, turn: 0.12 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
-const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY };
+/** The low sun stands behind the wood, on the right of the mill in the first view: the sails glow, and long shadows come toward the player. */
+const WINDY: Style = {
+  cold: false, fall: true, soot: [0.080, 0.078, 0.082], models: [...AUTUMN, ...FLOATS], trees: ["tall0", "tall1", "tall2"], house: (skin) => `mush${skin}`, moods: AUTUMN_MOODS, sun: { axis: [-0.64, 0.70, 0.30], rise: 0.40 },
+  sky: { deep: "#08202a", cool: "#2f6a78", ice: "#ffe0b0", violet: "#4a6a80", rose: "#e09a5a" },
+  ground: { climb: "#3a4a50", globe: "#6a6a48", inside: "#5a5a44", boss: "#6a5a44" }, light: { climb: "#ffd8a0", globe: "#ffd098", inside: "#ffd098", boss: "#ffd098" },
+  horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#ffd090", light: [-0.5, 0.6, -0.1], dim: 0.7 },
+  win: { high: 9, back: 20, at: 2.7, fov: 42, turn: 0.12 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY, autumn: WINDY };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

@@ -4,6 +4,7 @@
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, LatheGeometry, Matrix3, Matrix4, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3, type Camera } from "three";
 import { GLOBE_R } from "../../contract.ts";
+import { HERO_HOLE, seaHero } from "../hero-hole.ts";
 import { finish } from "../shade.ts";
 import { stoneShape } from "./plants.ts";
 
@@ -88,13 +89,14 @@ const cord = (): Bit[] => [{ shape: box(0.022, 0.022, 1, 0, 0, 0.5), color: "#5a
 const net = (): Bit[] => { const out: Bit[] = []; for (const x of [-0.75, 0.75]) out.push({ shape: pole(0.04, 0.05, 1.4, x, 0.65, 0, 6), color: WOOD }); for (let i = 0; i < 6; i++) out.push({ shape: box(1.5, 0.018, 0.018, 0, 0.32 + i * 0.18, 0), color: "#c8d8d8" }, { shape: box(0.018, 0.95, 0.018, -0.62 + i * 0.25, 0.77, 0), color: "#c8d8d8" }); out.push({ shape: put(new SphereGeometry(0.09, 8, 6), -0.4, 1.2, 0.03), color: CORAL }, { shape: put(new SphereGeometry(0.09, 8, 6), 0.2, 0.9, 0.03), color: CORAL }); return out; };
 const gull = (): Bit[] => [{ shape: put(new CapsuleGeometry(0.10, 0.22, 4, 10), 0, 0.2, 0, Math.PI / 2 - 0.2), color: "#f4f6f4" }, { shape: put(new SphereGeometry(0.085, 10, 8), 0, 0.34, 0.2), color: "#f4f6f4" }, { shape: put(new ConeGeometry(0.03, 0.12, 6), 0, 0.33, 0.32, Math.PI / 2), color: "#f0a030" }, { shape: box(0.22, 0.03, 0.3, 0, 0.25, -0.1), color: "#8aa0ac" }];
 
-export const SEA_SHAPES: Record<string, () => Bit[]> = { lighthouse, lamp, stilt0: () => stilt(0), stilt1: () => stilt(1), stilt2: () => stilt(2), pier, barge, boat0: () => boat(0), boat1: () => boat(1), ferry, whale, buoy, rock0: rock(31), rock1: rock(47), post, net, gull, lantern0: lantern(0), lantern1: lantern(1), lantern2: lantern(2), cord };
+export const SEA_SHAPES: Record<string, () => Bit[]> = { lighthouse, sealamp: lamp, stilt0: () => stilt(0), stilt1: () => stilt(1), stilt2: () => stilt(2), pier, barge, boat0: () => boat(0), boat1: () => boat(1), ferry, whale, buoy, searock0: rock(31), searock1: rock(47), post, net, gull, sealantern0: lantern(0), sealantern1: lantern(1), sealantern2: lantern(2), cord };
 
 let material: MeshLambertMaterial | null = null;
 /** Paint per corner, and a glow in its alpha. One material for all. */
 export const seaPaint = () => (material ??= finish(new MeshLambertMaterial({ vertexColors: true }), { rim: 0.25, extra: { name: "sea paint", change(s) {
+  s.uniforms.uSeaHero = seaHero;
   s.vertexShader = s.vertexShader.replace("void main() {", "attribute float aGlow; varying float vGlow;\nvoid main() { vGlow = aGlow;");
-  s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vGlow;\nvoid main() {").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow;");
+  s.fragmentShader = s.fragmentShader.replace("void main() {", `varying float vGlow; uniform vec4 uSeaHero;\nvoid main() {${HERO_HOLE}`).replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow;");
 } } }));
 
 export type SeaPiece = { name: string; at: Matrix4 };

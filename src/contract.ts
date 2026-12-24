@@ -158,6 +158,7 @@ export type ThingKind = Found
   | "snapper" // orange planet, climb: a hungry shell. `alert` 0 to 1 is how far it is open, and it snaps. A piece of land jams it: event "jam", and it stays open
   | "buoy" // sea planet, climb: a buoy with a lamp in a small bank of fog. `lit` 0 to 1: the lamp shines and the fog is gone
   | "parasol" // sea planet, climb: a small shy umbrella. `alert` 0 shut, 1 open. It does nothing
+  | "puffball" // autumn planet, climb: a small round mushroom with a nose. `alert` 0 to 1 it breathes in, then it sneezes a few leaves: event "puff". It does nothing else
   | "shell"; // eggshell with tyre tracks and other clues. `skin` says which
 
 /** Anything that floats. Everything drifts and turns: the picture derives the turning from `id` and time. */
@@ -273,6 +274,23 @@ export type LevelState = {
    * `wake` 0 to 1: its eye opens, at the start of the phase "exit".
    */
   deck?: { wave: number; waves: number; breath: number; wake: number };
+  /**
+   * Autumn planet: the wind. It blows everywhere, at a place `p` along `cross(axis, p)`. `axis`: now, a unit vector that swings to the new direction in 1.2 s. `to`: its number in PlaceDef.wind.axes, `next`: the number after it.
+   * `cap` 0 to 1: how far the cap of the mill has swung from `to` to `next`. `left`: seconds until the wind turns. `ask` 0 to 1: the rocket stands at the mill: show the marks of `piles`.
+   */
+  wind?: { axis: Dir; to: number; next: number; cap: number; left: number; ask: number };
+  /**
+   * Autumn planet: the piles of leaves, one for each entry of PlaceDef.piles. `smoke` 0 to 1: burning leaves land on it, and at 1 it burns. `wet` 0 to 1: at 1 it is safe for good. `burnt`: it has burnt, or burns now.
+   * `next` 0 to 1: the mark after a visit to the mill: the wind blows here next.
+   */
+  piles?: { smoke: number; wet: number; burnt: boolean; next: number }[];
+  /**
+   * Autumn planet, inside: the mill on whose cap the last fire burns. `turn`: the angle of the first of four sails, 0 is up, in radians. `speed` 0 calm, 1 pushed by water. `face`: to which side the cap looks with its sails, radians around y,
+   * 0 is +z. `gap` 0 to 1: how open the way between the sails is now. `free` 0 to 1: the sails run free, at the start of the phase "exit".
+   */
+  mill?: { turn: number; speed: number; face: number; gap: number; free: number };
+  /** Autumn planet, climb: streams of leaves in the wind. The middle of a stream runs from `from` to `to` (streamAt in src/sim/streams.ts), `wide` metres to all sides. `in` 0 to 1: the rocket is in it. */
+  streams?: { id: number; from: V3; to: V3; wide: number; in: number }[];
   /** Places where the player melted thick ice: `size` 0 to 1. They freeze again by themselves. At most 4. */
   puddles?: { pos: V3; size: number }[];
   /** 0 to 1 for each of PlaceDef.geysers: how high it stands now. Over 0.5 it fills the tank of a rocket that flies through. */
@@ -355,6 +373,12 @@ export type LevelState = {
     | "beam" // sea planet: tap the lighthouse. On the climb: tap the buoy, or water on it
     | "stick" // umbrella: land or a glass ball now, and the tongue sticks to it
     | "belly" // umbrella: water into its inside while the tongue is stuck
+    | "pile" // autumn planet: water on the pile of leaves that smokes
+    | "mill" // autumn planet: the cap of the mill shows the next wind. Tap the mill
+    | "gap" // on the mill: spray between two sails
+    | "stream" // on the climb: fly into the stream of leaves
+    | "nose" // boot: a star or a glass ball now, into the nose that breathes in
+    | "sole" // boot: throw anything into the open sole, or water
     | "tooth" // jammed teeth: throw anything at the grey tooth, or water
     | null;
 };
@@ -365,6 +389,8 @@ export type GoalKind = "fire" | "cave" | "lake" | "kid" | "present" | "thing" | 
   | "house" // orange planet: the rocket flies before the window of this house (`id` is its index) and looks in
   | "lid" // honey planet: the rocket flies before this lid (`id` is its number)
   | "light" // sea planet: the lighthouse, or a buoy on the climb. Only in the event "goal": the rocket stays where it is, and the lamp answers at once
+  | "pile" // autumn planet: a pile of leaves (`id` is its number). The rocket stops at spraying distance, and held water goes to the pile
+  | "mill" // autumn planet, while something burns: the rocket flies to the windmill, and it shows where the wind blows next
   | "geyser" // it jumps as soon as the rocket is over it
   | "melt"; // thin ice, the frozen waterfall, a chunk of ice on the climb: the rocket stops before it, and flame opens it. Light up the fire button
 
@@ -409,6 +435,14 @@ export type Ev =
   | { e: "beam"; pos: V3 } | { e: "fogGone"; fire: number; pos: V3 }
   /** The ferry opens its eye, and its fountain lifts the rocket. The tongue of the umbrella sticks: `what` 1 land, 2 glass ball, 0 only the water. */
   | { e: "whale"; pos: V3 } | { e: "fountain"; pos: V3 } | { e: "stick"; what: number; pos: V3 }
+  /**
+   * Autumn planet: the cap of the mill begins to swing to the next wind. The wind turns. Leaves begin to fly from a fire to a pile, and it smokes. The pile burns. Water has made it safe.
+   * The rocket stands at the mill, and the marks appear. The great gust at the end lifts the rocket. On the climb: a stream catches the rocket, a puffball sneezes.
+   */
+  | { e: "windSign"; to: number; pos: V3 } | { e: "windTurn"; to: number } | { e: "pileSmoke"; pile: number; pos: V3 } | { e: "pileBurn"; pile: number; pos: V3 } | { e: "pileWet"; pile: number; pos: V3 }
+  | { e: "ask"; pos: V3 } | { e: "gust"; pos: V3 } | { e: "stream"; pos: V3 } | { e: "puff"; pos: V3 }
+  /** The boot: a star (1) or a glass ball (2) sits in its nose. It wipes its nose with the handkerchief: somebody held a button. */
+  | { e: "plug"; what: number; pos: V3 } | { e: "wipe"; pos: V3 }
   /** A piece of land jams the snapping shell on the climb, or the teeth in the fight. */
   | { e: "jam"; pos: V3 }
   | { e: "give"; pos: V3; left: number }
@@ -476,6 +510,13 @@ export type PlaceDef = {
    * from the plain (GLOBE_R) to its lamp. `ferry`: where the whale lies, `turn` as for a house.
    */
   sea?: { light: Dir; high: number; ferry: { dir: Dir; turn: number } };
+  /**
+   * Autumn planet: the winds, each an axis (see LevelState.wind). The first one lasts `first` seconds, the others `every`, and `sign` seconds before the turn the cap of the mill swings. `mill`: where it stands, `turn` as for a house,
+   * and `high`: metres from the plain (GLOBE_R) to the middle of the fire on its cap.
+   */
+  wind?: { axes: Dir[]; first: number; every: number; sign: number; mill: { dir: Dir; turn: number; high: number } };
+  /** Autumn planet: piles of leaves. The wind number `way` carries burning leaves from the entry `fire` of `fires` to this pile. */
+  piles?: { dir: Dir; fire: number; way: number }[];
   /** Geysers, for refilling. */
   geysers?: { dir: Dir }[];
   houses: { dir: Dir; turn: number; skin: number }[];
@@ -493,7 +534,7 @@ export type PlaceDef = {
   /** Kind "ice": the places where the ice is thin. The seed picks one, and `state.opening.pos` is there. */
   thin?: Dir[];
   /** The hidden fire, in the space of "inside". */
-  inside: { /** The way in goes up through a stairwell of this many metres, and the cave is the attic above it. See `shaftOf` in src/sim/cave.ts. */ shaft?: number; length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[]; /** A frozen waterfall. `pos` is its foot, where flame melts it. */ falls?: { pos: V3 }; /** Drops of honey fall from this height over the floor, one after so many seconds. */ rain?: { high: number; every: number }; /** Sea planet: the deck of the ferry instead of a tunnel and a cave. An ellipse with the half sizes `half` (x, z) around the middle of the cave. Outside of it is water, and there the tank fills. The fires come out of `hole`, one wave after the other, and run to their places. */ deck?: { half: [number, number]; hole: V3; waves: { pos: V3; size: number }[][] } };
+  inside: { /** The way in goes up through a stairwell of this many metres, and the cave is the attic above it. See `shaftOf` in src/sim/cave.ts. */ shaft?: number; length: number; caveR: number; fires: { pos: V3; size: number }[]; pools: V3[]; /** A frozen waterfall. `pos` is its foot, where flame melts it. */ falls?: { pos: V3 }; /** Drops of honey fall from this height over the floor, one after so many seconds. */ rain?: { high: number; every: number }; /** Sea planet: the deck of the ferry instead of a tunnel and a cave. An ellipse with the half sizes `half` (x, z) around the middle of the cave. Outside of it is water, and there the tank fills. The fires come out of `hole`, one wave after the other, and run to their places. */ deck?: { half: [number, number]; hole: V3; waves: { pos: V3; size: number }[][] }; /** Autumn planet: the round gallery high on the windmill, `caveR` wide around the middle of the cave. The fire burns on the cap. `hub`: the axle, metres over the floor, `front`: the sails before the middle, `long`: the length of a sail. */ mill?: { hub: number; front: number; long: number } };
   /** Where the rocket arrives, and its first heading. */
   arrive: { dir: Dir; heading: Dir };
   /** Where the rocket hovers during the party, the gift and the win: over the village. `heading`: up on the screen. Without it: `arrive`. */

@@ -29,11 +29,11 @@ FILES = {
     **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house", "red-house", "green-house", "orange-house", "honey-house")},
     "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
     **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
-    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose")}, "boss-teeth": (250, 74, "middle", 480, 70),
+    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose", "clock")}, "boss-teeth": (250, 74, "middle", 480, 70), "loss-clock": (250, 70, "plain", 480, 66),
     # A planet in a small window: the gauge, and the goals.
     **{f"{p}-{s}-small": (190, 52, "plain", 400, 54) for p in ("pink", "ice", "red", "green", "orange", "honey") for s in ("burning", "saved")},
     "glove": (130, 78, "part", 256, 76), "pointer": (156, 74, "part", 310, 72),
-    "nebula": (640, 62, "plain"), "stars": (512, 42, "plain"), "sun": (400, 58, "plain", 640, 60),
+    "nebula": (640, 62, "plain"), "stars": (512, 42, "plain"), "sun": (320, 50, "plain", 640, 60),
     "caustic": (128, 30, "plain"),
     "flame-strip": (720, 52, "plain", 1300, 56),
     **{f"try-{n}": (240, 62, "round", 480, 56) for n in ("spray", "spray-low", "lake", "bonk", "throw")}, **{f"do-{n}": (240, 62, "round", 480, 56) for n in ("climb", "cave", "give")},
@@ -47,6 +47,9 @@ FILES = {
     # And on the orange one.
     **{f"orange-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-jam", "try-jam-low", "try-tooth", "try-tooth-low", "do-climb", "do-snap", "do-snap-low", "do-line", "do-line-low",
         "hide", "do-window", "do-window-low", "do-wash", "do-wash-low", "do-aside", "do-aside-low", "do-rinse", "do-give")},
+    # And on the honey one.
+    **{f"honey-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-aside", "try-aside-low", "try-door", "try-door-low", "do-climb", "do-lump", "do-lump-low", "hide", "do-lid", "do-lid-low",
+        "do-test", "do-test-low", "do-wax", "do-wax-low", "do-wash", "do-wash-low", "do-rinse", "do-give")},
     "title": (800, 66, "part", 1600, 66), "title-fire": (200, 34, "light"),
 }
 

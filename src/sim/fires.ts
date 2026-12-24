@@ -46,7 +46,7 @@ function beside(dir: Dir, metres: number, turn: number): Dir {
   return norm(rotate(dir, norm(cross(dir, way)), metres / GLOBE_R));
 }
 
-function put(w: World, dir: Dir, size: number, source: number, more: Partial<Burn>): Fire {
+export function put(w: World, dir: Dir, size: number, source: number, more: Partial<Burn>): Fire {
   const def = w.rules.def, f: Fire = { id: w.nextId++, pos: surfacePoint(def, dir), normal: groundNormal(def, dir), size, wet: 0, miss: 0, source };
   w.burns.set(f.id, { most: FIRE_MAX, air: false, spark: false, act: "", t: 0, first: size, held: 0, from: dir, mark: 0, ...more });
   return f;

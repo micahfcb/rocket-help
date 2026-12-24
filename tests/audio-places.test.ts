@@ -1,4 +1,4 @@
-// The sounds of the ice, red, green, orange and honey planets, heard from the real rules: what warns comes early, and what ear and eye share comes together.
+// The sounds of the ice, red, green, orange, honey and sea planets, heard from the real rules: what warns comes early, and what ear and eye share comes together.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { green as greenBank } from "../src/audio/banks/green.ts";
@@ -7,6 +7,12 @@ import { ice as iceBank } from "../src/audio/banks/ice.ts";
 import { letters as lettersBank } from "../src/audio/banks/letters.ts";
 import { clock as clockBank } from "../src/audio/banks/clock.ts";
 import { honey as honeyBank } from "../src/audio/banks/honey.ts";
+import { sea as seaBank } from "../src/audio/banks/sea.ts";
+import { umbrella as umbrellaBank } from "../src/audio/banks/umbrella.ts";
+import * as umb from "../src/audio/bosses/umbrella.ts";
+import { BREATH, INHALE, sea } from "../src/audio/places/sea.ts";
+import * as umbAct from "../src/scene/cast/umbrella-pose.ts";
+import { AIM as AIM_RULE, SLAP as SLAP_RULE } from "../src/sim/bosses/umbrella.ts";
 import { orange as orangeBank } from "../src/audio/banks/orange.ts";
 import { teeth as teethBank } from "../src/audio/banks/teeth.ts";
 import { red as redBank } from "../src/audio/banks/red.ts";
@@ -27,14 +33,18 @@ import { orange } from "../src/audio/places/orange.ts";
 import { red } from "../src/audio/places/red.ts";
 import { STEP, type Ev, type LevelState, type Phase, type PlaceId, type V3 } from "../src/contract.ts";
 import { ORDERS, SLASH_HIT } from "../src/sim/bosses/letters.ts";
+import { Beds } from "../src/audio/beds.ts";
+import type { Player } from "../src/audio/music/player.ts";
+import type { Voices } from "../src/audio/voices.ts";
+import { surface } from "../src/audio/scale.ts";
 import { createLevel } from "../src/sim/level.ts";
 import { createPlayer, type PlayerName } from "../src/sim/players/players.ts";
 import { ear, type Hit } from "./help/ear.ts";
 import { at, IDLE, press } from "./help/sim.ts";
 
-type Row = { t: number; phase: Phase; act: string; b: number; len: number; v: Record<string, number>; geysers: number[]; breath: number; left: number; fuse: boolean };
+type Row = { t: number; phase: Phase; act: string; b: number; len: number; v: Record<string, number>; geysers: number[]; breath: number; deck: number; left: number; fuse: boolean };
 /** Plays a whole level, and hears it. */
-const BANKS = { ice: [iceBank, lettersBank], red: [redBank, unicornBank], green: [greenBank, hoseBank], orange: [orangeBank, teethBank], honey: [honeyBank, clockBank] } as Record<string, Bank[]>;
+const BANKS = { ice: [iceBank, lettersBank], red: [redBank, unicornBank], green: [greenBank, hoseBank], orange: [orangeBank, teethBank], honey: [honeyBank, clockBank], sea: [seaBank, umbrellaBank] } as Record<string, Bank[]>;
 function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, boss: BossSound, losses = 0, help = 0, seconds = 260) {
   const x = ear(...BANKS[place]), l = createLevel({ place, rocket: 5, powers: [], seed, losses, help }), p = createPlayer(name, seed), s = l.state;
   const events: { t: number; e: Ev; phase: Phase }[] = [], rows: Row[] = [], beds: Record<string, number>[] = [];
@@ -43,20 +53,21 @@ function play(place: PlaceId, name: PlayerName, seed: number, here: PlaceSound, 
     const list = l.step(p(s)), t = x.clock.t;
     for (const e of list) events.push({ t, e, phase: s.phase });
     x.hear(s, list, here, boss);
-    rows.push({ t, phase: s.phase, act: s.boss?.act ?? "", b: s.boss?.t ?? 0, len: s.boss?.len ?? 0, v: { ...s.boss?.v }, geysers: [...(s.geysers ?? [])], breath: s.breath ?? 0, fuse: !!s.ribbons?.some((q) => q.front && (s.fires.find((f) => f.source === q.fire && f.size > 0)?.wet ?? 1) <= 0.1), left: Math.min(1, ...s.shots.map((w) => w.left ?? 1)) });
+    rows.push({ t, phase: s.phase, act: s.boss?.act ?? "", b: s.boss?.t ?? 0, len: s.boss?.len ?? 0, v: { ...s.boss?.v }, geysers: [...(s.geysers ?? [])], breath: s.breath ?? 0, deck: s.deck?.breath ?? 0, fuse: !!s.ribbons?.some((q) => q.front && (s.fires.find((f) => f.source === q.fire && f.size > 0)?.wet ?? 1) <= 0.1), left: Math.min(1, ...s.shots.map((w) => w.left ?? 1)) });
     beds.push({ ...x.beds });
   }
   return { ...x, events, rows, beds, s, at: (e: Ev["e"]) => events.filter((y) => y.e.e === e) };
 }
 type Run = ReturnType<typeof play>;
 const cache = new Map<string, Run>();
-const runOf = (place: PlaceId, name: PlayerName, seed: number, losses = 0, help = 0) => { const k = place + name + seed + "/" + losses + "/" + help; if (!cache.has(k)) cache.set(k, place === "ice" ? play(place, name, seed, ice, letters) : place === "red" ? play(place, name, seed, red, unicorn) : place === "green" ? play(place, name, seed, green, hose, losses, help) : place === "orange" ? play(place, name, seed, orange, teeth, losses, help) : play(place, name, seed, honey, clock, losses, help)); return cache.get(k)!; };
+const runOf = (place: PlaceId, name: PlayerName, seed: number, losses = 0, help = 0) => { const k = place + name + seed + "/" + losses + "/" + help; if (!cache.has(k)) cache.set(k, place === "ice" ? play(place, name, seed, ice, letters) : place === "red" ? play(place, name, seed, red, unicorn) : place === "green" ? play(place, name, seed, green, hose, losses, help) : place === "orange" ? play(place, name, seed, orange, teeth, losses, help) : place === "honey" ? play(place, name, seed, honey, clock, losses, help) : play(place, name, seed, sea, umb.umbrella, losses, help)); return cache.get(k)!; };
 const iceRuns = () => [runOf("ice", "strong", 1), runOf("ice", "average", 2), runOf("ice", "planner", 3)], redRuns = () => [runOf("red", "strong", 1), runOf("red", "average", 2), runOf("red", "planner", 3)];
 const greenRuns = () => [runOf("green", "strong", 4), runOf("green", "average", 3), runOf("green", "planner", 2)];
 /** After losses, and with the most help: every sign is longer. */
 const againRuns = () => [runOf("green", "average", 3, 1), runOf("green", "beginner", 1, 2), runOf("green", "average", 2, 3, -1)];
 const orangeRuns = () => [runOf("orange", "strong", 1), runOf("orange", "average", 3), runOf("orange", "beginner", 2), runOf("orange", "average", 2, 1), runOf("orange", "beginner", 1, 2), runOf("orange", "average", 1, 3, -1)];
 const honeyRuns = () => [runOf("honey", "strong", 1), runOf("honey", "average", 3), runOf("honey", "beginner", 2), runOf("honey", "average", 2, 1), runOf("honey", "beginner", 1, 2), runOf("honey", "average", 1, 3, -1)];
+const seaRuns = () => [runOf("sea", "strong", 1), runOf("sea", "average", 3), runOf("sea", "beginner", 2), runOf("sea", "average", 2, 1), runOf("sea", "beginner", 3, 2), runOf("sea", "average", 1, 3, -1)];
 /** Moments when a number of the state goes over a line. */
 const starts = (r: Run, f: (x: Row) => boolean) => r.rows.filter((x, i) => f(x) && i > 0 && !f(r.rows[i - 1])).map((x) => x.t);
 const is = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -175,9 +186,9 @@ test("hose: a spear that missed is pulled twice and comes out with a plop, and o
   assert.ok(missed >= 4, String(missed));
 });
 test("a bed ends with its reason", () => {
-  for (const r of [...iceRuns(), ...redRuns(), ...greenRuns(), ...orangeRuns(), ...honeyRuns()]) for (const [i, x] of r.rows.entries()) {
-    if (x.phase !== "planet" && x.phase !== "presents") assert.ok(!r.beds[i].geyserBoil && !r.beds[i].springs && !r.beds[i].fuse && !r.beds[i].lineKettle && !r.beds[i].windowFire, `${x.phase} at ${x.t}`);
-    if (x.phase !== "bossIntro" && x.phase !== "boss" && x.phase !== "bossOut") for (const k of ["sparkle", "hornSteam", "wheelHiss", "hoseFills", "teethWind", "teethPant", "chatter", "clockGears", "clockSteam", "clockBee"]) assert.ok(!r.beds[i][k], `${k} in ${x.phase} at ${x.t}`);
+  for (const r of [...iceRuns(), ...redRuns(), ...greenRuns(), ...orangeRuns(), ...honeyRuns(), ...seaRuns()]) for (const [i, x] of r.rows.entries()) {
+    if (x.phase !== "planet" && x.phase !== "presents") assert.ok(!r.beds[i].geyserBoil && !r.beds[i].springs && !r.beds[i].fuse && !r.beds[i].lineKettle && !r.beds[i].lampHum && !r.beds[i].windowFire, `${x.phase} at ${x.t}`);
+    if (x.phase !== "bossIntro" && x.phase !== "boss" && x.phase !== "bossOut") for (const k of ["sparkle", "hornSteam", "wheelHiss", "hoseFills", "teethWind", "teethPant", "chatter", "clockGears", "clockSteam", "clockBee", "umbWhirr"]) assert.ok(!r.beds[i][k], `${k} in ${x.phase} at ${x.t}`);
   }
 });
 
@@ -241,10 +252,41 @@ test("clock: three ticks with equal distances, the ring on the fourth beat, and 
   assert.ok(stomps > 15 && gurgles > 0 && films > 1, `${stomps} ${gurgles} ${films}`);
 });
 
+test("sea: the lamp answers at once, the fog follows, and the ferry breathes before it sings", () => {
+  const seen = { lamp: 0, gone: 0, breaths: 0, whale: 0, long: 0 };
+  for (const r of seaRuns()) {
+    for (const e of r.at("beam")) { seen.lamp++; assert.ok(nearest(r.of("lampTurn"), e.t) < 0.02); }
+    for (const e of r.at("fogGone")) { seen.gone++; assert.ok(nearest(r.of("flare"), e.t) < 0.02); assert.ok(r.of("fogBreath").some((h) => e.t - h.t > 0.1 && e.t - h.t < 1)); }
+    const breaths = starts(r, (x) => x.deck > 0 && x.phase === "inside"); seen.breaths += breaths.length;
+    for (const t of breaths) { assert.ok(nearest(r.of("deckBreath"), t) < 0.05); is(r.rows.filter((x) => x.phase === "inside" && x.t >= t && x.t < t + 3 && x.deck > 0).length / 60, BREATH, 0.05, "breath"); }
+    for (const e of r.at("whale")) { seen.whale++; assert.ok(nearest(r.of("whaleSong"), e.t) < 0.02); const f = r.at("fountain")[0]; if (f) { seen.long++; is(f.t - e.t, INHALE, 0.02, "fountain"); assert.ok(nearest(r.of("fountain"), f.t) < 0.02); } }
+    for (const [i, x] of r.rows.entries()) if (x.phase === "planet") assert.ok(!r.beds[i].caveRumble && !r.beds[i].caveBreath);
+  }
+  assert.ok(seen.lamp >= 12 && seen.gone >= 8 && seen.breaths >= 12 && seen.whale >= 6 && seen.long >= 3, JSON.stringify(seen));
+});
+test("umbrella: zip, lick, ting and tremble come in this order before every tongue, it laughs only while it is tickled, and the pop is where the eye sees it", () => {
+  for (const x of [umbAct, { AIM: AIM_RULE, SLAP: SLAP_RULE }]) { assert.equal(umb.AIM, x.AIM); assert.equal(umb.SLAP, x.SLAP); }
+  assert.equal(umb.POP, umbAct.POP); assert.equal(umb.RASPBERRY, umbAct.RASPBERRY); for (const k of ["slip", "peek", "love"] as const) assert.equal(umb.FAREWELL[k], umbAct.FAREWELL[k]);
+  const seen = { licks: 0, tickled: 0, hurt: 0, stuck: 0 };
+  for (const r of seaRuns()) {
+    for (const e of r.at("bossAttack")) {
+      const from = r.at("bossSign").filter((x) => x.t < e.t).at(-1)!.t, len = e.t - from, part = (n: string) => { const h = r.of(n).filter((x) => x.t >= from && x.t < e.t); assert.equal(h.length, 1, n); assert.equal(h[0].group, "danger"); return (h[0].t - from) / len; };
+      seen.licks++; for (const [n, at] of [["umbZip", umb.ZIP], ["umbLick", umb.LICKS[0]], ["umbLock", umb.AIM], ["umbTremble", umb.TREMBLE]] as const) is(part(n), at, 0.03, n);
+      assert.ok(e.t + umb.SLAP * 1.3 - r.of("umbLock").filter((h) => h.t < e.t).at(-1)!.t > 0.85, "time to fly aside after the ting");
+    }
+    for (const e of r.at("stick")) { seen.stuck++; assert.ok(nearest(r.of("umbStick"), e.t) < 0.02); }
+    for (const t of starts(r, (x) => x.act === "tickled")) { seen.tickled++; assert.ok(nearest(r.of("umbGiggle"), t) < 0.05); }
+    for (const [k, t] of starts(r, (x) => x.act === "hurt").entries()) { seen.hurt++; assert.ok(nearest(r.of(["umbPing", "umbRip", "umbWhoomp"][k]), t + umb.POP) < 0.05); }
+    for (const h of r.of("umbPull")) assert.equal(r.rows.find((x) => x.t >= h.t)!.act, "stuck");
+  }
+  assert.ok(seen.licks > 15 && seen.hurt >= 15 && seen.tickled >= 15, JSON.stringify(seen));
+});
+
 /** One situation that the players rarely reach, heard from the real rules. */
-function scene(from: "arrive" | "inside" | "boss", id: "honey" | "orange" = "honey") {
+const SOUND = { honey: [honey, clock], orange: [orange, teeth], sea: [sea, umb.umbrella] } as const;
+function scene(from: "climb" | "arrive" | "inside" | "boss", id: keyof typeof SOUND = "honey") {
   const g = at(from, { place: id }), x = ear(...BANKS[id]), step = g.level.step.bind(g.level), events: { t: number; e: Ev }[] = [];
-  g.level.step = (input) => { const list = step(input); for (const e of list) events.push({ t: x.clock.t, e }); x.hear(g.s, list, id === "honey" ? honey : orange, id === "honey" ? clock : teeth); return list; };
+  g.level.step = (input) => { const list = step(input); for (const e of list) events.push({ t: x.clock.t, e }); x.hear(g.s, list, ...SOUND[id]); return list; };
   return { ...g, ...x, events, when: (e: Ev["e"]) => events.filter((y) => y.e.e === e).map((y) => y.t) };
 }
 test("orange: the three calls of a washing line spread over its whole warning, however long it is, and the last one stands clearly before the jump", () => {
@@ -264,6 +306,23 @@ test("honey rain: who stays hears each drop that hits a second before, in the da
   const g = scene("inside"); g.run(60, () => { for (const f of g.s.fires) f.breath = 0; g.s.rocket.safe = 99; return IDLE; });
   const hits = g.when("sticky"); assert.ok(hits.length > 1, `${hits.length}`);
   for (const t of hits) { assert.ok(nearest(g.of("sticky"), t) < 0.02); const signs = g.of("dropSign").filter((h) => h.group === "danger" && t - h.t > 0.85 && t - h.t < 1.5); assert.ok(signs.length, `${g.of("dropSign").map((h) => (t - h.t).toFixed(2) + h.group)}`); }
+});
+test("sea: every buoy rings at the moment when it is lit", () => {
+  const g = scene("climb", "sea"), dark = () => g.s.things.find((t) => t.kind === "buoy" && t.lit! < 1 && t.pos[1] > g.s.rocket.pos[1] && t.pos[1] < g.s.rocket.pos[1] + 14);
+  g.run(45, () => { g.s.rocket.safe = 99; const b = dark(); return b ? press({ tap: b.pos }) : IDLE; }, () => g.s.phase !== "climb");
+  const lit = g.when("beam"), bells = g.of("buoyBell").filter((h) => h.group === "reward"); assert.ok(lit.length >= 2, `${lit.length}`); assert.equal(bells.length, lit.length); for (const t of lit) assert.ok(nearest(bells, t) < 0.02);
+});
+test("umbrella: a wet tongue slips, and that is heard at once", () => {
+  const g = scene("boss", "sea"), b = g.s.boss!, o = g.w.own.umbrella as { first: boolean };
+  o.first = false; g.run(20, () => { g.s.tank = 1; g.s.rocket.safe = 99; g.s.things = []; return b.v.locked || b.act === "lick" ? press({ water: true, touch: true, at: [b.pos[0] + b.v.tx > 0 ? -7 : 7, 0, 0] as V3 }) : IDLE; }, () => g.when("slip").length > 0);
+  assert.equal(g.when("slip").length, 1); assert.ok(nearest(g.of("umbSlip"), g.when("slip")[0]) < 0.02);
+});
+test("sea: a fire in the fog is dull, and in the light it is clear. The sea sounds like water, and the island like ground", () => {
+  const g = at("arrive", { place: "sea" }), cuts: Record<string, number> = {}, voices = { now: 0, play: () => null, stop() {}, hush() {}, duck() {}, quiet() {}, bed: (n: string, _g: string, level: number, _r: number, cut: number, key = n) => { if (level > 0.01) cuts[key] = cut; } };
+  const all = new Beds(voices as unknown as Voices, { tone: () => 72, step: () => 60, key: 0 } as unknown as Player), hear = () => { delete cuts.fireBig; all.update(g.s, STEP, sea, null); return cuts.fireBig; };
+  g.run(8, IDLE, () => g.s.phase === "planet"); for (const f of g.s.fires) f.fog = 1; assert.ok(hear() < 600); for (const f of g.s.fires) f.fog = 0; assert.ok(hear() > 12000);
+  const place = sea.place, on = (dir: readonly number[]) => { const k = 26 / Math.hypot(...dir); g.s.jet.hit = [0, 1, 0]; g.s.jet.to = dir.map((x) => x * k) as V3; return surface(g.s, place); };
+  assert.equal(on(place.bumps![2].dir), "ground"); assert.equal(on(place.sea!.ferry.dir), "water");
 });
 test("clock: water under the foot makes it slip, and that is heard at once", () => {
   const g = scene("boss"), o = g.w.own.clock as { first: boolean; stomps: number; gurgled?: boolean }, b = g.s.boss!;

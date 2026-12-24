@@ -5,6 +5,7 @@ import { REACH, burnRadius } from "../tuning.ts";
 import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fly.ts";
 import { byHand, fireAt, toOpen, stopBefore } from "../goal.ts";
 import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
+import { PILE_STOP, pileSpot } from "../wind.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
 import { gateOf } from "../hiding.ts";
 import { LID_LOW, beforeLid, facesHill, lidAt, lidNow } from "../lids.ts";
@@ -62,7 +63,7 @@ export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null 
   const stays = looksAt(w); if (stays >= 0 && !g) return { pos: before(w, stays), stop: 0 };
   const house = input.at ? houseAt(w, input.at) : g?.kind === "house" ? g.id! : g?.kind === "cave" && w.s.search ? w.s.search.house : -1;
   if (house >= 0 && w.s.phase === "planet" && (input.at || !byHand(input))) return { pos: before(w, house), stop: 0 };
-  if (input.at) { const f = fireAt(w.s, input.at); return f ? { pos: f.pos, stop: REACH - 0.3 } : { pos: input.at, stop: 0 }; }
+  if (input.at) { const f = fireAt(w.s, input.at); if (f) return { pos: f.pos, stop: REACH - 0.3 }; const pile = w.s.phase === "planet" && w.s.piles ? pileSpot(w, input) : null; return pile ? { pos: pile.pos, stop: PILE_STOP } : { pos: input.at, stop: 0 }; }
   return g && !byHand(input) ? { pos: g.pos, stop: stopBefore(w, g) } : null;
 }
 /** Flames are a soft wall: the rocket slides around them. */

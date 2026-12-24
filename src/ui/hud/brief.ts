@@ -11,7 +11,7 @@ type Card = {
   /** Said. */ line: string;
   /** Written under the picture: very short. */ words: string;
   /** Where the hand taps in the picture, from 0 to 1. */ tap?: [number, number];
-  /** The button to tap, shown in front of the picture with the same face as the real one. "right" is the one that the rules name now. */ key?: Found | "water" | "right";
+  /** The button to tap, shown in front of the picture with the same face as the real one. "right" is the one that the rules name now. */ key?: Found | "water" | "fire" | "right";
   seconds: number;
   /** The second picture of the film. Without it: the picture with "-low" at the end, where there is one. */ then?: string;
   /** Not every place has this picture. The other places show this one. */ or?: string;
@@ -49,11 +49,18 @@ const CARDS = {
   line: { show: "do-line", line: "The fire will jump! Spray the clothes!", words: "Spray the clothes!", key: "water", seconds: 3.6 },
   window: { show: "do-window", line: "The last fire hides in a house! Find the red window!", words: "Find this window!", tap: [.55, .6], seconds: 3.4 },
   snap: { show: "do-snap", line: "Wow! The rock holds it open!", words: "It stays open!", seconds: 3 },
+  // Where the last fire hides behind one of eight lids of wax: look, test with water, open with fire. The first two lids come on the way.
+  lump: { show: "do-lump", line: "One is hot! Melt it with fire!", words: "Melt the hot one!", key: "fire", seconds: 3 },
+  lid: { show: "do-lid", line: "The fire hides behind a lid! Find the hot one!", words: "Find the hot one!", tap: [.72, .6], seconds: 3.6 },
+  test: { show: "do-test", line: "Spray it! A hot lid makes steam!", words: "Does it steam?", key: "water", seconds: 3 },
+  wax: { show: "do-wax", line: "Melt the lid with fire!", words: "Melt the lid!", key: "fire", seconds: 3 },
   gift: { show: "do-cave", line: "It is open! Tap the light. Fly in!", words: "Fly in!", tap: [.5, .5], seconds: 2.4 },
 } satisfies Record<string, Card>;
 
-/** The layers of the giant present, a line that smokes, and the search: as soon as it is done, the picture is wrong and makes room for the next. */
-const LAYERS = new Set<Card>([CARDS.ribbon, CARDS.paper, CARDS.take, CARDS.box, CARDS.line, CARDS.window]);
+/** The layers of the giant present, a line that smokes, and the two searches: as soon as it is done, the picture is wrong and makes room for the next. */
+const LAYERS = new Set<Card>([CARDS.ribbon, CARDS.paper, CARDS.take, CARDS.box, CARDS.line, CARDS.window, CARDS.lump, CARDS.lid, CARDS.test, CARDS.wax]);
+/** While the player searches, the picture says what to look for. It comes again when nothing happens. */
+const SEARCH = new Set<Card>([CARDS.window, CARDS.lid]);
 
 /** A boss: what opens it, and what to do while it is open. `more` comes in the second round, when it asks for more than before. */
 type Fight = { first: Card; /** The same without the thing that is thrown. */ bare?: Card; open: Card; /** This act shows that the trick has not worked. With every second one the first picture comes again. */ again?: string; more?: Card; /** It is open, and there is nothing to throw. */ rinse?: Card; /** Water alone wins: there is nothing to throw. While water runs for nothing, it hides, and this card says so. */ calm?: Card };
@@ -86,7 +93,17 @@ const FIGHTS: Record<string, Fight> = {
     rinse: { show: "do-rinse", then: "try-tooth-low", line: "Now spray the gray tooth!", words: "Spray the gray one!", key: "water", seconds: 2.6 },
     again: "idle",
   },
+  clock: {
+    // The picture counts with the real clock: three beats, then the foot. It stays until the foot is down.
+    first: { show: "try-aside", line: "Tick, tick, tick, stomp! Fly away!", words: "Fly away!", seconds: 7 },
+    open: { show: "try-door", line: "The door is open! Throw!", words: "Throw it in!", key: "right", seconds: 2.8 },
+    rinse: { show: "do-rinse", then: "try-door-low", line: "The door is open! Spray inside!", words: "Spray inside!", key: "water", seconds: 2.8 },
+  },
 };
+
+/** The beats of the clock at which one more red ring goes out, as parts of its warning, and when the foot is down. */
+const BEATS = [.1, .38, .66], FOOT = .36;
+const beatOf = (b: LevelState["boss"]): number => (b?.act === "sign" ? BEATS.filter((k) => b.t > k * b.len).length : b?.act === "stomp" ? (b.t > FOOT * b.len ? 4 : 3) : 0);
 
 /** The films before and after a part have no controls. The picture waits until the player can do it. */
 const PLAYED = new Set<Phase>(["launch", "climb", "planet", "inside", "boss", "presents"]);
@@ -117,15 +134,18 @@ function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean
     case "boss":
       if (!fight) return null;
       if (boss === "teeth" && s.boss) return s.boss.act === "hurt" ? null : s.tip === "tooth" ? ((s.right ?? -1) >= 0 ? fight.open : fight.rinse!) : s.tip === "jam" ? fight.first : s.boss.act === "sign" && !holds(s, "land") ? fight.bare! : null;
+      // Before the first warning there is time to read. Later the picture comes with it.
+      if (boss === "clock" && s.boss) return s.boss.act === "hurt" ? null : s.tip === "door" ? ((s.right ?? -1) >= 0 ? fight.open : fight.rinse!) : s.tip === "aside" || s.boss.act === "stomp" || (s.boss.act === "sign" && s.boss.t < .05) || (s.boss.act === "idle" && s.boss.stage === 0) ? fight.first : null;
       // Nothing to throw: the hand shows what to catch.
       if (fight.bare && s.boss) return s.open ? (s.tip === "nozzle" ? fight.open : null) : DODGE.has(s.boss.act) ? null : s.slots.some((x) => x?.kind === "ornament") ? fight.first : fight.bare;
       if (s.open) return fight.calm ? (s.tip === "horn" ? fight.open : null) : (s.right ?? -1) >= 0 ? fight.open : null;
       // It hides behind its wings, as long as water runs.
       if (fight.calm && s.boss) return hides(s) ? fight.calm : s.tip === "meet" || (s.boss.stage === 0 && !s.boss.v.wet) ? fight.first : null;
       return (s.boss?.stage ?? 0) > 0 && fight.more ? (s.tip === "eyes" ? fight.more : null) : fight.first;
-    case "climb": return bounced ? (s.setup.place === "orange" ? CARDS.snap : CARDS.bounce) : s.tip === "melt" ? CARDS.chunk : rainbowNear(s) ? CARDS.puff : CARDS.climb;
+    case "climb": return bounced ? (s.setup.place === "orange" ? CARDS.snap : CARDS.bounce) : s.tip === "melt" ? CARDS.chunk : s.tip === "wax" ? CARDS.lump : rainbowNear(s) ? CARDS.puff : CARDS.climb;
     case "cave":
       if (s.phase === "inside") return s.tip === "flood" ? CARDS.flood : s.falls === 1 ? CARDS.wash : CARDS.inside;
+      if (s.lids) return s.tip === "lid" || s.tip === "test" || s.tip === "wax" ? CARDS[s.tip] : null;
       if (s.search) return s.tip === "window" ? CARDS.window : null;
       if (s.opening?.layers) return s.opening.open === 1 ? CARDS.gift : s.tip === "ribbon" || s.tip === "paper" ? CARDS[s.tip] : s.tip === "box" ? ((s.right ?? -1) >= 0 ? CARDS.box : CARDS.take) : null;
       return s.tip === "melt" ? CARDS.melt : s.tip === "gate" ? CARDS.gate : s.opening?.glow ? CARDS.hole : s.breath !== undefined ? CARDS.mouth : CARDS.cave;
@@ -155,7 +175,7 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     const key = box.querySelector<HTMLElement>(".key")!, [face, item] = key.querySelectorAll("img");
     const tool = b.key === "right" ? right : b.key;
     key.hidden = !tool;
-    if (tool) { key.dataset.kind = tool; face!.src = img(tool === "water" ? "water" : `tool-${tool}`); item!.src = img(tool === "water" ? "water-glass" : tool); }
+    if (tool) { key.dataset.kind = tool; face!.src = img(tool === "water" || tool === "fire" ? tool : `tool-${tool}`); item!.src = img(tool === "water" ? "water-glass" : tool === "fire" ? "flame" : tool); }
     const hand = el.querySelector<HTMLElement>(".glove")!;
     hand.hidden = !b.tap;
     if (b.tap) { hand.style.left = `${11.6 + b.tap[0] * 76.8}%`; hand.style.top = `${11.6 + b.tap[1] * 76.8}%`; }
@@ -183,6 +203,8 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     get on() { return left > 0; },
     /** On the climb a ball has sent the beam back, or a rock has jammed the shell. Now the picture says what that was, and it covers nothing that matters. */
     bounce() { bounced = true; },
+    /** The boss has hit the rocket: its first picture comes with the next warning. */
+    hit() { const fight = FIGHTS[boss]; if (fight && !fight.again) told.delete(fight.first); },
     /** `side`: where it has room, when that is not the free side of the hand. "low" is the middle of a low phone, beside the buttons. */
     step(s: LevelState, dt: number, bossId: string, calm: boolean, voice: boolean, side: "left" | "right" | "low" | null = null, /** A washing line smokes in view. */ burning = false) {
       right = s.slots[s.right ?? -1]?.kind;
@@ -204,7 +226,9 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
       rest = left > 0 ? 0 : rest + dt;
       // Nobody has met the fire yet: the picture comes with every second sign.
       if (s.boss && s.boss.act !== act) { act = s.boss.act; const fight = FIGHTS[boss]; if (act === "intro") signs = 0; else if (act === fight?.again && s.tip !== "horn" && !s.boss.v.back && ++signs % 2 === 0) { told.delete(fight.first); if (fight.bare) told.delete(fight.bare); } }
-      const old = !!now && LAYERS.has(now), idle = s.idle ?? 0, b = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning), playing = PLAYED.has(s.phase);
+      const old = !!now && LAYERS.has(now), idle = s.idle ?? 0, card = cardFor(s, boss, bounced && !told.has(CARDS.bounce) && !told.has(CARDS.snap), burning), playing = PLAYED.has(s.phase);
+      // The warning is over: its picture may stay, but it does not begin now.
+      const b = left <= 0 && s.boss?.id === "clock" && s.boss.act === "stomp" ? null : card;
       step = b;
       if (idle < STUCK) { spoke = false; again = AGAIN; }
       const aside = () => { for (const q of ["left", "right", "low"]) el.classList.toggle(`at-${q}`, side === q); };
@@ -214,13 +238,14 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
         if (b.always ? left <= 0 && (b !== now || rest > 4) : !told.has(b) && !b.later && (left <= 0 || s.boss || old)) { told.add(b); run?.cancel(); aside(); open(b, calm, voice); }
         // Two chances went by: explain the fight once more, from the start.
         else if (s.clue && !clue) { const fight = FIGHTS[boss]; if (fight) told.delete(fight.open); if (b !== fight?.open) open(b, calm, voice); }
-        else if (left <= 0 && idle >= STUCK && !spoke && b === CARDS.window) { spoke = true; run?.cancel(); aside(); open(b, calm, voice); }
+        else if (left <= 0 && idle >= STUCK && !spoke && SEARCH.has(b)) { spoke = true; run?.cancel(); aside(); open(b, calm, voice); }
         else if (left <= 0 && idle >= STUCK && !spoke) { spoke = true; if (voice) speak(b.line, 4000, () => step === b); }
         else if (left <= 0 && idle >= again && !s.boss) { again += EVERY; run?.cancel(); aside(); open(b, calm, voice); }
       }
       // Between two bites there is nothing to do: the pictures come with the next chance.
       if (s.clue && !clue && !b) { const fight = FIGHTS[boss]; for (const c of [fight?.first, fight?.bare, fight?.open, fight?.rinse]) if (c) told.delete(c); }
       clue = !!s.clue;
+      if (now?.show === "try-aside") { const beat = String(beatOf(s.boss)); if (box.dataset.beat !== beat) box.dataset.beat = beat; }
       if (left > 0 && ((left -= dt) <= 0 || !playing || ((s.boss || old) && b !== now))) close(calm);
     },
   };

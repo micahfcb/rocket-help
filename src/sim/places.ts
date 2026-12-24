@@ -7,6 +7,7 @@ import type { BossRules } from "./bosses/boss.ts";
 import type { Beat } from "./phases/climb-plan.ts";
 import type { HideRules } from "./hiding.ts";
 import type { Gentle } from "./tuning.ts";
+import { autumnRules } from "./places/autumn.ts";
 import { greenRules } from "./places/green.ts";
 import { honeyRules } from "./places/honey.ts";
 import { iceRules } from "./places/ice.ts";
@@ -43,10 +44,11 @@ const PLACES: Partial<Record<PlaceId, PlaceRules>> = {
   orange: orangeRules,
   honey: honeyRules,
   sea: seaRules,
+  autumn: autumnRules,
 };
 
 /** Published. To publish a place, add it here when its picture and its sound are ready too. */
-const OPEN = new Set<PlaceId>(["pink", "ice", "red", "green", "orange"]);
+const OPEN = new Set<PlaceId>(["pink", "ice", "red", "green", "orange", "honey"]);
 
 export const finished = (): PlaceId[] => ORDER.filter((id) => OPEN.has(id) && PLACES[id]);
 /** All places that have rules, also the ones that are not published. */

@@ -23,6 +23,10 @@ import { clock } from "../src/audio/bosses/clock.ts";
 import { honey } from "../src/audio/places/honey.ts";
 import { teeth } from "../src/audio/bosses/teeth.ts";
 import { green } from "../src/audio/places/green.ts";
+import { sea as seaBank } from "../src/audio/banks/sea.ts";
+import { umbrella as umbrellaBank } from "../src/audio/banks/umbrella.ts";
+import { umbrella } from "../src/audio/bosses/umbrella.ts";
+import { sea } from "../src/audio/places/sea.ts";
 import { orange } from "../src/audio/places/orange.ts";
 import { red } from "../src/audio/places/red.ts";
 import type { Mixer } from "../src/audio/mixer.ts";
@@ -33,8 +37,8 @@ import type { Play, Voices } from "../src/audio/voices.ts";
 import { pink } from "../src/audio/places/pink.ts";
 
 const SCORES: Score[] = [title, climb, win, loss, celebration, pink.planet, pink.inside, egg.music, ice.planet, ice.inside, ice.party!, letters.music, red.planet, red.inside, red.party!, unicorn.music,
-  green.planet, green.inside, green.party!, hose.music, orange.planet, orange.inside, orange.party!, teeth.music, honey.planet, honey.inside, honey.party!, clock.music];
-const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds, ...iceBank.sounds, ...lettersBank.sounds, ...redBank.sounds, ...unicornBank.sounds, ...greenBank.sounds, ...hoseBank.sounds, ...orangeBank.sounds, ...teethBank.sounds, ...honeyBank.sounds, ...clockBank.sounds };
+  green.planet, green.inside, green.party!, hose.music, orange.planet, orange.inside, orange.party!, teeth.music, honey.planet, honey.inside, honey.party!, clock.music, sea.planet, sea.inside, sea.party!, umbrella.music];
+const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds, ...iceBank.sounds, ...lettersBank.sounds, ...redBank.sounds, ...unicornBank.sounds, ...greenBank.sounds, ...hoseBank.sounds, ...orangeBank.sounds, ...teethBank.sounds, ...honeyBank.sounds, ...clockBank.sounds, ...seaBank.sounds, ...umbrellaBank.sounds };
 type Hit = Play & { name: string };
 
 function stage() {

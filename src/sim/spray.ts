@@ -5,9 +5,10 @@ import { endLeap } from "./fires.ts";
 import { SPLASH_R, deep, feltBreath, waterPower } from "./breath.ts";
 import { byHand, fireAt, toOpen } from "./goal.ts";
 import { clamp, clamp01, dist, ease, mix, scale, toward, turn } from "./math.ts";
-import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, LOOK_R, LOOK_SIDE, SEE_R, SEE_SIDE, PULL_ALONG, PULL_SIDE, REACH, SPRAY_PER_SIZE, rootRadius } from "./tuning.ts";
+import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, HEAT_KEPT, LOOK_R, LOOK_SIDE, SEE_R, SEE_SIDE, PULL_ALONG, PULL_SIDE, REACH, SPRAY_PER_SIZE, rootRadius } from "./tuning.ts";
 import { pump, type World } from "./world.ts";
 import { fogPower } from "./beam.ts";
+import { gapPower } from "./phases/mill.ts";
 
 /** Where a fire is, seen from the rocket: distance along the ground, and the turn from the nose (left is positive). */
 export type Seen = { d: number; b: number };
@@ -15,7 +16,7 @@ export type Seen = { d: number; b: number };
 export type Ground = { see(p: V3): Seen; at(d: number, b: number): { pos: V3; normal: V3 } };
 
 /** Something else that flame works on: thin ice, a frozen waterfall. The light pull helps there too. */
-export type Spot = { pos: V3; r: number; /** Water works there too, and it stands up: the jet ends at `pos` and not on the ground. */ any?: boolean };
+export type Spot = { pos: V3; r: number; /** Water works there too, and it stands up: the jet ends at `pos` and not on the ground. */ any?: boolean; /** The player points at it: it comes before every fire. */ asked?: boolean };
 /** While flame runs, the nose looks for a spot this near. */
 const SPOT_LOOK = 7;
 
@@ -43,7 +44,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   }
   w.onFire = !input.water ? 0 : only ? kept : best?.id ?? kept;
   let onSpot = false;
-  const wants = s.goal?.kind === "melt" || (!!spot?.any && (s.goal?.kind === "cave" || s.goal?.kind === "lid"));
+  const wants = !!spot?.asked || s.goal?.kind === "melt" || (!!spot?.any && (s.goal?.kind === "cave" || s.goal?.kind === "lid"));
   if (spot && (!input.water || (spot.any && (!kept || wants)))) {
     const at = ground.see(spot.pos);
     if (at.d < far + 1.5 && Math.abs(at.b) < PULL_SIDE + 0.35 && at.d + Math.abs(at.b) * 6 - (wants ? 8 : 0) < cost) { best = null; seen = at; onSpot = true; }
@@ -63,13 +64,13 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   const strength = water ? power : flame ? 1 : 0;
   for (const f of s.fires) {
     const on = f === best && f.size > 0;
-    f.wet = toward(f.wet, on && water ? wet * power : 0, STEP * 7);
+    f.wet = toward(f.wet, on && water ? wet * power * (onCap(w, f) ? gapPower(w) : 1) : 0, STEP * 7);
     f.miss = toward(f.miss, 0, STEP * 5);
   }
   if (best && strength > 0 && wet > 0) {
     if (water) w.calm.set(best.id, CALM_AFTER);
     if (water) {
-      const by = (wet * strength * STEP * waterPower(w) * fogPower(best)) / SPRAY_PER_SIZE, pos = best.pos;
+      const by = (wet * strength * STEP * waterPower(w) * fogPower(best) * (onCap(w, best) ? gapPower(w) : 1)) / SPRAY_PER_SIZE, pos = best.pos;
       shrink(w, best, by);
       // The flames duck: one splash runs over all that stand close together.
       if (deep(w)) for (const f of s.fires) if (f !== best && f.size > 0 && dist(f.pos, pos) < SPLASH_R) { shrink(w, f, by); f.wet = Math.max(f.wet, wet * power); w.calm.set(f.id, CALM_AFTER); }
@@ -91,7 +92,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   if (spot && !ice && (flame || wants || s.tip === "melt" || (spot.any && !look))) { const at = ground.see(spot.pos); if (at.d < (wants ? LOOK_R : Math.min(look?.d ?? SPOT_LOOK, SPOT_LOOK)) && Math.abs(at.b) < LOOK_SIDE) look = at; }
 
   // A fire on a roof is hit there, and not on the ground under it.
-  const land = onSpot && spot!.any ? { pos: spot!.pos, normal: scale(s.rocket.nose, -1) } : best?.roof !== undefined && wet > 0.2 ? { pos: best.pos, normal: best.normal } : ground.at(d, b), r = s.rocket;
+  const land = onSpot && spot!.any ? { pos: spot!.pos, normal: scale(s.rocket.nose, -1) } : best && (best.roof !== undefined || onCap(w, best)) && wet > 0.2 ? { pos: best.pos, normal: best.normal } : ground.at(d, b), r = s.rocket;
   const from: V3 = [r.pos[0] + r.nose[0] * 1.1, r.pos[1] + r.nose[1] * 1.1, r.pos[2] + r.nose[2] * 1.1];
   // The landing point follows with a little weight.
   const to = s.jet.on ? mix(s.jet.to, land.pos, ease(16, STEP)) : land.pos;
@@ -113,6 +114,9 @@ function nextFire(w: World, ground: Ground): number {
   return best;
 }
 
+/** The fire on the cap of the windmill, high over the gallery. */
+const onCap = (w: World, f: Fire) => w.s.phase === "inside" && !!w.rules.def.inside.mill && f === w.s.fires[0];
+
 const mostOf = (w: World, f: Fire) => w.burns.get(f.id)?.most ?? FIRE_MAX;
 
 export function shrink(w: World, f: Fire, by: number) {
@@ -122,6 +126,7 @@ export function shrink(w: World, f: Fire, by: number) {
   if (f.size === 0) {
     endLeap(w, f);
     f.breath = f.breath === undefined ? undefined : 0;
+    if (!w.burns.get(f.id)?.spark) w.s.heat *= HEAT_KEPT;
     w.events.push({ e: "fireOut", id: f.id, pos: f.pos, last: w.s.fires.every((o) => o.size === 0) });
   } else if (Math.ceil(f.size) < Math.ceil(was)) w.events.push({ e: "fireSmaller", id: f.id, pos: f.pos });
 }

@@ -35,13 +35,17 @@ import { createDust } from "./red-dust.ts";
 import { createRedMouth } from "./red-mouth.ts";
 import { createRedSleeper, lampsOnBack } from "./red-sleeper.ts";
 import { createSteam } from "./red-steam.ts";
+import { createFallAir } from "./autumn-air.ts";
+import { autumnGroundMaterial, createPonds } from "./autumn-ground.ts";
+import { autumnLand } from "./autumn-land.ts";
+import { createMill } from "./autumn-mill.ts";
 import { createMoonAir } from "./sea-air.ts";
 import { createSeaLight } from "./sea-beam.ts";
 import { createFerry } from "./sea-ferry.ts";
 import { seaGroundMaterial } from "./sea-ground.ts";
 import { seaLand } from "./sea-land.ts";
 import { createSeaLife } from "./sea-life.ts";
-import { createSeaProps } from "./sea-props.ts";
+import { seaBall } from "./sea-real.ts";
 import { createGeysers } from "./geysers.ts";
 import { createScenery } from "./scenery.ts";
 import { createLoads } from "./sledges.ts";
@@ -83,42 +87,42 @@ const ROUGH: Record<Tier, number> = { low: 19, mid: 21, high: 25 };
 const GREEN: Record<Tier, number> = { low: 0.5, mid: 1.2, high: 2 };
 
 export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier: Tier, sky: { map: Texture; turn: { value: unknown } }, pause: () => Promise<void>): Promise<Globe> {
-  const group = new Group(), style = styleOf(place), { cold, dry, wet, town, honey, sea } = style, trees = wet ? style.trees.filter(has) : style.trees, { axis, rise } = style.sun; group.name = "globe";
+  const group = new Group(), style = styleOf(place), { cold, dry, wet, town, honey, sea, fall } = style, trees = wet ? style.trees.filter(has) : style.trees, { axis, rise } = style.sun; group.name = "globe";
   const rnd = randomFrom(41), looks = place.trees.map(() => rnd());
   // Trees of one kind stand together.
-  const kind = (i: number) => (!has(trees[0]) ? 0 : trees.length < 3 ? (looks[Math.floor(i / 4)] < 0.55 ? 0 : 1) : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => cold || (kind(i) === 2 && !wet);
+  const kind = (i: number) => (fall ? (looks[Math.floor(i / 5)] * 1.7 + looks[i] < 1.0 ? 0 : (i + Math.floor(looks[i] * 5)) % 5 < 3 ? 1 : 2) : !has(trees[0]) ? 0 : trees.length < 3 ? (looks[Math.floor(i / 4)] < 0.55 ? 0 : 1) : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => cold || (kind(i) === 2 && !wet);
   const faces = globeFaces(place, CUTS[tier], axis, rise); await pause();
-  const small = cold || town || honey || sea ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); if (wet) { small.tufts = small.tufts.filter((_, i) => i % 3 === 0); small.flowers = small.flowers.filter((_, i) => i % 5 < 3); const pools = poolsOf(place), dry1 = (s: Spot) => pools.every((p) => p.w <= 0 || Math.hypot(p.x - s.dir[0], p.y - s.dir[1], p.z - s.dir[2]) * GLOBE_R > p.w + 0.25); small.tufts = small.tufts.filter(dry1); small.flowers = small.flowers.filter(dry1); if (has("mossrock0")) small.bushes = []; else small.bushes = small.bushes.filter(dry1); small.rocks = has("mossrock0") ? [] : small.rocks.filter((r) => r.scale < 0.5); } await pause();
-  const props = propsOf(place), drawn = { lamps: cold || has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] }, iceland = cold ? iceLand(place, props, tier === "low") : null, garden = wet ? greenLand(place, props) : null, city = town ? orangeLand(place) : null, coast = sea ? seaLand(place) : null, land = iceland ?? garden ?? city ?? (dry ? redLand(place) : honey ? honeyLand(place) : null);
+  const small = cold || town || honey || sea || fall ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); if (wet) { small.tufts = small.tufts.filter((_, i) => i % 3 === 0); small.flowers = small.flowers.filter((_, i) => i % 5 < 3); const pools = poolsOf(place), dry1 = (s: Spot) => pools.every((p) => p.w <= 0 || Math.hypot(p.x - s.dir[0], p.y - s.dir[1], p.z - s.dir[2]) * GLOBE_R > p.w + 0.25); small.tufts = small.tufts.filter(dry1); small.flowers = small.flowers.filter(dry1); if (has("mossrock0")) small.bushes = []; else small.bushes = small.bushes.filter(dry1); small.rocks = has("mossrock0") ? [] : small.rocks.filter((r) => r.scale < 0.5); } await pause();
+  const props = propsOf(place), drawn = { lamps: cold || has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] }, iceland = cold ? iceLand(place, props, tier === "low") : null, garden = wet ? greenLand(place, props) : null, city = town ? orangeLand(place) : null, coast = sea ? seaLand(place) : null, grove = fall ? autumnLand(place) : null, land = iceland ?? garden ?? city ?? (dry ? redLand(place) : honey ? honeyLand(place) : null);
   // The painter lays a soft shade under each landmark, as under a tree.
   const marks = landmarksOf(place), shaded = { ...place, trees: [...place.trees, ...marks.map((l) => ({ dir: l.dir, scale: l.room * 0.42 }))] };
-  const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), axis, rise, PICTURE[tier], (land ?? coast)?.casters, city?.glows ?? null); lampUniforms.uLamps.value = city ? painted.colour.texture : null; lampUniforms.uLampOn.value = city ? 1 : 0; await pause();
+  const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), axis, rise, PICTURE[tier], (land ?? coast ?? grove)?.casters, city?.glows ?? null); lampUniforms.uLamps.value = city ? painted.colour.texture : null; lampUniforms.uLampOn.value = city ? 1 : 0; await pause();
 
-  const material = cold ? iceGroundMaterial(painted, place, tier, props.lamps.map((l) => drawnPoint(place, l.dir, 0.78).toArray())) : dry ? redGroundMaterial(painted, place, tier) : wet ? greenGroundMaterial(painted, tier, poolsOf(place)) : town ? orangeGroundMaterial(painted, tier) : honey ? honeyGroundMaterial(painted, tier) : sea ? seaGroundMaterial(painted, tier) : groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
+  const material = cold ? iceGroundMaterial(painted, place, tier, props.lamps.map((l) => drawnPoint(place, l.dir, 0.78).toArray())) : dry ? redGroundMaterial(painted, place, tier) : wet ? greenGroundMaterial(painted, tier, poolsOf(place)) : town ? orangeGroundMaterial(painted, tier) : honey ? honeyGroundMaterial(painted, tier) : sea ? seaGroundMaterial(painted, tier) : fall ? autumnGroundMaterial(painted, tier) : groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
   group.add(...sides);
-  const square = cold ? squareOf(place) : null, holes = iceland && createHoles(place, iceland.geysers.map((m) => new Vector3(0, 0.55, 0).applyMatrix4(m).toArray()), tier === "low"), lakes = holes?.group ?? (town ? createBasins(place) : honey ? createHoneyLakes(place) : null) ?? createLakes(place, sky.map, sky.turn); group.add(lakes);
+  const square = cold ? squareOf(place) : null, holes = iceland && createHoles(place, iceland.geysers.map((m) => new Vector3(0, 0.55, 0).applyMatrix4(m).toArray()), tier === "low"), lakes = holes?.group ?? (town ? createBasins(place) : honey ? createHoneyLakes(place) : fall ? createPonds(place) : null) ?? createLakes(place, sky.map, sky.turn); group.add(lakes);
   // Two more strings cross the last picture, from the wood and a gable to the other side of the square.
   const garlands = createGarlands(place, square ? [[square.at(-11, 2.6), square.at(3.8, 2.7), 2.8, 3.05, 0.5], [square.at(-3.3, -0.7), square.at(3.8, 2.7), 2.2, 3.05, 0.5]] : dry ? lampsOnBack(place) : [], cold, dry || (cold && tier === "low")); group.add(garlands.group);
-  const air = cold ? createIceAir(undefined, undefined, tier === "low" ? 0.75 : 1) : dry ? createRedAir(tier === "low" ? 0.75 : 1) : wet ? createGreenAir() : town ? createBlueAir() : honey ? createEveAir() : sea ? createMoonAir() : createAir(); group.add(air);
+  const air = cold ? createIceAir(undefined, undefined, tier === "low" ? 0.75 : 1) : dry ? createRedAir(tier === "low" ? 0.75 : 1) : wet ? createGreenAir() : town ? createBlueAir() : honey ? createEveAir() : sea ? createMoonAir() : fall ? createFallAir(tier === "low") : createAir(); group.add(air);
   const scenery = land && createScenery(land.pieces, (town || honey) && tier === "low" ? 12 : 26, "scenery", ROUGH[tier]), geysers = iceland && createGeysers(iceland.geysers), loads = iceland && createLoads(iceland.sledges); if (scenery) group.add(scenery.group); if (geysers) group.add(geysers.mesh, ...loads!.meshes);
   const sleeper = dry ? createRedSleeper(place) : null, dust = dry ? createDust(place, tier) : null; if (sleeper) group.add(sleeper.group, dust!.mesh, createSteam(place, land!.pieces.filter((p) => p.name === "spring").map((p) => p.at), tier).mesh);
-  const lively = city ? createTown(place, city, tier) : honey ? createHill(place, tier) : coast ? createFerry(place, coast.ferry) : null, mouth = lively ? lively : place.opening.kind === "ice" ? createIceMouth(place) : place.opening.kind === "mouth" ? createRedMouth(place) : place.opening.kind === "present" ? createGiftWay(place) : createMouth(place); group.add(mouth.group, mouth.arrow); const ribbons = createRibbons(place); group.add(ribbons.group);
-  const sectors = createSectors(), plants = cold || town || honey || sea ? null : createPlants(place, small, sectors); if (plants) group.add(plants.group); await pause();
+  const lively = city ? createTown(place, city, tier) : honey ? createHill(place, tier) : coast ? createFerry(place, coast.ferry) : fall ? createMill(place, tier) : null, mouth = lively ? lively : place.opening.kind === "ice" ? createIceMouth(place) : place.opening.kind === "mouth" ? createRedMouth(place) : place.opening.kind === "present" ? createGiftWay(place) : createMouth(place); group.add(mouth.group, mouth.arrow); const ribbons = createRibbons(place); group.add(ribbons.group);
+  const sectors = createSectors(), plants = cold || town || honey || sea || fall ? null : createPlants(place, small, sectors); if (plants) group.add(plants.group); await pause();
 
-  const props1 = coast && createSeaProps(coast.pieces, coast.middles), beam = coast && createSeaLight(place, coast.tower, tier), life = coast && createSeaLife(place, tier); if (props1) group.add(props1.group, beam!.group, life!.group);
+  const stood = coast ?? grove, props1 = stood && seaBall(stood.pieces, stood.middles, ROUGH[tier]), beam = coast && createSeaLight(place, coast.tower, tier), life = coast && createSeaLife(place, tier); if (props1) group.add(props1.group); if (beam) group.add(beam.group, life!.group);
   const c = new Color(), near = new Vector4(), seen = new Vector3();
   const plant = (name: string, picked: number[], from = 0, to = 1e9) => {
     if (!picked.length) return [];
     const parts = many(name, picked.length);
     for (const p of parts) {
       picked.forEach((t, i) => { p.setMatrixAt(i, stand(place, { dir: place.trees[t].dir, scale: place.trees[t].scale, turn: cold ? (looks[t] - 0.5) * 0.7 : looks[t] * 40 }, 0.06, 0.92 + looks[t] * 0.2)); });
-      group.add(p); sectors.add(p, picked.map((t) => place.trees[t].dir), 3.6, from, to);
+      group.add(p); sectors.add(p, picked.map((t) => place.trees[t].dir), fall ? 7 : 3.6, from, to);
     }
     return parts;
   };
   const all = place.trees.map((_, i) => i);
   for (const k of trees.keys()) {
-    const picked = all.filter((i) => kind(i) === k), far = has(`${trees[k]}far`), edge = !far ? 1e9 : tier === "low" ? 13 : FAR_TREES;
+    const picked = all.filter((i) => kind(i) === k), far = has(`${trees[k]}far`) || (!!fall && !has(trees[k])), edge = !far ? 1e9 : tier === "low" ? 13 : FAR_TREES;
     if (edge > 0) plant(trees[k], picked, 0, edge); if (far) plant(`${trees[k]}far`, picked, edge);
   }
 
@@ -147,7 +151,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   const burns = createBurns(place), columns = createColumns(place); group.add(columns.mesh, createLandmarks(place, marks));
 
   return {
-    group, painted, faces, lamps: lively?.lamps ?? null, poles: city?.lamps ?? [], glow: mouth.glow, square, front: ribbons.front, ribbons: ribbons.count,
+    group, painted, faces, lamps: lively?.lamps ?? null, poles: city?.lamps ?? coast?.lamps ?? [], glow: mouth.glow, square, front: ribbons.front, ribbons: ribbons.count,
     update(state, camera, dt, call, calm) {
       sectors.update(camera); near.set(...state.rocket.pos, seen.set(...state.rocket.pos).project(camera).x > 0 ? -1 : 1); mouth.update(state.opening, call, camera.position, calm, near); if (cold) { updateLake(state, dt); geysers!.update(state, dt); loads!.update(state); } scenery?.update(camera); props1?.update(camera); beam?.update(state, dt); life?.update(state, look.uTime.value, dt); sleeper?.update(state, dt, calm); dust?.update();
       look.uAxis.value.set(...axis); look.uRise.value = rise;

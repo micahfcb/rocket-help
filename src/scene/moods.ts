@@ -174,6 +174,33 @@ export const HONEY_MOODS: Record<MoodName, Mood> = {
   },
 };
 
+/** The autumn planet: a low pale gold sun behind the trees, and cool blue-green in every shade, so that fire has no rival. */
+export const AUTUMN_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, sky: "#78b8d8", nebula: "#ffc890" },
+  climb2: { ...MOODS.climb2, sky: "#7ab0b8", bounce: "#6a4a3a", rim: "#ffe0b0", haze: "#2f6a70", hazeSun: "#8a6a48", nebula: "#ffd0a0", dustColor: "#ffc878" },
+  climb3: { ...MOODS.climb3, sun: "#ffd098", sky: "#8ac0b8", skyPower: 1.5, bounce: "#7a4a30", rim: "#ffe0a8", haze: "#4a7a78", hazeSun: "#d8a060", nebula: "#ffd8a0", dustColor: "#ffb860" },
+  globe: {
+    sun: "#ffbc74", sunPower: 5.0, sunFrom: [0.55, 0.36, -0.55], sky: "#6aa6b0", skyPower: 0.54, bounce: "#3f5a50", bouncePower: 0.36,
+    rim: "#ffe2b0", rimPower: 1.4, haze: "#3f8488", hazePower: 0.27, hazeSun: "#c89058", hazeSunPower: 0.26, fog: [0.018, 13, 0.46],
+    shade: "#e0f4f4", light: "#fff2dc", grade: [1.04, 1.12, 0.32, 1.02], nebula: "#d8b890", nebulaPower: 0.3, dust: 0.6, dustColor: "#ffe0a0", glow: 0.15,
+  },
+  inside: {
+    sun: "#ffc07a", sunPower: 3.0, sunFrom: [-0.5, 0.36, -0.7], sky: "#6aa6b0", skyPower: 0.66, bounce: "#5a5a48", bouncePower: 0.45,
+    rim: "#ffe2b0", rimPower: 1.2, haze: "#4f8a8c", hazePower: 0.5, hazeSun: "#e8b070", hazeSunPower: 0.7, fog: [0.030, 12, 0.7],
+    shade: "#e0f4f4", light: "#fff2dc", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#000000", nebulaPower: 0, dust: 0.6, dustColor: "#ffe0a0", glow: 0.16,
+  },
+  boss: {
+    sun: "#ffc484", sunPower: 4.2, sunFrom: [-0.62, 0.40, 0.46], sky: "#78aeb8", skyPower: 0.8, bounce: "#6a5a44", bouncePower: 0.5,
+    rim: "#ffe2b0", rimPower: 1.9, haze: "#4f8a8c", hazePower: 0.5, hazeSun: "#e8b070", hazeSunPower: 0.7, fog: [0.012, 26, 0.55],
+    shade: "#e2f2f4", light: "#fff2dc", grade: [1.04, 1.1, 0.34, 1.04], nebula: "#ffd0a0", nebulaPower: 0.8, dust: 0.7, dustColor: "#ffd890", glow: 0.15,
+  },
+  party: {
+    sun: "#ffc88c", sunPower: 4.4, sunFrom: [0.42, 0.40, -0.62], sky: "#88b4c4", skyPower: 0.85, bounce: "#6a6450", bouncePower: 0.5,
+    rim: "#ffe2b0", rimPower: 1.4, haze: "#6a94a0", hazePower: 0.45, hazeSun: "#f0c080", hazeSunPower: 0.65, fog: [0.014, 14, 0.42],
+    shade: "#e8f2f8", light: "#fff4e0", grade: [1.08, 1.08, 0.3, 1.06], nebula: "#e8c8a0", nebulaPower: 0.6, dust: 1, dustColor: "#ffe0a0", glow: 0.2,
+  },
+};
+
 /** The sea planet: pale full moon, milky light blue. Never navy. */
 export const SEA_MOODS: Record<MoodName, Mood> = {
   climb: { ...MOODS.climb, sky: "#80c8f8", nebula: "#a8dcff" },
@@ -191,7 +218,7 @@ export const SEA_MOODS: Record<MoodName, Mood> = {
   },
   boss: {
     sun: "#ffe2bc", sunPower: 3.9, sunFrom: [-0.72, 0.34, 0.54], sky: "#7aa8e8", skyPower: 0.66, bounce: "#3f84ac", bouncePower: 0.50,
-    rim: "#d4f0ff", rimPower: 2.4, haze: "#5c94cc", hazePower: 0.34, hazeSun: "#8cc0e8", hazeSunPower: 0.45, fog: [0.008, 32, 0.40],
+    rim: "#d4f0ff", rimPower: 2.4, haze: "#5c94cc", hazePower: 0.16, hazeSun: "#8cc0e8", hazeSunPower: 0.20, fog: [0.022, 33, 0.62],
     shade: "#e6f3ff", light: "#fff4e2", grade: [1.06, 1.08, 0.34, 1.0], nebula: "#a8d0ec", nebulaPower: 0.1, dust: 0.4, dustColor: "#e4f6ff", glow: 0.15,
   },
   party: {

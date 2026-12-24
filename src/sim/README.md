@@ -12,7 +12,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `world.ts` | What all phases share: hearts, tank, slots, events |
 | `phases/climb.ts`, `climb-plan.ts` | Launch and climb, and the format of the beats |
 | `phases/globe.ts`, `orbit.ts` | The burning planet: fires, houses, heat, the way in |
-| `phases/inside.ts`, `deck.ts` | Tunnel and cave with the hidden fire, and the deck of the ferry |
+| `phases/inside.ts`, `deck.ts`, `mill.ts` | Tunnel and cave with the hidden fire, the deck of the ferry, and the gallery of the windmill |
 | `phases/boss.ts` | The frame of every fight: rocket, shots, water, things that drift by |
 | `phases/presents.ts` | Presents, party, the choice of a power, and the lost level |
 | `bosses/` | `boss.ts` says what a boss provides. One file for each boss |
@@ -20,6 +20,7 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `places.ts` | The register. A place that is not in it cannot be reached |
 | `fires.ts` | How each outside fire behaves: creep, leap, group, sway |
 | `beam.ts` | The lighthouse and the fog on the sea planet |
+| `wind.ts`, `streams.ts` | The wind and the piles of leaves on the autumn planet, and the streams on its climb |
 | `breath.ts` | The breath of the animal on the red planet: `state.breath`, and how strong water is |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
@@ -92,11 +93,22 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 ## The sea
 
-- **The light** (`beam.ts`): all fires burn in the fog (`fire.fog`), and water does 40% of its work there. One tap on the lighthouse turns the beam to the nearest fire, and the fog over it is gone in 0.45 s. The rocket keeps its goal. Another tap within 6 s takes the next fire. When the lit fire is out, the light goes out too, and the next one wants a new tap. When the lamp is dark for 2 s, the picture (`tip` "beam") comes again. After the last fire the beam swings to the ferry by itself.
+- **The light** (`beam.ts`): all fires burn in the fog (`fire.fog`), and water does 40% of its work there. One tap on the lighthouse turns the beam to the nearest fire, and the fog over it is gone in 0.45 s. The rocket keeps its goal. Whoever flies to another fire takes the light along. Another tap within 6 s takes the next fire. When the lit fire is out, the light goes out too, and the next one wants a new tap. When the lamp is dark for 2 s, the picture (`tip` "beam") comes again. After the last fire the beam swings to the ferry by itself.
 - **The way:** when the place in the light is far away, sprinkles lead there.
 - **Water everywhere:** `overSea` is true where the ground lies under `LAKE_LEVEL`. There the tank is full as soon as the button is up, and a held button empties it at 45% of the speed.
-- **The ferry** (`phases/deck.ts`): the phase `inside` without a tunnel. Three waves of fires come out of the chimney (`inside.deck`). After each wave the deck breathes. At the end the eye opens, and the fountain lifts the rocket.
+- **The ferry** (`phases/deck.ts`): the phase `inside` without a tunnel. Three waves of fires come out of the chimney (`inside.deck`). After each wave the deck breathes, and the rocket turns to the chimney. At the end the eye opens, and the fountain lifts the rocket.
 - **The umbrella** (`bosses/umbrella.ts`): land or a glass ball in front of the rocket catches the tongue for a long time. Who only flies aside gets a short opening. Water on its inside counts, and what is done stays done. Water or flame that is held while the mark stands still makes the tongue slippery, so holding everything never wins.
+
+## Autumn
+
+- **The wind** (`wind.ts`): it blows along `cross(axis, place)` on the whole planet. Every big fire has three piles of leaves, and the wind reaches one of them. That pile smokes for 7 s (the first one) or 4.5 s, and then it burns as a smaller fire. It does not go on from there. Water on the big fire does not stop its leaves, only its end does.
+- **Water on a pile** for 0.5 s makes it safe for good, also before it smokes. Water that begins while the nose points at a smoking pile, in front of every fire, is for the pile.
+- **What nobody can see waits:** a pile farther than 17 m from the rocket only smokes a little.
+- **The mill:** 5 s before the wind turns its cap swings to the next side. A tap on it at any time flies there, and a mark stands on the next pile of each fire that burns.
+- **Who reads the wind is fastest,** who ignores it is slower, and who sprays all piles is slowest. A change of the numbers must keep that order for the slow and the average player.
+- **The gallery** (`phases/mill.ts`): the phase `inside` without a tunnel. Four sails turn before the fire on the cap, always on the side of the rocket. Water passes between them. Water on a sail makes the mill faster, and the gaps shorter. A held button works, but slower.
+- **Streams** (`streams.ts`): a rocket that lets go is carried to something good. A push to the side frees it at once.
+- **The boot** (`bosses/boot.ts`): a star or a glass ball in the breath makes the sneeze go backward, and the sole is open for a long time. Who only leaves the wind, or hides behind land, gets a short opening. One mouthful for stage 1, two for the others. Water or flame that is held while it breathes in makes it wipe its nose, so holding everything never wins.
 
 ## Add a place
 

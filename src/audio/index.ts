@@ -13,6 +13,7 @@ import type { BossSound, PlaceSound } from "./kinds.ts";
 import { hose } from "./bosses/hose.ts";
 import { letters } from "./bosses/letters.ts";
 import { teeth } from "./bosses/teeth.ts";
+import { umbrella } from "./bosses/umbrella.ts";
 import { unicorn } from "./bosses/unicorn.ts";
 import { green } from "./places/green.ts";
 import { honey } from "./places/honey.ts";
@@ -20,10 +21,11 @@ import { ice } from "./places/ice.ts";
 import { orange } from "./places/orange.ts";
 import { pink } from "./places/pink.ts";
 import { red } from "./places/red.ts";
+import { sea } from "./places/sea.ts";
 
 /** A finished place or boss is one line here. */
-const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink, ice, red, green, orange, honey };
-const BOSSES: Partial<Record<BossId, BossSound>> = { egg, letters, unicorn, hose, teeth, clock };
+const PLACES: Partial<Record<PlaceId, PlaceSound>> = { pink, ice, red, green, orange, honey, sea };
+const BOSSES: Partial<Record<BossId, BossSound>> = { egg, letters, unicorn, hose, teeth, clock, umbrella };
 
 export function createAudio(): AudioApi & { readonly director: Director | null } {
   let ctx: AudioContext | null = null, director: Director | null = null, timer = 0, turn = 0, spoken = 0;

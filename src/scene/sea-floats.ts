@@ -6,6 +6,7 @@ import { Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, Instan
 import type { Thing, Tier } from "../contract.ts";
 import { UPSCREEN } from "./fx/fires.ts";
 import { PRE, SOFT } from "./globe/sea-arena.ts";
+import { has, many, thing } from "./kit.ts";
 import { CREAM, pole, put, RED, sewBits, TEAL, WOOD, type Bit } from "./globe/sea-props.ts";
 import { look, SHADE } from "./shade.ts";
 
@@ -23,9 +24,9 @@ const cover = (a: string): Bit[] => { const out: Bit[] = []; for (let i = 0; i <
 
 export function createSeaFloats(tier: Tier): SeaFloats {
   const group = new Group(), low = tier === "low", up = new Vector3(...UPSCREEN), Y = new Vector3(0, 1, 0), stand = new Quaternion().setFromUnitVectors(Y, up); group.name = "sea floats";
-  const shapeB = sewBits([{ bits: buoy(), at: new Matrix4() }]), buoys = Array.from({ length: BUOYS }, () => { const m = new Mesh(shapeB.geometry, shapeB.material); m.visible = false; group.add(m); return { mesh: m, id: -1, lit: 0 }; });
-  const lampMat = new MeshBasicMaterial({ color: "#ffffff" }), bulbs = new InstancedMesh(new SphereGeometry(0.24, 16, 12), lampMat, BUOYS); bulbs.frustumCulled = false; group.add(bulbs); for (let i = 0; i < BUOYS; i++) bulbs.setColorAt(i, new Color("#33506a"));
-  const rod = sewBits([{ bits: stick(), at: new Matrix4() }]), covers = ["#e0604a", "#2f8a9c"].map((c) => sewBits([{ bits: cover(c), at: new Matrix4() }])), shy = Array.from({ length: SHY }, (_, i) => { const root = new Group(), hat = new Mesh(covers[i % 2].geometry, covers[0].material); root.add(new Mesh(rod.geometry, rod.material), hat); root.visible = false; group.add(root); return { root, hat, open: 0 }; });
+  const shapeB = sewBits([{ bits: buoy(), at: new Matrix4() }]), buoys = Array.from({ length: BUOYS }, () => { const m = has("buoy") ? thing("buoy") : new Mesh(shapeB.geometry, shapeB.material); m.visible = false; group.add(m); return { mesh: m, id: -1, lit: 0 }; });
+  const lampMat = new MeshBasicMaterial({ color: "#ffffff" }), glass = has("buoylit"), /** The real bulb has its place in its own shape. */ bulbs = glass ? many("buoylit", BUOYS)[0] : new InstancedMesh(new SphereGeometry(0.24, 16, 12), lampMat, BUOYS), bulbUp = glass ? 0 : 1.05; bulbs.frustumCulled = false; group.add(bulbs); for (let i = 0; i < BUOYS; i++) bulbs.setColorAt(i, new Color("#33506a"));
+  const rod = sewBits([{ bits: stick(), at: new Matrix4() }]), covers = ["#e0604a", "#2f8a9c"].map((c) => sewBits([{ bits: cover(c), at: new Matrix4() }])), shy = Array.from({ length: SHY }, (_, i) => { const root = new Group(), real = has("parasol") && has("parasolhat0") && has("parasolhat1"), hat = real ? thing(`parasolhat${i % 2}`) : new Mesh(covers[i % 2].geometry, covers[0].material); root.add(real ? thing("parasol") : new Mesh(rod.geometry, rod.material), hat); root.visible = false; group.add(root); return { root, hat, open: 0 }; });
 
   // Fog: free banks beside the path, and soft balls around each dark buoy. aAt: place and size, aKind: cover, width, seed.
   const free = low ? 7 : 14, count = free + BUOYS * PUFFS, shape = new InstancedBufferGeometry(), quad = new PlaneGeometry(2, 2), aAt = new InstancedBufferAttribute(new Float32Array(count * 4), 4), aKind = new InstancedBufferAttribute(new Float32Array(count * 4), 4); shape.index = quad.index; shape.setAttribute("position", quad.getAttribute("position")); shape.setAttribute("aAt", aAt); shape.setAttribute("aKind", aKind); shape.instanceCount = count;
@@ -52,7 +53,7 @@ export function createSeaFloats(tier: Tier): SeaFloats {
         if (kind === "buoy" && n < BUOYS) {
           const b = buoys[n], lit = Math.min(1, Math.max(0, (t as { lit?: number }).lit ?? 0)); if (b.id !== t.id) { b.id = t.id; b.lit = lit; } b.lit += (lit - b.lit) * (1 - Math.exp(-7 * dt)); b.mesh.visible = true;
           q.setFromAxisAngle(s.set(0, 0, 1), Math.sin(time * 1.1 + t.id) * 0.22).multiply(stand).multiply(own.setFromAxisAngle(Y, t.id)); b.mesh.quaternion.copy(q); b.mesh.position.set(x, y, z); b.mesh.scale.setScalar(t.r * 0.95);
-          const pop = 1 + 0.5 * Math.max(0, lit - b.lit); bulbs.setMatrixAt(n, m.compose(p.set(0, 1.05 * t.r * 0.95, 0).applyQuaternion(q).add(b.mesh.position), q, s.setScalar(t.r * pop))); bulbs.setColorAt(n, c.copy(dark).lerp(bright, b.lit));
+          const pop = 1 + 0.5 * Math.max(0, lit - b.lit); bulbs.setMatrixAt(n, m.compose(p.set(0, bulbUp * t.r * 0.95, 0).applyQuaternion(q).add(b.mesh.position), q, s.setScalar(glass ? t.r * 0.95 * (1.01 + 0.04 * (pop - 1)) : t.r * pop))); bulbs.setColorAt(n, c.copy(dark).lerp(bright, b.lit));
           // Lit: the balls of fog go apart and melt.
           for (let i = 0; i < PUFFS - 1; i++) { const j = free + n * PUFFS + i, h = seeds[j], a = i * 2.4 + time * 0.12, far = (i ? 1.0 + 0.5 * h.a : 0) * t.r * (1 + 2.2 * b.lit); aAt.setXYZW(j, x + Math.sin(a) * far, y - 0.8 * t.r + (h.b - 0.5) * t.r, z + 0.9 * t.r + Math.cos(a) * far * 0.8, t.r * (i ? 1.45 + 0.5 * h.c : 2.0)); aKind.setXYZW(j, 0.88 * (1 - b.lit) ** 1.6, 1.25, h.c, 1); }
           // Its lamp: a weak light that blinks in the fog and says "here", or a bright one.
@@ -68,6 +69,6 @@ export function createSeaFloats(tier: Tier): SeaFloats {
       const y0 = camera.position.y; for (let i = 0; i < free; i++) { const h = seeds[i], y = y0 + 8 + ((((i / free) * SPAN - y0) % SPAN) + SPAN) % SPAN, side = i % 2 ? 1 : -1, d = y - y0; aAt.setXYZW(i, side * (11 + 8 * h.b) + Math.sin(time * 0.1 + i) * 1.5, y, -5 + 9 * (h.c - 0.5), 3.6 + 2.2 * h.a); aKind.setXYZW(i, 0.34 * Math.min(1, Math.max(0, (d - 9) / 10)) * Math.min(1, (SPAN + 8 - d) / 25), 2.2 + h.c, h.b, 0); }
       aAt.needsUpdate = aKind.needsUpdate = true; bulbs.instanceMatrix.needsUpdate = true; bulbs.instanceColor!.needsUpdate = true;
     },
-    dispose() { for (const g of [shapeB.geometry, rod.geometry, ...covers.map((x) => x.geometry), shape, bulbs.geometry]) g.dispose(); lampMat.dispose(); bulbs.dispose(); (fog.material as ShaderMaterial).dispose(); },
+    dispose() { for (const g of [shapeB.geometry, rod.geometry, ...covers.map((x) => x.geometry), shape]) g.dispose(); if (!glass) bulbs.geometry.dispose(); lampMat.dispose(); bulbs.dispose(); (fog.material as ShaderMaterial).dispose(); },
   };
 }

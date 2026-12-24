@@ -11,18 +11,18 @@ export const LIFT = 0.3;
 /** Where the dents come, one per lost heart, on the sides that the player sees: place on the body, and size. */
 const DENTS: [number, number, number, number][] = [[0.3, 0.2, 0.32, 0.44], [-0.34, -0.16, 0.26, 0.4], [0.24, -0.36, -0.3, 0.42], [-0.2, 0.46, 0.24, 0.32]];
 const dents = { value: DENTS.map(() => new Vector4(0, 0, 0, 0)) };
-/** Green slime of the garden hose, 0 to 1. Water takes it off from the nose down. */
-const slime = { value: 0 };
+/** Green slime of the garden hose, or honey, 0 to 1. Water takes it off from the nose down. */
+const slime = { value: 0 }, amber = { value: 0 };
 /** Dents are pressed into the metal and black with soot. */
 const beaten: NonNullable<Finish["extra"]> = {
   name: "dents",
   change(s) {
-    s.uniforms.uDent = dents; s.uniforms.uSlime = slime;
+    s.uniforms.uDent = dents; s.uniforms.uSlime = slime; s.uniforms.uAmber = amber;
     s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec4 uDent[4]; uniform float uSlime; varying float vDent; varying vec3 vBody;\nvoid main() { vBody = position;").replace("#include <begin_vertex>", `#include <begin_vertex>
       vDent = 0.; for (int i = 0; i < 4; i++) { float r = uDent[i].w; if (r > .01) { float k = smoothstep(r, r * .15, distance(position, uDent[i].xyz)); vDent = max(vDent, k); transformed -= vec3(position.x, 0., position.z) * .52 * k; } }
       if (uSlime > .001) transformed += normal * .05 * uSlime * (.6 + .4 * sin(position.y * 9. + position.x * 7.));`);
-    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vDent; varying vec3 vBody; uniform float uSlime;\nvoid main() {").replace("float lamp = vFlag.y;", `float lamp = vFlag.y * (1. - vDent); diffuseColor.rgb *= mix(vec3(1.), vec3(.07, .06, .07), smoothstep(.12, .8, vDent + (tex.g - .5) * .25));
-      if (uSlime > .001) { vec3 q = vBody; q.y += .10 * sin(q.x * 9. + q.z * 7.); float lump = sin(q.x * 8. + 2.1 * sin(q.y * 5.)) * sin(q.z * 9. + 1.7 * sin(q.x * 6.)) + .55 * sin(q.y * 6. + q.x * 4.), lie = smoothstep(.12, .0, lump * .5 + .62 - uSlime * 1.25 + q.y * .25); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.10, .30, .02), vec3(.42, .85, .06), smoothstep(-.6, .5, sin(q.y * 13. + q.x * 9.) * .4 + lump * .5)), lie); }`);
+    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vDent; varying vec3 vBody; uniform float uSlime, uAmber;\nvoid main() {").replace("float lamp = vFlag.y;", `float lamp = vFlag.y * (1. - vDent); diffuseColor.rgb *= mix(vec3(1.), vec3(.07, .06, .07), smoothstep(.12, .8, vDent + (tex.g - .5) * .25));
+      if (uSlime > .001) { vec3 q = vBody; q.y += .10 * sin(q.x * 9. + q.z * 7.); float lump = sin(q.x * 8. + 2.1 * sin(q.y * 5.)) * sin(q.z * 9. + 1.7 * sin(q.x * 6.)) + .55 * sin(q.y * 6. + q.x * 4.), lie = smoothstep(.12, .0, lump * .5 + .62 - uSlime * 1.25 + q.y * .25); diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(vec3(.10, .30, .02), vec3(.42, .14, .01), uAmber), mix(vec3(.42, .85, .06), vec3(1., .62, .08), uAmber), smoothstep(-.6, .5, sin(q.y * 13. + q.x * 9.) * .4 + lump * .5)), lie); }`);
   },
 };
 
@@ -30,7 +30,7 @@ const beaten: NonNullable<Finish["extra"]> = {
 const REEL = 0.95, TURNS = 2;
 
 const drawn: Jet = { on: false, pressure: 1, from: [0, 0, 0], to: [0, 0, 0], hit: null, kind: "water" };
-export type Hero = { /** A hit: it reels, and smokes for some seconds. `smoke` 0 to 1 is how much right now. */ hit(): void; smoke: number; /** The jet, but from the drawn nose. */ jet(jet: Jet): Jet; group: Group; /** Middle of the engine ring, and backward. */ engine: Vector3; back: Vector3; nose: Vector3; pose(state: LevelState, flat: boolean, time: number, calm: boolean): void; use(id: RocketId): void };
+export type Hero = { /** A hit: it reels, and smokes for some seconds. `smoke` 0 to 1 is how much right now. */ hit(): void; smoke: number; /** The jet, but from the drawn nose. */ jet(jet: Jet): Jet; group: Group; /** Middle of the engine ring, and backward. */ engine: Vector3; back: Vector3; nose: Vector3; pose(state: LevelState, flat: boolean, time: number, calm: boolean): void; /** `honeyed`: what sticks to it is honey, not slime. */ use(id: RocketId, honeyed?: boolean): void };
 
 export function createHero(): Hero {
   const group = new Group(); group.name = "hero";
@@ -40,7 +40,7 @@ export function createHero(): Hero {
     hit() { reel = 0; ill = 1; }, smoke: 0,
     jet(jet) { const p = group.position, k = 0.985 * group.scale.x, n = hero.nose; drawn.from[0] = p.x + n.x * k; drawn.from[1] = p.y + n.y * k; drawn.from[2] = p.z + n.z * k; return Object.assign(drawn, jet, { from: drawn.from }); },
     group, engine: new Vector3(), back: new Vector3(), nose: new Vector3(),
-    use(id) { if (body) group.remove(body); body = thing(`rocket${id}`); group.add(body);
+    use(id, honeyed = false) { amber.value = honeyed ? 1 : 0; if (body) group.remove(body); body = thing(`rocket${id}`); group.add(body);
       for (const m of skins) m.dispose(); skins.length = 0; const skin = changed(`rocket${id}`, beaten); if (skin) { skins.push(skin); body.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).material = skin; }); }
     },
     pose(state, flat, time, calm) {

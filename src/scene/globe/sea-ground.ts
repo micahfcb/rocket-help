@@ -87,7 +87,9 @@ export function seaGroundMaterial(painted: Painted, tier: Tier): ShaderMaterial 
         } else {
           vec3 n = reliefNormal(form, u); vec2 burnt = scorchAt(u, rip.r) * (1. - party); n = normalize(mix(n, u, burnt.x * .6)); vec3 c = ink.rgb * (.86 + .28 * rip.g); c = mix(c, vec3(.028, .030, .036) * (.6 + rip.g), burnt.x * .93);
           vec3 spots = spotLight(p, n); col = c * (vSunC * max(dot(n, sun), 0.) * .32 * shade + skyLight(n, u, party) * form.a + spots);
-          float damp = smoothstep(-.12, .0, depth) * (1. - burnt.x), graze = 1. - max(dot(n, view), 0.); col = mix(col, moonSky(reflect(-view, u), u, way, .25, party), damp * (.10 + .40 * graze * graze));
+          float damp = smoothstep(-.12, .0, depth) * (1. - burnt.x), graze = 1. - max(dot(n, view), 0.);
+          // The moon stands behind the islands: their far edge catches its light, so each is a clear shape before the water.
+          float brim = 1. - max(dot(u, view), 0.); col += (c * .75 + vec3(.05, .07, .08)) * vSunC * brim * brim * brim * (.35 + .65 * max(dot(-view, sun), 0.)) * (.55 + .45 * shade) * (1. - burnt.x) * .62; col = mix(col, moonSky(reflect(-view, u), u, way, .25, party), damp * (.10 + .40 * graze * graze));
           float ember = burnt.y * smoothstep(.80, .97, 1. - abs(rip.g - .5) * 2.) * (.6 + .4 * sin(uTime * 3. + rip.r * 20.)); col += vec3(1.8, .32, .04) * ember * min(dot(spots, vec3(.5)), 1.6);
         }
         gl_FragColor = vec4(shadeFinish(col, p), 1.);

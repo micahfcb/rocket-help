@@ -16,6 +16,7 @@ import { asset } from "../asset.ts";
 import { BREATH, breathUniforms } from "./globe/breath.ts";
 import { LAMP_COLOR, LAMPLIGHT, lampUniforms } from "./globe/lamplight.ts";
 import type { Tier } from "../contract.ts";
+import { HERO_HOLE, seaHero } from "./hero-hole.ts";
 import { finish, type Finish } from "./shade.ts";
 
 type BoneInfo = { name: string; pos: number[]; rot: number[]; parent: string | null };
@@ -42,6 +43,8 @@ type PackDef = {
   ice?: boolean;
   /** Light that comes from everywhere, as in moonlit fog: how much of its own color a surface keeps in the shade (red, green, blue). */
   fill?: [number, number, number];
+  /** What stands between the eye and the rocket opens in a soft round hole, see `seaHero`. */
+  hole?: boolean;
   /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
   light?: boolean;
   /** Its pictures can leave the graphics card and come back while playing (`restModels`, `wakeModels`). "asleep": they come only when they are called. */
@@ -100,8 +103,14 @@ export const PACKS: Record<string, PackDef> = {
   },
   /** The planet of the sea. Pose the ferry with `poseFerry` in whale.ts. Names that other planets use as well begin with `sea`. */
   sea: {
-    names: ["lighthouse", "sealamp", "isle0", "stilt0", "ferry", "boat0"],
-    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.5, 2.6], village: true, fill: [0.30, 0.23, 0.19], light: true, swaps: "awake",
+    names: ["lighthouse", "lighthousefar", "sealamp", "isle0", "isle1", "isle2", "stilt0", "stilt1", "stilt2", "stilt0burned", "stilt1burned", "stilt2burned", "stilt0far", "stilt1far", "stilt2far", "ferry", "ferryfar", "pier", "boat0", "boat1", "boat0far", "boat1far", "barge",
+      "buoy", "buoylit", "sealantern0", "sealantern1", "sealantern2", "cord", "post", "net", "searock0", "searock1", "gull", "gullfly", "fish", "paperboat", "parasol", "parasolhat0", "parasolhat1"],
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.5, 2.6], village: true, fill: [0.30, 0.23, 0.19], hole: true, light: true, swaps: "awake",
+  },
+  /** The deck of the ferry, where the last fire of the sea burns. It comes instead of `sea`. `poseFerry` wakes `deckship` as well. Its bow is at +z. */
+  seadeck: {
+    names: ["deckship", "decklantern0", "decklantern1", "decklantern2"],
+    look: { rim: 0.35, snow: 0 }, glow: [1.5, 2.6], village: true, fill: [0.30, 0.23, 0.19], light: true, swaps: "asleep",
   },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
   attic: {
@@ -344,7 +353,7 @@ function makeMaterial(pack: string, more?: Change): Material {
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""}${def.hole ? " hole" : ""} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -358,7 +367,10 @@ function makeMaterial(pack: string, more?: Change): Material {
             diffuseColor.rgb *= 1. - .75 * lamp;`);
         if (def.village) livingVillage(s, !!def.breath);
         if (def.paint) painted(s);
-        if (def.fill) s.fragmentShader = s.fragmentShader.replace("diffuseColor.rgb *= 1. - .75 * lamp;", `diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += diffuseColor.rgb * vec3(${def.fill.map((x) => x.toFixed(3)).join(", ")});`);
+        if (def.fill) s.fragmentShader = s.fragmentShader.replace("diffuseColor.rgb *= 1. - .75 * lamp;", `diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += diffuseColor.rgb * vec3(${def.fill.map((x) => x.toFixed(3)).join(", ")});`)
+          // Round lamps are bright in the middle and darker at the rim. Windows (glow 1) stay flat.
+          .replace("(lamp * mix(uGlow.x", "(lamp * (lamp > .5 && lamp < .95 ? mix(.30, 1.45, pow(max(dot(normal, normalize(vViewPosition)), 0.), 1.6)) : 1.) * mix(uGlow.x");
+        if (def.hole) { s.uniforms.uSeaHero = seaHero; s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform vec4 uSeaHero;\nvoid main() {${HERO_HOLE}`); }
         if (def.honey) honeyed(s);
         if (def.ice) deepIce(s);
         more?.change(s);

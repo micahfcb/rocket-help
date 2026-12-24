@@ -877,6 +877,15 @@ Object.assign(RECIPES, {
     },
   }), size: [900, 900] },
 });
+/** For the page after a loss: the whole clock with its foot down. */
+RECIPES["loss-clock"] = { ...comb({
+  seconds: 0.1, only: ["clock boss"],
+  make() {
+    const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40];
+    s.boss = { id: "clock", pos: [0, 0, 0], nose: [0, 0, 1], act: "stomp" as never, t: 1.02, len: 1.1, stage: 0, v: { tx: 0, locked: 1, react: 0, wrong: 0 } };
+    view.eye = [-1.6, -1.6, 26]; view.at = [-1.3, -2.1, 0]; view.up = [0, 1, 0]; view.fov = 25; return s;
+  },
+}), size: [900, 900] };
 /** The real honey planet: the hill of cells looks out over the hives. */
 for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`honey-${mode}`] = {
   size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: honey, grow: 1.35, gain: { dark: 1.8, burning: 1.3, saved: 1.6 }[mode], night: mode === "dark" ? 0.6 : 1,

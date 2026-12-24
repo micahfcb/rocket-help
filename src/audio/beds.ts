@@ -10,8 +10,8 @@ const HEARTS_COUNT: ReadonlySet<Phase> = new Set(["climb", "planet", "inside", "
 const IN_FIGHT: ReadonlySet<Phase> = new Set(["bossIntro", "boss", "bossOut"]);
 const CALM_ACTS = new Set(["sign", "attack", "slash", "blow", "aim", "laser", "gunk", "sting", "bite"]);
 const QUICK = 0.95; // sizes per second: water that hits the root well
-/** A window and a wax lid do not breathe like a cave: that would give the answer from far away. The places have their own sound for it. */
-const HIDES = new Set(["window", "lid"]);
+/** A window, a wax lid and a sleeping ferry do not breathe like a cave: that would give the answer from far away. The places have their own sound for it. */
+const HIDES = new Set(["window", "lid", "ferry"]);
 const SWALLOWS = 8; // glugs from empty to full
 
 /** How a fire outside behaves. The hidden one has no way of its own. */
@@ -182,18 +182,20 @@ export class Beds {
   }
 
   private fires(s: LevelState) {
-    let small = 0, big = 0, near = 0;
+    let small = 0, big = 0, near = 0, fog = 0;
     for (const f of s.fires) {
       if (f.size <= 0) continue;
       const d = far(f.pos, s.rocket.pos), w = 1 / (1 + (d / 11) ** 2), b = clamp01((f.size - 1.5) / 2.5);
-      small += w * (1 - b) * clamp01(f.size); big += w * b * (0.6 + 0.4 * (f.size / 5)); near += w * f.size / 5;
+      small += w * (1 - b) * clamp01(f.size); big += w * b * (0.6 + 0.4 * (f.size / 5)); near += w * f.size / 5; fog += (w * f.size * (f.fog ?? 0)) / 5;
     }
+    // Behind fog a fire is dull. In the light it is clear.
+    const cut = near > 0 ? 16000 * (450 / 16000) ** (fog / near) : 16000;
     // On the red planet all flames stand tall when the animal breathes out, and duck when it breathes in.
     const tall = 1 + 0.35 * (s.breath ?? 0); small *= tall; big *= tall;
-    this.voices.bed("fireSmall", "world", Math.min(1.2, small * 1.3), 1);
-    this.voices.bed("fireBig", "world", Math.min(1.25, big * 1.25), 0.94 + 0.06 * Math.min(1, near));
+    this.voices.bed("fireSmall", "world", Math.min(1.2, small * 1.3), 1, cut);
+    this.voices.bed("fireBig", "world", Math.min(1.25, big * 1.25), 0.94 + 0.06 * Math.min(1, near), cut);
     if (near > 0.05 && this.time > this.nextSnap) {
-      this.voices.play("snap", { group: "world", gain: Math.min(1, near * 1.5) * (0.4 + 0.7 * Math.random()), rate: 0.75 + Math.random() * 0.6, pan: Math.random() - 0.5 });
+      this.voices.play("snap", { group: "world", gain: Math.min(1, near * 1.5) * (0.4 + 0.7 * Math.random()), rate: 0.75 + Math.random() * 0.6, pan: Math.random() - 0.5, ...(cut < 15000 && { cut: 2 * cut }) });
       this.nextSnap = this.time + 0.12 - Math.log(1 - Math.random()) * mix(0.9, 0.28, near);
     }
   }

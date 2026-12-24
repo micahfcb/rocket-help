@@ -50,7 +50,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       if (s.tip === "box") return holds(w, "wheel") ? null : "pickup";
       if (input.water && s.tank === 0) return "refill";
       if (feeds(w, input)) return "water";
-      if (s.tip === "beam") return null; // the picture of the lighthouse says it
+      if (s.tip === "beam" || s.tip === "mill" || s.tip === "pile" || s.tip === "gap") return null; // the picture of the lighthouse, the mill, the pile or the sails says it
       if (s.fires.some((f) => f.miss > 0.6)) return "root";
       if (s.jet.aimOn && !w.aimSpot && !input.water && s.tank > 0.2 && !(k.done.refill && s.tank < 0.9)) return "water";
       if (s.phase === "planet" && s.fires.every((f) => f.size === 0)) {
@@ -66,6 +66,10 @@ function wish(w: World, k: Know, input: Input): Hint | null {
         if (s.open) return input.water ? null : "water";
         if (b.v.locked || b.act === "lick") return input.water || input.fire ? "refill" : s.tip === "stick" ? "slot" : null; // the tongue gets wet and does not stick: let go
         return s.tip === "stick" ? "slot" : null; // the picture of the mark says the rest
+      }
+      if (rules.id === "boot") {
+        if (b.act === "sniff" && (input.water || input.fire)) return "refill"; // it only wipes its nose: let go
+        return s.tip === "nose" || (s.tip === "sole" && s.slots.some((x) => x)) ? "slot" : s.tip === "sole" ? (input.water ? null : "water") : b.act === "sniff" && !k.done.dodge ? "dodge" : null;
       }
       if (rules.water && (s.tip === "meet" || b.act === rules.openAct)) return input.water ? null : "water";
       // It hides from the water, also from quick taps: let go of the button.

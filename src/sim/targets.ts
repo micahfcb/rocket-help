@@ -11,6 +11,7 @@ import { lidOf } from "./lids.ts";
 import { LAND_BIG } from "./phases/climb-plan.ts";
 import { defOf } from "../places/index.ts";
 import { lampOf } from "./beam.ts";
+import { pilePos } from "./wind.ts";
 
 export type Target = { kind: GoalKind; pos: V3; id?: number };
 
@@ -23,7 +24,8 @@ export function targetsOf(s: LevelState): Target[] {
     if (def.sea) out.push({ kind: "light", pos: lampOf(def) });
     if (s.search && s.fires.every((f) => f.size === 0)) s.search.windows.forEach((x, i) => { if (x.open === 0 && !s.housesLost.includes(i)) out.push({ kind: "house", pos: windowOf(def, i).pos, id: i }); });
     else if (s.lids && s.lids.all[s.lids.hot].soft < 1) s.lids.all.forEach((x, i) => { if (x.soft < 1) out.push({ kind: "lid", pos: lidOf(def, i).pos, id: i }); });
-    else if (s.opening) out.push({ kind: def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
+    else if (s.opening) out.push({ kind: s.wind && s.fires.some((f) => f.size > 0) ? "mill" : def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
+    if (s.piles && s.fires.some((f) => f.size > 0)) s.piles.forEach((p, i) => { if (!p.burnt && p.wet < 1) out.push({ kind: "pile", pos: pilePos(def, i), id: i }); });
     for (const l of def.lakes) if (!l.frozen) out.push({ kind: "lake", pos: surfacePoint(def, l.dir) });
     for (const t of s.things) if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     def.geysers?.forEach((g, i) => out.push({ kind: "geyser", pos: surfacePoint(def, g.dir), id: i }));

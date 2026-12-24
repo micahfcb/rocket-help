@@ -8,6 +8,7 @@ import { lidAt, lidNow, lidOf, onLids } from "./lids.ts";
 import { houseAt, toTown } from "./search.ts";
 import { nearestWater, targetsOf } from "./targets.ts";
 import { REACH } from "./tuning.ts";
+import { MILL_STOP, PILE_STOP } from "./wind.ts";
 import { lightBuoy } from "./phases/climb.ts";
 import type { World } from "./world.ts";
 
@@ -51,7 +52,7 @@ export function keepGoal(w: World, input: Input) {
     // Any place on a lid means the lid, and the rest of the hill the place before it.
     const lid = best.kind === "spot" ? lidAt(w, input.tap) : -1, hill = best.kind === "spot" && s.phase === "planet" ? w.rules.hiding.hill?.(w) : null;
     if (lid >= 0) best = { kind: "lid", pos: lidOf(w.rules.def, lid).pos, id: lid, t: 0 };
-    else if (hill && flat(input.tap, hill.dir) < hill.r) best = { kind: "cave", pos: s.opening!.pos, t: 0 };
+    else if (hill && flat(input.tap, hill.dir) < hill.r) best = { kind: s.wind && s.fires.some((f) => f.size > 0) ? "mill" : "cave", pos: s.opening!.pos, t: 0 };
     if (best.kind === "house" && input.sign && toTown(w, best.id!)) best = { kind: "spot", pos: surfacePoint(w.rules.def, w.rules.def.party!.dir), t: 0 };
     s.goal = best;
     if ((best.kind === "cave" || best.kind === "melt") && s.phase === "planet" && s.fires.some((f) => f.size > 0)) because(w, "fires");
@@ -62,7 +63,7 @@ export function keepGoal(w: World, input: Input) {
     else if (g.kind === "spot" || g.kind === "lake" || g.kind === "cave") s.goal = { ...g, t: g.t + STEP };
     else {
       // The ice is open now: the rocket goes on into it.
-      const now = targetsOf(s).find((t) => t.id === g.id && (t.kind === g.kind || (g.kind === "melt" && t.kind === "cave")));
+      const now = targetsOf(s).find((t) => t.id === g.id && (t.kind === g.kind || ((g.kind === "melt" || g.kind === "mill") && t.kind === "cave")));
       s.goal = now ? { ...g, kind: now.kind, pos: now.pos, t: g.t + STEP } : null;
     }
   }
@@ -77,7 +78,7 @@ function keepWhy(w: World, input: Input) {
 }
 
 /** Metres before the goal at which the rocket stops. */
-export const stopBefore = (w: World, g: Goal) => (g.kind === "fire" || g.kind === "melt" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
+export const stopBefore = (w: World, g: Goal) => (g.kind === "mill" ? MILL_STOP : g.kind === "pile" ? PILE_STOP : g.kind === "fire" || g.kind === "melt" ? REACH - 0.3 + (w.tune.reach - 1) * 2.5 : g.kind === "kid" ? 1.5 : 0);
 
 /** Tells the screens why nothing happens, for a moment. */
 export function because(w: World, why: NonNullable<LevelState["why"]>, seconds = 2) { w.s.why = why; w.whyFor = Math.max(w.whyFor, seconds); }

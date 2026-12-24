@@ -7,7 +7,7 @@ export const sea: PlaceDef = {
   boss: "umbrella",
   hue: "#7cc8f0",
   accent: "#d8402c",
-  sea: { light: at(-15, 9), high: 8.35, ferry: { dir: at(19, 4), turn: 1.4 } },
+  sea: { light: at(-15, 9), high: 8.35, ferry: { dir: at(19, 4), turn: 2.4 } },
   // The first entry is the bed of the sea: everywhere 1.1 m under the plain, 0.8 m under the water. The others are the islands.
   bumps: [
     { dir: at(0, 0), angle: 60, height: -1.1, flat: 0.9 },

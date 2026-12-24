@@ -95,13 +95,21 @@ export function leaveDeck(w: World) {
   r.speed = up > 0 && up < 1 ? 9 : 1 + 28 * off; r.bank *= 0.95;
   if (was <= FOUNTAIN && t > FOUNTAIN) {
     w.events.push({ e: "fountain", pos: hole });
-    for (let i = 0; i < 16; i++) { const a = i * 2.4, p = addThing(w, "sprinkle", [hole[0], hole[1] + ROCKET_H, hole[2]], 0.3, i % 6); o.drops.set(p.id, [Math.cos(a) * (1 + (i % 4) * 0.7), 13 + (i % 5) * 1.1, Math.sin(a) * (1 + (i % 4) * 0.7)]); }
+    fling(w, o.drops, hole);
   }
-  for (const p of s.things) {
-    const v = o.drops.get(p.id); if (!v) continue;
-    o.drops.set(p.id, [v[0], v[1] - 9 * STEP, v[2]]); p.pos = [p.pos[0] + v[0] * STEP, p.pos[1] + v[1] * STEP, p.pos[2] + v[2] * STEP];
-    if (p.pos[1] < CAVE_FLOOR) drop(w, p);
-    else if (t > FOUNTAIN + 0.5 && dist(p.pos, r.pos) < w.tune.pick) { drop(w, p); s.sprinkles = (s.sprinkles ?? 0) + 1; w.events.push({ e: "pickup", kind: "sprinkle", pos: p.pos }); }
-  }
+  fall(w, o.drops, t > FOUNTAIN + 0.5);
   if (t >= LEAVES) go(w, "bossIntro");
+}
+/** Sprinkles fly up from a place, and fall down again. */
+export function fling(w: World, drops: Map<number, V3>, from: V3) {
+  for (let i = 0; i < 16; i++) { const a = i * 2.4, p = addThing(w, "sprinkle", [from[0], from[1] + ROCKET_H, from[2]], 0.3, i % 6); drops.set(p.id, [Math.cos(a) * (1 + (i % 4) * 0.7), 13 + (i % 5) * 1.1, Math.sin(a) * (1 + (i % 4) * 0.7)]); }
+}
+export function fall(w: World, drops: Map<number, V3>, takes: boolean) {
+  const s = w.s;
+  for (const p of s.things) {
+    const v = drops.get(p.id); if (!v) continue;
+    drops.set(p.id, [v[0], v[1] - 9 * STEP, v[2]]); p.pos = [p.pos[0] + v[0] * STEP, p.pos[1] + v[1] * STEP, p.pos[2] + v[2] * STEP];
+    if (p.pos[1] < CAVE_FLOOR) drop(w, p);
+    else if (takes && dist(p.pos, s.rocket.pos) < w.tune.pick) { drop(w, p); s.sprinkles = (s.sprinkles ?? 0) + 1; w.events.push({ e: "pickup", kind: "sprinkle", pos: p.pos }); }
+  }
 }

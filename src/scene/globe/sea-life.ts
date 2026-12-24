@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, Group, InstancedMesh, Matrix4, Quaternion, SphereGeometry, Vector3 } from "three";
 import { GLOBE_R, type Dir, type LevelState, type PlaceDef, type Tier } from "../../contract.ts";
 import { groundHeight, LAKE_LEVEL } from "../../sim/ground.ts";
+import { has, many } from "../kit.ts";
 import { randomFrom } from "./layout.ts";
 import { box, CORAL, CREAM, put, sewBits, WARM, type Bit } from "./sea-props.ts";
 
@@ -18,9 +19,9 @@ const paper = (): Bit[] => {
 };
 
 export function createSeaLife(place: PlaceDef, tier: Tier): SeaLife {
-  const group = new Group(), low = tier === "low", rnd = randomFrom(57), sets: InstancedMesh[] = [], gone = new Matrix4().makeScale(0, 0, 0); group.name = "sea life";
-  const many = (bits: Bit[], n: number) => { const one = sewBits([{ bits, at: new Matrix4() }]), mesh = new InstancedMesh(one.geometry, one.material, n); mesh.frustumCulled = false; for (let i = 0; i < n; i++) mesh.setMatrixAt(i, gone); group.add(mesh); sets.push(mesh); return mesh; };
-  const FISH = 3, GULLS = low ? 3 : 5, BOATS = low ? 5 : 9, leaps = many(fish(), FISH), birds = many(gull(), GULLS), boats = many(paper(), BOATS), loot = many([{ shape: put(new CapsuleGeometry(0.085, 0.27, 4, 10), 0, 0, 0, 0, 0, Math.PI / 2), color: "#ff4d6a", glow: 0.5 }], 1), light = new Vector3(...place.sea!.light), sea = (d: Vector3) => groundHeight(place, d.toArray() as Dir) < LAKE_LEVEL - 0.35;
+  const group = new Group(), low = tier === "low", rnd = randomFrom(57), sets: InstancedMesh[] = [], own: BufferGeometry[] = [], gone = new Matrix4().makeScale(0, 0, 0); group.name = "sea life";
+  const flock = (name: string, bits: () => Bit[], n: number) => { const real = has(name), mesh = real ? many(name, n)[0] : (() => { const one = sewBits([{ bits: bits(), at: new Matrix4() }]); own.push(one.geometry); return new InstancedMesh(one.geometry, one.material, n); })(); mesh.frustumCulled = false; for (let i = 0; i < n; i++) mesh.setMatrixAt(i, gone); group.add(mesh); sets.push(mesh); return mesh; };
+  const FISH = 3, GULLS = low ? 3 : 5, BOATS = low ? 5 : 9, leaps = flock("fish", fish, FISH), birds = flock("gullfly", gull, GULLS), boats = flock("paperboat", paper, BOATS), loot = flock("-", () => [{ shape: put(new CapsuleGeometry(0.085, 0.27, 4, 10), 0, 0, 0, 0, 0, Math.PI / 2), color: "#ff4d6a", glow: 0.5 }], 1), light = new Vector3(...place.sea!.light), sea = (d: Vector3) => groundHeight(place, d.toArray() as Dir) < LAKE_LEVEL - 0.35;
   const jumps = Array.from({ length: FISH }, () => ({ t: 9, from: new Vector3(), to: new Vector3() })); let next = 1.5, turn = 0;
   const drift: { up: Vector3; way: Vector3; seed: number }[] = []; for (let i = 0; i < 400 && drift.length < BOATS; i++) { const isle = place.bumps[1 + (drift.length % (place.bumps.length - 1))], a = rnd() * 6.283, up = new Vector3(...isle.dir), way = new Vector3(Math.sin(a), 0.3, Math.cos(a)).projectOnPlane(up).normalize(); up.addScaledVector(way, Math.tan(isle.angle + 0.10 + rnd() * 0.05)).normalize(); if (sea(up) && place.kids.every((k) => up.distanceTo(new Vector3(...k.dir)) > 0.12)) drift.push({ up, way: way.projectOnPlane(up).normalize(), seed: rnd() * 6 }); }
   const e = new Vector3(0, 1, 0).cross(light).normalize(), f = light.clone().cross(e), p = new Vector3(), up = new Vector3(), way = new Vector3(), side = new Vector3(), m = new Matrix4(), flap = new Matrix4(), q = new Quaternion(), s = new Vector3();
@@ -39,6 +40,6 @@ export function createSeaLife(place: PlaceDef, tier: Tier): SeaLife {
       drift.forEach((d, i) => { up.copy(d.up); way.copy(d.way).applyAxisAngle(d.up, 0.5 * Math.sin(time * 0.2 + d.seed)); p.copy(up).addScaledVector(d.way, 0.02 * Math.sin(time * 0.13 + d.seed)).normalize().multiplyScalar(LEVEL + 0.04 * Math.sin(time * 1.4 + d.seed)); side.crossVectors(up, way); up.addScaledVector(side, 0.10 * Math.sin(time * 1.1 + d.seed)).normalize(); boats.setMatrixAt(i, at(1.35)); });
       for (const x of sets) x.instanceMatrix.needsUpdate = true;
     },
-    dispose() { for (const x of sets) { x.geometry.dispose(); x.dispose(); } },
+    dispose() { for (const g of own) g.dispose(); for (const x of sets) x.dispose(); },
   };
 }

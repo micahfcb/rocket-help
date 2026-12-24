@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MapStop, SolarMapProps } from "../api.ts";
 import { Knob, LampButton, Press, Screen } from "../parts.tsx";
 import { img } from "../img.ts";
-import { planet, rocketPicture } from "../pictures.ts";
+import { planet, rocketPicture, smallPlanet } from "../pictures.ts";
 import { toStage } from "../size.ts";
 import { uiSound } from "../sound.ts";
 import { speak } from "../voice.ts";
@@ -93,10 +93,10 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
           <img src={rocketPicture(rocket)} alt="" className={`parked ${here.state === "dark" ? "beside" : ""}`} />
         </div>
       </div>
-      {here.state !== "dark" && <GoalMarks key={here.id} place={here.id} goals={here.goals} className="corner-goals" />}
+      {here.state !== "dark" && <GoalMarks key={here.id} place={here.id} goals={here.goals} className="corner-goals" still />}
       {here.state !== "dark" ? <LampButton key="fly" sign="play" size={33} label="Fly there" sound="choose" className="main" onPress={go} />
         : open >= 0 && <Press key="back" label="Back to the last planet" sound="back" className="way-back" onPress={() => pick(open)}>
-          <img src={img("port")} alt="" /><img src={planet(stops[open]!.id, stops[open]!.state)} alt="" className="globe" /></Press>}
+          <img src={img("port")} alt="" /><img src={smallPlanet(stops[open]!.id, stops[open]!.state)} alt="" className="globe" /></Press>}
       <Knob sign="rocket" size={15} label="Rockets" sound="open" className="corner-tl" onPress={onRockets} />
       <Knob sign="settings" size={12} label="Settings" sound="open" className="corner-tr" onPress={onSettings} />
     </Screen>
@@ -104,6 +104,15 @@ export function SolarMap({ stops, at, rocket, onGo, onRockets, onSettings }: Sol
 }
 
 function Planet({ stop, index, near, next, loaded, coming, onPick, moved }: { stop: MapStop; index: number; near: boolean; /** It waits, and can be played. */ next: boolean; loaded: boolean; coming: boolean; onPick(): void; moved(): boolean }) {
+  // The large picture is loaded only for the planet in the middle, and stays. Until it is there, and for the neighbours, the small one of the result shows.
+  const [large, setLarge] = useState<string>();
+  useEffect(() => {
+    if (!near || large) return;
+    const el = new Image(); let gone = false;
+    el.src = planet(stop.id, stop.state);
+    el.decode().then(() => { if (!gone) setLarge(el.src); }, () => undefined);
+    return () => { gone = true; };
+  }, [near]);
   return (
     <div className={`stop ${stop.state} ${near ? "near" : ""} ${next ? "next" : ""}`}>
       <Press label={`Planet ${index + 1}${coming ? ", coming soon" : ""}`} sound="tap" onPress={() => {
@@ -111,7 +120,7 @@ function Planet({ stop, index, near, next, loaded, coming, onPick, moved }: { st
         if (stop.state === "dark") uiSound("blocked");
         onPick();
       }}>
-        <i className="air" />{loaded && <img src={planet(stop.id, stop.state)} alt="" />}
+        <i className="air" />{loaded && <img src={large ?? smallPlanet(stop.id, stop.state)} alt="" />}
       </Press>
       {coming && <span className="soon" aria-hidden="true"><span className="name-plate">Coming soon</span></span>}
     </div>

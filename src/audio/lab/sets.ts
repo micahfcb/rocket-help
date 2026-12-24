@@ -5,6 +5,7 @@ import { egg } from "../bosses/egg.ts";
 import { hose } from "../bosses/hose.ts";
 import { letters } from "../bosses/letters.ts";
 import { teeth } from "../bosses/teeth.ts";
+import { umbrella } from "../bosses/umbrella.ts";
 import { unicorn } from "../bosses/unicorn.ts";
 import type { BossSound, PlaceSound } from "../kinds.ts";
 import { green } from "../places/green.ts";
@@ -13,9 +14,10 @@ import { ice } from "../places/ice.ts";
 import { orange } from "../places/orange.ts";
 import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
+import { sea } from "../places/sea.ts";
 
 /** What the workbench can hear. */
 export const SETS: Partial<Record<PlaceId, { place: PlaceSound; boss: BossSound }>> = { pink: { place: pink, boss: egg }, ice: { place: ice, boss: letters }, red: { place: red, boss: unicorn },
-  green: { place: green, boss: hose }, orange: { place: orange, boss: teeth }, honey: { place: honey, boss: clock } };
+  green: { place: green, boss: hose }, orange: { place: orange, boss: teeth }, honey: { place: honey, boss: clock }, sea: { place: sea, boss: umbrella } };
 export const setOf = (id: PlaceId) => SETS[id]!;
 export const banksOf = (id: PlaceId): Bank[] => [setOf(id).place.bank, setOf(id).boss.bank].filter((b) => b !== undefined);

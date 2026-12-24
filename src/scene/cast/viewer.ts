@@ -2,7 +2,7 @@
  * The model viewer behind models.html. Only for development: it draws models with the game's own light, sky and tone curve.
  * In the console: `await sheet({ mood: "globe", tier: "mid", cells: [{ name: "rocket5", turn: 180, tilt: 12, span: 2.4 }] })`
  */
-import { BufferAttribute, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
+import { BufferAttribute, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
 import type { Tier } from "../../contract.ts";
 import { MOODS, SEA_MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
 import * as models from "../models.ts";
@@ -20,7 +20,7 @@ import { red as RED } from "../../places/red.ts";
 import { GLOBE_R } from "../../contract.ts";
 import { drawnRadius, noise3 } from "../globe/shape.ts";
 import { sea as SEA } from "../../places/sea.ts";
-import { FERRY_RISE, poseFerry } from "../whale.ts";
+import { liftFerry, poseFerry } from "../whale.ts";
 import { createLampGlass } from "../lampglass.ts";
 import { GLOBE_VIEW } from "../camera.ts";
 import { SPOTS } from "../shade.ts";
@@ -76,6 +76,8 @@ type Cell = {
   sea?: boolean;
   /** The ferry: 0 a ship, 1 a whale. */
   wake?: number;
+  /** Only the outline, black on white. */
+  shape?: boolean;
   /** Plain water at this height, for things that swim. */
   water?: number;
   /** The dome inside the hill of cells around the origin. */
@@ -141,6 +143,7 @@ function seaGlobe(): Mesh {
   g.setAttribute("color", new BufferAttribute(colors, 3)); g.computeVertexNormals();
   return new Mesh(g, finish(new MeshLambertMaterial({ vertexColors: true })));
 }
+const BLACK = new MeshBasicMaterial({ color: "#000000" });
 const MOON_AXIS: [number, number, number] = [-0.94, 0.16, 0.30], MOON_RISE = 0.46;
 
 /** The orange city: the big bay window on a house. "town0+shut", "+fire" (burned curtains that move), or open with "+cat", "+bather", "+baker". */
@@ -211,7 +214,7 @@ async function sheet(o: Sheet): Promise<string> {
       const boss = createClock(), [act, t, x, z] = c.clock; for (let k = 0; k <= 1; k += 1 / 60) boss.pose({ id: "clock", act, t: t * k, len: 2.6, stage: 0, pos: [x, 6.81, z], v: { tx: 0, locked: 0 } } as unknown as Parameters<typeof boss.pose>[0], 1 / 60, [x, 5, 0]);
       stage.push(boss.root); scene.add(boss.root); const end = done; done = () => { end(); boss.dispose(); };
     }
-    if (c.wake !== undefined) for (const m of [first, ...stage]) if (m.name === "ferry" || m.name === "deckship") { poseFerry(m, { wake: c.wake, t: o.time ?? 1, look: [0.5, 0] }); if (m === first || c.sea) m.translateY(FERRY_RISE * c.wake); }
+    if (c.wake !== undefined) for (const m of [first, ...stage]) if (m.name === "ferry" || m.name === "deckship") { poseFerry(m, { wake: c.wake, t: o.time ?? 1, look: [0.5, 0] }); m.updateMatrix(); liftFerry(m.matrix, c.wake).decompose(m.position, m.quaternion, m.scale); }
     if (c.water !== undefined) { const f = new Mesh(new CircleGeometry(40, 60).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: "#7fc0dc" }))); f.position.y = c.water; stage.push(f); scene.add(f); }
     if (c.ground) { const f = new Mesh(new CircleGeometry(30, 40).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: c.ground }))); stage.push(f); scene.add(f); }
     c.pose?.(first, models);
@@ -233,7 +236,8 @@ async function sheet(o: Sheet): Promise<string> {
       camera.fov = w0.fov; camera.up.copy(u); camera.position.copy(u).multiplyScalar(GLOBE_R + w0.high).addScaledVector(v, -w0.back * Math.cos(a)).addScaledVector(side, w0.back * Math.sin(a)); camera.lookAt(u.clone().multiplyScalar(GLOBE_R + w0.at));
       camera.setViewOffset(w / cw, h / ch, (x * w) / cw, (y * h) / ch, w, h);
     }
-    picture.draw(scene, camera); picture.draw(scene, camera); camera.clearViewOffset();
+    if (c.shape) { scene.overrideMaterial = BLACK; scene.background = new Color("#ffffff"); space.group.visible = false; }
+    picture.draw(scene, camera); picture.draw(scene, camera); camera.clearViewOffset(); scene.overrideMaterial = null; scene.background = null; space.group.visible = true;
     g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     notes.push(`${c.name}: ${picture.renderer.info.render.calls} calls, ${picture.renderer.info.render.triangles} triangles`);
     for (const s of stage) scene.remove(s);

@@ -13,9 +13,9 @@
 .gauge .goal.face { transform: scale(.98); }
 .gauge > .glass { left: 9%; top: 9%; width: 82%; height: 82%; }
 .gauge .goal.arrive { animation: goal-in .5s var(--ease-out); }
-.gauge.hot { animation: beat .9s ease-in-out infinite; }
+.gauge.hot { animation: gauge-beat .9s ease-in-out infinite; }
 @keyframes goal-in { from { opacity: 0; transform: scale(.6); } }
-@keyframes beat { 0%, 100% { transform: none; } 50% { transform: scale(1.055); } }
+@keyframes gauge-beat { 0%, 100% { transform: none; } 50% { transform: scale(1.055); } }
 
 .strip { position: absolute; display: flex; align-items: center; border-style: solid; border-color: transparent;
   border-image: url("../img/strip.webp") 34% 14% 34% 10% fill stretch; }
@@ -264,13 +264,17 @@
 /* On the side of the buttons it stays over them. */
 .hud .brief.at-right { left: auto; right: calc(var(--safe-r) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
 .hud .brief.at-left { right: auto; left: calc(var(--safe-l) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
-/* The hose and the teeth ask for the button under the picture, and its glow needs room. */
-.hud[data-phase="boss"] .brief:is([data-boss="hose"], [data-boss="teeth"]).at-right { right: calc(var(--safe-r) + var(--u) * 18); top: calc(var(--safe-t) + var(--u) * 11); }
+/* The hose, the teeth and the clock ask for the button under the picture, and its glow needs room. */
+.hud[data-phase="boss"] .brief:is([data-boss="hose"], [data-boss="teeth"], [data-boss="clock"]).at-right { right: calc(var(--safe-r) + var(--u) * 18); top: calc(var(--safe-t) + var(--u) * 11); }
 .hud[data-phase="boss"] .brief:is([data-boss="hose"], [data-boss="teeth"]).at-left { left: calc(var(--safe-l) + var(--u) * 46); top: calc(var(--safe-t) + var(--u) * 14); }
 .hud:not([data-phase="boss"]) .brief.at-right { right: calc(var(--safe-r) + var(--u) * 13); top: calc(var(--safe-t) + var(--u) * 13); }
 .hud:not([data-phase="boss"]) .brief.at-left { left: calc(var(--safe-l) + var(--u) * 13); top: calc(var(--safe-t) + var(--u) * 21); }
-/* The rocket flees from the bite: the picture stays out of its way. */
-.hud[data-phase="boss"] .brief[data-boss="teeth"].at-left:has(.do[data-show="do-aside"]) { left: calc(var(--safe-l) + var(--u) * 24); top: calc(var(--safe-t) + var(--u) * 11); }
+/* The rocket flees from the bite or the foot: the picture stays out of its way. */
+.hud[data-phase="boss"] .brief.at-left:has(.do:is([data-show="do-aside"], [data-show="try-aside"])) { left: calc(var(--safe-l) + var(--u) * 24); top: calc(var(--safe-t) + var(--u) * 11); }
+/* The clock is tall and stands in the middle: beside it, under the hearts. */
+.hud[data-phase="boss"] .brief[data-boss="clock"].at-left:has(.do) { left: calc(var(--safe-l) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 27); }
+/* With the buttons on the left, the clock stands farther to the right, and the room is over them. */
+.left-hand .hud[data-phase="boss"] .brief[data-boss="clock"].at-left:has(.do) { left: calc(var(--safe-l) + var(--u) * 34); top: calc(var(--safe-t) + var(--u) * 20); }
 /* A low phone: smaller, between the middle and the buttons. */
 .hud .brief.at-low { left: auto; right: calc(var(--safe-r) + var(--u) * 47); top: calc(var(--safe-t) + var(--u) * 18); }
 .left-hand .hud .brief.at-low { right: auto; left: calc(var(--safe-l) + var(--u) * 47); }
@@ -293,7 +297,18 @@
 .do .key[data-kind="land"] { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(130, 240, 70, .95)); }
 .do .key[data-kind="water"]::before { content: ""; position: absolute; z-index: 1; inset: 16%; border-radius: 50%; background: url("../img/caustic.webp") center / 130%, linear-gradient(#4fbdf0, #1a63c4 80%); background-blend-mode: screen; }
 .do .key[data-kind="water"] .item { z-index: 2; inset: 0; width: 100%; height: 100%; }
+.do .key[data-kind="fire"] { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(255, 140, 40, .95)); }
+.do .key[data-kind="fire"] .item { inset: 24%; width: 52%; height: 52%; }
 .calm .do .key { animation: none; }
+/* The clock: the picture counts with the real one. The foot comes down when it does. */
+.do .beats { display: none; }
+.do[data-show="try-aside"] .beats { display: flex; }
+.do[data-show="try-aside"] .after { animation: none; }
+.do[data-beat="4"] .after { opacity: 1; }
+.do:is([data-beat="1"], [data-beat="2"], [data-beat="3"], [data-beat="4"]) .beats i:nth-of-type(1), .do:is([data-beat="2"], [data-beat="3"], [data-beat="4"]) .beats i:nth-of-type(2), .do:is([data-beat="3"], [data-beat="4"]) .beats i:nth-of-type(3) { background: radial-gradient(circle at 38% 30%, #ffd0c8, #ff4a4a 45%, #b4102c); box-shadow: 0 0 calc(var(--u) * 1.8) rgba(255, 70, 70, .95); scale: 1.12; }
+.do[data-show="try-aside"] b { transition: scale .15s, color .15s; }
+.do[data-show="try-aside"][data-beat="3"] b { scale: 1.18; color: #ffe070; }
+.do[data-beat="4"] .beats svg { fill: #ffd9b0; scale: 1.35; filter: drop-shadow(0 0 calc(var(--u) * 1.2) rgba(255, 90, 60, 1)); }
 @keyframes key-tap { 0%, 60%, 100% { transform: none; } 30% { transform: scale(.84); } }
 .do b { position: absolute; z-index: 2; left: 50%; top: 99%; transform: translateX(-50%); font-weight: 800; font-size: calc(var(--u) * 6.6); letter-spacing: -.012em; line-height: 1; white-space: nowrap; color: var(--ink);
   -webkit-text-stroke: calc(var(--u) * 1.5) #0b1030; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * .5) calc(var(--u) * 1.4) rgba(3, 5, 18, .8); }
