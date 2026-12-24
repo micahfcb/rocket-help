@@ -46,7 +46,6 @@ const LOOK_AROUND = 1.5;
 const TEACH_AFTER = 1;
 /** The rock shakes for this long before the push. */
 const WARN = 1.6;
-const PUSH = 0.75, PUSH_LESS = 0.6; // the pushed rock reaches this far around itself, and less after each of two losses
 
 type Rock = { id: number; home: V3; age: number; firm: boolean };
 type Own = { rocks: Rock[]; next: number; from: V3; faked: boolean; misses: number; age: number; done: boolean; /** The side to which it skids after a miss. */ skid: number; /** Charges in stage 1, and whether one of them ran into a rock. */ charges: number; learned: boolean; /** The rock that glows, and how much. */ shows: number; glow: number };
@@ -231,7 +230,7 @@ const catches = (t: { pos: V3; r: number }, x: number, y: number) => Math.abs(x 
 
 function charge(w: World, b: BossState, o: Own, open: number) {
   const block = o.rocks.map((x) => rockThing(w, x)).find((t) => catches(t, b.v.tx, b.v.ty));
-  const to: V3 = [b.v.tx, block ? Math.min(b.v.ty, block.pos[1] + block.r + 1.4) : b.v.ty, STOP_Z], r = w.s.rocket, before = b.pos[2], push = PUSH - PUSH_LESS * Math.min(2, w.s.setup.losses);
+  const to: V3 = [b.v.tx, block ? Math.min(b.v.ty, block.pos[1] + block.r + 1.4) : b.v.ty, STOP_Z], r = w.s.rocket, before = b.pos[2];
   ram(b, o.from, to, b.t / b.len);
   const there = Math.abs(to[0] - r.pos[0]) < 2.3 && Math.abs(b.v.ty - r.pos[1]) < 2.8;
   if (b.pos[2] > LOOK_Z && !there && !block) {
@@ -249,9 +248,7 @@ function charge(w: World, b: BossState, o: Own, open: number) {
     act(b, "open", open + w.tune.openMore);
     b.pos = stuckAt(t.pos);
     w.events.push({ e: "bossOpen" });
-    // The push: whoever still hides behind the rock gets it on the nose. A rock of the player's own holds.
-    // Not in the first stage: there the rock is a safe place.
-    if (!rock.firm && b.stage > 0 && Math.abs(r.pos[0] - t.pos[0]) < t.r + push && Math.abs(r.pos[1] - t.pos[1]) < t.r + push) hurt(w, "land", "boss");
+    // Whoever hides behind the rock is safe in every stage: the game sends the player there.
     return;
   }
   if (b.pos[2] > STOP_Z - 0.6 && Math.abs(b.pos[0] - r.pos[0]) < 2.3 && Math.abs(b.pos[1] - r.pos[1]) < 2.8) hurt(w, "horns", "boss");

@@ -113,7 +113,7 @@ function flyHome(w: World, p: Party) {
 /** Which child gets the present: the tapped one, else the nearest without one. Who does not steer is flown there. */
 function bring(w: World, p: Party) {
   const s = w.s, kids = w.rules.def.kids, given = s.kidsGiven!, far = (i: number) => along(p.orbit.dir, kids[i].dir);
-  if (s.presents.held === 0) { s.give = null; return; }
+  if (s.presents.held === 0) { s.give = null; if (s.goal?.kind === "kid") s.goal = null; return; }
   let kid = s.goal?.kind === "kid" ? s.goal.id! : s.give && !given.includes(s.give.kid) ? s.give.kid : -1;
   // The mark stays with a child until another one is clearly nearer. So it never flickers.
   if (s.goal?.kind !== "kid") kids.forEach((_, i) => { if (!given.includes(i) && (kid < 0 || far(i) < far(kid) - (i === kid ? 0 : 2))) kid = i; });
