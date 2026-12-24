@@ -31,8 +31,8 @@ vec2 stones(vec3 p, float share) {
 struct Land { vec3 road; float sand, rock, layer, hard, field, ripple, shore; vec3 trail; };
 Land landAt(vec3 p, vec3 road) {
   Land l; vec3 u = normalize(p); float high = length(p) - ${GLOBE_R}.; l.road = road; l.shore = shoreAt(u) + (fbm3(p * 1.5) - .5) * .7;
-  float steep = 1. - dot(normalize(vN), u); l.rock = smoothstep(.10, .20, steep + (fbm3(p * 1.3 + 40.) - .5) * .10) * smoothstep(.25, .7, high);
-  l.layer = high * 3.1 + shNoise(p * .5 + 8.) * 1.6 + (shNoise(p * 2.1) - .5) * .35;
+  float steep = 1. - dot(normalize(vN), u); l.rock = smoothstep(.15, .27, steep + (fbm3(p * 1.3 + 40.) - .5) * .10) * smoothstep(.25, .7, high);
+  l.layer = high * 2.3 + shNoise(p * .5 + 8.) * 2.4 + (shNoise(p * 1.7) - .5) * .9; l.layer += .28 * sin(l.layer * 2.6);
   // Hard ground: beside the road, in the yards, around the ponds.
   float yard = yardAt(u), n = (fbm3(p * .9 + 60.) - .5); l.hard = max(1. - smoothstep(1.75, 2.9, road.x + n * 1.7), 1. - smoothstep(-.2, 1.3, yard + n * 1.6)); l.hard = max(l.hard, (1. - smoothstep(.3, 1.5, l.shore)) * .8);
   // Fields that the wind swept clean: small stones lie there.
@@ -52,8 +52,8 @@ float relief(vec3 p, Land l) {
   return mix(sand, stone + .1, l.rock);
 }
 vec3 stoneAt(float layer, vec3 p) {
-  float id = floor(layer), k = shHash(vec3(id, 3.1, 7.7)), at = fract(layer); vec3 c = mix(vec3(.42, .165, .075), vec3(.64, .315, .135), smoothstep(.15, .8, k)); c = mix(c, vec3(.78, .52, .28), step(.80, k));
-  return c * (.84 + .30 * shNoise(p * vec3(4., 14., 4.))) * mix(.50, 1., smoothstep(.0, .12, at));
+  float id = floor(layer), k = shHash(vec3(id, 3.1, 7.7)), at = fract(layer); vec3 c = mix(vec3(.375, .190, .115), vec3(.560, .335, .195), smoothstep(.15, .8, k)); c = mix(c, vec3(.70, .52, .345), step(.80, k));
+  return c * (.84 + .30 * shNoise(p * vec3(4., 14., 4.))) * mix(.70, 1., smoothstep(.0, .22, at));
 }
 void main() {
   vec3 u = normalize(vP), road = toRoad(u); Land l = landAt(vP, road);
@@ -65,14 +65,14 @@ void main() {
 #else
   vec3 n = normalize(vN); float high = vInfo.w, slope = dot(n, ${WIND}); // the steep side of a dune looks along the wind
   // Sand: gold, pale on the crests and where it is fresh, deep and warm in the hollows and on the steep side.
-  float tone = fbm3(vP * .42 + 33.); vec3 sand = mix(vec3(.560, .300, .105), vec3(.790, .505, .205), smoothstep(.30, .62, tone)); sand = mix(sand, vec3(.920, .680, .360), smoothstep(.16, .62, high) * smoothstep(.25, -.02, slope) * (1. - l.rock) * .85); sand = mix(sand, vec3(.520, .255, .085), smoothstep(.04, .20, slope) * .55);
+  float tone = fbm3(vP * .42 + 33.); vec3 sand = mix(vec3(.560, .385, .245), vec3(.745, .575, .400), smoothstep(.30, .62, tone)); sand = mix(sand, vec3(.930, .800, .630), smoothstep(.16, .62, high) * smoothstep(.25, -.02, slope) * (1. - l.rock) * .85); sand = mix(sand, vec3(.470, .300, .200), smoothstep(.04, .20, slope) * .55);
   sand *= .90 + .16 * smoothstep(-.6, .9, l.ripple) * l.sand; sand *= .93 + .14 * shNoise(vP * 11.);
   // Long pale streaks of blown sand along the wind.
-  vec3 w = ${WIND}, across = normalize(cross(w, u) + 1e-4); float lane = dot(vP, across), streak = smoothstep(.56, .74, shNoise(vec3(lane * 1.7, dot(vP, w) * .22, 4.) + shNoise(vP * .6) * .8)) * (1. - l.rock); sand = mix(sand, vec3(.96, .74, .42), streak * .34);
+  vec3 w = ${WIND}, across = normalize(cross(w, u) + 1e-4); float lane = dot(vP, across), streak = smoothstep(.56, .74, shNoise(vec3(lane * 1.7, dot(vP, w) * .22, 4.) + shNoise(vP * .6) * .8)) * (1. - l.rock); sand = mix(sand, vec3(.95, .82, .640), streak * .34);
   // Swept ground: a darker, redder crust with stones on it.
-  vec3 crust = mix(vec3(.50, .245, .105), vec3(.66, .385, .180), shNoise(vP * 2.3 + 8.)); sand = mix(sand, crust, l.field * .62);
+  vec3 crust = mix(vec3(.46, .260, .150), vec3(.62, .400, .250), shNoise(vP * 2.3 + 8.)); sand = mix(sand, crust, l.field * .62);
   // Hard ground: gray-brown, oiled in spots near the garages, dusted again by the wind.
-  float yard = yardAt(u), dusty = fbm3(vP * 1.7 + 15.); vec3 hard = mix(vec3(.360, .215, .115), vec3(.600, .395, .205), smoothstep(.30, .66, dusty)); hard = mix(hard, vec3(.085, .055, .042), smoothstep(.62, .74, fbm3(vP * 1.3 + 51.)) * smoothstep(1.2, -.4, yard) * .8); sand = mix(sand, hard, l.hard * .78);
+  float yard = yardAt(u), dusty = fbm3(vP * 1.7 + 15.); vec3 hard = mix(vec3(.360, .215, .115), vec3(.600, .395, .205), smoothstep(.30, .66, dusty)); hard = mix(hard, vec3(.085, .055, .042), smoothstep(.62, .74, fbm3(vP * 1.3 + 51.)) * smoothstep(1.0, -.6, yard) * .5); sand = mix(sand, hard, l.hard * .78);
   // The dark seam along the kerbs, where rubber and oil collect, and heaps of blown sand on top of it.
   float heap = smoothstep(.46, .62, shNoise(vP * vec3(.9) + 31.)); sand = mix(sand, vec3(.17, .105, .070), smoothstep(2.35, 1.6, road.x) * (1. - heap) * .72);
   sand = mix(sand, sand * vec3(.50, .44, .40), l.trail.x * (.62 + .38 * step(0., sin(l.trail.y * 26.))));

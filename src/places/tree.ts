@@ -37,7 +37,7 @@ export const tree: PlaceDef = {
   // Bowls of melted snow, with a candle under each.
   lakes: [{ dir: at(-26, 0), angle: 0.13 }, { dir: at(74, -14), angle: 0.13 }, { dir: at(152, -20), angle: 0.13 }],
   houses: [
-    { dir: at(-37, -13), turn: 0.9, skin: 2 }, { dir: at(36, -17), turn: -0.9, skin: 0 }, // the first is at the end of the garland
+    { dir: at(-37, -13), turn: 0.9, skin: 2 }, { dir: at(56, -14), turn: -0.9, skin: 0 }, // the first is at the end of the garland
     { dir: at(-42, -31), turn: 0.7, skin: 1 }, { dir: at(41, -34), turn: -0.7, skin: 2 }, { dir: at(-22, -62), turn: 0.3, skin: 0 }, { dir: at(-172, -8), turn: 0.4, skin: 1 }, // a lonely one on the far side
   ],
   kids: [

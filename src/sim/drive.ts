@@ -4,12 +4,12 @@
  *
  * The last fire hides in the pit garage. When the cars are safe, dark smoke comes out of its gate. The gate opens for whoever comes, and a tanker rolls out. The first red makes it slow, and the next one stops it.
  */
-import type { Ev, Fire, Input, PlaceDef, V3 } from "../contract.ts";
-import { STEP } from "../contract.ts";
+import type { Dir, Ev, Fire, Input, PlaceDef, V3 } from "../contract.ts";
+import { GLOBE_R, STEP } from "../contract.ts";
 import { put } from "./fires.ts";
 import { byHand } from "./goal.ts";
 import { flat } from "./ground.ts";
-import { add, clamp01, dist, norm, smooth, toward } from "./math.ts";
+import { add, clamp01, cross, dist, ease, norm, rotate, smooth, tangent, toward, turn } from "./math.ts";
 import type { Ground, Spot, Touch } from "./spray.ts";
 import { ahead, lightOf, nearRoad, onLap, roadAt } from "./track.ts";
 import { go, type World } from "./world.ts";
@@ -23,12 +23,29 @@ const BRAKES = 14, HARD = 34, STARTS = 9;
 /** Seconds that a car stands at red, and the tanker. A burning car that is so many seconds away keeps the ring full. */
 export const STANDS = 4, TANKER_STANDS = 6;
 const COMES = 9;
+/** The slow tanker needs up to 16 s from one light to the next. One tap has to be enough, also when it comes at once. */
+const COMES_SLOW = 18;
+/** Metres before a light: who stands nearer stands because of it. */
+const QUEUE = 18;
 /** Water does this part of its work on a car that drives. */
 export const MOVING = 0.4;
 /** The tanker: metres in a second, and after its first red. */
 const TANKER = 6, SLOW = 3.5, TANKER_SIZE = 5;
 /** So near to the garage the gate opens for the rocket. Whoever rests this near means it. */
 const COMES_TO = 10, RESTS = 7;
+/** Here the rocket waits, metres from the garage on the side of the road. It is on that side within this angle, and it sees the gate when its view is not farther off than SEES. It opens for whoever is THERE. */
+const WAITS = 8.5, SIDE = 0.8, SEES = 0.35, THERE = 1.8;
+/** The eye follows the view of the rules this softly: per second, and at most so many radians in a second (SOFT in src/scene/camera.ts). The gate waits until the player really sees it. */
+const EYE = { turn: 3.2, most: 0.9 };
+export function pitGate(def: PlaceDef): Dir {
+  const up = norm(def.opening.dir), road = roadAt(def, nearRoad(def.track!, up).m).pos;
+  return norm(rotate(up, norm(cross(up, tangent(norm(road), up))), WAITS / GLOBE_R));
+}
+/** The player wants to go to the garage: a tapped goal, or a finger that rests on it. */
+export const wantsPit = (w: World, input: Input) => !!w.s.cars && hides(w.s) && (input.at ? flat(input.at, w.s.opening!.pos) < MEANS_IT : w.s.goal?.kind === "cave" && !byHand(input));
+const MEANS_IT = 4;
+/** The rocket is on the side of the gate. */
+export const beforePit = (w: World) => { const up = norm(w.rules.def.opening.dir), r = norm(w.s.rocket.pos); return flat(r, up) < COMES_TO && Math.abs(turn(tangent(r, up), tangent(pitGate(w.rules.def), up), up)) < SIDE; };
 /** Seconds: the gate goes up, and the lemonade falls. */
 const GATE = 1.1, LEMON = 2.2;
 /** Water that lands so near to a light means the light. */
@@ -43,7 +60,7 @@ const FAR = 1.5;
 const BEFORE_IT = 4;
 
 type Car = NonNullable<World["s"]["cars"]>[number];
-type Own = { /** A car stood at a red light, and none went through since. */ knows: boolean; /** The car that the player wants now, by the id of its fire. */ watch: number; /** The light that lets the tanker through slowly: it does not count twice. */ passes: number; gate: number; lemon: number; /** A car stands at this light now. */ stands: boolean[]; next: number; /** Seconds without anything that happens on the road. */ quiet: number };
+type Own = { /** A car stood at a red light, and none went through since. */ knows: boolean; /** The car that the player wants now, by the id of its fire. */ watch: number; /** The light that lets the tanker through slowly: it does not count twice. */ passes: number; gate: number; lemon: number; /** A car stands at this light now. */ stands: boolean[]; next: number; /** Where the eye looks, before the garage. */ eye: V3 | null; /** Seconds without anything that happens on the road. */ quiet: number };
 const own = (w: World) => w.own.drive as Own;
 
 export function startCars(w: World) {
@@ -51,7 +68,7 @@ export function startCars(w: World) {
   w.s.cars = def.fires.flatMap((f, i) => (f.way?.kind === "drive" ? [{ id: w.s.fires.find((x) => x.source === i)!.id, m: f.way.from, speed: f.way.speed, brake: 0 }] : []));
   w.s.signals = def.track!.lights.map(() => ({ red: 0, ask: false }));
   w.s.tanker = null;
-  w.own.drive = { knows: false, watch: 0, passes: -1, gate: 0, lemon: 0, stands: def.track!.lights.map(() => false), next: -1, quiet: 0 } satisfies Own;
+  w.own.drive = { knows: false, watch: 0, passes: -1, gate: 0, lemon: 0, stands: def.track!.lights.map(() => false), next: -1, eye: null, quiet: 0 } satisfies Own;
   for (const c of w.s.cars) seat(w, c);
 }
 /** The fire sits on the back of its car. */
@@ -124,14 +141,17 @@ export function stepCars(w: World, input: Input, touch: Touch) {
   honk(w, o);
 }
 
-/** Nothing happened for a while: the driver who is nearest honks and waves. One whose car is safe throws confetti. It changes nothing in the rules. */
+/** Nothing happened for a while: the driver who is nearest honks and waves. One whose car is safe throws confetti. When none is near, the slow tanker sounds its horn. It changes nothing in the rules. */
 const QUIET = 6, HEARS = 17, BUSY = new Set<Ev["e"]>(["signalRed", "signalGreen", "brake", "fireSmaller", "fireOut", "gate", "tanker", "slowed", "goal", "honk"]);
 function honk(w: World, o: Own) {
   const s = w.s, r = s.rocket.pos;
   o.quiet = w.events.some((e) => BUSY.has(e.e)) || (s.jet.on && s.jet.aimOn) ? 0 : o.quiet + STEP;
   if (o.quiet < QUIET) return;
   const near = s.cars!.map((c) => ({ c, f: s.fires.find((f) => f.id === c.id)! })).filter(({ f }) => dist(f.pos, r) < HEARS).sort((a, b) => dist(a.f.pos, r) - dist(b.f.pos, r))[0];
-  if (near) { o.quiet = 0; w.events.push({ e: "honk", id: near.c.id, safe: near.f.size === 0, pos: near.f.pos }); }
+  if (near) { o.quiet = 0; w.events.push({ e: "honk", id: near.c.id, safe: near.f.size === 0, pos: near.f.pos }); return; }
+  // The slow tanker needs up to 16 s to the next light. Its horn is so loud that it is heard everywhere: it still comes.
+  const big = s.tanker, f = big && big.slow > 0 && big.brake < 1 ? s.fires.find((x) => x.id === big.id && x.size > 0) : undefined;
+  if (f) { o.quiet = 0; w.events.push({ e: "honk", id: f.id, safe: false, pos: f.pos }); }
 }
 
 /** One car: it follows the road, stops at a red light and behind another car, and races off again. */
@@ -141,6 +161,8 @@ function drive<T extends Car & { slow?: number }>(w: World, o: Own, c: T, all: C
   // The first red only makes the tanker slow.
   let slow = c.slow;
   if (big && red && slow === 0 && next.d < 9) { slow = 1; o.passes = next.i; w.events.push({ e: "slowed", pos: f.pos }); }
+  // Safe cars stand at this light already, and it stands in the queue: that is its first red too.
+  else if (big && red && slow === 0 && c.brake === 1 && next.d < QUEUE) { slow = 1; w.events.push({ e: "slowed", pos: f.pos }); }
   const free = big && o.passes === next.i;
   let room = red && !free ? next.d : Infinity;
   // Too near and too fast: it goes through, and nobody turns over.
@@ -160,13 +182,21 @@ function drive<T extends Car & { slow?: number }>(w: World, o: Own, c: T, all: C
   return { ...c, m, speed, brake, ...(big && { slow }) };
 }
 
+/** The light that has to stop this car next. The tanker rolls through its first red, so for it that is already the one after it. */
+function stopsAt(w: World, o: Own, c: Car): { i: number; d: number } {
+  const def = w.rules.def, n = nextLight(def, c.m);
+  if (c.id !== w.s.tanker?.id || o.passes !== n.i) return n;
+  const far = nextLight(def, onLap(def.track!, c.m + n.d + 0.1));
+  return { i: far.i, d: n.d + 0.1 + far.d };
+}
 /** The rings run down. A burning car that comes keeps its ring full, and it gets the whole time when it stands. */
 function lights(w: World, o: Own) {
   const s = w.s, def = w.rules.def;
   s.signals!.forEach((x, i) => {
     if (x.red === 0) return;
-    const mine = burning(w).map((c) => ({ c, n: nextLight(def, c.m) })).filter(({ n }) => n.i === i).sort((a, b) => a.n.d - b.n.d)[0], big = mine?.c.id === s.tanker?.id;
-    const waits = mine && mine.c.brake < 1 && !(big && o.passes === i) && mine.n.d / Math.max(2, mine.c.speed) < COMES, stands = mine?.c.brake === 1;
+    const mine = burning(w).map((c) => ({ c, n: stopsAt(w, o, c) })).filter(({ n }) => n.i === i).sort((a, b) => a.n.d - b.n.d)[0], big = !!mine && mine.c.id === s.tanker?.id;
+    // Behind another car the tanker stands too, but not always at this light.
+    const slow = big && s.tanker!.slow > 0, stands = mine?.c.brake === 1 && !(big && (o.passes >= 0 || mine.n.d > QUEUE)), waits = mine && !stands && mine.n.d / Math.max(slow ? SLOW : 2, mine.c.speed) < (slow ? COMES_SLOW : COMES);
     if (stands && !o.stands[i]) { o.stands[i] = true; s.signals = s.signals!.map((y, n) => (n === i ? { ...y, red: 1 } : y)); return; }
     if (waits && !o.stands[i]) return;
     const red = Math.max(0, x.red - STEP / ((stands && big ? TANKER_STANDS : STANDS) * w.tune.growSlow));
@@ -182,7 +212,7 @@ function point(w: World, o: Own) {
     const wait = (c: Car) => { const n = nextLight(def, c.m), comes = n.d / Math.max(3, c.speed), flies = flat(s.rocket.pos, lightOf(def, n.i)) * FLIES; return Math.max(comes, flies) + FAR * flies + (comes < flies * 0.6 ? 8 : 0); };
     o.watch = [...all].sort((a, b) => wait(a) - wait(b))[0]?.id ?? 0;
   }
-  const c = all.find((x) => x.id === o.watch), next = c ? nextLight(def, c.m).i : -1, red = s.signals!.some((x) => x.red > 0);
+  const c = all.find((x) => x.id === o.watch), next = c ? stopsAt(w, o, c).i : -1, red = s.signals!.some((x) => x.red > 0);
   if (next !== o.next || s.signals!.some((x, i) => x.ask !== (i === next))) { o.next = next; s.signals = s.signals!.map((x, i) => ({ ...x, ask: i === next })); }
   s.tip = c && !o.knows && !red && c.brake < 1 ? "signal" : null;
 }
@@ -197,7 +227,12 @@ export function roadGoal(w: World): { pos: V3; fire: boolean; look?: V3 } | null
 function garage(w: World, o: Own, input: Input) {
   const s = w.s, op = s.opening!, d = flat(s.rocket.pos, op.pos), calm = !byHand(input) && !s.show;
   if (!s.goal && calm && d < RESTS) s.goal = { kind: "cave", pos: op.pos, t: 0 };
-  if ((s.goal?.kind === "cave" && d < COMES_TO) || (w.aimSpot && s.jet.on)) { o.gate = STEP; w.events.push({ e: "gate", pos: op.pos }); s.goal = null; }
+  const r = s.rocket, up = norm(r.pos), front = beforePit(w), knocks = w.aimSpot && s.jet.on, eye = tangent(o.eye ?? r.view ?? r.nose, up), left = turn(eye, r.view ?? r.nose, up);
+  o.eye = rotate(eye, up, Math.sign(left) * Math.min(Math.abs(left) * ease(EYE.turn, STEP), EYE.most * STEP));
+  const sees = Math.abs(turn(o.eye, tangent(norm(op.pos), up), up)) < SEES;
+  // From behind the garage hides its own gate: first around it.
+  if (knocks && !front && !s.goal && !byHand(input)) s.goal = { kind: "cave", pos: op.pos, t: 0 };
+  if (front && ((wantsPit(w, input) && sees && flat(up, pitGate(w.rules.def)) < THERE) || knocks)) { o.gate = STEP; w.events.push({ e: "gate", pos: op.pos }); s.goal = null; }
 }
 /** The gate goes up, the tanker rolls out, and later its lid pops. */
 function tanker(w: World, o: Own) {

@@ -4,8 +4,8 @@ import { GLOBE_R, STEP } from "../contract.ts";
 import { TOWER_R } from "./beam.ts";
 import { MILL_R, millTop } from "./wind.ts";
 import { ferrySpot, onIce, surfacePoint } from "./ground.ts";
-import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
-import { gateOpen, hides } from "./drive.ts";
+import { add, angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
+import { gateOpen, hides, pitGate } from "./drive.ts";
 import { hurryBreath, knowsBreath } from "./breath.ts";
 import { flat } from "./ground.ts";
 import type { Spot } from "./spray.ts";
@@ -66,8 +66,13 @@ export const mill: HideRules = {
   hill: (w) => ({ dir: w.rules.def.wind!.mill.dir, r: MILL_R }),
 };
 
-/** Race track: the last fire is on the tanker in the pit garage. Its gate opens for whoever comes, and the tanker rolls out. The rocket never flies in. See drive.ts. */
+/** Race track: the last fire is on the tanker in the pit garage. Its gate opens for whoever comes, and the tanker rolls out. The rocket never flies in. It flies around the garage and waits on the side of the gate, so that the gate is in the picture. See drive.ts. */
+const GARAGE_R = 3.8;
 export const pit: HideRules = {
+  place(w) { const { dir, high } = w.rules.def.opening, up = norm(dir); return { pos: add(surfacePoint(w.rules.def, up), up, high ?? 0), normal: tangent(pitGate(w.rules.def), up) }; },
+  gate: (w) => pitGate(w.rules.def),
+  // The tanker is on the road before the gate: a tap there means the tanker.
+  hill: (w) => ({ dir: w.rules.def.opening.dir, r: w.s.tanker && w.s.phase === "planet" ? 0 : GARAGE_R }),
   step: (w) => gateOpen(w),
   smoke: (w) => (hides(w.s) ? 1 : w.s.tanker ? 0 : 0.35),
 };

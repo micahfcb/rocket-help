@@ -148,6 +148,15 @@ const live: MakeLive = (v, player) => {
           for (const i of [0, 1]) v.play("carHonk", { group: "reward", at: v.now + 0.75 + 0.27 * i, rate: 1 + 0.12 * i, gain: 1.2, pan });
           return true;
         }
+        case "honk": { // Nothing happened for a while. Somebody says: I am still here!
+          const pan = sideOf(s, e.pos), g = nearCar(0.6 * far(e.pos, r));
+          if (e.id === s.tanker?.id) { // "Moop-MOOP?" Two short friendly notes that go up, from its side, and heard everywhere. When it comes out of the garage it blows one long horn instead.
+            for (const [i, rate] of [1, 1.26].entries()) v.play("truckHorn", { group: "action", rank: 5, at: v.now + 0.42 * i, rate, length: 0.36, fadeOut: 0.14, gain: mix(1.35, 1.65, g) * (1 + 0.1 * i), cut: 1800 + 7000 * g, pan });
+            v.duck("music", 6, 0.9);
+          } else if (e.safe) for (const i of [0, 1]) v.play("carHonk", { group: "world", at: v.now + 0.17 * i, rate: 1.15 + 0.1 * i, gain: 0.8 * g, pan }); // for joy
+          else v.play("carHonk", { group: "action", rate: 0.92, gain: mix(0.5, 1, g), pan }); // "over here!"
+          return true;
+        }
         case "gate": v.play("pitGate", { group: "action", rank: 5, gain: 1.1, pan: sideOf(s, e.pos) }); v.duck("music", 8, 1.2); return true;
         case "tanker":
           v.play("truckHorn", { group: "danger", gain: 0.95, pan: 0.6 * sideOf(s, e.pos) }); for (const [q, db] of [["music", 10], ["world", 8], ["action", 6]] as const) v.duck(q, db, 1);

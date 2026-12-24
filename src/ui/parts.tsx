@@ -76,7 +76,7 @@ export const HandSign = ({ of }: { of: 1 | 2 | 3 }) => <svg className={`hand-sig
 </svg>;
 
 /** One picture for all three signs of the glove: red is where the hand comes down, and the rocket goes where it is free. The places are parts of the width of the arena, as they are on the snow. */
-export const FreePlace = () => <i className="free-place">{([1, 2, 3] as const).map((n) => <HandSign key={n} of={n} />)}<span className="floor"><i className="bad" /></span><span className="to"><i /><i /><i /></span><span className="craft"><img src={rocketPicture(level.rocket)} alt="" /></span></i>;
+export const FreePlace = () => <i className="free-place">{([1, 2, 3] as const).map((n) => <HandSign key={n} of={n} />)}<span className="floor"><i className="bad" /></span><i className="gold" /><span className="to"><i /><i /><i /></span><span className="craft"><img src={rocketPicture(level.rocket)} alt="" /></span></i>;
 
 /** The rocket does it. Spraying is a film of two pictures: the fire burns, and then it is out. `still` shows and loads only the first. */
 export const ActionPicture = ({ of, place, still = false }: { of: Action; place: PlaceId; still?: boolean }) => {

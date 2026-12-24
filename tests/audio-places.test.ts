@@ -629,3 +629,18 @@ test("party: all play when the last friend is there, and then the band changes w
   assert.ok(few.every((b) => b.split(",").length === 5)); assert.ok(new Set(few).size >= 9, `${new Set(few).size} bands`); for (let i = 1; i < blocks.length; i++) assert.notEqual(blocks[i], blocks[i - 1]);
   for (let i = 0; i < 11; i++) assert.ok(few.some((b) => b.split(",").includes(`${i}`)), `friend ${i} never plays again`);
 });
+
+test("race: the horn of the tanker says that it still comes. It is never the long horn of the garage, and never an alarm", () => {
+  let tanker = 0, all = 0;
+  for (const r of raceRuns()) for (const e of r.at("honk")) if (e.e.e === "honk") {
+    all++; const id = e.e.id, now = r.hits.filter((h) => Math.abs(h.t - e.t) < 0.02), horns = now.filter((h) => h.name === "truckHorn"), big = r.s.tanker?.id === id && e.t > r.at("tanker")[0].t;
+    if (!big) { assert.equal(horns.length, 0); assert.ok(now.some((h) => h.name === "carHonk")); continue; }
+    tanker++; assert.equal(horns.length, 2); assert.ok(horns.every((h) => h.group === "action" && h.length! < 0.5 && (h.gain ?? 1) >= 0.7)); assert.ok(horns[1].rate! > horns[0].rate!, "it goes up");
+  }
+  for (const r of raceRuns()) assert.equal(r.of("truckHorn").filter((h) => h.group === "danger").length, 1);
+  assert.ok(tanker >= 3 && all > tanker, `${tanker} of ${all}`);
+});
+test("tree climb: the puffball and the buoy, guests from other planets, are not silent", () => {
+  const x = ear(treeBank, gloveBank), g = scene("climb", "tree"); x.hear(g.s, [], tree, null); x.hear(g.s, [{ e: "puff", pos: g.s.rocket.pos } as Ev], tree, null); x.hear(g.s, [{ e: "beam", pos: g.s.rocket.pos } as Ev], tree, null);
+  assert.equal(x.of("bootSneeze").length, 1); assert.equal(x.of("carol.76").length, 4);
+});

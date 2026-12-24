@@ -111,7 +111,7 @@ export function createKids(places: KidPlace[], hat?: KidHat): Kids {
       if (p.scarf) { c.set(p.scarf); scarf.setXYZW(n, c.r, c.g, c.b, 1); }
       kid.setXYZW(n, 0, 0, 1, (i * 1.37) % 5); at[i] = { mesh: body, index: n };
     });
-    if (own.length) { mesh.computeBoundingSphere(); mesh.boundingSphere!.radius += 0.5; } else mesh.visible = false;
+    if (own.length) { mesh.computeBoundingSphere(); mesh.boundingSphere!.radius += 0.5; } else { mesh.visible = false; mesh.setColorAt(0, c); /* The shader reads the tint, and it is built for a hidden mesh too. */ }
     root.add(mesh);
     // The hats share the poses of the children, so they bow and hop with the head.
     let hats: InstancedMesh | null = null;

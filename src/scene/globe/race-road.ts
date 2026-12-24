@@ -37,7 +37,7 @@ export function createRoad(place: PlaceDef, painted: { colour: WebGLCubeRenderTa
   groundUniforms.uColour.value = painted.colour.texture;
   const stops = [...k.lights.map((l) => l - LINE + FRONT), finishAt(place)];
   const mesh = new Mesh(g, new ShaderMaterial({
-    uniforms: { ...look, ...groundUniforms, uStops: { value: stops } }, dithering: true, defines: tier === "low" ? { PLAIN: 1 } : {},
+    uniforms: { ...look, ...groundUniforms, uStops: { value: stops } }, dithering: true, defines: tier === "low" ? { PLAIN: 1 } : {}, /* The coarse ball of a weak tablet would cut teeth into the kerbs. */ polygonOffset: true, polygonOffsetFactor: tier === "low" ? -2 : -0.5, polygonOffsetUnits: tier === "low" ? -40 : -4,
     vertexShader: `${SHADE} attribute vec4 aAbout; varying vec3 vW, vN, vSun, vSunC; varying vec4 vA; varying float vParty; void main() { vA = aAbout; vW = position; vN = normal; vSun = sunAt(vW); vParty = partyAt(vW); vSunC = sunColorAt(vW, vParty); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
@@ -51,8 +51,8 @@ export function createRoad(place: PlaceDef, painted: { colour: WebGLCubeRenderTa
         // x and metres are straight here, so a flat picture of the noise fits. b is fine, a is broad.
         vec4 paint = textureCube(uColour, u), b = texture2D(uNoise, vec2(x * .23, m * .23)), a = texture2D(uNoise, vec2(x * .035 + .3, m * .037)); float soft = .012 + dist * .0016, worn = b.g * .6 + a.g * .4;
         // Asphalt: warm dark gray, bleached where the wheels run, with stones in it, patches of new tar and a few cracks.
-        vec3 c = mix(vec3(.118, .098, .086), vec3(.205, .172, .146), smoothstep(.35, .70, a.r)); c *= .78 + .44 * b.r; float wheel = exp(-pow((off - .72) * 3.6, 2.)); c = mix(c, c * 1.22, wheel * .6);
-        float tar = smoothstep(.60, .63, a.b + (b.g - .5) * .05); c = mix(c, vec3(.060, .050, .047) * (.8 + .4 * b.r), tar * .75); float crack = smoothstep(.020, .006, abs(b.b - .5)) * smoothstep(.52, .62, a.g); c *= 1. - .6 * crack;
+        vec3 c = mix(vec3(.062, .062, .072), vec3(.112, .109, .116), smoothstep(.35, .70, a.r)); c *= .78 + .44 * b.r; float wheel = exp(-pow((off - .72) * 3.6, 2.)); c = mix(c, c * 1.22, wheel * .6);
+        float tar = smoothstep(.60, .63, a.b + (b.g - .5) * .05); c = mix(c, vec3(.030, .029, .034) * (.8 + .4 * b.r), tar * .75); float crack = smoothstep(.020, .006, abs(b.b - .5)) * smoothstep(.52, .62, a.g); c *= 1. - .6 * crack;
         // Rubber: a dark line in the middle of the bends, and double black marks before the lights that wobble and end hard.
         float sway = .10 * sin(m * .55) + .05 * sin(m * 1.7), mark = min(abs(x - .36 - sway), min(abs(x + .40 - sway), min(abs(x - .66 - sway * 2.2), abs(x + .74 + sway * 1.5)))); float rubber = smoothstep(.125, .055, mark + (b.g - .5) * .05) * smoothstep(.02, .55, vA.z) * smoothstep(.25, .50, b.r + vA.z * .32); c = mix(c, vec3(.016, .013, .013), rubber * .88);
         // White paint: dashes in the middle, a thick stop line for each light, and the chequers of the finish.
@@ -63,12 +63,12 @@ export function createRoad(place: PlaceDef, painted: { colour: WebGLCubeRenderTa
         float kerb = smoothstep(1.31 - soft * .5, 1.33 + soft * .5, off), block = m / .8 + (b.r - .5) * .16 + (a.r - .5) * .1, tone = smoothstep(.5 - soft * .9, .5 + soft * .9, abs(fract(block * .5) * 2. - 1.)); vec3 red = vec3(.600, .050, .026), pale = vec3(.88, .81, .70), k = mix(red, pale, tone) * (.82 + .30 * b.g);
         k = mix(k, vec3(.40, .33, .26) * (.8 + .4 * b.r), smoothstep(.40, .30, worn) * .85); k = mix(k, vec3(.05, .04, .04), smoothstep(.62, .74, a.b + b.b * .15) * .55); c = mix(c, k, kerb); c *= 1. - .45 * smoothstep(.05, .0, abs(off - 1.315)) * step(dist, 26.);
         // Sand: grains in every hollow, heaps on the edges, and tongues that reach over the road.
-        vec3 sandy = vec3(.80, .525, .235) * (.86 + .28 * b.g); float side = x > 0. ? a.g : a.r, reach = mix(1.62, .55, smoothstep(.50, .74, side)), blown = smoothstep(reach - .22, reach + .26, off + (b.g - .5) * .42 + (b.b - .5) * .2); blown = max(blown, smoothstep(.62, .80, a.r * .7 + b.g * .32) * .45); blown *= 1. - .75 * rubber; float sand = clamp(blown * .94 + smoothstep(1.66, 1.80, off + (b.g - .5) * .16), 0., 1.) * mix(1., .55, white * step(off, 1.2)); sand *= mix(1., .62, kerb * (1. - smoothstep(1.62, 1.74, off)));
+        vec3 sandy = vec3(.80, .610, .410) * (.86 + .28 * b.g); float side = x > 0. ? a.g : a.r, reach = mix(1.62, .55, smoothstep(.50, .74, side)), blown = smoothstep(reach - .22, reach + .26, off + (b.g - .5) * .42 + (b.b - .5) * .2); blown = max(blown, smoothstep(.66, .84, a.r * .7 + b.g * .32) * .35); blown *= 1. - .75 * rubber; float sand = clamp(blown * .94 + smoothstep(1.66, 1.80, off + (b.g - .5) * .16), 0., 1.) * mix(1., .55, white * step(off, 1.2)); sand *= mix(1., .62, kerb * (1. - smoothstep(1.62, 1.74, off)));
         c = mix(c, sandy, sand); vec3 e = normalize(cross(vec3(.31, .85, .42), u)), n = normalize(vN + (e * (b.g - .5) + cross(u, e) * (b.r - .5)) * mix(.10, .28, sand) * smoothstep(22., 6., dist));
         float shade = paint.a * rocketShade(vW, sun), lit = max(dot(n, sun), 0.) * shade; vec3 col = c * (vSunC * (lit * .50 + .030) + skyLight(n, u, vParty) * .95);
         #ifndef PLAIN
           vec3 r = reflect(-view, n); float gloss = pow(max(dot(r, sun), 0.), 26.) * (1. - sand); col += vSunC * gloss * .10 * shade * (.4 + b.r);
-          float run = snakesAt(vW, u); col = mix(col, vec3(.98, .72, .40) * (vSunC * .16 * mix(.35, 1., shade) + skyLight(u, u, vParty) * .5), run * .52 * smoothstep(1.8, .4, off));
+          float run = snakesAt(vW, u); col = mix(col, vec3(.98, .72, .40) * (vSunC * .16 * mix(.35, 1., shade) + skyLight(u, u, vParty) * .5), run * .16 * smoothstep(1.8, .4, off));
         #endif
         // Hot air over the asphalt: far away and seen flat, the road mirrors the edge of the sky, and the picture trembles.
         float flat1 = max(dot(view, u), 0.), hot = smoothstep(.34, .10, flat1 + .05 * sin(m * 2.1 + uTime * 3.1) * sin(m * .9 - uTime * 2.3)) * smoothstep(9., 17., dist) * (1. - kerb); col = mix(col, desertSky(.05, .5, vParty) * .9, hot * .62 * (1. - sand * .7));

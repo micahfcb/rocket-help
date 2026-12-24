@@ -14,7 +14,6 @@ import { lampOf } from "../../sim/beam.ts";
 import { millTop, pilePos } from "../../sim/wind.ts";
 import { streamAt } from "../../sim/streams.ts";
 import { inWind } from "../../sim/bosses/boot.ts";
-import { onPlace } from "../../sim/bosses/glove.ts";
 import { inRing, ringsOf } from "../../sim/bosses/pot.ts";
 import { BEFORE, EYE, STAR } from "../../sim/bosses/light.ts";
 import { lightOf, roadAt } from "../../sim/track.ts";
@@ -105,6 +104,8 @@ const WAITS = 4;
 const LOOKS = 4.5, LOOKS_CLIMB = 3;
 /** The snow under the glove, in metres: the hand lies on it. */
 const SNOW = -4.7;
+/** Whoever has the rock for the scissors sees only that for this part of the sign. Then the arrow to the free place comes too. */
+const ROCK_FIRST = .55;
 /** The last party: seconds without a tap until the hand shows once more that the friends can be tapped, and until it shows the button to the map. */
 const JOKES = 9, HOME = 20;
 /** The button to the map does nothing for so long after it has come, and after a tap on a friend, in milliseconds. */
@@ -315,7 +316,7 @@ function createHud(live: { current: HudProps }) {
   function showRight(s: LevelState) {
     const b = s.phase === "boss" ? s.boss : null, open = s.open ?? (!!b && b.act === rules!.boss.openAct);
     // Also outside the opening: the wheel for the box of the giant present, and the ball while the hose aims.
-    const right = s.boss?.act === "red" ? -1 : s.tip === "stick" || s.tip === "nose" || s.tip === "ball" ? s.right ?? -1 : b?.id === "clock" && s.tip !== "door" ? -1 : gapes(s) ? s.slots.findIndex((x) => x?.kind === "land") : b && open ? s.right ?? s.slots.findIndex((x) => x?.kind === rules!.needs) : s.tip === "box" ? s.right ?? -1 : ballAt(s);
+    const right = s.boss?.act === "red" ? -1 : s.tip === "stick" || s.tip === "nose" || s.tip === "ball" || (s.tip === "jam" && b?.id === "glove") ? s.right ?? -1 : b?.id === "clock" && s.tip !== "door" ? -1 : gapes(s) ? s.slots.findIndex((x) => x?.kind === "land") : b && open ? s.right ?? s.slots.findIndex((x) => x?.kind === rules!.needs) : s.tip === "box" ? s.right ?? -1 : ballAt(s);
     if (right === seen.right) return;
     seen.right = right;
     is(root, "choose", right >= 0);
@@ -542,6 +543,8 @@ function createHud(live: { current: HudProps }) {
     if (s.phase === "planet" || s.phase === "inside") {
       // On a low phone the hill of lids fills the middle, and only the free side has room.
       if (low && s.lids && s.part === "cave" && s.phase === "planet") return null;
+      // The five balls fill the middle and both sides are narrow: the picture stands away from the ball that smokes.
+      if (s.lids?.signs !== undefined && s.part === "cave" && s.phase === "planet") { const q = live.current.project?.(lidPlaces()[s.lids.hot]!); return q ? (q[0] < .5 ? "right" : "left") : null; }
       // The rocket comes over the side of the deck, where the picture would be.
       if (s.deck && s.phase === "inside") return low ? "low" : hand;
       // The picture never lies on the thing that it speaks of.
@@ -829,7 +832,7 @@ function createHud(live: { current: HudProps }) {
     if (s.hint === "refill" || ((b.act === "sign" || b.act === "hit") && sprays)) return "calm";
     if (s.open) return seen.right >= 0 ? "palm" : sprays ? null : "tickle";
     if (s.tip === "jam" && seen.right >= 0) return "jam";
-    if (s.tip === "aside" && b.act === "sign") return onPlace(b, s.rocket.pos[0]) ? "free" : null;
+    if (s.tip === "aside" && b.act === "sign") return freeNear(b, s.rocket.pos[0]) !== s.rocket.pos[0] ? "free" : null;
     return b.act === "idle" && s.slots.every((x) => !x) && s.things.some((t) => CATCH.has(t.kind)) ? "pickup" : null;
   }
   /** The free place on the snow. Under a button nobody can tap it: there the hand is as high as the rocket. */
@@ -839,7 +842,7 @@ function createHud(live: { current: HudProps }) {
   }
   /** From the rocket to the free place, as long as the hand of the glove would come down on it. */
   function showArrow(s: LevelState) {
-    const b = s.phase === "boss" && s.boss?.id === "glove" && s.boss.act === "sign" ? s.boss : null, x = s.rocket.pos[0], goal = b ? freeNear(b, x) : x, el = $(".go-arrow");
+    const b = s.phase === "boss" && s.boss?.id === "glove" && s.boss.act === "sign" && (s.tip !== "jam" || s.boss.t > s.boss.len * ROCK_FIRST) ? s.boss : null, x = s.rocket.pos[0], goal = b ? freeNear(b, x) : x, el = $(".go-arrow");
     const from = Math.abs(goal - x) > .4 ? live.current.project?.(s.rocket.pos) : null, to = from ? live.current.project?.([goal, s.rocket.pos[1], 0]) : null;
     is(el, "on", !!from && !!to);
     if (!from || !to) return;
@@ -865,7 +868,7 @@ function createHud(live: { current: HudProps }) {
   }
   function partyHelp(s: LevelState): Pointing | null {
     if (sent) return null;
-    if (s.friends!.joke < 0) return s.friends!.shown > 5 ? "friend" : null;
+    if (s.friends!.joke < 0 && !(s.friends!.ready && quiet > HOME)) return s.friends!.shown > 5 ? "friend" : null;
     return s.friends!.ready && quiet > HOME ? "map" : quiet > JOKES && quiet < JOKES + 5 ? "friend" : null;
   }
   const homeDown = (down: boolean) => { is($(".to-map"), "down", down); if (down) uiSound("tap"); };
@@ -1057,7 +1060,7 @@ function createHud(live: { current: HudProps }) {
       case "pop": if (s.phase === "climb" && live.current.settings.effects) speak("Pop! Catch it!", 1500); break;
       case "harvest": if (live.current.settings.effects) speak("Wow! Up you go!", 1500); break;
       case "bossSign": if (s.boss?.id === "glove" && live.current.settings.effects) { const say = s.phase === "bossIntro" ? "Look! A fist comes down!" : ev.what === "fist" ? "Fist! Move!" : ev.what === "flat" ? "Flat hand! Move!" : ev.what === "scissors" ? "Scissors! Move!" : ""; if (say && !brief.on) speak(say, 1500); }
-        if (s.boss?.id === "light" && s.phase === "bossIntro" && live.current.settings.effects) speak("Yellow! Get ready!", 1500); if (s.boss?.id === "pot" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! It cooks on a fire!", 1500); break;
+        if (s.boss?.id === "light" && s.phase === "bossIntro" && live.current.settings.effects) speak("Yellow! Hands off!", 1500); if (s.boss?.id === "pot" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! It cooks on a fire!", 1500); break;
       case "bossOpen": if (s.boss?.id === "glove" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! Its hand is open!", 1500);
         if (s.boss?.id === "light" && s.phase === "bossIntro" && live.current.settings.effects) speak("Green! Go!", 1500); if (s.boss?.id === "boot" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! The boot is open!", 1500, () => s.phase === "bossIntro"); if (s.boss?.id === "clock" && s.phase === "bossIntro" && live.current.settings.effects) speak("Look! A door in its back!", 1500); break;
       case "stick": if (s.phase === "bossIntro" && live.current.settings.effects) speak("Look! Its tummy is tickly!", 1500, () => s.phase === "bossIntro"); break;

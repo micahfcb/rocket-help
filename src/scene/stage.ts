@@ -14,6 +14,7 @@ import { ice } from "../places/ice.ts";
 import { orange } from "../places/orange.ts";
 import { pink } from "../places/pink.ts";
 import { race } from "../places/race.ts";
+import { tree } from "../places/tree.ts";
 import { red } from "../places/red.ts";
 import { sea } from "../places/sea.ts";
 import { CAVE_FLOOR, caveZ, CAVE_HOVER, shaftOf } from "../sim/cave.ts";
@@ -29,7 +30,7 @@ import { createPlayer, type Player, type PlayerName } from "../sim/players/playe
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = ({ ice, red, green, orange, honey, sea, autumn, farm, race } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
+const place: PlaceDef = ({ ice, red, green, orange, honey, sea, autumn, farm, race, tree } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
 // ?house=2,-30,-46 tries another place for one house.
@@ -98,6 +99,12 @@ function raceMoment(s: LevelState) {
   s.signals = k.lights.map((_, i) => ({ red: i === red ? 0.8 : 0, ask: i === ask })); s.tanker = null; s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: quiet ? 1 : 0.35, open: 0 };
 }
 
+/** Three fires with their mirrors. `quiet`: nothing burns outside, and the real ball `hot` shows `signs`. `run`: metres that the garland has burnt. `star`: it is lit again. */
+function treeMoment(s: LevelState) {
+  const n = (k: string, d: number) => Number(query.get(k) ?? d), quiet = query.get("quiet") !== null; s.fires = place.fires.map((f, i) => ({ ...fireAt(i, quiet ? 0 : f.size), source: i })); s.opening = { pos: scale(place.opening.dir, GLOBE_R + 5.4), normal: place.opening.dir, smoke: query.get("star") !== null ? 0 : 0.25, open: 0 };
+  s.mirrors = place.mirrors!.map((m) => ({ pos: scale(m.dir, GLOBE_R + 1.2), wash: 0, rest: 0, on: quiet ? 0 : 1 })); s.lids = { hot: n("hot", 1), at: null, tell: quiet ? 0.55 : 0.4, signs: quiet ? n("signs", 1) : 0, all: place.comb!.lids.map(() => ({ open: 0, soft: 0, steam: 0, wet: 0, who: 0 })) }; s.star = query.get("star") !== null; s.ribbons = place.fires.flatMap((f, i) => (f.way?.kind === "fuse" ? [{ fire: i, burnt: n("run", 1.4), front: !quiet, cut: null }] : []));
+}
+
 /** Fires in the fog. `beam=0`: the light lies on this fire already. Without it the lamp only turns. */
 function seaMoment(s: LevelState) {
   s.fires = place.fires.map((f, i) => ({ ...fireAt(i, f.size), source: i, fog: 1 })); s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 0, open: 0 }; const b = query.get("beam"); if (b !== null) seaBeam(s, Number(b));
@@ -128,9 +135,9 @@ function build(stage: string): LevelState {
     } else if (stage === "hero" && place.opening.kind === "present") {
       // The first view: the village, and the giant present behind it.
       const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; s.fires = [fireAt(0, 2.6)];
-    } else if (stage === "hero" && (place === orange || place === honey || place === sea || place === autumn || place === farm || place === race)) {
+    } else if (stage === "hero" && (place === orange || place === honey || place === sea || place === autumn || place === farm || place === race || place === tree)) {
       // The first view: the market, and the town on its hill.
-      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else if (place === honey) combMoment(s); else if (place === autumn) windMoment(s); else if (place === farm) digMoment(s); else if (place === race) raceMoment(s); else seaMoment(s);
+      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else if (place === honey) combMoment(s); else if (place === autumn) windMoment(s); else if (place === farm) digMoment(s); else if (place === race) raceMoment(s); else if (place === tree) treeMoment(s); else seaMoment(s);
     } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
@@ -183,6 +190,8 @@ function build(stage: string): LevelState {
   if (place.boss === "clock") s.boss = { id: "clock", pos: [0, 1.1, -7], nose: [0, 0, 1], act: query.get("act") ?? "sign", t: Number(query.get("bt") ?? 1.6), len: 2.6, stage: 0, v: { tx: -3, locked: 0, react: 0, wrong: 0 } };
   if (place.boss === "boot") s.boss = { id: "boot", pos: [0, -4.9, -12], nose: [0, 0, 1], act: query.get("act") ?? "idle", t: Number(query.get("bt") ?? 1), len: Number(query.get("len") ?? 2.4), stage: 0, v: { locked: 0, tx: -3, ty: 3.9, tz: 12, what: 1, react: 0, wrong: 0 } };
   if (place.boss === "umbrella") s.boss = { id: "umbrella", pos: [0, -4.7, -7], nose: [0, 0, 1], act: query.get("act") ?? "idle", t: Number(query.get("bt") ?? 1), len: Number(query.get("len") ?? 2.4), stage: 0, v: { locked: 0, tx: -3, ty: 3.7, tz: 7, what: 1, react: 0, wrong: 0 } };
+  if (place.boss === "glove") { const n = (k: string, d: number) => Number(query.get(k) ?? d); s.boss = { id: "glove", pos: [0, -4.9, -7], nose: [0, 0, 1], act: query.get("act") ?? "sign", t: n("bt", 1), len: n("len", 1.9), stage: n("part", 0), v: { sign: n("sign", 1), a: 1, b: 2, real: 1, side: n("side", 0), ax: n("ax", -3), wrong: 0, react: 0, locked: 0, fill: n("fill", 0), part: 0, wet: 0, stuck: n("stuck", 0) } }; }
+  if (place.boss === "light") { const n = (k: string, d: number) => Number(query.get(k) ?? d); s.phase = "boss"; s.boss = { id: "light", pos: [0, -4.9, -7], nose: [0, 0, 1], act: query.get("act") ?? "yellow", t: n("bt", 1), len: n("len", 2.6), stage: n("part", 0), v: { caught: n("caught", 0), lie: n("lie", 0), wrong: 0, react: 0, fill: n("fill", 0), part: 0 } }; }
   s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
   if (place === green) s.things.push(float("ornament", [-2.1, 0.4, -3], 0.75, 1));
   return s;
@@ -201,7 +210,7 @@ const tool = {
   /** Hangs the floating things of the hero picture at places of the frame. */
   hang(name: string) {
     if (name !== "hero" && name !== "party" && name !== "globe") return;
-    for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green && place !== autumn || kind === "ornament" || (place === autumn && kind === "land" && x > 0.8)) state.things.push(float(kind, this.point(x, y, far), r, skin));
+    for (const [kind, x, y, far, r, skin] of HUNG) if (place !== green && place !== autumn && place !== tree || kind === "ornament" || (place === autumn && kind === "land" && x > 0.8)) state.things.push(float(kind, this.point(x, y, far), r, skin));
   },
   view: GLOBE_VIEW, win: styleOf(place).win, globe: GLOBE_R,
   frame(dt = 1 / 60) { state.time += dt; state.t += dt; scene.render(state, state, 1, dt); return scene.stats(); },

@@ -113,6 +113,14 @@ test("the tanker: the first red makes it slow, the second one stops it, and then
     const out = g.run(12, IDLE, () => g.s.phase === "bossIntro"); assert.equal(count([...ev, ...out], "lemon"), 1); assert.equal(count(out, "looping"), 1); assert.equal(g.s.phase, "bossIntro"); assert.deepEqual(out.filter((e) => e.e === "phase").map((e) => (e as { phase: string }).phase), ["exit", "bossIntro"]);
   }
 });
+test("the slow tanker: one tap on the marked light is enough, at whatever moment after the first red it comes", () => {
+  for (const seed of [1, 2, 3]) for (const later of [0.1, 1, 2, 3, 5, 8]) {
+    const g = rolls(seed), ask = () => g.s.signals!.findIndex((x) => x.ask); g.run(40, () => ({ ...calm(g)(), ...(g.s.signals!.some((x) => x.red > 0) ? {} : { tap: lightOf(def, ask()) }) }), () => g.s.tanker!.slow === 1); assert.equal(g.s.tanker!.slow, 1);
+    g.run(later, calm(g)); const i = ask(); g.run(STEP, press({ tap: lightOf(def, i) })); let green = false; const ev = g.run(25, calm(g), () => { green ||= g.s.signals![i].red === 0; return (g.s.tanker!.brake === 1 && Math.abs(line(g, i, g.s.tanker!)) < 12) || green; });
+    if (later === 0.1) assert.ok(has(ev, "honk"), "while it comes, somebody honks");
+    assert.ok(!green && has(ev, "brake"), `seed ${seed}, ${later} s after the first red`);
+  }
+});
 test("nothing happens for 6 s: the nearest driver honks. One whose car is safe throws confetti", () => {
   const g = planet(), ev = g.run(30, calm(g)), all = ev.filter((e) => e.e === "honk"); assert.ok(all.length >= 1 && all.length <= 5, `${all.length}`); assert.ok(all.every((e) => e.e === "honk" && !e.safe));
   const h = safe(), e2 = h.run(20, calm(h)).filter((e) => e.e === "honk"); assert.ok(e2.length >= 1 && e2.every((e) => e.e === "honk" && e.safe));
@@ -160,6 +168,14 @@ test("a finger that rests is still, also when it trembles, and also when the roc
     const g = red(1), hearts = g.s.hearts; let t = 0; g.run(4, () => { t += STEP; return press({ touch: true, at: [x + Math.sin(t * 9) * 0.35, y + Math.cos(t * 7) * 0.35, 0] }); }, () => g.b.act !== "red"); assert.equal(g.s.hearts, hearts); assert.equal(g.b.act, "green");
   }
   const g = red(1); let t = 0; g.run(4, () => { t += STEP; return press({ touch: true, at: [t < 1.2 ? 0 : RESTS + 1, 0, 0] }); }, () => g.b.act !== "red"); assert.equal(g.b.act, "idle", "a finger that flies on is not still");
+});
+test("red: a finger that was down before and drifts by 1.5 m, or slowly much farther, costs nothing, and neither does a new touch at the same place. A clear move, a tap far away and a throw do", () => {
+  const after = (input: (t: number) => Input, slots = false) => { const g = red(1), hearts = g.s.hearts; if (slots) g.s.slots = [{ kind: "wheel", skin: 0 }, null, null] as typeof g.s.slots; let t = 0; g.run(4, () => input((t += STEP)), () => g.b.act !== "red"); return { lost: hearts - g.s.hearts, act: g.b.act }; };
+  const still = { lost: 0, act: "green" }, caught = { lost: 1, act: "idle" }, at = (x: number, y = 0) => press({ touch: true, at: [x, y, 0] });
+  assert.deepEqual(after((t) => at(3 + 1.5 * Math.min(1, Math.max(0, t - 1) * 4))), still); assert.deepEqual(after((t) => at(-4 + t * 1.8, t * 0.6)), still);
+  assert.deepEqual(after((t) => (t > 1.1 && t < 1.4 ? IDLE : at(4))), still); assert.deepEqual(after((t) => press({ touch: true, dx: Math.sin(t * 11) * 0.004 })), still);
+  assert.deepEqual(after((t) => at(t < 1.2 ? -3 : 3)), caught); assert.deepEqual(after((t) => (t > 1.2 && t < 1.22 ? press({ tap: [6, 2, 0] }) : IDLE)), caught); assert.deepEqual(after((t) => (t > 1.2 ? press({ slots: [true, false, false] }) : IDLE), true), caught);
+  assert.deepEqual(after((t) => press({ touch: true, dx: t > 1.2 ? 0.02 : 0 })), caught); assert.deepEqual(after((t) => (t > 1 ? { ...at(0), water: true } : at(0))), caught);
 });
 test("green: water in front of it goes in, from the side it does not. In stage 3 the lamp lies and nothing else, and nobody pays for that", () => {
   for (const stage of [0, 1, 2]) {

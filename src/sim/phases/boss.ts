@@ -8,7 +8,7 @@ import { HOLD_R, SHOT_SPEED } from "../tuning.ts";
 import { addThing, carry, drop, fillHold, full, go, holds, pump, spend, trigger, type PhaseRules, type World } from "../world.ts";
 import { LAND_BIG, sizeOf } from "./climb-plan.ts";
 
-const GAIN = 30; // metres per screen height
+export const GAIN = 30; // metres per screen height
 export const DRIFT_EVERY = 12;
 const HEART_AT = 2, HEART_EVERY = 45;
 const FIRST_DRIFT = 9; // who brought the wrong things waits
@@ -59,13 +59,15 @@ export const boss: PhaseRules = {
   },
 };
 
+/** A tap may skip the farewell after so many seconds. Children tap all the time, and nobody should lose it by accident. */
+const SKIP_AFTER = 2;
 export const bossOut: PhaseRules = {
   enter(w) { w.s.shots = []; w.s.rocket.safe = 0; w.rules.boss.out(w, 0); w.events.push({ e: "bossDone" }); },
   step(w, input) {
     move(w, input);
     w.s.boss!.t += STEP;
     w.rules.boss.out(w, w.s.t);
-    if (w.s.t >= w.rules.boss.outTime || (input.launch && w.s.t > 1)) { w.s.boss = null; w.s.things = []; go(w, "presents"); }
+    if (w.s.t >= w.rules.boss.outTime || (input.launch && w.s.t > (w.rules.boss.skipAfter ?? SKIP_AFTER))) { w.s.boss = null; w.s.things = []; go(w, "presents"); }
   },
 };
 /** The place of the attack is locked, and the attack comes in a moment. */

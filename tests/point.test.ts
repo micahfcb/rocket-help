@@ -11,7 +11,8 @@ import { holePos } from "../src/sim/dig.ts";
 import { lidOf } from "../src/sim/lids.ts";
 import { surfacePoint } from "../src/sim/ground.ts";
 import { ahead, lightOf } from "../src/sim/track.ts";
-import { cross, dist, norm, rotate, scale, tangent } from "../src/sim/math.ts";
+import { add, cross, dist, norm, rotate, scale, tangent, turn } from "../src/sim/math.ts";
+import { gateOf } from "../src/sim/hiding.ts";
 import { createRnd } from "../src/sim/rng.ts";
 import { Vector3 } from "three";
 import { at, has, press } from "./help/sim.ts";
@@ -127,7 +128,8 @@ for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "a
   const g = screen("presents", 7, place); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.1; g.wait(8.2, () => g.s.phase === "gift");
   if (place === "tree") { assert.ok(g.s.friends!.ready, "the last party goes on until the button to the map is pressed"); g.step(null, { launch: true }); }
   assert.equal(g.s.phase, "gift");
-  for (let i = 0; i < 5; i++) { g.wait(1.5); const def = g.w.rules.def, houses = def.houses.filter((h) => g.px(surfacePoint(def, h.dir), 0.8)).length, kids = def.kids.filter((k) => g.px(surfacePoint(def, k.dir), 0.5)).length; assert.ok(houses >= (place === "green" || place === "autumn" ? 3 : place === "sea" || place === "tree" ? 2 : 4) && kids >= (place === "sea" ? 4 : 5), `${houses} houses, ${kids} children`); }
+  if (place === "tree") { const def = g.w.rules.def; assert.equal(def.friends!.filter((d) => g.px(surfacePoint(def, d), 0.9)).length, 11, "here the friends fill the picture"); return; }
+  for (let i = 0; i < 5; i++) { g.wait(1.5); const def = g.w.rules.def, houses = def.houses.filter((h) => g.px(surfacePoint(def, h.dir), 0.8)).length, kids = def.kids.filter((k) => g.px(surfacePoint(def, k.dir), 0.5)).length; assert.ok(houses >= (place === "green" || place === "autumn" ? 3 : place === "sea" ? 2 : 4) && kids >= (place === "sea" ? 4 : 5), `${houses} houses, ${kids} children`); }
 });
 
 test("the egg's face is clear of the rocks in every sign and after every miss, for both hands, and under 35% of the height", () => {
@@ -317,4 +319,14 @@ test("tree: a sloppy tap on a ball of the climb opens it, and a tap on a friend 
   for (const dx of [-25, 25]) { const g = screen("climb", 5, "tree"); g.wait(20, () => g.s.tip === "mirror"); g.wait(0.7); const t = g.s.things.filter((x) => x.kind === "mirrorball").sort((a, b) => b.alert - a.alert)[0], [x, y] = g.px(t.pos)!; g.tap(x + dx, y); const e = g.all.find((q) => q.e === "ball"); assert.ok(e && e.e === "ball" && e.right); }
   const g = screen("presents", 7, "tree"); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.1; g.wait(9); const def = g.w.rules.def;
   def.friends!.forEach((dir, i) => { const spot = g.px(surfacePoint(def, dir), 0.9); assert.ok(spot, `friend ${i} is in the picture`); g.tap(spot[0], spot[1]); assert.equal(g.s.friends!.joke, i); }); assert.equal(g.s.phase, "presents");
+});
+
+test("race: from every side, a tap on the garage brings the rocket before its gate, and the gate is in the picture when it opens. A finger that rests on it and water on its back do the same", () => {
+  for (const how of ["tap", "hold", "water"] as const) for (let side = 0; side < 8; side++) {
+    const g = screen("arrive", 2, "race"), def = g.w.rules.def, up = norm(def.opening.dir), gate = gateOf(g.w)!; g.wait(5, () => g.s.phase === "planet"); for (const f of g.s.fires) f.size = 0; g.wait(4.5);
+    const o = (g.w.own.globe as { orbit: { dir: V3; f: { view: V3; nose: V3; vel: V3 } } }).orbit; o.dir = norm(rotate(up, norm(cross(up, rotate(tangent(gate, up), up, (side * Math.PI) / 4))), (how === "water" ? 6 : 13) / 16)); o.f.vel = [0, 0, 0]; o.f.nose = o.f.view = tangent(up, o.dir);
+    if (how === "tap") { g.wait(0.1); g.step(null, { tap: g.s.opening!.pos }); assert.equal(g.s.goal?.kind, "cave"); }
+    const took = g.wait(9, () => has(g.all, "gate"), how === "hold" ? { touch: true, at: g.s.opening!.pos } : { water: how === "water" }); assert.ok(took < 9, `${how}, side ${side}: it never opens`);
+    const r = norm(g.s.rocket.pos), a = Math.abs(turn(tangent(r, up), tangent(gate, up), up)); assert.ok(a < 0.85, `${how}, side ${side}: ${a.toFixed(2)} beside the gate`); g.wait(0.4); const at = g.px(add(surfacePoint(def, up), tangent(gate, up), 2), 1.5); assert.ok(at, `${how}, side ${side}: the gate is in the picture`);
+  }
 });

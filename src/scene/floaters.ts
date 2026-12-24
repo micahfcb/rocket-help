@@ -36,7 +36,7 @@ const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0"), AMBER = new Color(
 /** Strength of the halos where the game is: strongest in the deep sky. */
 export type Place = "climb" | "globe" | "inside" | "boss";
 const GLOW: Record<Place, number> = { climb: 0.95, globe: 0.3, inside: 0.7, boss: 0.7 };
-const SWEET_MOST = 90, OTHERS = new Set<string>(["lamp", "honeydrop", "buoy", "parasol", "puffball", "sprout"]);
+const SWEET_MOST = 90, OTHERS = new Set<string>(["lamp", "honeydrop", "buoy", "parasol", "puffball", "sprout", "signal"]);
 
 /** A ball of lake water, for as long as the pack has no model of it. */
 let ball: Mesh | null = null;
@@ -80,7 +80,7 @@ export function createFloaters(): Floaters {
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
       for (const t of state.things) {
-        const [x, y, z] = t.pos; if (OTHERS.has(t.kind)) continue; // bounce.ts draws the lamp with its beam, cave/dome.ts the honey rain, sea-floats.ts the buoys and the shy umbrellas, autumn-floats.ts the puffballs, farm-floats.ts the carrots in balls of earth
+        const [x, y, z] = t.pos; if (OTHERS.has(t.kind) || (t.kind === "racecar" && t.skin === 1)) continue; // bounce.ts draws the lamp with its beam, cave/dome.ts the honey rain, sea-floats.ts the buoys and the shy umbrellas, autumn-floats.ts the puffballs, farm-floats.ts the carrots in balls of earth, race-floats.ts the traffic lights and the row of cars
         if (t.kind === "sprinkle") {
           if (n >= SWEET_MOST) continue;
           const big = place === "climb" ? 2.1 : 1.5;

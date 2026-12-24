@@ -31,7 +31,7 @@ export function createRaceDust(place: PlaceDef, tier: Tier): { group: Group; upd
       ${SHADE} varying vec3 vC, vW; varying vec4 vK;
       void main() {
         vec4 n = texture2D(uNoise, vec2(vK.x * .38 + vK.z * 7. - uTime * .05, vK.y * .16 + vK.z * 3.)), t = texture2D(uNoise, vec2(vK.x * .30 + vK.z * 3. - uTime * .09, vK.y * .95 + n.g * .12)); float ends = vK.x * (1. - vK.x) * 4., high = vK.y + (n.g - .5) * .45;
-        float a = smoothstep(.30, .72, n.r * .62 + n.b * .2 + .22 * ends) * (.45 + 1.1 * smoothstep(.42, .74, t.r)) * smoothstep(0., .6, ends) * smoothstep(.0, .30, high) * smoothstep(1., .38, high); a = min(a * vK.w * 1.6, .62); if (a < .004) discard;
+        float a = smoothstep(.30, .72, n.r * .62 + n.b * .2 + .22 * ends) * (.45 + 1.1 * smoothstep(.42, .74, t.r)) * smoothstep(0., .6, ends) * smoothstep(.0, .30, high) * smoothstep(1., .38, high); a = min(a * vK.w * 1.3, .42); if (a < .004) discard;
         gl_FragColor = vec4(shadeGrade(mix(vC, hazeColor(vW), hazeAt(vW) * .7)), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

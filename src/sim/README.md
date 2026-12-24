@@ -133,8 +133,8 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - **Driving cars burn nobody.** They drive under the rocket and do not push it. Only who flies into the flames of a car that stands is burnt.
 - **The looping stands 3.5 m beside the road** (`laneAt`, `LOOP_BESIDE`), and the rocket comes along there. Near a light the rocket rises by 0.45 m (`overLight`), so that it does not touch the hat.
 - **Quiet for 6 s:** the nearest driver honks (event `honk`). Only the picture and the sound use it.
-- **The tanker** hides in the garage (`hiding.ts`, `pit`). The gate opens for whoever comes, and the rocket never flies in: the phases go from `planet` straight to `exit` (`phases/looping.ts`), in the space of the globe. The first red makes the tanker slow, and the next one stops it.
-- **The traffic light** (`bosses/light.ts`): after 0.8 s of red, whoever steers, sprays or throws loses one heart, once, and gets no green. A finger that rests is still (`RESTS`, 1.3 m). So holding everything never wins. A glass ball in yellow makes it dazed: no red, and everything counts from everywhere. Water in the last 0.5 s washes the ball off. The lamp lies only in green of stage 3, and that costs nothing.
+- **The tanker** hides in the garage (`hiding.ts`, `pit`). The rocket flies around the garage and waits 8.5 m before it, on the side of the road (`pitGate`). The gate opens there, once the eye sees it. The rocket never flies in: the phases go from `planet` straight to `exit` (`phases/looping.ts`), in the space of the globe. The first red makes the tanker slow, and the next one stops it. From its first red on, the mark (`ask`) is already at the light after it, and a red there waits up to 18 s (`COMES_SLOW`). So one tap is enough.
+- **The traffic light** (`bosses/light.ts`): after 0.8 s of red, whoever steers, sprays or throws loses one heart, once, and gets no green. A finger that rests, trembles (`RESTS`, 1.6 m) or drifts slowly (up to about 2.4 m in a second) is still. So holding everything never wins. A glass ball in yellow makes it dazed: no red, and everything counts from everywhere. Water in the last 0.5 s washes the ball off. The lamp lies only in green of stage 3, and that costs nothing.
 
 ## The pink tree
 
@@ -228,6 +228,8 @@ What a fight must keep:
 - Holding the water button must never win. The letters open an umbrella, and the unicorn hides until somebody lets go.
 
 A scripted player for a new trick goes into `boss()` in `players/players.ts`.
+
+**The farewell:** a tap may skip it after 2 s, or from `skipAfter` on. The glove has 4.5 s, so nobody loses the high five.
 
 ## Balance
 

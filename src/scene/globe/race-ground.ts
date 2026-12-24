@@ -33,7 +33,7 @@ export function raceGroundMaterial(painted: Painted, tier: Tier): ShaderMaterial
         #endif
         float shade = paint.a * rocketShade(vW, sun), k = max(dot(n, sun), 0.), lit = k * shade, back = pow(max(dot(view, -sun), 0.), 2.);
         // Shade in the desert is cool: the sky fills it. Light comes back warm from the sand around.
-        vec3 col = c * (vSunC * lit * .50 + skyLight(n, u, vParty) * form.a + vSunC * vec3(.050, .026, .010) * form.a);
+        vec3 col = c * (vSunC * lit * .50 + skyLight(n, u, vParty) * form.a + vSunC * vec3(.024, .015, .010) * form.a);
         // Low over the ground the sand glows against the sun.
         float graze = pow(1. - max(dot(n, view), 0.), 3.); col += c * vSunC * shade * form.b * graze * (.05 + .30 * back);
         #ifndef PLAIN

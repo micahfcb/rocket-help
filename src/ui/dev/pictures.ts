@@ -12,6 +12,8 @@ import { honey } from "../../places/honey.ts";
 import { ice } from "../../places/ice.ts";
 import { orange } from "../../places/orange.ts";
 import { pink } from "../../places/pink.ts";
+import { race } from "../../places/race.ts";
+import { tree } from "../../places/tree.ts";
 import { red } from "../../places/red.ts";
 import { sea } from "../../places/sea.ts";
 import { createKids, SCARVES, type KidAct } from "../../scene/cast/kids.ts";
@@ -19,12 +21,14 @@ import { PAINT, type Paint } from "../../scene/globe/paint.ts";
 import { GROWTH } from "../../scene/globe/plants.ts";
 import { geometryOf, loadModels } from "../../scene/models.ts";
 import { has, thing } from "../../scene/kit.ts";
-import { AUTUMN_MOODS, FARM_MOODS, GREEN_MOODS, HONEY_MOODS, MOODS, ORANGE_MOODS } from "../../scene/moods.ts";
+import { AUTUMN_MOODS, FARM_MOODS, GREEN_MOODS, HONEY_MOODS, MOODS, ORANGE_MOODS, RACE_MOODS } from "../../scene/moods.ts";
 import { createScene } from "../../scene/index.ts";
 import { chimneyOf, surfacePoint, windowOf } from "../../sim/ground.ts";
 import { lampOf } from "../../sim/beam.ts";
+import { STAR } from "../../sim/bosses/light.ts";
 import { lidOf } from "../../sim/lids.ts";
 import { add, cross, norm, scale } from "../../sim/math.ts";
+import { nearRoad, roadAt } from "../../sim/track.ts";
 
 const query = new URLSearchParams(location.search), tier = (query.get("tier") ?? "mid") as Tier;
 const canvas = document.querySelector("canvas")!, note = document.getElementById("note")!;
@@ -45,7 +49,7 @@ function ground(lon: number, lat: number, heading: number) {
   return { up, ahead, right, at: (r: number, u: number, f: number): V3 => add(add(add(o, right, r), up, u), ahead, f) };
 }
 
-const calmAir = MOODS.globe.fog.slice() as V3, wetMoods = [GREEN_MOODS.globe, GREEN_MOODS.party, ORANGE_MOODS.globe, ORANGE_MOODS.party, HONEY_MOODS.globe, HONEY_MOODS.party, AUTUMN_MOODS.globe, AUTUMN_MOODS.party, FARM_MOODS.globe, FARM_MOODS.party], wetAir = wetMoods.map((m) => m.fog);
+const calmAir = MOODS.globe.fog.slice() as V3, wetMoods = [GREEN_MOODS.globe, GREEN_MOODS.party, ORANGE_MOODS.globe, ORANGE_MOODS.party, HONEY_MOODS.globe, HONEY_MOODS.party, AUTUMN_MOODS.globe, AUTUMN_MOODS.party, FARM_MOODS.globe, FARM_MOODS.party, RACE_MOODS.globe, RACE_MOODS.party], wetAir = wetMoods.map((m) => m.fog);
 const blank = (): LevelState => ({
   setup: { place: home.id, rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase: "planet", t: 3, time: 30,
   rocket: { pos: [0, -60, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.7, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
@@ -1308,6 +1312,143 @@ for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`farm-${mode}`
   },
 };
 
+// ------------------------------------------------------------ the same steps on the race planet
+const desert = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: race, ...recipe, hide: ["children", "guide", "dust", "arrow", ...(recipe.hide ?? [])] });
+/** A place on the road, `m` metres along it: `(right, up, ahead)`, and ahead is where the cars drive. */
+function onRoad(m: number) {
+  const { dir, pos, way } = roadAt(race, m), right = cross(way, dir);
+  return { up: dir, ahead: way, right, at: (r: number, u: number, f: number): V3 => add(add(add(pos, right, r), dir, u), way, f) };
+}
+/** One burning car, `back` metres before the light `n`. `red`: how long the light still stops it. */
+function drives(s: LevelState, n: number, back: number, size: number, state: { red?: number; ask?: boolean; speed?: number; brake?: number; wet?: number } = {}) {
+  const m = race.track!.lights[n] - back, { dir, pos } = roadAt(race, m), f: Fire = { id: 0, pos: add(pos, dir, 0.9), normal: dir, size, wet: state.wet ?? 0, miss: 0, source: 0 };
+  s.fires = [f]; s.cars = [{ id: 0, m, speed: state.speed ?? 0, brake: state.brake ?? 0 }]; s.tanker = null;
+  s.signals = race.track!.lights.map((_, i) => ({ red: i === n ? state.red ?? 0 : 0, ask: i === n && !!state.ask }));
+  s.opening = { pos: surfacePoint(race, race.opening.dir), normal: race.opening.dir, smoke: 0, open: 0 }; return f;
+}
+/** The burning car comes to the light at green. Then the light is red, and it stands. */
+const signalAt = (red: boolean): Recipe => desert({
+  seconds: 1.2,
+  make() {
+    const s = blank(), g = onRoad(race.track!.lights[1]); children([]); drives(s, 1, red ? 2.4 : 3.4, 4.4, red ? { red: 0.8, brake: 1 } : { ask: true, speed: 8 });
+    view.eye = g.at(-3.6, 4.1, -12); view.at = g.at(0.3, 1.9, 0); view.up = g.up; view.fov = 38;
+    const hero = point(0.17, 0.52, 8.6); rocketAt(s, hero, toward(hero, 0.7, 0.7, -0.3), toward(hero, 0, 0.1, 1)); return s;
+  },
+});
+/** It stands at red, and the water comes. */
+const stands = (size: number, wet: number, seconds: number, card = true): Recipe => desert({
+  seconds, hide: ["rings"],
+  make() {
+    const s = blank(), n = 1, g = onRoad(race.track!.lights[n] - (card ? 2.6 : 3.2)); children([]); const f = drives(s, n, 2.6, size, { red: 0.8, brake: 1, wet });
+    view.eye = card ? g.at(-7, 3.4, -4) : g.at(-5.6, 3.2, -5.8); view.at = g.at(-0.2, 1.7, card ? 0.6 : 0.4); view.up = g.up; view.fov = card ? 46 : 42;
+    const hero = point(0.17, 0.66, 5.6); rocketAt(s, hero, toward(hero, 0.6, 0.8, -0.1), toward(hero, 0, 0.1, 1)); jetTo(s, add(f.pos, g.ahead, -1), "water"); s.jet.hit = f.normal; return s;
+  },
+});
+/** The great garage with smoke from its gate. */
+const pitGarage: Recipe = desert({
+  seconds: 2.4,
+  make() {
+    const s = blank(), def = race.opening, up = norm(def.dir), pos = surfacePoint(race, up), near = nearRoad(race.track!, up), road = roadAt(race, near.m).pos; children([]); drives(s, 1, 60, 0); s.fires = [];
+    s.opening = { pos: add(pos, up, 1.6), normal: up, smoke: 1, open: 0 }; const out = norm(add(road, pos, -1)), side = cross(out, up);
+    view.eye = add(add(add(pos, out, 16), up, 5.4), side, -3); view.at = add(pos, up, 2.8); view.up = up; view.fov = 44;
+    const hero = point(0.24, 0.72, 6.4); rocketAt(s, hero, toward(hero, 0.6, 0.75, -0.4), toward(hero, -0.1, 0.15, 1)); return s;
+  },
+});
+/** The duel with the traffic light. */
+const crossing = (part: "ball" | "mirror" | "go" | "hit"): Recipe => desert({
+  seconds: part === "hit" ? 0.3 : part === "ball" ? 0.4 : 0.9, hide: ["halos", "decals", ...(part === "ball" ? ["marks"] : [])],
+  make() {
+    const s = blank(); s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4; s.signals = []; s.cars = [];
+    const act = { ball: ["yellow", 1, 2.4], mirror: ["dazed", 0.9, 4.5], go: ["green", 0.8, 4], hit: ["hurt", 0.6, 2.6] }[part] as [string, number, number];
+    s.boss = { id: "light", pos: [0, -4.9, -7], nose: [0, 0, 1], act: act[0] as never, t: act[1], len: act[2], stage: 0, v: { caught: 0, lie: 0, wrong: 0, react: 0, fill: part === "go" ? 0.5 : 0, part: 0 } };
+    view.eye = [-0.4, 1.8, 10.6]; view.at = [-0.9, -0.2, -7]; view.up = [0, 1, 0]; view.fov = 44;
+    const hero = point(0.22, 0.7, 9.8); rocketAt(s, hero, toward(hero, 0.62, 0.75, -0.4), toward(hero, 0, 0.2, 1));
+    if (part === "ball") { put("ornament", 0.4, 0.45, 9.4, 0.8, [0.1, 0.1, 1]); }
+    if (part === "go") jetTo(s, STAR, "water");
+    return s;
+  },
+});
+Object.assign(RECIPES, {
+  "race-do-signal": signalAt(false), "race-do-signal-low": signalAt(true), "race-do-stopped": stands(4.2, 0, 1), "race-do-stopped-low": stands(1.4, 1, 2),
+  "race-try-spray": stands(4.2, 0, 1, false), "race-try-spray-low": stands(1.4, 1, 2, false), "race-do-cave": pitGarage,
+  "race-try-ball": crossing("ball"), "race-try-ball-low": crossing("mirror"), "race-try-go": crossing("go"), "race-try-go-low": crossing("hit"),
+  "race-do-row": { ...sky((s) => {
+    const hero = point(0.5, 0.79, 9), row = point(0.5, 0.56, 21), a = axes(); rocketAt(s, hero, toward(hero, 0.1, 0.98, -0.1), toward(hero, 0, 0.3, 1));
+    s.things = [{ ...float("signal", point(0.5, 0.3, 15), 1.25), lit: 0 }, ...[-2, -1, 0, 1, 2].map((i) => ({ ...float("racecar", add(row, a.right, i * 5.1), 1.2, 1), id: i + 5 }))];
+  }), on: race, seconds: 1.2, hide: ["halos", "arrow"] },
+  "race-try-lake": desert({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(120, 10, 200); children([]); drives(s, 0, 60, 0); s.fires = [];
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.2, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "race-do-climb": { ...sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("ornament", 0.66, 0.27, 7, 0.95, [-0.2, -0.2, 1]); put("wheel", 0.87, 0.58, 8.6, 0.7, [-0.3, 0.1, 1]); put("star", 0.24, 0.17, 9, 0.7, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "ornament", pos: point(0.64, 0.3, 7.6) }, s)), on: race },
+  "race-do-give": desert({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-8, -26, 60), k = norm(g.at(1.1, 0, 0.3)); drives(s, 0, 60, 0); s.fires = [];
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: lonOf(k), lat: latOf(k), to: view.eye, body: 1, color: 1, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the traffic light. For the page after a loss: it is red, and its hand says stop. */
+  "boss-light": { ...desert({
+    seconds: 1.2, only: ["light boss"], hide: ["light effects"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40]; s.signals = []; s.cars = [];
+      s.boss = { id: "light", pos: [0, 0, 0], nose: [0, 0, 1], act: "idle", t: 0.4, len: 9, stage: 0, v: { caught: 0, lie: 0, wrong: 0, react: 0, fill: 0, part: 0 } };
+      view.eye = [-1, 5.6, 26]; view.at = [-1, 5, 0]; view.up = [0, 1, 0]; view.fov = 25; return s;
+    },
+  }), size: [900, 900] },
+  "loss-light": { ...desert({
+    seconds: 0.4, only: ["light boss"], hide: ["light effects"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40]; s.signals = []; s.cars = [];
+      s.boss = { id: "light", pos: [0, 0, 0], nose: [0, 0, 1], act: "red", t: 0.8, len: 2.6, stage: 0, v: { caught: 0, lie: 0, wrong: 0, react: 0, fill: 0, part: 0 } };
+      view.eye = [0, 5.4, 26]; view.at = [0, 5, 0]; view.up = [0, 1, 0]; view.fov = 26; return s;
+    },
+  }), size: [900, 900] },
+});
+/** A clean picture for a store page: the red light, the burning car before it, and the water. */
+RECIPES["store-race"] = {
+  size: [1600, 900], seconds: 1.4, on: race, hide: ["children", "guide", "arrow", "rings"],
+  make() {
+    const s = blank(), n = 1, g = onRoad(race.track!.lights[n] - 3); children([]); const f = drives(s, n, 3, 4.6, { red: 0.8, brake: 1 });
+    view.eye = g.at(-7.6, 3.5, -5); view.at = g.at(0.6, 2.2, 0.6); view.up = g.up; view.fov = 44;
+    const hero = point(0.16, 0.68, 6.2); rocketAt(s, hero, toward(hero, 0.75, 0.65, -0.1), toward(hero, 0, 0.1, 1)); jetTo(s, add(f.pos, g.ahead, -1), "water"); s.jet.hit = f.normal; return s;
+  },
+};
+/** The real race planet: the road around the ball, the looping with its garage, the village and the cars. */
+const RACE_SIDE: [number, number] = [14, -4], RACE_FIRES: [number, number, number][] = [[0, 0, 19], [0, 0, 19], [-6, -44, 7], [66, 20, 8]], /** Metres on the road. The first two burn. */ RACE_CARS = [5.5, 25.5, 16.8];
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`race-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky", "dust"], on: race, grow: 1.35, gain: { dark: 1.45, burning: 1.05, saved: 1.1 }[mode], tint: mode === "dark" ? undefined : [1.03, 0.96, 0.82], night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(...RACE_SIDE), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(26 / 90) * 180) / Math.PI;
+    s.opening = null; if (mode === "burning") s.fires = RACE_FIRES.map(([lon, lat, size]) => fire(lon, lat, size)).map((f, i) => ({ ...f, source: i }));
+    s.signals = race.track!.lights.map(() => ({ red: 0, ask: false })); s.cars = RACE_CARS.map((m, i) => ({ id: s.fires[i]?.id ?? 90 + i, m, speed: 0, brake: 0 })); if (mode === "burning") s.cars.pop(); if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
+/** The real pink tree: its top with the star stands up from the round crown. The star is dark until the planet is saved. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`tree-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 4, only: ["globe", "fx", "props"], hide: ["arrow", "far sky", "children", "tree air", "sprinkles", "tree party", "dance floor"], on: tree, gain: { dark: 3.4, burning: 1.45, saved: 1.3 }[mode], night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(), top = norm(tree.opening.dir); children([]); s.rocket.pos = AWAY; /* Nearer than elsewhere, or its lamps are too far away to shine. */ view.eye = add(scale(at(8, -50), 50), top, 7.9); view.at = scale(top, 7.9); view.up = top; view.fov = (2 * Math.atan(28.2 / 50) * 180) / Math.PI;
+    s.opening = null; if (mode === "burning") s.fires = [fire(20, -4, 9), fire(-34, -34, 8), fire(30, -58, 7), fire(-46, 0, 7)].map((f, i) => ({ ...f, source: i % 3 }));
+    s.mirrors = tree.mirrors!.map((m) => ({ pos: scale(m.dir, GLOBE_R + 1.2), wash: 0, rest: 0, on: 0 })); s.star = mode === "saved"; if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
 /** Draws only some groups on a clear ground: once on black and once on white, and the difference is how solid each point is. */
 function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanvas {
   const back: Object3D[] = []; const wanted = (o: Object3D) => only.some((n) => o.getObjectByName(n)), outer = world.children.filter((o) => wanted(o) && !only.includes(o.name));
@@ -1333,7 +1474,7 @@ async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   // The windows and lamps are lit, as in the evening. The hill of cells has its own light: more would hide the dark lid.
   if (on !== honey) world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
   // The sky of these planets is a ball of light around it: seen from far away it would be a yellow disk.
-  if (on === red || on === green || on === orange || on === honey || on === sea || on === autumn || on === farm) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
+  if (on === red || on === green || on === orange || on === honey || on === sea || on === autumn || on === farm || on === race) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
   // The pillar of light over the open present has a hard upper edge from near by.
   world.traverse((o) => { if (((o as Mesh).material as ShaderMaterial | undefined)?.uniforms?.uLight) o.name = "pillar"; });
   const effects = named("fx"); if (effects) { effects.children[0].name = "decals"; effects.children[3].name = "ribbon"; }

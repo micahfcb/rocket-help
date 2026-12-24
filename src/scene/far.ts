@@ -15,7 +15,7 @@ export type Far = {
   dispose(): void;
 };
 
-export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false, /** What lies on the ball and shows from far: the sleeping animal. */ rider: Object3D | null = null, /** A city: orange roofs where houses stand, and the lights of its streets. */ town = false, /** A ball of honey: lemon yellow, dark at the edge like a drop. */ honey = false, /** A ball of light blue water with white shores and milk in its valleys. */ sea = false): Far {
+export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false, /** What lies on the ball and shows from far: the sleeping animal. */ rider: Object3D | null = null, /** A city: orange roofs where houses stand, and the lights of its streets. */ town = false, /** A ball of honey: lemon yellow, dark at the edge like a drop. */ honey = false, /** A ball of light blue water with white shores and milk in its valleys. */ sea = false, /** Yellow sand with dark waves. */ sand = false): Far {
   const group = new Group(), ball = new Group(); group.name = "far"; group.add(ball);
   const u = {
     ...look, uColour: { value: painted.colour.texture }, uRelief: { value: painted.relief.texture }, uMiddle: { value: new Vector3() }, uSize: { value: 1 }, uFlat: { value: 0 },
@@ -23,7 +23,7 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
     uFireDir: { value: Array.from({ length: 3 }, (_, i) => new Vector3(...(fires[i] ?? [0, 0, 0]))) },
   };
   const land = new ShaderMaterial({
-    uniforms: u, dithering: true, defines: icy ? { ICY: 1 } : town ? { TOWN: 1 } : honey ? { HONEY: 1 } : sea ? { SEA: 1 } : {},
+    uniforms: u, dithering: true, defines: icy ? { ICY: 1 } : town ? { TOWN: 1 } : honey ? { HONEY: 1 } : sea ? { SEA: 1 } : sand ? { SAND: 1 } : {},
     vertexShader: "uniform float uFlat; varying vec3 vD, vW; void main() { vD = position; vec4 w = modelMatrix * vec4(mix(position, normalize(position) * 16., uFlat), 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
@@ -53,6 +53,9 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
           // Round and soft: light blue water, wide white hems around the islands, and fog that lies in long bows.
           float over = form.b * 1.2 - .9, milk = smoothstep(.46, .78, texture2D(uNoise, d.xy * .85 + d.z * .5 + uTime * .002).r * .65 + texture2D(uNoise, d.yz * 1.7 - d.x * .8).r * .4); paint.rgb = mix(mix(vec3(.050, .330, .900), vec3(.200, .680, .980), smoothstep(-.75, -.30, over)), paint.rgb * 1.1, smoothstep(-.02, .06, over));
           paint.rgb = mix(paint.rgb, vec3(.86, .96, 1.), max(smoothstep(-.42, -.06, over) * smoothstep(.10, .0, over) * .85, milk * .40));
+        #endif
+        #ifdef SAND
+          float pale = dot(paint.rgb, vec3(.4, .4, .2)), dune = texture2D(uNoise, d.xy * 1.1 + d.z * .7).r; paint.rgb = mix(vec3(.44, .155, .040), vec3(.86, .44, .145), smoothstep(.22, .62, pale * .7 + dune * .4));
         #endif
         vec3 bump = reliefNormal(form, d) - d, n = normalize(out1 + bump * .8);
         float key = max(dot(n, uLight), 0.), edge = 1. - max(dot(out1, view), 0.);

@@ -95,7 +95,7 @@ const HELLO: [string, number][] = [["reed.55", 55], ["honk.60", 60], ["diva.70",
 
 /** Only what is real makes a sound. A picture in a mirror is silent. */
 const live: MakeLive = (v, player) => {
-  const jokes = new Map<number, number>();
+  const jokes = new Map<number, number>(), sniffs = new Map<number, number>();
   let nextDrop = 0, calm = 0, shown = -1, turned = false;
   const notes = (steps: number[], from: number, gap: number, gain = 1, pan = 0) => steps.forEach((n, i) => v.play("carol.76", { group: "reward", note: player.step(n), at: v.now + from + i * gap, gain, ...(pan && { pan }) }));
   const laugh = (at: number, pan = 0) => v.play("glassLaugh", { group: "reward", rank: 5, at: v.now + at, pan });
@@ -115,6 +115,12 @@ const live: MakeLive = (v, player) => {
       if (s.phase === "climb") for (const t of s.things) if (t.kind === "mirrorball" && t.alert > 0 && !((t.lit ?? 0) >= 1) && Math.abs(t.pos[1] - r[1]) < 20) { ball = t.pos; how = 1.1 * t.alert; }
       v.bed("glassFire", "action", ball ? how : 0, 1 + 0.12 * (q ? q.all[q.hot].soft : 0), 14000, "glassFire", ball ? sideOf(s, ball) : 0);
       if (ball && q?.signs === 3 && time > nextDrop) { v.play("snowDrop", { group: "action", gain: 1.3 * how, rate: 0.92 + 0.16 * Math.random(), pan: sideOf(s, ball) }); nextDrop = time + 0.42 + 0.2 * Math.random(); }
+
+      // Two guests from other planets float by on the climb. The puffball breathes in, and the kazoo of the boot says it.
+      if (s.phase === "climb") for (const t of s.things) if (t.kind === "puffball") {
+        const was = sniffs.get(t.id) ?? 0; for (const [i, at] of [0.1, 0.5].entries()) if (was < at && t.alert >= at) v.play("kazoo.70", { group: "world", note: player.step(i), length: 0.3, fadeOut: 0.1, gain: 0.6 * near(0.8 * far(t.pos, r)), pan: sideOf(s, t.pos) });
+        sniffs.set(t.id, Math.max(was, t.alert));
+      }
 
       // Fire runs along the garland, higher and higher.
       let run: V3 | null = null, k = 0;
@@ -152,6 +158,8 @@ const live: MakeLive = (v, player) => {
           v.play("glassHiss", { group: "action", rank: 5, pan }); v.play("glassRing", { group: "reward", rate: 1.19, gain: 0.8, pan }); notes([0, 2, 4, 5, 7], 0.15, 0.09, 1.5, pan);
           return true;
         }
+        case "puff": v.play("bootSneeze", { group: "world", gain: 0.9 * near(0.8 * far(e.pos, s.rocket.pos)), rate: 1.7, pan: sideOf(s, e.pos) }); return true;
+        case "beam": v.play("glassRing", { group: "reward", rank: 5, gain: 0.8, rate: 1.19, pan: sideOf(s, e.pos) }); notes([0, 2, 4, 7], 0.12, 0.09, 1.5, sideOf(s, e.pos)); v.duck("music", 6, 0.8); return true; // the buoy is lit
         case "turn": v.play("ballTurn", { group: "action", rank: 5, gain: 1.1 }); v.duck("music", 5, 2.3); return true;
         case "flower":
           v.quiet("lastOut", 0.7); v.play("flower", { group: "reward", rank: 6, gain: 1.15 }); for (const i of [0, 1, 2, 3, 4, 5, 6]) v.play("carol.76", { group: "reward", rank: 5, note: player.step(i), at: v.now + 0.9 + 0.17 * i, gain: 1.3 });

@@ -1,6 +1,6 @@
 /** What is different from planet to planet: models, light, sky, sun. One table, so that no other file asks for the name of a place. */
 import type { Dir, PlaceDef, V3 } from "../contract.ts";
-import { AUTUMN_MOODS, FARM_MOODS, GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RACE_MOODS, RED_MOODS, SEA_MOODS, type Mood, type MoodName } from "./moods.ts";
+import { AUTUMN_MOODS, FARM_MOODS, GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RACE_MOODS, RED_MOODS, SEA_MOODS, TREE_MOODS, type Mood, type MoodName } from "./moods.ts";
 import type { SkyPalette } from "./space.ts";
 
 export type Style = {
@@ -22,6 +22,8 @@ export type Style = {
   farm?: boolean;
   /** A race track in the desert: yellow sand, a road around the ball, garages. */
   race?: boolean;
+  /** The last planet: the ball is the crown of one gigantic pink fir at night. */
+  tree?: boolean;
   /** Colour of the dark smoke over a flame. */
   soot?: V3;
   models: string[];
@@ -64,7 +66,9 @@ const GLASSHALL = ["hallwall0", "hallwall1", "hallcolumn", "hallpetal", "hangpot
 /** Packs that only one planet needs. */
 /** Cars, tanker, lights and the gate are put together with racers.ts. */
 const RACE = ["looping", "pit", "pit-gate", "garage0", "bow", "signal", "signal-red", "signal-green", "signal-hand", "car", "racewheel", "carno0", "carno1", "carno2", "racer", "racer-arm", "tanker", "tanker-lid", "garage1", "stand", "racerfar", "racerock0", "racerock1", "racerock2", "flags", "cactus", "pump", "mechanic", "cone", "tyres", "racebridge", "loopingfar", "pitfar", "garage0far", "garage1far", "standfar", "carfar", "tankerfar"];
-export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN, FARM, GLASSHALL, RACE];
+/** The pink fir. Names that are not baked yet have a stand-in. */
+const TREE = ["branch0", "branch1", "branch2", "branch0far", "branch1far", "branch2far", "top", "topstar", "home0", "home1", "home2", "mirror", "ball", "cap", "garlandlamp"];
+export const LOCAL = [VILLAGE, ICE, RED, SLEEPER, GREEN, WORKSHOP, ORANGE, ATTIC, HONEY, DOME, SEA, SEADECK, AUTUMN, FARM, GLASSHALL, RACE, TREE];
 
 /** Low at the left of the village, for the arriving rocket too: one side of each house is warm, the other cool. */
 export const SUN_AXIS: Dir = [0.548, -0.813, 0.194], SUN_RISE = 0.5;
@@ -153,8 +157,17 @@ const DUSTY: Style = {
   sky: { deep: "#10243e", cool: "#3f7a9a", ice: "#ffe8c0", violet: "#6a7a90", rose: "#e8b070" },
   ground: { climb: "#5a5a50", globe: "#a87c44", inside: "#7a6a50", boss: "#a87c44" }, light: { climb: "#ffe6b8", globe: "#ffe2b0", inside: "#ffe2b0", boss: "#ffe2b0" },
   horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#ffe0a8", light: [-0.5, 0.6, -0.1], dim: 0.8 },
-  win: { high: 9.0, back: 18.6, at: 2.4, fov: 42, turn: 0.1, lean: 0 },
+  win: { high: 8.8, back: 19.6, at: 1.5, fov: 42, turn: 3.2 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
-const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY, autumn: WINDY, farm: SUNNY, race: DUSTY };
+/** Deep night. A pale moon stands low at the left, in front of the arriving rocket: the backs of the branches have a silver edge, their other side is deep blue, and all warm light comes from lamps and fires. */
+const STARRY: Style = {
+  cold: false, tree: true, soot: [0.090, 0.078, 0.110], models: [...TREE, ...FLOATS], trees: [], house: (skin) => `home${skin}`, moods: TREE_MOODS, sun: { axis: [-0.50, -0.64, -0.58], rise: 0.62 },
+  sky: { deep: "#050822", cool: "#2a3a9a", ice: "#ffe0b0", violet: "#5a4ab8", rose: "#e080a8" },
+  ground: { climb: "#4a2a5a", globe: "#6a2a5a", inside: "#4a4a6a", boss: "#5a2a50" }, light: { climb: "#ffd0a0", globe: "#ffd0a0", inside: "#ffd0a0", boss: "#ffd0a0" },
+  horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1.2, color: "#ff9ac8", light: [-0.5, 0.6, -0.1], dim: 0.6 },
+  win: { high: 9, back: 19, at: 2.4, fov: 42, turn: 0.1, lean: 0.38 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY, autumn: WINDY, farm: SUNNY, race: DUSTY, tree: STARRY };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

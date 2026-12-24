@@ -26,12 +26,12 @@ FILES = {
     "plate": (360, 80, "part"), "strip": (330, 80, "part"),
     "port": (420, 60, "part", 900, 62), "switch-on": (150, 80, "part", 300, 76), "switch-off": (150, 80, "part", 300, 76),
     **{f"rocket{i}": (300, 74, "plain", 420, 74) for i in range(1, 6)},
-    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house", "red-house", "green-house", "orange-house", "honey-house", "sea-house", "autumn-house", "farm-house")},
+    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house", "red-house", "green-house", "orange-house", "honey-house", "sea-house", "autumn-house", "farm-house", "race-house")},
     "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
     **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
-    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose", "clock", "umbrella", "boot", "pot")}, "boss-teeth": (250, 74, "middle", 480, 70), "loss-clock": (250, 70, "plain", 480, 66), "loss-umbrella": (250, 70, "plain", 480, 66), "loss-boot": (250, 70, "plain", 480, 66), "loss-pot": (250, 70, "plain", 480, 66),
+    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose", "clock", "umbrella", "boot", "pot", "light")}, "boss-teeth": (250, 74, "middle", 480, 70), "loss-clock": (250, 70, "plain", 480, 66), "loss-umbrella": (250, 70, "plain", 480, 66), "loss-boot": (250, 70, "plain", 480, 66), "loss-pot": (250, 70, "plain", 480, 66), "loss-light": (250, 70, "plain", 480, 66),
     # A planet in a small window: the gauge, and the goals.
-    **{f"{p}-{s}-small": (190, 52, "plain", 400, 54) for p in ("pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm") for s in ("burning", "saved")},
+    **{f"{p}-{s}-small": (190, 52, "plain", 400, 54) for p in ("pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race") for s in ("burning", "saved")},
     "glove": (130, 78, "part", 256, 76), "glove-flat": (190, 76, "part", 380, 74), "pointer": (156, 74, "part", 310, 72),
     "nebula": (640, 62, "plain"), "stars": (512, 42, "plain"), "sun": (320, 50, "plain", 640, 60),
     "caustic": (128, 30, "plain"),
@@ -59,6 +59,9 @@ FILES = {
     # And among the vegetables.
     **{f"farm-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-rings", "try-rings-low", "try-under", "try-under-low", "try-soup", "try-soup-low", "do-climb", "do-sprout", "do-carrot", "do-carrot-low",
         "do-cave", "do-peek", "do-rinse", "do-give")},
+    # And on the race track.
+    **{f"race-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-ball", "try-ball-low", "try-go", "try-go-low", "do-climb", "do-row", "do-signal", "do-signal-low", "do-stopped", "do-stopped-low",
+        "do-cave", "do-give")},
     "title": (800, 66, "part", 1600, 66), "title-fire": (200, 34, "light"),
 }
 
@@ -168,7 +171,7 @@ if __name__ == "__main__":
         f = os.path.join(work, name + ".png")
         if os.path.exists(f):
             off(Image.open(f).convert("RGBA").resize((120, 120), Image.LANCZOS)).save(os.path.join(OUT, name + "-off.webp"), "WEBP", quality=70, method=6)
-    tries = [n for n in FILES if n.startswith(("try-", "do-", "ice-try", "ice-do", "red-try", "red-do", "green-try", "green-do", "green-hide", "orange-try", "orange-do", "orange-hide", "honey-try", "honey-do", "honey-hide", "sea-try", "sea-do", "autumn-try", "autumn-do", "farm-try", "farm-do"))]
+    tries = [n for n in FILES if n.startswith(("try-", "do-", "ice-try", "ice-do", "red-try", "red-do", "green-try", "green-do", "green-hide", "orange-try", "orange-do", "orange-hide", "honey-try", "honey-do", "honey-hide", "sea-try", "sea-do", "autumn-try", "autumn-do", "farm-try", "farm-do", "race-try", "race-do"))]
     if names == ["scene"]:
         names = []
         FILES = {n: FILES[n] for n in tries + ["boss-egg", "boss-letters", "boss-unicorn", "boss-hose", "boss-teeth", "kid"]}

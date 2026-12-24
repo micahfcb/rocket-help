@@ -9,6 +9,7 @@ import { honey } from "../places/honey.ts";
 import { ice } from "../places/ice.ts";
 import { orange } from "../places/orange.ts";
 import { race } from "../places/race.ts";
+import { tree } from "../places/tree.ts";
 import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
 import { sea } from "../places/sea.ts";
@@ -45,6 +46,14 @@ import { createOpenAir } from "./globe/sea-air.ts";
 import { createSeaArena, MOON_AT } from "./globe/sea-arena.ts";
 import { createPotArena } from "./globe/farm-arena.ts";
 import { createPot, freePot, loadPot } from "./cast/pot.ts";
+import { createGlove, freeGlove, loadGlove, type GloveActor } from "./cast/glove.ts";
+import { freeFriends, loadFriends } from "./cast/friends.ts";
+import { createTreeArena } from "./globe/tree-arena.ts";
+import { createLight, freeLight, loadLight, type LightActor } from "./cast/light.ts";
+import { createLightArena } from "./globe/race-arena.ts";
+import { farTrack } from "./globe/race-far.ts";
+import { createRaceFloats, type RaceFloats } from "./race-floats.ts";
+import { STRIKE } from "../sim/bosses/glove.ts";
 import { ARENA_SUN, createWoodArena } from "./globe/autumn-arena.ts";
 import { createOpenFall } from "./globe/autumn-open.ts";
 import { createBoot, freeBoot, loadBoot, type BootActor } from "./cast/boot.ts";
@@ -91,7 +100,7 @@ const UP: V3 = [0, 1, 0], PAD_FLOOR: V3 = [0, -1.2, 0], engineAt: V3 = [0, 0, 0]
 const tuple = (v: Vector3, out: V3): V3 => { out[0] = v.x; out[1] = v.y; out[2] = v.z; return out; };
 /** The rules may give a place on the ground instead of a direction. */
 const unit = (p: V3): V3 => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
-const PLACES: Partial<Record<string, PlaceDef>> = { pink, ice, red, green, orange, honey, sea, autumn, farm, race };
+const PLACES: Partial<Record<string, PlaceDef>> = { pink, ice, red, green, orange, honey, sea, autumn, farm, race, tree };
 export type StageScene = SceneApi & { frame: { camera: ReturnType<typeof createEye>["camera"]; scene: Scene }; missing: string[]; lights: Lights; skyTurn: Record<SpaceName, V3>; enter(space: SpaceName): void; /** Reflections of all spaces, for the size check. */ pictures(): Texture[] };
 
 export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }): StageScene {
@@ -101,12 +110,12 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
   const sky = createSpace(tier), hero = createHero(), floaters = createFloaters(), mark = createMark(), ring = createRing(), crack = createCrack(), whoosh = createWhoosh(), worlds: Record<SpaceName, Group> = { climb: new Group(), globe: new Group(), inside: new Group(), boss: new Group() };
   scene.add(sky.group, hero.group, floaters.group, mark.mesh, ring.mesh, crack.mesh, whoosh.mesh, ...Object.values(worlds));
   let globe: Globe | null = null, fx: Fx | null = null, cave: Cave | null = null, far: Far | null = null, drifts: Partial<Record<SpaceName, Drift>> = {}, pad: ReturnType<typeof createPad> | null = null, egg: (LettersActor & { /** May be drawn larger when it is far away. */ grows: boolean }) | null = null;
-  let night: ReturnType<typeof createIceAir> | null = null, beams: Lamps | null = null, mists: SeaFloats | null = null, gusts: AutumnFloats | null = null, sprouts: FarmFloats | null = null;
+  let night: ReturnType<typeof createIceAir> | null = null, beams: Lamps | null = null, mists: SeaFloats | null = null, gusts: AutumnFloats | null = null, sprouts: FarmFloats | null = null, racing: RaceFloats | null = null;
   const envs = {} as Record<SpaceName, WebGLRenderTarget>;
-  let parasol: UmbrellaActor | null = null, boot: BootActor | null = null, hose: HoseActor | null = null, teeth: TeethActor | null = null, city: Roofs | null = null, arena: Arena | null = null, farSleeper: Sleeper | null = null, farIsles: SeaSet | null = null, wheels: Wheels | null = null, leftOf = 9, wet = 0, /** 0 to 1: how much of the thing on the tongue of the umbrella shows. */ tongue = 0;
+  let parasol: UmbrellaActor | null = null, boot: BootActor | null = null, glove: GloveActor | null = null, traffic: LightActor | null = null, hose: HoseActor | null = null, teeth: TeethActor | null = null, city: Roofs | null = null, arena: Arena | null = null, farSleeper: Sleeper | null = null, farIsles: SeaSet | null = null, wheels: Wheels | null = null, leftOf = 9, wet = 0, /** 0 to 1: how much of the thing on the tongue of the umbrella shows. */ tongue = 0;
   /** Where the smoke of the sleeping animal comes out. */
   let pipe: V3 | null = null, nose: V3[] | null = null, gap: V3[] | null = null;
-  let breathed = 0, gush = 0, blade = 0, boil = 0, sizzle = 0, mood: Mood = style.moods.climb, dark = 0, flakes = 0, seeds = 0, cheer = 1, hiss = 0, call = 0, shown = false;
+  let struck = 0, breathed = 0, gush = 0, blade = 0, boil = 0, sizzle = 0, mood: Mood = style.moods.climb, dark = 0, flakes = 0, seeds = 0, cheer = 1, hiss = 0, call = 0, shown = false;
   const v = new Vector3(), fire = new Color("#ff7a26"), engineGlow = new Color("#ffb060"), windowGlow = new Color("#ffb45a"), hotFire = new Color("#ff5a18"), redGlow = new Color("#ff4020"), lights = createLights(), pause = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 
   let now1: LevelState | null = null, /** Chimneys: a fire there stands, it does not fly. At this height it has no burnt and no wet ground (fx/fires.ts). */ roofs: V3[] = [];
@@ -122,7 +131,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
     space = next; for (const [name, g] of Object.entries(worlds)) g.visible = name === next;
     sky.group.visible = true; fx?.setBlue(!!style.dry && next === "inside"); sky.turn(...style.turn[next]); setEnv(envs[next]?.texture ?? null);
     look.uGlobe.value = next === "globe" ? 1 : 0; look.uMist.value.w = look.uBeam.value.w = 0; /* the sea planet switches its fog on again by itself */ mood = style.moods[next];
-    if (far) { far.group.visible = next === "climb" || (next === "boss" && !style.sea && !style.fall && !style.farm); }
+    if (far) { far.group.visible = next === "climb" || (next === "boss" && !style.sea && !style.fall && !style.farm && !style.tree && !style.race); }
   };
 
   /** One of the two packs of this planet, inside or outside, is on the graphics card. The other one waits as a file. `lack`: the pictures of this space are not unpacked yet. */
@@ -163,6 +172,8 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       if (style.cold) { const f = frontOf(h.dir, h.turn), r = GLOBE_R + 0.9; lights.want(-10 - i, h.dir[0] * r + f[0] * 2, h.dir[1] * r + f[1] * 2, h.dir[2] * r + f[2] * 2, 2 * Math.min(1, Math.max(0, (s.party * 1.1 - far) / 0.07)), windowGlow); return; }
       lights.want(-10 - i, h.dir[0] * (GLOBE_R + 2), h.dir[1] * (GLOBE_R + 2), h.dir[2] * (GLOBE_R + 2), 2.4 * Math.min(1, Math.max(0, (s.party * 1.1 - far) / 0.07)), windowGlow);
     });
+    // The lamp of the traffic light that is on shines on the road, on the rocket and on everybody.
+    if (space === "boss" && traffic && s.boss) { const g = traffic.glow; lights.want(-400, g.at.x, g.at.y, g.at.z + 2.5, 2.6 * g.power, g.color, true); }
     // The strings of lamps over the square light the faces of the children.
     if (space === "globe" && globe!.square && s.party > 0) [[-2.6, 7.8], [1.4, 7.8]].forEach(([x, z], i) => { const p = globe!.square!.at(x, z), r = GLOBE_R + 2.3; lights.want(-30 - i, p[0] * r, p[1] * r, p[2] * r, 2.1 * smooth(s.party * 2 - 0.5), windowGlow, s.phase === "gift" || s.phase === "won"); });
     lights.end(dt);
@@ -224,21 +235,22 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       live = false; const next = PLACES[setup.place] ?? pink; freeCopies();
       if (next !== place) {
         // Another planet: what only the old one needs goes first, so that a small device never holds both.
-        globe?.dispose(); globe = null; worlds.globe.clear(); cave?.dispose(); cave = null; worlds.inside.clear(); floaters.empty(); egg?.dispose(); egg = hose = teeth = parasol = boot = null; city?.dispose(); city = null; arena?.dispose(); arena = null; worlds.boss.clear(); worlds.climb.clear();
-        const wanted = styleOf(next).models; dropKit(LOCAL.filter((pack) => !pack.some((n) => wanted.includes(n))).flat()); wheels?.dispose(); wheels = null; if (next.boss !== "egg") freeEgg(); if (next.boss !== "letters") freeLetters(); if (next.boss !== "unicorn") freeUnicorn(); if (next.boss !== "hose") freeHose(); if (next.boss !== "teeth") freeTeeth(); if (next.boss !== "clock") freeClock(); if (next.boss !== "umbrella") freeUmbrella(); if (next.boss !== "boot") freeBoot(); if (next.boss !== "pot") freePot();
+        globe?.dispose(); globe = null; worlds.globe.clear(); cave?.dispose(); cave = null; worlds.inside.clear(); floaters.empty(); egg?.dispose(); egg = hose = teeth = parasol = boot = glove = null; city?.dispose(); city = null; arena?.dispose(); arena = null; worlds.boss.clear(); worlds.climb.clear();
+        const wanted = styleOf(next).models; dropKit(LOCAL.filter((pack) => !pack.some((n) => wanted.includes(n))).flat()); wheels?.dispose(); wheels = null; if (next.boss !== "egg") freeEgg(); if (next.boss !== "letters") freeLetters(); if (next.boss !== "unicorn") freeUnicorn(); if (next.boss !== "hose") freeHose(); if (next.boss !== "teeth") freeTeeth(); if (next.boss !== "clock") freeClock(); if (next.boss !== "umbrella") freeUmbrella(); if (next.boss !== "boot") freeBoot(); if (next.boss !== "pot") freePot(); if (next.boss !== "light") freeLight(); traffic = null; if (next.boss !== "glove") { freeGlove(); freeFriends(); }
       }
       place = next; style = styleOf(place); look.uEarth.value = style.farm ? 1 : 0; nose = place.sleeper ? SLEEPER_AT.nostrils.map(([x, y, z]) => tuple(sleeperPoint(place.sleeper!, x, y, z), [0, 0, 0])) : null; pipe = place.track ? pipeAt(place) : null; gap = place.opening.kind === "present" ? giftSmoke(place) : null; lights.lamps = true; roofs = place.homes ? place.houses.map((_, i) => chimneyOf(place, i)) : place.wind ? [millTop(place)] : [];
       api.missing = await loadKit([`rocket${setup.rocket}`, ...style.models], tier); if (style.room) { restKit(style.room.inside); await stirKit(style.room.outside); wakeKit(style.room.outside, upload); } progress(0.35);
       hero.use(setup.rocket, !!place.honey); floaters.fill(style);
       sky.bake(renderer, style.sky); await pause();
       globe?.dispose(); worlds.globe.clear();
+      if (place.friends) await loadFriends(tier);
       globe = await createGlobe(renderer, place, tier, { map: sky.sky.texture, turn: (sky.uniforms as unknown as { uTurn: { value: unknown } }).uTurn }, pause); worlds.globe.add(globe.group); progress(0.6);
-      farSleeper?.dispose(); farIsles?.dispose(); farIsles = place.sea ? farTower(place) : style.fall ? farWood(place) : style.farm ? farGarden(place) : null; far?.dispose(); if (far) scene.remove(far.group);
-      far = createFar(globe.painted, globe.faces, place.fires.map((f) => f.dir), style.cold, (farSleeper = place.sleeper && has("sleeper") ? createSleeper(place.sleeper) : null)?.root ?? (place.comb ? farCombs(place) : farIsles?.group ?? null), style.town, !!place.honey, !!place.sea); scene.add(far.group);
+      farSleeper?.dispose(); farIsles?.dispose(); farIsles = place.sea ? farTower(place) : style.fall ? farWood(place) : style.farm ? farGarden(place) : style.race ? farTrack(place) : null; far?.dispose(); if (far) scene.remove(far.group);
+      far = createFar(globe.painted, globe.faces, place.fires.map((f) => f.dir), style.cold, (farSleeper = place.sleeper && has("sleeper") ? createSleeper(place.sleeper) : null)?.root ?? (place.comb ? farCombs(place) : farIsles?.group ?? null), style.town, !!place.honey, !!place.sea, !!style.race); scene.add(far.group);
       cave?.dispose(); worlds.inside.clear(); cave = await (style.cold ? createIceCave : style.dry ? createBelly : style.wet ? createWorkshop : style.town ? createAttic : style.honey ? createDome : style.sea ? createDeck : style.fall ? createGallery : style.farm ? createGlasshall : createCave)(renderer, place, tier, pause); worlds.inside.add(cave.group); progress(0.75);
-      worlds.climb.clear(); worlds.boss.clear(); drifts.climb?.dispose?.(); drifts = { climb: createJourney(tier, tune(setup).climbTime * CLIMB_SPEED, style.cold), ...(style.sea || style.town || style.fall || style.farm ? {} : { boss: createArenaDrift(tier, style.cold, style.honey) }) }; night?.geometry.dispose(); night?.material.dispose(); night = style.cold ? createIceAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), 0.13, tier === "low" ? 0.7 : 1) : style.dry ? createDuskAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), tier === "low" ? 0.75 : 1) : style.wet ? createPearlAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.town ? createNightAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.honey ? createAmberAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.sea ? createOpenAir(MOON_AT, true) : style.fall ? createOpenFall(ARENA_SUN, 0.03, tier === "low") : null; if (night) worlds.boss.add(night);
-      beams?.dispose(); beams = style.wet ? createLamps() : null; if (beams) worlds.climb.add(beams.group); mists?.dispose(); mists = style.sea ? createSeaFloats(tier) : null; if (mists) worlds.climb.add(mists.group); gusts?.dispose(); gusts = style.fall ? createAutumnFloats(tier) : null; if (gusts) worlds.climb.add(gusts.group); sprouts?.dispose(); sprouts = style.farm ? createFarmFloats() : null; if (sprouts) worlds.climb.add(sprouts.group); pad ??= createPad(); worlds.climb.add(drifts.climb!.group, pad.group); if (drifts.boss) worlds.boss.add(drifts.boss.group);
-      egg?.dispose(); egg = null; if (place.boss === "letters") { await loadLetters(tier); egg = { ...createLetters(), grows: false }; } else if (place.boss === "egg") { await loadEgg(tier); egg = { ...createEgg(), grows: true }; } else if (place.boss === "unicorn") { await loadUnicorn(tier); egg = { ...createUnicorn(), grows: false }; wheels?.dispose(); wheels = createWheels(); worlds.boss.add(wheels.mesh); } else if (place.boss === "hose") { await loadHose(tier); egg = { ...(hose = createHose()), grows: false }; } else if (place.boss === "teeth") { await loadTeeth(tier); egg = { ...(teeth = createTeeth()), grows: false }; if (has("land0")) teeth.hold(thing("land0")); city?.dispose(); worlds.boss.add((city = createRoofs(tier)).group); } else if (place.boss === "clock") { await loadClock(tier); egg = { ...createClock(), grows: false }; arena?.dispose(); worlds.boss.add((arena = createArena(tier)).group); } else if (place.boss === "umbrella") { await loadUmbrella(tier); parasol = createUmbrella(); egg = { ...parasol, grows: false }; arena?.dispose(); worlds.boss.add((arena = createSeaArena(tier, parasol)).group); } else if (place.boss === "boot") { await loadBoot(tier); boot = createBoot(); if (has("star")) boot.held.add(thing("star")); /* the same metal star that the child throws */ egg = { ...boot, grows: false }; arena?.dispose(); worlds.boss.add((arena = createWoodArena(tier)).group); } else if (place.boss === "pot") { await loadPot(tier); const pot = createPot(); egg = { ...pot, grows: false }; arena?.dispose(); worlds.boss.add((arena = createPotArena(tier, pot)).group); } if (egg) { egg.setCalm(calm); worlds.boss.add(egg.root); } progress(0.85);
+      worlds.climb.clear(); worlds.boss.clear(); drifts.climb?.dispose?.(); drifts = { climb: createJourney(tier, tune(setup).climbTime * CLIMB_SPEED, style.cold), ...(style.sea || style.town || style.fall || style.farm || style.tree || style.race ? {} : { boss: createArenaDrift(tier, style.cold, style.honey) }) }; night?.geometry.dispose(); night?.material.dispose(); night = style.cold ? createIceAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), 0.13, tier === "low" ? 0.7 : 1) : style.dry ? createDuskAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R), tier === "low" ? 0.75 : 1) : style.wet ? createPearlAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.town ? createNightAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.honey ? createAmberAir(new Vector4(...style.horizon.middle, style.horizon.scale * GLOBE_R)) : style.sea ? createOpenAir(MOON_AT, true) : style.fall ? createOpenFall(ARENA_SUN, 0.03, tier === "low") : null; if (night) worlds.boss.add(night);
+      beams?.dispose(); beams = style.wet ? createLamps() : null; if (beams) worlds.climb.add(beams.group); mists?.dispose(); mists = style.sea ? createSeaFloats(tier) : null; if (mists) worlds.climb.add(mists.group); gusts?.dispose(); gusts = style.fall ? createAutumnFloats(tier) : null; if (gusts) worlds.climb.add(gusts.group); sprouts?.dispose(); sprouts = style.farm ? createFarmFloats() : null; if (sprouts) worlds.climb.add(sprouts.group); racing?.dispose(); racing = style.race ? createRaceFloats() : null; if (racing) worlds.climb.add(racing.group); pad ??= createPad(); worlds.climb.add(drifts.climb!.group, pad.group); if (drifts.boss) worlds.boss.add(drifts.boss.group);
+      egg?.dispose(); egg = null; if (place.boss === "letters") { await loadLetters(tier); egg = { ...createLetters(), grows: false }; } else if (place.boss === "egg") { await loadEgg(tier); egg = { ...createEgg(), grows: true }; } else if (place.boss === "unicorn") { await loadUnicorn(tier); egg = { ...createUnicorn(), grows: false }; wheels?.dispose(); wheels = createWheels(); worlds.boss.add(wheels.mesh); } else if (place.boss === "hose") { await loadHose(tier); egg = { ...(hose = createHose()), grows: false }; } else if (place.boss === "teeth") { await loadTeeth(tier); egg = { ...(teeth = createTeeth()), grows: false }; if (has("land0")) teeth.hold(thing("land0")); city?.dispose(); worlds.boss.add((city = createRoofs(tier)).group); } else if (place.boss === "clock") { await loadClock(tier); egg = { ...createClock(), grows: false }; arena?.dispose(); worlds.boss.add((arena = createArena(tier)).group); } else if (place.boss === "umbrella") { await loadUmbrella(tier); parasol = createUmbrella(); egg = { ...parasol, grows: false }; arena?.dispose(); worlds.boss.add((arena = createSeaArena(tier, parasol)).group); } else if (place.boss === "boot") { await loadBoot(tier); boot = createBoot(); if (has("star")) boot.held.add(thing("star")); /* the same metal star that the child throws */ egg = { ...boot, grows: false }; arena?.dispose(); worlds.boss.add((arena = createWoodArena(tier)).group); } else if (place.boss === "pot") { await loadPot(tier); const pot = createPot(); egg = { ...pot, grows: false }; arena?.dispose(); worlds.boss.add((arena = createPotArena(tier, pot)).group); } else if (place.boss === "glove") { await loadGlove(tier); glove = createGlove(); egg = { ...glove, grows: false }; arena?.dispose(); worlds.boss.add((arena = createTreeArena(tier, glove)).group); } else if (place.boss === "light") { await loadLight(tier); traffic = createLight(); egg = { ...traffic, grows: false }; arena?.dispose(); worlds.boss.add((arena = createLightArena(tier, traffic)).group); } if (egg) { egg.setCalm(calm); worlds.boss.add(egg.root); } progress(0.85);
       for (const name of Object.keys(worlds) as SpaceName[]) { envs[name]?.dispose(); sky.turn(...style.turn[name]); envs[name] = sky.makeEnv(renderer, new Color(style.ground[name]), new Color(style.light[name])); await pause(); }
       fx ??= await loadFx({ scene, camera: eye.camera, tier });
       fx?.setSmoke(style.soot ?? [0.040, 0.040, 0.050]); fx?.prewarm(renderer); progress(0.9); for (const name of Object.keys(worlds) as SpaceName[]) { warm(name); await pause(); }
@@ -254,7 +266,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       if (s.phase === "enter" && place.opening.kind === "present") s = dive(s); else if (s.phase === "enter" && place.opening.kind === "window" && s.search) s = slip(s); else if (s.phase === "enter" && place.opening.kind === "lid" && s.opening) s = melt(s); else if (s.phase === "enter" && place.opening.kind === "greenhouse") s = stroll(s); else { plunge = null; small = 1; }
       const next = spaceOf(s.phase, space, !!place.track); if (style.room && (s.phase === "enter" || s.phase === "exit")) void stirKit(s.phase === "enter" ? style.room.inside : style.room.outside); // while it flies through the gate
       // The city stands behind its boss, so its pictures must be there at the cut. They are unpacked as soon as the last fire of a part is out, long before the flight.
-      if (style.room && (style.town || style.honey || style.sea || style.fall || style.farm) && (s.phase === "planet" || s.phase === "inside") && !s.fires.some((f) => f.size > 0.02)) void stirKit(s.phase === "planet" ? style.room.inside : style.room.outside);
+      if (style.room && (style.town || style.honey || style.sea || style.fall || style.farm || style.tree) && (s.phase === "planet" || s.phase === "inside") && !s.fires.some((f) => f.size > 0.02)) void stirKit(s.phase === "planet" ? style.room.inside : style.room.outside);
       if (next !== space) { enter(next); eye.cut(); lights.cut(); fx?.clear(); trade(next === "inside"); } else if (lack) trade(next === "inside");
       if (space === "climb") {
         // The light and the sky change with the way: home, ornaments, embers.
@@ -276,7 +288,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       if (space === "globe") globe!.update(s, eye.camera, dt, call, calm);
       else if (space === "inside") cave!.update(s);
       else if (space === "climb") {
-        beams?.update(s.things, time, dt); mists?.update(s.things, eye.camera, time, dt); gusts?.update(s, time, dt); sprouts?.update(s.things, time, dt);
+        beams?.update(s.things, time, dt); mists?.update(s.things, eye.camera, time, dt); gusts?.update(s, time, dt); sprouts?.update(s.things, time, dt); racing?.update(s.things, eye.camera, time, dt);
         // The goal stands beside the path, so that nothing on the path is lost in its fire. Near the end it moves over the path. At the end it fills a third of the view.
         pad!.update(s); farSleeper?.pose(Math.sin(time * 0.92), 0, 0, time);
         const p = s.rocket.pos, near = s.phase === "launch" ? 0 : s.climb, d = 78 + 210 * (1 - near) ** 1.35;
@@ -298,7 +310,7 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
       if (fx) {
         // Water on a wheel of fire: it hisses and steams all the time.
         if (wheels && space === "boss") { let least = 9; for (const x of s.shots) if (x.kind === "rainbow" && !x.fake && x.left !== undefined && x.left < 1 && x.left < least) { least = x.left; if (x.left < leftOf && (wet -= dt) < 0) { wet = calm ? 0.2 : 0.09; fx.burst("steam", x.pos, [0, 0.8, 0.6], 0.55); } } leftOf = least; }
-        fx.fires(style.sea && space === "globe" ? s.fires.map((f) => seaFire(f)) : style.fall && space === "globe" ? withCap(s) : style.farm ? s.fires.map(farmFire) : ridden(s).fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(place.opening.kind === "window" ? null : style.race && s.opening ? { ...s.opening, pos: pipe!, normal: unit(pipe!) } : s.opening, style.farm ? -1 : call, gap ?? nose, !!gap); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
+        fx.fires(style.sea && space === "globe" ? s.fires.map((f) => seaFire(f)) : style.fall && space === "globe" ? withCap(s) : style.farm ? s.fires.map(farmFire) : ridden(s).fires, threat, high); fx.jet(hero.jet(s.jet)); fx.smoke(place.opening.kind === "window" ? null : style.race && s.opening ? { ...s.opening, pos: pipe!, normal: unit(pipe!) } : s.opening, style.farm || style.race ? -1 : call, gap ?? nose, !!gap); if (hero.smoke > 0.01) fx.ailing(tuple(v.copy(hero.group.position).addScaledVector(hero.back, 0.5), sick), hero.smoke);
         // Flame on ice, or on the frozen waterfall: steam.
         if (style.cold && s.jet.on && s.jet.kind === "fire" && s.jet.hit && (space === "globe" ? onIce(place, unit(s.jet.to)) : space === "inside") && (hiss -= dt) < 0) { hiss = calm ? 0.5 : 0.22; fx.burst("steam", s.jet.to, s.jet.hit, 0.55); }
         // The fire runs through the heap: smoke and sparks jump out of the hump.
@@ -306,8 +318,14 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         // The ferry breathes: a puff out of its chimney. Its fountain sprays and carries stars.
         if (style.sea && space === "inside") { const d = s.deck, h = holeOf(place), top: V3 = [h[0], h[1] + 2.1, h[2]], b = d?.breath ?? 0; if (b > 0.5 && breathed <= 0.5) { fx.burst("splash", top, UP, 1.3); fx.burst("steam", top, UP, 1.2); } breathed = b;
           if (s.phase === "exit" && (d?.wake ?? 0) > 0.95 && (gush -= dt) < 0) { gush = calm ? 0.3 : 0.15; const r = s.rocket.pos; fx.burst("splash", [r[0], r[1] - 1.6, r[2]], UP, 0.9); if (Math.random() < 0.3) fx.burst("stars", [r[0], r[1] - 1.8, r[2]], UP, 0.5); } }
+        // The blow of the glove: snow flies up where it lands, and the ground shakes.
+        const fist = glove && s.boss?.act === "hit" ? s.boss.t : 0; if (fist > 0 && fist >= STRIKE[s.boss!.v.sign] && struck < STRIKE[s.boss!.v.sign] && !s.boss!.v.stuck) { const b = s.boss!, x = b.pos[0] + (b.v.sign === 3 ? b.v.side * 4.2 : b.v.ax); eye.kick(0.5, 0.9); for (const dx of [-1.6, 0, 1.6]) fx.burst("snow", [x + dx, b.pos[1] + 0.4, b.pos[2] + 6 + Math.abs(dx) * 0.4], UP, 1.5); fx.burst("shock", [x, b.pos[1] + 0.3, b.pos[2] + 5.6], UP, 0.9); } struck = fist;
+        // Its wool is heavy with water, and drips.
+        if (glove && space === "boss" && (s.boss?.v.wet ?? 0) > 0.35 && (sizzle -= dt) < 0) { sizzle = calm ? 0.3 : 0.14; const g = glove.high; fx.burst("splash", [g.x + (Math.random() - 0.5) * 3, g.y - 1.5 + Math.random() * 3, g.z], UP, 0.4); }
+        // The last party: each friend pops out of the snow.
+        if (space === "globe") for (const x of globe!.fresh?.() ?? []) { fx.burst("snow", x.pos, x.up, 1.1); fx.burst("stars", [x.pos[0] + x.up[0] * 2, x.pos[1] + x.up[1] * 2, x.pos[2] + x.up[2] * 2], x.up, 1.3); }
         // Sparks jump off a burning ribbon.
-        if (style.wet && space === "globe" && (sizzle -= dt) < 0) { sizzle = calm ? 0.3 : 0.13; for (let i = 0; i < globe!.ribbons; i++) if (globe!.front(s, i, at1)) fx.burst("sparks", at1, unit(at1), 0.32); }
+        if ((style.wet || style.tree) && space === "globe" && (sizzle -= dt) < 0) { sizzle = calm ? 0.3 : 0.13; for (let i = 0; i < globe!.ribbons; i++) if (globe!.front(s, i, at1)) fx.burst("sparks", at1, unit(at1), 0.32); }
         // A geyser that is about to jump throws drops and steam.
         if (style.cold && space === "globe" && (boil -= dt) < 0) { boil = calm ? 0.34 : 0.17; s.geysers?.forEach((h, i) => { if (h < 0.02 || h > 0.21) return; const d = place.geysers![i].dir, k = GLOBE_R + 0.95; fx!.burst("splash", [d[0] * k, d[1] * k, d[2] * k], d, 0.3 + h * 1.2); }); }
         // One wet eye: the blade goes past beside the rocket, with a whoosh and torn ice.
@@ -324,10 +342,10 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         if (space === "globe" && s.party > 0.05) {
           // While the planet celebrates: snow around the rocket (glowing seeds where it is warm), and now and then stars over a house.
           flakes -= dt; if (flakes < 0) {
-            flakes = calm ? 1.6 : style.dry || style.wet || style.town || style.honey || style.farm ? 0.4 : 0.55;
-            if (style.dry || style.wet || style.town || style.honey || style.farm) { // From roofs and children, one after the other.
+            flakes = calm ? 1.6 : style.dry || style.wet || style.town || style.honey || style.farm || style.race ? 0.4 : 0.55;
+            if (style.dry || style.wet || style.town || style.honey || style.farm || style.race) { // From roofs and children, one after the other.
               const from = [...place.houses, ...place.kids], near = (k: number) => { const d = from[k].dir, q = s.rocket.pos; return d[0] * q[0] + d[1] * q[1] + d[2] * q[2] > 0.6 * GLOBE_R; };
-              for (let i = 0; i < from.length; i++) { const k = ++seeds % from.length; if (!near(k)) continue; const d = from[k].dir, r = GLOBE_R + (k < place.houses.length ? 3.4 : 1.4); fx.burst("seeds", [d[0] * r, d[1] * r, d[2] * r], d, 0.8); break; }
+              for (let i = 0; i < from.length; i++) { const k = ++seeds % from.length; if (!near(k)) continue; const d = from[k].dir, r = GLOBE_R + (k < place.houses.length ? 3.4 : 1.4); fx.burst(style.race ? "confetti" : "seeds", [d[0] * r, d[1] * r, d[2] * r], d, 0.8); break; }
             } else { const a = time * 2.4, p = s.rocket.pos, u = unit(p); v.set(...(s.rocket.view ?? s.rocket.nose)); fx.burst("snow", [p[0] + u[0] * 3 + v.x * 5 + Math.sin(a) * 5, p[1] + u[1] * 3 + v.y * 5 + Math.sin(a * 1.7) * 5, p[2] + u[2] * 3 + v.z * 5 + Math.cos(a) * 5], u, 0.8); }
           }
           cheer -= dt; if (cheer < 0 && place.houses.length) { cheer = calm ? 5 : 1.7; const d = place.houses[Math.floor(time * 0.61) % place.houses.length].dir; if (s.party * Math.PI > Math.acos(Math.min(1, d[0] * look.uParty.value.x + d[1] * look.uParty.value.y + d[2] * look.uParty.value.z))) fx.burst("stars", [d[0] * (GLOBE_R + 5.5), d[1] * (GLOBE_R + 5.5), d[2] * (GLOBE_R + 5.5)], d, 1.1); }
@@ -362,6 +380,20 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
           case "surface": eye.kick(0.3, 0.5); fx?.burst("sparks", x.pos, up(x.pos), 1.8); break;
         } }
       }
+      if (style.race) {
+        // Events of the race planet: a light turns red, a car brakes or races off, the garage opens, the lemonade, the looping. At the light: somebody moved, the glass ball sits in the red lamp.
+        const x = ev as { e: string; pos?: V3; safe?: boolean }; if (x.pos) switch (x.e) {
+          case "signalRed": eye.kick(0.25, 0); fx?.burst("stars", x.pos, up(x.pos), 1.1); break;
+          case "brake": case "slowed": fx?.burst("poof", x.pos, up(x.pos), 0.8); break;
+          case "drive": fx?.burst("poof", x.pos, up(x.pos), 0.6); break;
+          case "gate": eye.kick(0.5, 0.3); fx?.burst("poof", x.pos, up(x.pos), 1.3); fx?.burst("sparks", x.pos, up(x.pos), 1); break;
+          case "honk": if (x.safe) fx?.burst("confetti", x.pos, up(x.pos), 0.8); break;
+          case "lemon": { const u = up(x.pos), high: V3 = [x.pos[0] + u[0] * 3, x.pos[1] + u[1] * 3, x.pos[2] + u[2] * 3]; eye.kick(1, 0.5); fx?.burst("splash", x.pos, u, 2.4); fx?.burst("stars", high, u, 2); fx?.rainbow(high); break; }
+          case "looping": eye.kick(0.7, 0.2); fx?.burst("stars", r.pos, up(r.pos), 1.4); fx?.burst("confetti", x.pos, up(x.pos), 1.3); break;
+          case "caught": eye.kick(0, 0.8); fx?.burst("shock", x.pos, front, 1.3); fx?.burst("poof", x.pos, UP, 1); break;
+          case "mirror": eye.kick(0.7, 0.2); fx?.burst("stars", [x.pos[0], x.pos[1], x.pos[2] + 1], front, 2); fx?.burst("confetti", x.pos, front, 0.8); break;
+        }
+      }
       if (style.fall) {
         // Events of the autumn planet: a pile is wet or burns, a puffball sneezes, the great gust.
         const x = ev as { e: string; pos?: V3 }; if (x.pos) switch (x.e) {
@@ -374,6 +406,24 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
           case "stream": eye.kick(0.7, 0); break;
           case "puff": gusts?.sneeze(x.pos); fx?.burst("poof", x.pos, UP, 0.7); break;
           case "gust": eye.kick(1.2, 0.8); fx?.burst("stars", r.pos, UP, 1.6); fx?.burst("poof", [x.pos[0], x.pos[1] + 1, x.pos[2]], UP, 1.8); break;
+        }
+      }
+      if (style.tree) {
+        // A mirror rings, a friend plays its joke, the five balls light up, the real one shows one more sign.
+        const x = ev as { e: string; pos?: V3; mirror?: number; friend?: number }; if (x.pos && space === "globe") switch (x.e) {
+          case "mirrorRing": globe?.event?.("ring", x.mirror ?? 0, x.pos); fx?.burst("stars", x.pos, up(x.pos), 0.8); break;
+          case "mirrorWet": fx?.burst("splash", x.pos, up(x.pos), 1); break;
+          case "friend": globe?.event?.("friend", x.friend ?? -1, x.pos); break;
+          case "balls": eye.kick(0.4, 0); fx?.burst("stars", x.pos, up(x.pos), 1.2); break;
+          case "sign": fx?.burst("steam", x.pos, up(x.pos), 0.8); break;
+        }
+      }
+      if (glove) {
+        // Events of the glove: the best high five of the world, the star on the tree, land between its fingers.
+        const x = ev as { e: string; pos?: V3 }; if (x.pos) switch (x.e) {
+          case "slap": eye.kick(2.2, 1.6); fx?.burst("shock", x.pos, front, 0.8); for (const k of [1.4, 2.4]) { fx?.burst("stars", x.pos, UP, k); fx?.burst("confetti", x.pos, UP, k); } fx?.burst("snow", [x.pos[0], x.pos[1] - 3, x.pos[2]], UP, 1.6); break;
+          case "starOn": { eye.kick(1, 0.3); const s = (arena as ReturnType<typeof createTreeArena>).star, at: V3 = [s.x, s.y + 2, s.z + 4]; fx?.burst("stars", at, UP, 5); fx?.burst("confetti", at, UP, 3.5); break; }
+          case "stuck": eye.kick(0.8, 0.5); crack.start(x.pos, 2.4); fx?.burst("stars", x.pos, front, 2); fx?.burst("poof", x.pos, front, 1); break;
         }
       }
       switch (ev.e) {
@@ -400,14 +450,14 @@ export function createScene(canvas: HTMLCanvasElement, options: { tier: Tier }):
         case "fireSmaller": eye.kick(0.25, 0); break;
         case "fireFed": eye.kick(0, 0.25); fx?.burst("sparks", ev.pos, up(ev.pos), 0.8); break;
         case "houseLost": { const d = place.houses[ev.house]?.dir; if (d) fx?.burst("poof", surfacePoint(place, d), d, 1.4); break; }
-        case "bossHit": if (style.farm) { eye.kick(1.1, 0.4); const at: V3 = [ev.pos[0], ev.pos[1] + 0.8, ev.pos[2] + 0.6]; fx?.burst("sparks", at, UP, 2.2); fx?.burst("stars", at, UP, 2.2); fx?.burst("steam", at, UP, 1.2); fx?.burst("poof", at, UP, 0.9); break; } if (wheels) { eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.8], 3.2); fx?.burst("steam", ev.pos, UP, 1.4); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("confetti", ev.pos, front, 0.9); break; } eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.6], 3.6); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("stars", [ev.pos[0], ev.pos[1] + 1.2, ev.pos[2] + 0.5], UP, 1.8); fx?.burst("shell", ev.pos, front, ev.stage > 0 ? 1.2 : 0.7); break;
+        case "bossHit": if (traffic) { eye.kick(1.1, 0.35); const at: V3 = [ev.pos[0], ev.pos[1], ev.pos[2] + 1.2]; crack.start(at, 3.2); fx?.burst("stars", at, front, 2.6); fx?.burst("stars", [at[0], at[1] + 1.6, at[2]], UP, 2); fx?.burst("confetti", at, front, 1.2); if (ev.tool === "water") fx?.burst("splash", at, front, 1.4); break; } if (glove) { eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 1], 3.4); fx?.burst("stars", ev.pos, front, 2.6); fx?.burst("confetti", ev.pos, UP, 1.3); break; } if (style.farm) { eye.kick(1.1, 0.4); const at: V3 = [ev.pos[0], ev.pos[1] + 0.8, ev.pos[2] + 0.6]; fx?.burst("sparks", at, UP, 2.2); fx?.burst("stars", at, UP, 2.2); fx?.burst("steam", at, UP, 1.2); fx?.burst("poof", at, UP, 0.9); break; } if (wheels) { eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.8], 3.2); fx?.burst("steam", ev.pos, UP, 1.4); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("confetti", ev.pos, front, 0.9); break; } eye.kick(1.2, 0.35); crack.start([ev.pos[0], ev.pos[1], ev.pos[2] + 0.6], 3.6); fx?.burst("stars", ev.pos, front, 2.4); fx?.burst("stars", [ev.pos[0], ev.pos[1] + 1.2, ev.pos[2] + 0.5], UP, 1.8); fx?.burst("shell", ev.pos, front, ev.stage > 0 ? 1.2 : 0.7); break;
         case "meet": {
           // Steam where fire and water met, a rainbow in it, and the spray flies back onto the wings.
           eye.kick(0.5, 0.35); wheels?.meet(ev.pos); fx?.burst("steam", ev.pos, UP, 1.7); const b = state.boss?.pos ?? ev.pos, dx = b[0] - ev.pos[0], dy = b[1] + 1.4 - ev.pos[1], dz = b[2] - ev.pos[2], l = Math.hypot(dx, dy, dz) || 1, to: V3 = [dx / l, dy / l + 0.25, dz / l];
           for (const k of [0.15, 0.45, 0.8]) fx?.burst("splash", [ev.pos[0] + dx * k, ev.pos[1] + dy * k + Math.sin(k * 3.1) * 0.8, ev.pos[2] + dz * k], to, 1.5 - k * 0.5); break;
         }
         case "bossWrong": fx?.burst("poof", ev.pos, front, 0.6); break;
-        case "bossDone": eye.kick(1.4, 0.6); if (state.boss) { fx?.burst(wheels || style.farm ? "confetti" : "shell", state.boss.pos, front, 1.6); fx?.burst("stars", state.boss.pos, front, 1.4); } break;
+        case "bossDone": eye.kick(1.4, 0.6); if (state.boss) { fx?.burst(wheels || style.farm || glove || traffic ? "confetti" : "shell", state.boss.pos, front, 1.6); fx?.burst("stars", state.boss.pos, front, 1.4); } break;
         case "bump": eye.kick(0, 0.45); if (hose && space === "boss" && (state.boss?.v.back ?? 0) > 0) { fx?.burst("stars", ev.pos, front, 1.8); fx?.burst("sparks", ev.pos, front, 1.4); crack.start(ev.pos, 2); } fx?.burst("poof", ev.pos, up(ev.pos), 0.5); break;
         case "hurt": eye.kick(0, 2.6); hero.hit(); fx?.burst("sparks", ev.pos, up(ev.pos), 1.5); fx?.burst("shock", ev.pos, up(ev.pos), 0.8); break;
         case "thaw": eye.kick(0.4, 0.6); fx?.burst("steam", ev.pos, up(ev.pos), 1.8); fx?.burst("splash", ev.pos, up(ev.pos), 1.4); fx?.burst("sparks", ev.pos, up(ev.pos), 1.4); break;

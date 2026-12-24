@@ -234,20 +234,20 @@ export const RACE_MOODS: Record<MoodName, Mood> = {
   climb2: { ...MOODS.climb2, sky: "#90b4d0", bounce: "#6a4a3a", rim: "#ffe0b0", haze: "#4a5a80", hazeSun: "#8a6a50", nebula: "#ffdca8", dustColor: "#ffd890" },
   climb3: { ...MOODS.climb3, sun: "#ffd8a0", sky: "#a0c0d0", skyPower: 1.4, bounce: "#8a5a34", rim: "#ffe4b0", haze: "#8a7058", hazeSun: "#d89a58", nebula: "#ffe0b0", dustColor: "#ffc878" },
   globe: {
-    sun: "#ffca82", sunPower: 6.4, sunFrom: [-0.72, 0.05, 0.60], sky: "#7ea2c0", skyPower: 0.62, bounce: "#b07a3c", bouncePower: 0.50,
-    rim: "#ffe0a8", rimPower: 1.9, haze: "#d8a878", hazePower: 0.62, hazeSun: "#ffce88", hazeSunPower: 0.86, fog: [0.026, 15, 0.60],
-    shade: "#eef2fa", light: "#fff2da", grade: [1.06, 1.10, 0.26, 1.04], nebula: "#e8d0a8", nebulaPower: 0.3, dust: 0.8, dustColor: "#ffe0a0", glow: 0.14,
+    sun: "#ffd9a8", sunPower: 6.2, sunFrom: [-0.72, 0.05, 0.60], sky: "#5f8fe6", skyPower: 0.98, bounce: "#9a7a60", bouncePower: 0.42,
+    rim: "#ffeccc", rimPower: 1.9, haze: "#b8b4b0", hazePower: 0.62, hazeSun: "#ffe0b4", hazeSunPower: 0.86, fog: [0.024, 16, 0.56],
+    shade: "#dfe8ff", light: "#fff6e8", grade: [1.04, 1.16, 0.24, 1.04], nebula: "#e8d0a8", nebulaPower: 0.3, dust: 0.8, dustColor: "#ffe0a0", glow: 0.14,
   },
   inside: { ...MOODS.inside },
   boss: {
-    sun: "#ffca82", sunPower: 5.0, sunFrom: [-0.72, 0.40, 0.46], sky: "#88a8c0", skyPower: 0.8, bounce: "#b07a3c", bouncePower: 0.55,
-    rim: "#ffe0a8", rimPower: 2.2, haze: "#d8a878", hazePower: 0.66, hazeSun: "#ffce88", hazeSunPower: 0.86, fog: [0.026, 40, 0.80],
-    shade: "#eef2fa", light: "#fff2da", grade: [1.04, 1.10, 0.32, 1.04], nebula: "#ffe0b0", nebulaPower: 0.7, dust: 0.8, dustColor: "#ffd890", glow: 0.15,
+    sun: "#ffd9a8", sunPower: 6.0, sunFrom: [-0.62, 0.50, 0.52], sky: "#5f8fe6", skyPower: 0.98, bounce: "#9a7a60", bouncePower: 0.45,
+    rim: "#ffeccc", rimPower: 2.0, haze: "#b8b4b0", hazePower: 0.5, hazeSun: "#ffe0b4", hazeSunPower: 0.7, fog: [0.006, 60, 0.50],
+    shade: "#dfe8ff", light: "#fff6e8", grade: [1.04, 1.16, 0.26, 1.04], nebula: "#ffe0b0", nebulaPower: 0.7, dust: 0.8, dustColor: "#ffe0a0", glow: 0.14,
   },
   party: {
-    sun: "#ffc890", sunPower: 5.0, sunFrom: [-0.42, 0.42, 0.62], sky: "#90a8d0", skyPower: 0.80, bounce: "#a8785a", bouncePower: 0.5,
-    rim: "#ffe2b8", rimPower: 1.5, haze: "#d0a088", hazePower: 0.55, hazeSun: "#ffc890", hazeSunPower: 0.75, fog: [0.020, 15, 0.48],
-    shade: "#f0f0fc", light: "#fff2e0", grade: [1.08, 1.08, 0.28, 1.06], nebula: "#f0d0b0", nebulaPower: 0.6, dust: 1, dustColor: "#ffe0a0", glow: 0.19,
+    sun: "#ffd0a0", sunPower: 5.6, sunFrom: [-0.42, 0.42, 0.62], sky: "#6a88e0", skyPower: 0.95, bounce: "#9a7468", bouncePower: 0.45,
+    rim: "#ffe8d0", rimPower: 1.7, haze: "#b8a8b4", hazePower: 0.55, hazeSun: "#ffd4a8", hazeSunPower: 0.75, fog: [0.020, 15, 0.48],
+    shade: "#e4e6ff", light: "#fff4e8", grade: [1.06, 1.12, 0.26, 1.05], nebula: "#f0d0b0", nebulaPower: 0.6, dust: 1, dustColor: "#ffe0a0", glow: 0.19,
   },
 };
 
@@ -296,3 +296,26 @@ export function applyMood(a: Mood, b: Mood, t: number, space: Live, after: Mood 
   mix(space.uTint.value, a.nebula, a.nebulaPower, b.nebula, b.nebulaPower, t); mix(space.uDustColor.value, a.dustColor, 1, b.dustColor, 1, t); space.uDust.value = num(a.dust, b.dust, t);
   return num(a.glow, b.glow, t);
 }
+
+/** The last planet: night on a pink fir. Low light on purpose: the lamps and the fires make the picture. */
+export const TREE_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, nebula: "#ffc8e0" },
+  climb2: { ...MOODS.climb2, nebula: "#ffc8e0", rim: "#ffc0dc" },
+  climb3: { ...MOODS.climb3, sky: "#6070e0", bounce: "#a03a78", rim: "#ffb0d8", haze: "#3a2468", hazeSun: "#a05a9a", nebula: "#ffc8e0" },
+  globe: {
+    sun: "#c8ccff", sunPower: 1.35, sunFrom: [-0.62, 0.42, 0.52], sky: "#2c4cf0", skyPower: 0.36, bounce: "#c0408a", bouncePower: 0.12,
+    rim: "#c8a8ff", rimPower: 1.0, haze: "#1c1a58", hazePower: 0.34, hazeSun: "#5a4aa0", hazeSunPower: 0.28, fog: [0.018, 14, 0.52],
+    shade: "#e6e6ff", light: "#fff4ec", grade: [1.12, 1.12, 0.36, 1.08], nebula: "#b090ff", nebulaPower: 0.6, dust: 0.5, dustColor: "#ffe0c0", glow: 0.22,
+  },
+  inside: { ...MOODS.inside },
+  boss: {
+    sun: "#ffe2cc", sunPower: 2.6, sunFrom: [-0.62, 0.46, 0.42], sky: "#4060f0", skyPower: 0.80, bounce: "#ff60a8", bouncePower: 0.30,
+    rim: "#ff9ed0", rimPower: 2.0, haze: "#3a2468", hazePower: 0.5, hazeSun: "#a05a9a", hazeSunPower: 0.4, fog: [0.016, 34, 0.6],
+    shade: "#e6e6ff", light: "#fff4ec", grade: [1.10, 1.12, 0.36, 1.06], nebula: "#b090ff", nebulaPower: 0.8, dust: 0.7, dustColor: "#ffe0c0", glow: 0.22,
+  },
+  party: {
+    sun: "#ffe0c8", sunPower: 2.9, sunFrom: [-0.42, 0.42, 0.62], sky: "#5470f0", skyPower: 0.80, bounce: "#ff70a8", bouncePower: 0.32,
+    rim: "#ffc0dc", rimPower: 1.6, haze: "#40306c", hazePower: 0.42, hazeSun: "#a870a0", hazeSunPower: 0.4, fog: [0.016, 15, 0.45],
+    shade: "#ececff", light: "#fff2e4", grade: [1.12, 1.08, 0.30, 1.12], nebula: "#c8a8ff", nebulaPower: 0.8, dust: 0.9, dustColor: "#ffd890", glow: 0.26,
+  },
+};

@@ -6,7 +6,7 @@ import { GLOBE_FLY, carry, createFlyer, fly, flyToward, type Flyer } from "../fl
 import { byHand, fireAt, toOpen, stopBefore } from "../goal.ts";
 import { airRadius, flyHeight, groundNormal, surfacePoint } from "../ground.ts";
 import { HOLE_STOP, digSpot } from "../dig.ts";
-import { drives, overLight } from "../drive.ts";
+import { drives, overLight, wantsPit } from "../drive.ts";
 import { PILE_STOP, pileSpot } from "../wind.ts";
 import { MIRROR_STOP, mirrorAt } from "../mirrors.ts";
 import { add, angle, cross, dist, ease, len, norm, rotate, scale, tangent, turn } from "../math.ts";
@@ -62,6 +62,8 @@ export function aimOf(w: World, input: Input): { pos: V3; stop: number } | null 
   // The way in through a mouth, held or tapped: the rocket waits before it, and does not fly over the head.
   const shut = w.rules.hiding.wall?.(w), glass = w.rules.def.opening.kind === "greenhouse" ? w.rules.hiding.hill!(w) : null, waits = shut || glass || w.rules.def.opening.kind === "mouth";
   if (gate && way && waits && w.s.phase === "planet" && (input.at ? (shut ?? glass ? along(norm(input.at), (shut ?? glass)!.dir) < (shut ?? glass)!.r : dist(input.at, way.pos) < MOUTH_R) : g?.kind === "cave" && !byHand(input))) return { pos: scale(gate, GLOBE_R), stop: 0 };
+  // The pit garage: on the side of its gate.
+  if (w.s.phase === "planet" && wantsPit(w, input)) return { pos: scale(gateOf(w)!, GLOBE_R), stop: 0 };
   // A house, tapped or under the finger: before its window.
   const stays = looksAt(w); if (stays >= 0 && !g) return { pos: before(w, stays), stop: 0 };
   const house = input.at ? houseAt(w, input.at) : g?.kind === "house" ? g.id! : g?.kind === "cave" && w.s.search ? w.s.search.house : -1;

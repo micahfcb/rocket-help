@@ -19,6 +19,8 @@ export function stopCars(m: Mind, s: LevelState, i: Input): boolean {
   // A car that stands is worth more than one that drives.
   const still = cars.filter((c) => c.brake === 1).map((c) => s.fires.find((f) => f.id === c.id)!).sort((a, b) => dist(a.pos, s.rocket.pos) - dist(b.pos, s.rocket.pos));
   if (still.length && !still.some((f) => f.id === m.fire) && noticed(m, s, `stands${still[0].id}`)) { m.fire = still[0].id; m.seen.delete(`stands${still[0].id}`); }
+  // Two burning cars stand in a queue: nobody flies over the near one to the far one.
+  else if (still.length > 1 && m.fire !== still[0].id && dist(still[0].pos, s.rocket.pos) < 10 && !still.some((f) => f.id === m.fire && dist(f.pos, s.rocket.pos) < 10)) m.fire = still[0].id;
   if (n < 0 || still.length) return false;
   const pos = lightOf(def, n);
   if (s.signals![n].red > 0) {

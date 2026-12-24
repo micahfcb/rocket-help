@@ -59,7 +59,7 @@ const LOSS_LINES: Partial<Record<BossId, string>> = {
   umbrella: "It licked you! Throw a rock at its tongue. Then spray its tummy!",
   boot: "It sneezed on you! Throw a star in its nose. Then throw something in the boot!",
   light: "It flashed you! Hands off when the big hand is up. Then spray the star!",
-  glove: "The big hand got you! Fly where it is free. Then throw something in its open hand!",
+  glove: "The big hand got you! Fly to the gold. Then throw something in its open hand!",
   pot: "A dumpling hit you! Fly between the rings. Then spray its fire!",
 };
 export const lossLine = (to: "boss" | "heat", boss: BossId, place: PlaceId, dry?: boolean, inside = false): string =>

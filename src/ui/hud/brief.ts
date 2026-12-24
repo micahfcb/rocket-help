@@ -2,7 +2,7 @@ import type { Found, LevelState, Phase, PlaceId } from "../../contract.ts";
 import { has, img } from "../img.ts";
 import { bossPictureOr, hidePicture, stepPicture } from "../pictures.ts";
 import { ARENA_X } from "../../contract.ts";
-import { HALF, onPlace } from "../../sim/bosses/glove.ts";
+import { HALF } from "../../sim/bosses/glove.ts";
 import { speak } from "../voice.ts";
 import { centerIn } from "./motion.ts";
 
@@ -161,9 +161,9 @@ const FIGHTS: Record<string, Fight> = {
     rinse: { show: "do-rinse", then: "try-soup-low", line: "The soup is open! Fill the pot with water!", words: "Fill the pot!", key: "water", seconds: 2.8 },
     letGo: letGo("Let go! It sits on its fire!"),
   },
-  // Yellow, red, green. The pictures change with the real lamp, and the short lines fit into its times.
+  // Yellow, red, green. The pictures change with the real lamp, and the short lines fit into its times. "Hands off!" stands in yellow already: in red it would be too late to read it.
   light: {
-    ready: { show: "get-ready", line: "Get ready!", words: "Get ready…", key: "water", tap: [.5, .5], seconds: 20, always: true },
+    ready: { show: "get-ready", line: "Hands off!", words: "Hands off!", key: "water", tap: [.5, .5], seconds: 20, always: true },
     still: { show: "hands-off", or: "glove-flat", line: "Hands off!", words: "Hands off!", key: "water", seconds: 20, always: true },
     first: { show: "try-ball", line: "Throw the ball at the red lamp!", words: "Throw the ball!", key: "ornament", seconds: 20, always: true },
     open: { show: "try-go", line: "Go! Throw it at the star!", words: "Go!", key: "right", seconds: 20, always: true },
@@ -173,7 +173,7 @@ const FIGHTS: Record<string, Fight> = {
   },
   // Fist, flat hand, scissors: one picture for all three, because one answer fits all three. It draws the place as it lies on the snow now.
   glove: {
-    bare: { show: "try-free", line: "Watch its hand! Go where it is free!", words: "Go where it is free!", seconds: 5 },
+    bare: { show: "try-free", line: "Watch its hand! Fly to the gold!", words: "Fly to the gold!", seconds: 5 },
     two: { show: "do-two", line: "It tricks you! Watch the snow!", words: "Watch the snow!", seconds: 2.6 },
     first: { show: "try-scissors", line: "Scissors! Throw the rock in between!", words: "Throw the rock!", key: "land", seconds: 3 },
     open: { show: "try-palm", line: "Its hand is open! Throw it in!", words: "Throw it in!", key: "right", seconds: 2.8 },
@@ -220,13 +220,23 @@ export const runs = (s: LevelState): boolean => !!s.holes?.some((h) => h.wiggle 
 const signNow = (b: NonNullable<LevelState["boss"]>): number => (b.act === "sign" || b.act === "hit" ? b.v.sign! : 0);
 /** The place of its hand, from and to, in metres of the arena. */
 export const placeOf = (b: NonNullable<LevelState["boss"]>): [number, number] => { const mid = b.pos[0] + (b.v.sign === 3 ? 0 : b.v.ax!), half = HALF[b.v.sign!] ?? 0; return b.v.sign === 3 ? (b.v.side! < 0 ? [-ARENA_X, mid] : [mid, ARENA_X]) : [mid - half, mid + half]; };
-/** Metres from the edge of the place to the middle of a free one: the whole rocket is beside it. */
-const BESIDE = 1.9;
-/** The nearest free place. Whoever is on one already stays there. */
+/** Metres from the edge of the place to the golden round on the snow, and how far to the side that may lie. The same numbers as in src/scene/globe/tree-arena.ts: picture, arrow and hand must show the round that lies there. */
+const BESIDE = 2.3, SIDE = 9.4;
+let round: number | null = null, roundT = 0;
+/** The golden round. It keeps its side while the place still moves with the rocket. */
+function goldOf(b: NonNullable<LevelState["boss"]>, x: number): number {
+  const from0 = b.pos[0], near = x - from0;
+  if (b.v.sign === 3) return from0 - Math.sign(b.v.side || 1) * Math.max(2.6, Math.min(4.4, Math.abs(near)));
+  if (b.act === "sign" && b.t < roundT) round = null;
+  roundT = b.act === "sign" ? b.t : Infinity;
+  const [from, to] = placeOf(b), left = from - BESIDE - from0, right = to + BESIDE - from0, old = round ?? near, wants = Math.abs(left - old) < Math.abs(right - old) ? left : right;
+  round = wants < -SIDE ? right : wants > SIDE ? left : wants;
+  return from0 + round;
+}
+/** The free place to go to: the golden round. Whoever is there, or farther away from the hand, stays. */
 export function freeNear(b: NonNullable<LevelState["boss"]>, x: number): number {
-  if (!onPlace(b, x)) return x;
-  const [from, to] = placeOf(b);
-  return [from - BESIDE, to + BESIDE].filter((v) => Math.abs(v) < ARENA_X).sort((p, q) => Math.abs(p - x) - Math.abs(q - x))[0] ?? x;
+  const gold = goldOf(b, x), [from, to] = placeOf(b), away = Math.sign(gold - (from + to) / 2);
+  return (x - gold) * away > -1 ? x : gold;
 }
 const holds = (s: LevelState, kind: Found) => s.slots.some((x) => x?.kind === kind && x.left > 0);
 
@@ -283,7 +293,7 @@ function cardFor(s: LevelState, boss: string, bounced: boolean, burning: boolean
       if (s.tip === "hole") return CARDS.carrot;
       if (s.mirrors) return s.tip === "mirror" ? CARDS.mirror : !s.fires.some((f) => f.source === 0 && f.size > .02) && s.fires.some((f) => f.source === 1 && f.size > .02) ? CARDS.garland : CARDS.fires;
       return burning ? CARDS.line : s.lines ? CARDS.roofs : s.tip === "breath" && s.jet.on ? CARDS.breath : s.ribbons?.length ? CARDS.fuse : CARDS.fires; // only who sprays can let go
-    case "launch": case "presents": return CARDS[s.part];
+    case "launch": case "presents": return s.friends ? null : CARDS[s.part];
     default: return null;
   }
 }
@@ -341,10 +351,8 @@ export function createBrief(root: HTMLElement, el: HTMLElement, row: HTMLElement
     const sign = signNow(b), [from, to] = placeOf(b), key = `${sign} ${from.toFixed(1)} ${to.toFixed(1)} ${x.toFixed(1)}`;
     if (!sign || key === drawn) return;
     drawn = key;
-    const part = (v: number) => `${(50 + (Math.max(-ARENA_X, Math.min(ARENA_X, v)) / ARENA_X) * 50).toFixed(1)}%`, goal = freeNear(b, x);
-    box.dataset.sign = String(sign); box.dataset.way = goal < x ? "left" : "right";
-    const free = Math.abs(goal - x) < .1;
-    box.dataset.safe = free ? "yes" : "";
+    const part = (v: number) => `${(50 + (Math.max(-ARENA_X, Math.min(ARENA_X, v)) / ARENA_X) * 50).toFixed(1)}%`, goal = goldOf(b, x);
+    box.dataset.sign = String(sign); box.dataset.way = goal < x ? "left" : "right"; box.dataset.safe = freeNear(b, x) === x ? "yes" : "";
     for (const [name, v] of [["--from", from], ["--to", to], ["--at", x], ["--goal", goal]] as const) box.style.setProperty(name, part(v));
   }
 

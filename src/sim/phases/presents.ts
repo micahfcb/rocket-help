@@ -16,11 +16,11 @@ const LEAD_AFTER = 1.2, LEAD_FROM = 9; // seconds, metres
 const FRIENDS = 2.5, FRIEND_EVERY = 0.5, READY = 8;
 /** Seconds of the flight home, and how high it goes over the hills. */
 const HOME_TIME = 2.5, HOME_HIGH = 5;
-type Party = { orbit: Orbit; from: { dir: V3; view: V3 } | null; wait: number; end: number; /** Seconds without a find or a gift, until sprinkles lead on. */ quiet: number; /** The same, also counting taps, until the party. */ lazy: number; /** Seconds without steering. */ free: number; homes: Map<number, { dir: V3; age: number }> };
+type Party = { orbit: Orbit; from: { dir: V3; view: V3 } | null; wait: number; end: number; /** Seconds without a find or a gift, until sprinkles lead on. */ quiet: number; /** The same, also counting taps, until the party. */ lazy: number; /** Seconds without steering. */ free: number; /** The button to the map was up since it is there: a key that is held from before never ends the party. */ fresh: boolean; homes: Map<number, { dir: V3; age: number }> };
 
 export const presents: PhaseRules = {
   enter(w) {
-    const s = w.s, def = w.rules.def, p: Party = { orbit: createOrbit(w), from: null, wait: 0, end: -1, quiet: 0, lazy: 0, free: 0, homes: new Map() };
+    const s = w.s, def = w.rules.def, p: Party = { orbit: createOrbit(w), from: null, wait: 0, end: -1, quiet: 0, lazy: 0, free: 0, fresh: false, homes: new Map() };
     w.own.party = p;
     s.things = []; s.fires = [];
     showOrbit(w, p.orbit);
@@ -80,7 +80,8 @@ export const presents: PhaseRules = {
       if (def.friends) {
         const was = s.friends ?? { shown: 0, joke: -1, ready: false }, shown = Math.min(def.friends.length, Math.max(0, Math.floor((p.end - FRIENDS) / FRIEND_EVERY) + 1));
         s.friends = { ...was, shown, ready: p.end >= READY };
-        if (was.ready && input.launch) go(w, "gift");
+        if (was.ready && input.launch && p.fresh) go(w, "gift");
+        if (p.end >= READY && !input.launch) p.fresh = true;
       } else if (p.end > PARTY_TIME + 0.6) go(w, "gift");
     }
   },

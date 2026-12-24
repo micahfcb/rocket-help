@@ -13,7 +13,7 @@ export const HINT_LINES: Record<Exclude<Pointing, "sign">, string> = {
   pile: "Tap the leaves!", leaves: "Spray the leaves!", mill: "Tap the windmill!", gap: "Spray between the sails!", stream: "Fly into the leaves!", nose: "Throw it now!", sole: "Throw it in!", fill: "Fill the boot!",
   carrot: "Tap that carrot!", soak: "Water that carrot!", sprout: "Fly under that carrot!", between: "Fly between the rings!", douse: "Spray its fire!", soup: "Throw it in!", stew: "Fill the pot!",
   signal: "Tap the light!", row: "Tap the light!", car: "Tap the car!", lamp: "Throw the ball!", star: "Tap the star!", toss: "Throw it now!", drink: "Spray the star!",
-  real: "Tap the one with smoke!", twin: "Tap the one with smoke!", free: "Go where it is free!", palm: "Throw it in its hand!", tickle: "Spray its hand!", friend: "Tap a friend!", map: "Tap the map when you are done!",
+  real: "Tap the one with smoke!", twin: "Tap the one with smoke!", free: "Fly to the gold!", palm: "Throw it in its hand!", tickle: "Spray its hand!", friend: "Tap a friend!", map: "Tap the map when you are done!",
 };
 /** The way in is the mouth of a sleeping animal. */
 export const MOUTH_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in its tummy!", goIn: "Tap the mouth!" };

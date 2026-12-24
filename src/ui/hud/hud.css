@@ -291,6 +291,12 @@
 /* On the side of the buttons it stays over them. */
 .hud .brief.at-right { left: auto; right: calc(var(--safe-r) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
 .hud .brief.at-left { right: auto; left: calc(var(--safe-l) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
+/* The five glass balls stand close together in the middle: a smaller picture in the corner covers none of them. */
+.hud:not([data-phase="boss"]) .brief:is(.at-left, .at-right):has(.do[data-show="do-ball"]) { top: calc(var(--safe-t) + var(--u) * 20); }
+.hud:not([data-phase="boss"]) .brief.at-left:has(.do[data-show="do-ball"]) { left: calc(var(--safe-l) + var(--u) * 5); }
+.hud:not([data-phase="boss"]) .brief.at-right:has(.do[data-show="do-ball"]) { right: calc(var(--safe-r) + var(--u) * 5); top: calc(var(--safe-t) + var(--u) * 15); }
+.hud:not([data-phase="boss"]) .brief .do[data-show="do-ball"] { width: calc(var(--u) * 34); height: calc(var(--u) * 34); }
+.hud:not([data-phase="boss"]) .brief .do[data-show="do-ball"] b { font-size: calc(var(--u) * 5.2); }
 /* The hose, the teeth, the clock, the umbrella, the boot and the pot ask for the button under the picture, and its glow needs room. */
 .hud[data-phase="boss"] .brief:is([data-boss="hose"], [data-boss="teeth"], [data-boss="clock"], [data-boss="umbrella"], [data-boss="boot"], [data-boss="pot"], [data-boss="light"], [data-boss="glove"]).at-right { right: calc(var(--safe-r) + var(--u) * 18); top: calc(var(--safe-t) + var(--u) * 11); }
 .hud[data-phase="boss"] .brief:is([data-boss="hose"], [data-boss="teeth"]).at-left { left: calc(var(--safe-l) + var(--u) * 46); top: calc(var(--safe-t) + var(--u) * 14); }
@@ -345,9 +351,12 @@
 .do[data-show="let-go"] b { color: #ffe070; }
 @keyframes let-up { 0%, 25% { transform: scale(.88); filter: brightness(1.3); } 60%, 100% { transform: none; filter: brightness(.72); } }
 /* The traffic light, hands off: the clearest picture of the game. It is larger, its rim is red, the button lies still and gray, and the great hand is up in the air. */
-.do[data-show="hands-off"] { width: calc(var(--u) * 47); height: calc(var(--u) * 47); }
-.hud[data-phase="boss"] .brief[data-boss="light"].at-right:has(.do[data-show="hands-off"]) { right: calc(var(--safe-r) + var(--u) * 23); top: calc(var(--safe-t) + var(--u) * 11); }
-.brief.at-low .do[data-show="hands-off"] { width: calc(var(--u) * 37); height: calc(var(--u) * 37); }
+.do:is([data-show="hands-off"], [data-show="get-ready"]) { width: calc(var(--u) * 45); height: calc(var(--u) * 45); }
+.hud[data-phase="boss"] .brief[data-boss="light"].at-right:has(.do:is([data-show="hands-off"], [data-show="get-ready"])) { right: calc(var(--safe-r) + var(--u) * 23); top: calc(var(--safe-t) + var(--u) * 11); }
+/* With the buttons on the left it keeps away from the lamp and from the ring around the rocket. */
+.left-hand .hud[data-phase="boss"] .brief[data-boss="light"].at-left:has(.do) { left: calc(var(--safe-l) + var(--u) * 43); top: calc(var(--safe-t) + var(--u) * 13); }
+.left-hand .brief[data-boss="light"].at-left .do:is([data-show="hands-off"], [data-show="get-ready"]) b { font-size: calc(var(--u) * 8); }
+.brief.at-low .do:is([data-show="hands-off"], [data-show="get-ready"]) { width: calc(var(--u) * 37); height: calc(var(--u) * 37); }
 .do:is([data-show="hands-off"], [data-show="get-ready"], [data-show="try-go"])::before { content: ""; position: absolute; z-index: 1; inset: -1%; border-radius: 50%; border: calc(var(--u) * 2.6) solid #f2333a; box-shadow: 0 0 calc(var(--u) * 3) rgba(255, 60, 60, .9), inset 0 0 calc(var(--u) * 2.4) rgba(255, 60, 60, .7); }
 .do[data-show="get-ready"]::before { border-color: #ffc62e; border-style: dashed; box-shadow: 0 0 calc(var(--u) * 2.4) rgba(255, 190, 40, .8); }
 .do[data-show="try-go"]::before { border-color: #3fd66a; box-shadow: 0 0 calc(var(--u) * 2.8) rgba(70, 230, 120, .9); }
@@ -355,10 +364,10 @@
 .do[data-show="hands-off"] .scene { inset: -7% 0 0; width: 100%; height: 112%; object-fit: contain; animation: hand-up .5s var(--settle) backwards; }
 .do[data-show="hands-off"] .key { animation: none; filter: grayscale(.9) brightness(.6); }
 .do[data-show="get-ready"] .key { inset: 30% 18% 6%; width: auto; height: auto; animation: none; filter: none; }
-.brief:has(.do[data-show="get-ready"]) .glove { z-index: 3; animation: hand-rise 2s ease-in-out both; }
+.brief:has(.do[data-show="get-ready"]) .glove { z-index: 3; animation: hand-rise 1.3s ease-in-out both; }
 @keyframes hand-up { from { transform: translateY(46%) scale(.8); } }
-@keyframes hand-rise { 0%, 35% { transform: rotate(-8deg) scale(.95); } 100% { transform: translateY(-24%) rotate(-4deg) scale(1.1); } }
-.do[data-show="hands-off"] b { font-size: calc(var(--u) * 9); color: #fff; -webkit-text-stroke-color: #c0142a; -webkit-text-stroke-width: calc(var(--u) * 2.2); }
+@keyframes hand-rise { 0%, 20% { transform: rotate(-8deg) scale(.95); } 100% { transform: translateY(-24%) rotate(-4deg) scale(1.1); } }
+.do:is([data-show="hands-off"], [data-show="get-ready"]) b { font-size: calc(var(--u) * 9); color: #fff; -webkit-text-stroke-color: #c0142a; -webkit-text-stroke-width: calc(var(--u) * 2.2); }
 .do[data-show="try-go"] b { font-size: calc(var(--u) * 9); color: #d9ffd9; }
 /* Pink tree: the real flame has smoke and light, and the one in the glass is only a picture. */
 .do:not([data-bare="twin"]) .twin, .do:not([data-bare="free"]) .free-place { display: none; }
@@ -390,19 +399,23 @@
 .calm .twin .fumes i:nth-child(1) { transform: translate(-10%, 10%) scale(.8); } .calm .twin .fumes i:nth-child(2) { transform: translate(14%, -50%); } .calm .twin .fumes i:nth-child(3) { display: none; }
 
 /* The glove. One picture for fist, flat hand and scissors: red is where the hand comes down, and the rocket goes where it is free. --from and --to are the red part, --at the rocket, --goal the free place. */
-.free-place { --from: 38%; --to: 62%; --at: 50%; --goal: 80%; background: linear-gradient(#22306e, #4a2a62 56%, #f3f7ff 56.5%, #c9d8f6 80%); }
-.free-place .floor { position: absolute; left: 13%; right: 13%; top: 60%; height: 21%; border-radius: calc(var(--u) * 1.4); background: linear-gradient(#a4f5b4, #46c56a); box-shadow: 0 0 0 calc(var(--u) * .5) #17603a; overflow: hidden; }
+.do, .socket { --from: 38%; --to: 62%; --at: 50%; --goal: 80%; }
+.free-place { background: linear-gradient(#22306e, #4a2a62 56%, #b9c8f2 56.5%, #8fa2dc 80%); }
+.free-place .floor { position: absolute; left: 13%; right: 13%; top: 60%; height: 21%; border-radius: calc(var(--u) * 1.4); background: linear-gradient(#fff, #d9e6ff); box-shadow: 0 0 0 calc(var(--u) * .5) #3c4a86; overflow: hidden; }
 .free-place .bad { position: absolute; left: var(--from); width: calc(var(--to) - var(--from)); top: 0; bottom: 0; background: repeating-linear-gradient(115deg, #ff5a4c 0 calc(var(--u) * 1.6), #d21f35 0 calc(var(--u) * 3.2)); animation: bad-place .7s ease-in-out infinite; }
 @keyframes bad-place { 50% { filter: brightness(1.28); } }
 /* The hand and the rocket stand over the same places as on the floor. */
 .free-place .hand-sign { position: absolute; left: calc(13% + (var(--from) + var(--to)) * .37); top: 5%; width: 41%; translate: -50% 0; animation: hand-falls 1.5s ease-in infinite; filter: drop-shadow(0 calc(var(--u) * .5) calc(var(--u) * .5) rgba(8, 6, 30, .55)); }
-.hand-sign g { fill: #ff8fc0; stroke: #7a1f55; stroke-width: 2.2; }
-.hand-sign .cuff { fill: #fff; stroke: #7a1f55; stroke-width: 2.2; }
+.hand-sign g { fill: #2fae7a; stroke: #0b3b2c; stroke-width: 2.2; }
+.hand-sign .cuff { fill: #fff; stroke: #0b3b2c; stroke-width: 2.2; }
 @keyframes hand-falls { 0%, 30% { transform: none; } 58%, 78% { transform: translateY(16%); } 100% { transform: none; } }
 .free-place .craft { position: absolute; left: calc(13% + var(--at) * .74); top: 49%; width: 27%; aspect-ratio: 1; translate: -50% 0; animation: go-free 1.5s cubic-bezier(.4, 0, .2, 1) infinite; filter: drop-shadow(0 calc(var(--u) * .5) calc(var(--u) * .6) rgba(8, 6, 30, .6)); }
+/* The golden round lies there on the snow too. */
+.free-place .gold { position: absolute; left: calc(13% + var(--goal) * .74); top: 66%; width: 25%; height: 10%; translate: -50% 0; border-radius: 50%; background: #ffcf2e; box-shadow: 0 0 0 calc(var(--u) * .35) #fff, 0 0 calc(var(--u) * 2) #ffb400; }
 .free-place .craft img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 @keyframes go-free { 0%, 22% { left: calc(13% + var(--at) * .74); } 55%, 100% { left: calc(13% + var(--goal) * .74); } }
 .do[data-safe="yes"] .craft { animation: none; }
+.do[data-safe="yes"] .to { display: none; }
 .free-place .to { position: absolute; left: calc(13% + (var(--at) + var(--goal)) * .37); top: 84%; display: flex; translate: -50% 0; gap: calc(var(--u) * .5); }
 .do[data-way="left"] .to { scale: -1 1; }
 .free-place .to i { width: calc(var(--u) * 2.6); height: calc(var(--u) * 3.6); background: #1c9a4c; clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%, 55% 50%); animation: march 0.9s linear infinite; }
@@ -419,7 +432,7 @@
 .calm .socket .free-place .hand-sign.s1 { opacity: 1; }
 .calm .free-place .craft { left: calc(13% + var(--goal) * .74); }
 /* Two signs: which one is real, the snow tells. Until then nothing lies there. */
-.do[data-show="do-two"] :is(.bad, .to) { display: none; }
+.do[data-show="do-two"] :is(.bad, .to, .gold) { display: none; }
 .do[data-show="do-two"] .floor { animation: watch-here .8s ease-in-out infinite; }
 .do[data-show="do-two"] .craft { animation: none; }
 .do[data-show="do-two"] .hand-sign { display: block; width: 32%; top: 9%; animation: none; }
@@ -440,9 +453,9 @@
 .hud.party .controls * { pointer-events: none; }
 .hud.party :is(.level-row, .brief, .cargo, .way-sign, .boss-row) { opacity: 0; }
 .hud.party .status { transform: translateY(-140%); }
-/* In the corner of the thumb, far below the friends. Around it is a free ring, so that a finger that misses a friend does not end the party. */
-.to-map { position: absolute; right: calc(var(--safe-r) + var(--u) * 6); bottom: calc(var(--safe-b) + var(--u) * 9); width: calc(var(--u) * 27); height: calc(var(--u) * 27); padding: 0; border: 0; background: none; border-radius: 50%; visibility: hidden; opacity: 0; transform: scale(.3); transition: opacity .3s, transform .5s var(--settle), visibility 0s .5s; }
-.left-hand .to-map { right: auto; left: calc(var(--safe-l) + var(--u) * 6); }
+/* In the night sky over the friends: nothing else is there, so everybody sees it, and a finger that misses a friend does not end the party. */
+.to-map { position: absolute; right: calc(var(--safe-r) + var(--u) * 11); top: calc(var(--safe-t) + var(--u) * 17); width: calc(var(--u) * 25); height: calc(var(--u) * 25); padding: 0; border: 0; background: none; border-radius: 50%; visibility: hidden; opacity: 0; transform: scale(.3); transition: opacity .3s, transform .5s var(--settle), visibility 0s .5s; }
+.left-hand .to-map { right: auto; left: calc(var(--safe-l) + var(--u) * 11); }
 .to-map.on { visibility: visible; opacity: 1; transform: none; pointer-events: auto; transition-delay: 0s; }
 .to-map.down { transform: scale(.92); }
 .to-map.gone { opacity: 0; transform: scale(1.3); pointer-events: none; }

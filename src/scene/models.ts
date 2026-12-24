@@ -143,9 +143,11 @@ export const PACKS: Record<string, PackDef> = {
   },
   /** The gigantic pink fir. Rows of branches, the star, mirror glass and the light around the lamps: tree.ts. */
   tree: {
-    names: ["branch0", "branch1", "branch2", "top", "topstar", "home0", "mirror", "ball", "cap", "garlandlamp"],
+    names: ["branch0", "branch1", "branch2", "branch0far", "branch1far", "branch2far", "top", "topstar", "home0", "home1", "home2", "trunk", "meltbowl", "candle", "snow0", "snow1", "mirror", "ball", "cap", "garlandlamp"],
     look: { rim: 0.35, snow: 0, thin: 0.4 }, glow: [2.2, 3.0], village: true, fill: [0.12, 0.08, 0.12], hole: true, cut: true, lit: true, light: true, swaps: "awake",
   },
+  /** Inside the mirror ball of the pink fir. It is put together in treein.ts. */
+  treein: { names: ["tile", "petal", "glassbowl"], look: { rim: 0.2, snow: 0 }, glow: [1.5, 2.6], village: true, light: true, swaps: "asleep" },
   /** The race planet. Put cars, tanker, lights and the gate together with racers.ts. */
   race: {
     names: ["looping", "pit", "pit-gate", "garage0", "bow", "signal", "signal-red", "signal-green", "signal-hand", "car", "racewheel", "carno0", "carno1", "carno2", "racer", "racer-arm", "tanker", "tanker-lid", "garage1", "stand", "racerfar", "racerock0", "racerock1", "racerock2", "flags", "cactus", "pump", "mechanic", "cone", "tyres", "racebridge", "loopingfar", "pitfar", "garage0far", "garage1far", "standfar", "carfar", "tankerfar"],

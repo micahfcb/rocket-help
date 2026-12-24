@@ -8,6 +8,7 @@ import { flat } from "../src/sim/ground.ts";
 import { lidGate, lidOf } from "../src/sim/lids.ts";
 import { cross, dist, norm, rotate, tangent } from "../src/sim/math.ts";
 import { shownBy } from "../src/sim/mirrors.ts";
+import { beaten } from "../src/sim/phases/boss.ts";
 import type { Orbit } from "../src/sim/phases/orbit.ts";
 import { PRESENT_TIME } from "../src/sim/tuning.ts";
 import { FIRE, IDLE, SLOT, WATER, at, count, has, moveTo, press } from "./help/sim.ts";
@@ -146,11 +147,19 @@ test("the end: a high five at 3.6 s, then the star on the top goes on, and it st
   const h = at("boss", TREE); h.s.boss!.stage = 3; (h.w.own.glove as { done: boolean }).done = true; h.s.boss!.act = "hurt"; h.s.boss!.t = 0; h.s.boss!.len = 0.05; let seen = 0, meet: V3 = [0, 0, 0]; h.run(1, IDLE, () => h.s.phase === "bossOut"); for (let i = 0; i < 300; i++) if (has(h.run(STEP_ONE), "slap")) { seen = i / 60; meet = h.s.rocket.pos; } assert.ok(Math.abs(seen - 3.6) < 0.05, `${seen}`); assert.ok(Math.abs(meet[1] - 2.3) < 0.15 && Math.abs(meet[2] + 0.9) < 0.15, `${meet}`);
 });
 
+test("somebody who taps all the time after the last hit still sees the high five, and at least 2 s of every other farewell", () => {
+  for (const place of ["pink", "ice", "red", "green", "orange", "honey", "sea", "autumn", "farm", "race", "tree"] as const) {
+    const g = at("boss", { place }); beaten(g.w); let t = 0; const ev = g.run(12, () => { t += STEP_ONE; return press({ launch: Math.floor(t * 8) % 2 === 0 }); }, () => g.s.phase !== "bossOut");
+    assert.equal(g.s.phase, "presents", place); assert.ok(t >= (place === "tree" ? 4.5 : 2) && t < (place === "tree" ? 4.8 : 2.3), `${place}: ${t}`); if (place === "tree") assert.ok(has(ev, "slap") && g.s.star);
+  }
+});
+
 // ------------------------------------------------------------ the last party
 
 test("the party: eleven friends one after the other, a tap plays a joke, and it ends only by the button to the map, after 8 s", () => {
   const g = at("presents", TREE); g.s.things = []; (g.w.own.party as { lazy: number }).lazy = PRESENT_TIME - 0.05; assert.ok(has(g.run(1, IDLE, () => g.s.party > 0), "party"));
-  g.run(2); assert.equal(g.s.friends!.shown, 0); g.run(1); assert.ok(g.s.friends!.shown >= 1 && g.s.friends!.shown <= 3); g.run(1, press({ launch: true })); assert.equal(g.s.phase, "presents", "not yet"); g.run(4); assert.equal(g.s.friends!.shown, 11);
-  const spot = g.s.friends!.shown && def.friends![4]; const ev = g.run(STEP_ONE, press({ tap: (spot as V3).map((v) => v * GLOBE_R) as V3 })); assert.ok(has(ev, "friend")); assert.equal(g.s.friends!.joke, 4); assert.equal(g.s.goal, null);
-  g.run(30); assert.equal(g.s.phase, "presents"); assert.ok(g.s.friends!.ready); g.run(0.1, press({ launch: true })); assert.equal(g.s.phase, "gift");
+  g.run(2); assert.equal(g.s.friends!.shown, 0); g.run(1); assert.ok(g.s.friends!.shown >= 1 && g.s.friends!.shown <= 3); g.run(1, press({ launch: true })); assert.equal(g.s.phase, "presents", "not yet"); g.run(4, press({ launch: true })); assert.equal(g.s.friends!.shown, 11);
+  const spot = g.s.friends!.shown && def.friends![4]; const ev = g.run(STEP_ONE, press({ launch: true, tap: (spot as V3).map((v) => v * GLOBE_R) as V3 })); assert.ok(has(ev, "friend")); assert.equal(g.s.friends!.joke, 4); assert.equal(g.s.goal, null);
+  g.run(20, press({ launch: true })); assert.equal(g.s.phase, "presents", "a key that is held from before does nothing"); assert.ok(g.s.friends!.ready);
+  g.run(10); assert.equal(g.s.phase, "presents"); g.run(0.1, press({ launch: true })); assert.equal(g.s.phase, "gift");
 });

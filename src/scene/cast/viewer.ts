@@ -13,7 +13,8 @@ import { createPicture } from "../picture.ts";
 import { finish, look, setEnv } from "../shade.ts";
 import { createSpace } from "../space.ts";
 import { createHallFloor, hallPetal, hallPlaces } from "../farm.ts";
-import { TREE_NAMES, TREE_NIGHT, ballPlace, treeScene, type TreeCell } from "./tree-viewer.ts";
+import { createBallRoom, createWallMirrors } from "../treein.ts";
+import { BALL_NIGHT, TREE_NAMES, TREE_NIGHT, treeScene, type TreeCell } from "./tree-viewer.ts";
 import { HILL_COMBS, LIDS, combPlace, domePart, honeyFloor, lidPlace } from "../honey.ts";
 import { createClock, loadClock } from "./clock.ts";
 import { createKids, type KidAct, type KidPlace } from "./kids.ts";
@@ -72,8 +73,8 @@ const DESERT: Mood = {
   ...MOODS.boss, sun: "#fff0d0", sunPower: 4.4, sunFrom: [-0.50, 0.72, 0.48], sky: "#9cc8ff", skyPower: 0.8, bounce: "#e0a058", bouncePower: 0.6, rim: "#fff0d8", rimPower: 1.6, haze: "#e0b888", hazePower: 0.35, hazeSun: "#ffe8b8", hazeSunPower: 0.3, fog: [0.005, 34, 0.25],
   shade: "#f4f0ff", light: "#fffaf0", grade: [1.10, 1.12, 0.36, 0.98], nebula: "#d8ecff", nebulaPower: 0.1, dust: 0.35, dustColor: "#ffe8c0", glow: 0.14,
 };
-type ViewMood = "tree" | "hall" | "desert" | "noon" | MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck" | "fall";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, tree: TREE_NIGHT, hall: FARM_MOODS.inside, desert: DESERT, noon: NOON, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside, fall: AUTUMN_MOODS.globe };
+type ViewMood = "tree" | "ballroom" | "hall" | "desert" | "noon" | MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck" | "fall";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, tree: TREE_NIGHT, ballroom: BALL_NIGHT, hall: FARM_MOODS.inside, desert: DESERT, noon: NOON, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside, fall: AUTUMN_MOODS.globe };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -108,6 +109,8 @@ type Cell = {
   hall?: { open?: number; away?: number };
   /** The night planet with its branches: use it with `play`, or with `at` and `from`. */
   tree?: TreeCell;
+  /** The room inside the mirror ball, its floor at y 0: the open flower, the light of the tiles, how far it has turned, and the water on the first mirror. */
+  ballroom?: { open?: number; light?: number; turn?: number; wash?: number; at?: number };
   /** The camera stands here and looks at `at`. */
   from?: [number, number, number];
   /** The boss of the honey planet, to check colors beside it: act, seconds into it, x and z of its foot. */
@@ -237,7 +240,7 @@ async function sheet(o: Sheet): Promise<string> {
   const [w, h] = o.size ?? [600, 600], cols = o.cols ?? Math.min(4, o.cells.length), rows = Math.ceil(o.cells.length / cols);
   const tier = o.tier ?? canvasTier;
   const tints = o.tints ?? TINTS; let turnOf = 0;
-  const wanted = o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play || c.chase ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.dome ? ["domewall0"] : []), ...(c.hall ? ["hallwall0", "heap"] : []), ...(c.tree ? TREE_NAMES : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n);
+  const wanted = o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play || c.chase ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.dome ? ["domewall0"] : []), ...(c.hall ? ["hallwall0", "heap"] : []), ...(c.tree ? TREE_NAMES : []), ...(c.ballroom ? ["tile", "petal", "glassbowl"] : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n);
   await models.loadModels(wanted, tier); await models.stirModels(wanted); models.wakeModels(wanted, () => {}); // some packs sleep until they are called
   if (o.cells.some((c) => c.clock)) await loadClock(tier);
   picture.resize(w, h, 1);
@@ -279,6 +282,10 @@ async function sheet(o: Sheet): Promise<string> {
       add1("tapdrop", new Matrix4().makeTranslation(-6.6, 0.33, -0.17));
       for (const [name, list] of sorts) for (const m of models.instanced(name, list.length)) { list.forEach((at, i) => m.setMatrixAt(i, at)); m.frustumCulled = false; group.add(m); }
       const floor = createHallFloor(await new TextureLoader().loadAsync("/models/glasshall-floor.webp")); floor.material.uniforms.uOpen.value = open; group.add(floor);
+    } else if (c.ballroom) {
+      const { open = 0, light = 0, turn = 0, wash = 0, at = 9.5 } = c.ballroom, room = createBallRoom(tier), glass = createWallMirrors(2), group = first = new Group().add(room.group, glass.mesh); stage.push(first); scene.add(first);
+      room.set(open, light, turn); glass.put(0, -38 * (Math.PI / 180), at); glass.put(1, 38 * (Math.PI / 180), at); glass.set(0, light > 0 ? 0 : 1, wash); glass.set(1, light > 0 ? 0 : 1); if (open > 0) glass.mesh.visible = false;
+      for (const x of [-8, 8]) { const b = models.model("glassbowl"); b.position.set(x, 0, 4); const w = new Mesh(new CircleGeometry(1.2, 30).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: "#1c62c8" }), { rim: 0.5 })); w.position.y = 0.72; b.add(w); group.add(b); } done = () => { room.dispose(); glass.dispose(); };
     } else if (c.kids) {
       const kids = createKids(c.kids.map((k): KidPlace => ({ body: k.body, color: k.color, scarf: k.scarf, matrix: new Matrix4().makeRotationY(((k.turn ?? 0) * Math.PI) / 180).setPosition(k.x ?? 0, 0, k.z ?? 0) })));
       c.kids.forEach((k, n) => kids.act(n, k.act)); for (let t = 0; t < 1; t += 0.1) kids.update(0.1);
@@ -317,7 +324,6 @@ async function sheet(o: Sheet): Promise<string> {
     let fx: ReturnType<typeof createFx> | null = null;
     if (c.fires) {
       fx = createFx({ scene, camera, tier }); const list = c.fires.map(([x, y, z, size], id) => ({ id: id + 1, pos: [x, y, z] as [number, number, number], normal: (c.tree ? new Vector3(x, y, z).normalize().toArray() : [0, 1, 0]) as [number, number, number], size, wet: 0, miss: 0 })); camera.updateMatrixWorld();
-      if (c.tree?.smoke !== undefined) { const m = ballPlace(c.tree.smoke), at = new Vector3(0, 1.9, 0).applyMatrix4(m); fx.smoke({ pos: at.toArray(), normal: at.clone().normalize().toArray(), open: 0, smoke: 0.75 } as unknown as Parameters<typeof fx.smoke>[0], -1); }
       for (let k = 0; k < 120; k++) { fx.fires(list, undefined, () => 0.9); fx.update(1 / 60); }
     }
     if (c.last) {

@@ -30,6 +30,8 @@ export type BossRules = {
   size: [number, number];
   /** The funny exit. */
   outTime: number;
+  /** From this second of the exit on, a tap may skip it. Without it: after 2 s. */
+  skipAfter?: number;
   out(w: World, t: number): void;
   /** The act in which the needed thing counts. Hints and scripted players use it. */
   openAct: string;

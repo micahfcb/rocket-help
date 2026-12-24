@@ -4,7 +4,7 @@ import { GLOBE_R, STEP } from "../../contract.ts";
 import { lampOf, startBeam, stepBeam } from "../beam.ts";
 import { ASK_R, markedPile, pileSpot, startWind, stepWind } from "../wind.ts";
 import { digSpot, startHoles, stepDigs } from "../dig.ts";
-import { driveSpot, drives, roadGoal, startCars, stepCars } from "../drive.ts";
+import { beforePit, driveSpot, drives, hides, roadGoal, startCars, stepCars, wantsPit } from "../drive.ts";
 import { lightFires, runs, stepFires, wetLines, wetRibbon } from "../fires.ts";
 import { lean, settle } from "../fly.ts";
 import { byHand } from "../goal.ts";
@@ -89,12 +89,14 @@ export const planet: PhaseRules = {
     const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), s.digs ? dug : s.cars ? driveSpot(w, input, ground) : s.piles ? pileSpot(w, input) : (s.mirrors ? mirrorSpot(w, input, ground) : null) ?? w.rules.hiding.spot?.(w));
     w.drain = 1;
     // Before the mouth the nose looks into it. On the race track the view rests on the light with the mark, or on the car that stands there: it never runs after a car.
-    const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, road = s.cars && !input.water && !input.fire ? roadGoal(w) : null, light = road && ground.see(road.look ?? road.pos), look = light ? (light.d < LOOKS && !input.touch ? light : null) : seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
+    const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, road = s.cars && !input.water && !input.fire ? roadGoal(w) : null, light = road && ground.see(road.look ?? road.pos), look = light ? (light.d < LOOKS && !input.touch ? light : null) : seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : s.cars && hides(s) && beforePit(w) ? ground.see(s.opening!.pos) : null);
     const marked = markedPile(w, input), window = s.search?.at ?? null, lid = s.lids?.at ?? null;
     const far = look ? null : farAway(w, g, input);
     lean(o.f, o.dir, marked ? ground.see(marked) : window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look ?? (facesHill(w, o.dir) ? ground.see(w.rules.def.opening.dir) : far && ground.see(far)), REACH, STEP, !far && (input.water || input.fire));
     // It waits before a tapped lid: the goal stays, and the view still comes round behind the nose.
     if (lid !== null && s.goal?.kind === "lid" && !byHand(input) && o.f.effort === 0) settle(o.f, o.dir, {}, STEP);
+    // Before the garage the view comes round to the gate at once, and then it opens.
+    if (s.cars && hides(s) && beforePit(w) && (!byHand(input) || wantsPit(w, input))) faceIt(o, s.opening!.pos);
     if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
     s.dry = w.dryTime / Math.max(STEP, s.t);
     reached(w, o);
@@ -136,6 +138,11 @@ export function reached(w: World, o: Orbit) {
   if ((g.kind !== "lake" && g.kind !== "geyser") || s.tank > 0.98) s.goal = null;
 }
 
+/** The view and the nose turn to a place. */
+function faceIt(o: Orbit, pos: V3) {
+  const a = turn(o.f.view, tangent(norm(pos), o.dir), o.dir) * ease(4.5, STEP);
+  o.f.view = norm(rotate(o.f.view, o.dir, a)); o.f.nose = norm(rotate(o.f.nose, o.dir, turn(o.f.nose, tangent(norm(pos), o.dir), o.dir) * ease(6, STEP)));
+}
 /** All fires outside are out: the rocket and the view turn to the way in, for everybody to see. Who steers is not disturbed. */
 function turnToWay(w: World, g: Globe, input: Input) {
   const s = w.s, o = g.orbit;
@@ -150,8 +157,7 @@ function turnToWay(w: World, g: Globe, input: Input) {
   g.show += STEP;
   s.show = w.rules.hiding.view?.(w) ?? s.opening!.pos;
   if (byHand(input) || s.goal) return;
-  const a = turn(o.f.view, tangent(norm(s.show), o.dir), o.dir) * ease(4.5, STEP);
-  o.f.view = norm(rotate(o.f.view, o.dir, a)); o.f.nose = norm(rotate(o.f.nose, o.dir, turn(o.f.nose, tangent(norm(s.show), o.dir), o.dir) * ease(6, STEP)));
+  faceIt(o, s.show);
 }
 
 /** Nothing burns, and the rocket rests near the mouth, or on the nose: it glides to the place where it can slip in. */

@@ -10,16 +10,17 @@
  */
 import type { BossState, Input, V3 } from "../../contract.ts";
 import { STEP } from "../../contract.ts";
-import { byHand } from "../goal.ts";
-import { arena, beaten } from "../phases/boss.ts";
+import { ease, mix } from "../math.ts";
+import { arena, beaten, GAIN } from "../phases/boss.ts";
 import { hurt, type World } from "../world.ts";
 import { act, type BossRules } from "./boss.ts";
 
 /** Its foot, the middle of its body, the red lamp, the star lamp in green, and the eye. */
 const HOME: V3 = [0, -4.9, -7], BODY: V3 = [0, 0.3, -7];
 export const LAMP: V3 = [0, 1.9, -6.2], STAR: V3 = [0, -1.7, -6.2], EYE: V3 = [0, -0.2, -6.2];
-/** Seconds in red that are free: time to let go. After that the finger may still rest, and drift by this many metres. */
-export const FREE = 0.8, RESTS = 1.3;
+/** Seconds in red that are free: time to let go. After that the finger may still rest, tremble by this many metres, and drift slowly as far as it likes: the place where it rests follows it by FOLLOWS of the way in a second. */
+export const FREE = 0.8, RESTS = 1.6;
+const FOLLOWS = 1.5;
 /** Whoever is this near to the middle is in front of the star lamp. */
 export const BEFORE = 3.6;
 const RED = 2.6, GREEN = 3, MIRROR = 1.4, DAZED = 4.5, HURT = 2.6, ANGRY = 2.4;
@@ -38,7 +39,7 @@ const STAGES = [
 
 type Own = {
   done: boolean; /** Somebody stood still in red in this stage, hit the star lamp, or knows the ball. */ still: boolean; knows: boolean; ball: boolean;
-  /** Somebody moved in this red. */ moved: boolean; /** Where the finger rests. */ rest: V3 | null; /** Seconds since the last water or flame. */ dry: number;
+  /** Somebody moved in this red. */ moved: boolean; /** Where the finger rests. */ rest: V3 | null; /** The same for a finger without a place in the world: how far it went, in parts of the height. */ went: [number, number]; /** Seconds since the last water or flame. */ dry: number;
 };
 const own = (w: World) => w.own.light as Own;
 const stageOf = (b: BossState) => STAGES[Math.min(2, b.stage)];
@@ -56,7 +57,7 @@ export const light: BossRules = {
   forget: (w) => { const o = own(w); o.still = o.knows = o.ball = false; },
 
   start(w) {
-    w.own.light = { done: false, still: false, knows: false, ball: false, moved: false, rest: null, dry: 9 } satisfies Own;
+    w.own.light = { done: false, still: false, knows: false, ball: false, moved: false, rest: null, went: [0, 0], dry: 9 } satisfies Own;
     return { id: "light", pos: HOME, nose: [0, 0, 1], act: "intro", t: 0, len: 2.6, stage: 0, v: { caught: 0, lie: 0, wrong: 0, react: 0, fill: 0, part: 0 } };
   },
   // It hops in and salutes. Then it shows its game once: yellow, red, green.
@@ -156,12 +157,14 @@ export const light: BossRules = {
 const targetOf = (b: BossState) => (b.act === "dazed" ? EYE : STAR);
 function rest(b: BossState, idle: number) { b.v.lie = 0; b.v.fill = 0; act(b, "idle", idle); }
 
-/** Red: a button that is held, a tap, or a finger that goes somewhere. A finger that rests is still, also when the rocket still glides to it. */
+/** Red: a button that is held, a throw, or a finger that clearly goes somewhere. A finger that rests, trembles or drifts slowly is still, also when the rocket still glides to it. No small hand is as still as a stone. */
 function watch(w: World, b: BossState, o: Own, input: Input) {
-  const at = input.at ?? null, r = w.s.rocket.pos;
-  if (b.t < FREE || o.moved) { o.rest = at ?? w.s.goal?.pos ?? null; return; }
-  const from = o.rest ?? r, goes = at ? Math.hypot(at[0] - from[0], at[1] - from[1]) > RESTS : byHand(input) || (!!input.tap && Math.hypot(input.tap[0] - r[0], input.tap[1] - r[1]) > RESTS);
-  if (at && !o.rest) o.rest = at;
+  const at = input.at ?? null, r = w.s.rocket.pos, far = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[1] - q[1]) > RESTS;
+  if (b.t < FREE || o.moved) { o.rest = at ?? w.s.goal?.pos ?? null; o.went = [0, 0]; return; }
+  const from = o.rest ?? r, k = ease(FOLLOWS, STEP);
+  o.went = [o.went[0] * (1 - k) + input.dx, o.went[1] * (1 - k) + input.dy];
+  const goes = !!input.hold?.[0] || !!input.hold?.[1] || Math.hypot(...o.went) * GAIN > RESTS || (at ? far(at, from) : !!input.tap && far(input.tap, r));
+  if (at) o.rest = mix(from, at, k);
   if (!goes && !input.water && !input.fire && !input.slots.some((x) => x)) return;
   o.moved = true; o.still = false; b.v.caught = 1;
   w.events.push({ e: "caught", pos: r });
