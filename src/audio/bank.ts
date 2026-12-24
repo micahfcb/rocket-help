@@ -1,5 +1,5 @@
 /** Sound files. One file holds many sounds, and its index (banks/*.ts) says where each one lies. */
-import { asset } from "../asset.ts";
+import { asset, get } from "../asset.ts";
 
 export type Sound = {
   /** Start and length in seconds, for each near-identical version. */
@@ -17,8 +17,7 @@ export type Loaded = { bank: Bank; buffer: AudioBuffer; shift: number };
 const RATE = 32000;
 
 async function read(url: string): Promise<AudioBuffer> {
-  const answer = await fetch(url);
-  if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+  const answer = await get(url);
   // An offline context decodes before the first tap, and away from the drawing thread.
   return new OfflineAudioContext(1, 1, RATE).decodeAudioData(await answer.arrayBuffer());
 }

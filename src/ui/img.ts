@@ -20,10 +20,12 @@ const kept: HTMLImageElement[] = [];
 /** Loads and unpacks pictures before they are needed, so that nothing is decoded while playing. */
 export function preload(names: string[]): Promise<unknown> {
   return Promise.all(names.filter(has).map((name) => {
-    const el = new Image();
-    el.src = img(name);
+    const el = new Image(), url = img(name);
+    el.src = url;
     kept.push(el);
-    return el.decode().catch(() => undefined);
+    // A lost picture is asked for twice more. After that the game goes on without it.
+    const again = (left: number): Promise<unknown> => el.decode().catch(() => left ? new Promise((r) => setTimeout(r, 1500)).then(() => { el.src = ""; el.src = url; return again(left - 1); }) : undefined);
+    return again(2);
   }));
 }
 

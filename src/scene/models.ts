@@ -12,7 +12,7 @@ import {
 } from "three";
 import { HONEY } from "./honey.ts";
 import { ICE } from "./ice.ts";
-import { asset } from "../asset.ts";
+import { asset, get } from "../asset.ts";
 import { BREATH, breathUniforms } from "./globe/breath.ts";
 import { LAMP_COLOR, LAMPLIGHT, lampUniforms } from "./globe/lamplight.ts";
 import type { Tier } from "../contract.ts";
@@ -305,7 +305,7 @@ function need(name: string): Loaded {
 async function loadPack(pack: string, tier: Tier): Promise<void> {
   const def = PACKS[pack], small = tier === "low" ? "-s" : "", pictures = [`${pack}-color${small}.webp`, `${pack}-relief${small}.webp`];
   const [data, color, relief] = def.swaps ? await loadSwapping(pack, pictures, tier) : await Promise.all([
-    fetch(fileUrl(`${pack}.bin`)).then(unpack), loadTexture(pictures[0], tier), loadTexture(pictures[1], tier, def.light && tier === "mid"),
+    get(fileUrl(`${pack}.bin`)).then(unpack), loadTexture(pictures[0], tier), loadTexture(pictures[1], tier, def.light && tier === "mid"),
   ]);
   color.colorSpace = SRGBColorSpace;
   readMeshes(data, pack);
@@ -320,13 +320,11 @@ async function unpack(r: Response): Promise<ArrayBuffer> {
 }
 
 async function loadSwapping(pack: string, pictures: string[], tier: Tier): Promise<[ArrayBuffer, Texture, Texture]> {
-  const awake = PACKS[pack].swaps === "awake", [data, ...files] = await Promise.all([fetch(fileUrl(`${pack}.bin`)).then(unpack), ...pictures.map(download)]) as [ArrayBuffer, Blob, Blob], s: Swap = { files, tier, awake, next: null, ready: null }; swaps.set(pack, s);
+  const awake = PACKS[pack].swaps === "awake", [data, ...files] = await Promise.all([get(fileUrl(`${pack}.bin`)).then(unpack), ...pictures.map(download)]) as [ArrayBuffer, Blob, Blob], s: Swap = { files, tier, awake, next: null, ready: null }; swaps.set(pack, s);
   const [a, b] = awake ? await unpackPair(pack, s) : [blank(true), blank(false)]; return [data, textureOf(a, tier), textureOf(b, tier)];
 }
 async function download(file: string): Promise<Blob> {
-  const r = await fetch(fileUrl(file));
-  if (!r.ok) throw new Error(`${r.url} ${r.status}`);
-  return r.blob();
+  return (await get(fileUrl(file))).blob();
 }
 async function unpackPicture(file: Blob, half = false): Promise<ImageBitmap> {
   // The alpha is gloss, not transparency, so the colour must not be multiplied by it.

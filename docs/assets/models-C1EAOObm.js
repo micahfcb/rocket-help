@@ -1,0 +1,1 @@
+export{t as PACKS,n as changedMaterial,r as disposeModels,i as foldLegs,a as geometryOf,o as instanced,s as loadModels,c as materialOf,l as model,u as restModels,d as setTank,f as spinWheels,p as stirModels,m as wakeModels}from"./models-0MHfYVlV.js";

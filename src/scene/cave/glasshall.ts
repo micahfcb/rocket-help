@@ -5,7 +5,7 @@
  */
 import { BackSide, DataTexture, Euler, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Raycaster, ShaderMaterial, SphereGeometry, TextureLoader, Vector3, type InstancedMesh, type Material, type Object3D, type Texture, type WebGLRenderer } from "three";
 import type { LevelState, PlaceDef, Tier, V3 } from "../../contract.ts";
-import { asset } from "../../asset.ts";
+import { asset, get } from "../../asset.ts";
 import { CAVE_FLOOR, caveZ } from "../../sim/cave.ts";
 import { createHallFloor, HALL, HALL_SKY, hallPetal, hallPlaces } from "../farm.ts";
 import { createCarrots } from "../globe/farm-carrots.ts";
@@ -52,7 +52,7 @@ export async function createGlasshall(_renderer: WebGLRenderer, place: PlaceDef,
   const places = hallPlaces().map((p) => ({ name: p.name, at: base.clone().multiply(p.at) })), sets = [places.filter((p) => FROM_FARM.has(p.name)), places.filter((p) => !FROM_FARM.has(p.name))].map((list) => list.filter((p) => has(p.name))).filter((l) => l.length).map((l, i) => seaSet(l, `hall things ${i}`)); for (const s of sets) { s.group.traverse((o) => { o.frustumCulled = false; }); group.add(s.group); } await pause();
   const plain = real ? null : sewBits(Array.from({ length: 12 }, (_, i) => ({ bits: plainWall(), at: base.clone().multiply(new Matrix4().makeRotationY(((30 * i + 15) * Math.PI) / 180)) }))); if (plain) { plain.frustumCulled = false; group.add(plain); }
   // The floor. Its picture says where sun and earth lie.
-  let picture: Texture; try { if (!real) throw new Error("no pack yet"); picture = await new TextureLoader().loadAsync(asset("models/glasshall-floor.webp")); } catch { picture = new DataTexture(new Uint8Array([190, 0, 200, 255]), 1, 1); }
+  let picture: Texture; try { if (!real) throw new Error("no pack yet"); const file = URL.createObjectURL(await (await get(asset("models/glasshall-floor.webp"))).blob()); try { picture = await new TextureLoader().loadAsync(file); } finally { URL.revokeObjectURL(file); } } catch { picture = new DataTexture(new Uint8Array([190, 0, 200, 255]), 1, 1); }
   const floor = createHallFloor(picture); floor.position.set(0, CAVE_FLOOR + 0.01, Z); floor.frustumCulled = false; group.add(floor); await pause();
   const petals: InstancedMesh[] = has("hallpetal") ? many("hallpetal", 12) : [], plainPetals = petals.length ? [] : Array.from({ length: 12 }, () => sewBits([{ bits: plainPetal(), at: new Matrix4() }])); for (const p of petals) { p.frustumCulled = false; group.add(p); } for (const p of plainPetals) { p.frustumCulled = false; p.matrixAutoUpdate = false; group.add(p); }
   const m = new Matrix4(), m1 = new Matrix4(); let roof = -1;

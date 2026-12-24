@@ -4,7 +4,7 @@
  * It has an own file format because its shell is soft: a point follows up to four bones, and `aGap` says which way
  * a crack pushes it. One mesh holds the egg (skin, then the inside of the shell), a second one the chick.
  */
-import { asset } from "../../asset.ts";
+import { asset, get as download } from "../../asset.ts";
 import {
   Bone, BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, Skeleton, SkinnedMesh,
   SRGBColorSpace, Texture, Vector2, Vector3, Vector4, Color,
@@ -35,7 +35,7 @@ async function load(tier: Tier): Promise<Files> {
   color.colorSpace = SRGBColorSpace;
   return { ...read(data), color, relief, tier };
 }
-async function get(file: string, from?: string): Promise<Response> { const r = await fetch(from ? from + file : url(file)); if (!r.ok || !r.body) throw new Error(`${r.url} ${r.status}`); return r; }
+const get = (file: string, from?: string): Promise<Response> => download(from ? from + file : url(file));
 /** `from` is another folder than the public one, for the viewer. */
 export const bytes = async (file: string, from?: string) => new Response((await get(file, from)).body!.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
 export async function picture(file: string, tier: Tier, from?: string): Promise<Texture> {
