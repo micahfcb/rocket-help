@@ -55,6 +55,7 @@
 /* ------------------------------------------------ controls, lower right */
 /* The origin of this box is the middle of the water tank. */
 .controls { position: absolute; right: calc(var(--safe-r) + var(--u) * 19); bottom: calc(var(--safe-b) + var(--u) * 17); width: 0; height: 0; --side: 1; transition: transform .45s var(--ease-out), opacity .3s; }
+.controls { isolation: isolate; } /* A button that glows comes to the front of the others, but never over the hand. */
 .left-hand .controls { right: auto; left: calc(var(--safe-l) + var(--u) * 19); --side: -1; }
 /* With a third thing the group moves in, so that its button stays on the screen. */
 .hud.three .controls { right: calc(var(--safe-r) + var(--u) * 22); }
