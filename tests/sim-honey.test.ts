@@ -41,6 +41,14 @@ test("one lid is hot, the seed picks it, it is never the one in the middle, and 
   const all = new Set<number>(); for (let seed = 1; seed <= 60; seed++) { const g = calm(planet(seed)), q = g.s.lids!; all.add(q.hot); assert.ok(g.s.show); for (const i of ALL) assert.ok(dist(g.s.opening!.pos, lidOf(def, i).pos) > 1); assert.equal(g.s.tip, "lid"); assert.ok(q.tell >= 0.4); }
   assert.deepEqual([...all].sort(), ALL.filter((i) => i !== 2));
 });
+test("the last fire outside is out: the rocket goes once to the front of the hill by itself, and whoever steers is stronger", () => {
+  for (const turn of [0, 1.6, 3.1, 4.7]) for (const by of ["nobody", "finger"] as const) {
+    const g = calm(planet()); stand(g, def.opening.dir, 9, turn); orbit(g).dir = [...orbit(g).dir]; const was = [...orbit(g).dir] as V3;
+    if (by === "finger") g.run(0.3, () => press({ at: was.map((v) => v * GLOBE_R) as V3 }));
+    g.run(6); const d = flat(orbit(g).dir, front); if (by === "nobody") assert.ok(d < 1.5, `${turn}: ${d} m from the front`);
+    assert.equal(g.s.goal, null); assert.equal(g.s.phase, "planet"); stand(g, def.opening.dir, 11, turn); const there = orbit(g).dir; g.run(3); assert.ok(flat(orbit(g).dir, there) < 0.5, "only once");
+  }
+});
 test("a tap on a lid flies the rocket before it, from every side. The picture names the flame button, and held flame opens the lid", () => {
   for (const lid of ALL) for (const turn of [0, 1.6, 3.2, 4.7]) for (const metres of [9, 20]) {
     const g = calm(planet(3)); stand(g, def.opening.dir, metres, turn); g.run(0.1); const ev = [...g.run(1 / 60, press({ tap: lidOf(def, lid).pos })), ...g.run(9, IDLE, () => g.s.lids!.at === lid)];

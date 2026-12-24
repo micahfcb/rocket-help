@@ -45,7 +45,7 @@ vec3 honeyShine(vec3 n, vec3 v, vec3 up, vec3 sun, vec3 sunColor, float party, f
 const rad = Math.PI / 180, one = new Vector3(1, 1, 1);
 
 /** The hill `combhill`: turn from +z and height of its eight lids, in degrees. The same numbers stand in art/honey.py. */
-export const LIDS: readonly (readonly [number, number])[] = [[-76, 23], [-38, 21], [0, 23], [38, 21], [76, 23], [-54, 55], [0, 54], [54, 55]];
+export const LIDS: readonly (readonly [number, number])[] = [[-62, 21], [-31, 20], [0, 21], [31, 20], [62, 21], [-42, 49], [0, 50], [42, 49]];
 /** Where a lid (or an extra drip) sits on the hill. The lid looks along its own +z. */
 export function lidPlace(i: number): Matrix4 {
   const a = LIDS[i][0] * rad, b = LIDS[i][1] * rad, n = new Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)), x = new Vector3(0, 1, 0).cross(n).normalize();

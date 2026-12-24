@@ -9,7 +9,7 @@
  *
  * Every field in `boss.v` may be missing. teeth-pose.ts says what each act looks like, this file puts it on the bones.
  */
-import { Color, Euler, Group, Matrix4, Quaternion, Vector3 } from "three";
+import { Color, Euler, Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
 import type { BossState, Tier, V3 } from "../../contract.ts";
 import { createBits } from "./egg-bits.ts";
 import { createDrops } from "./letters-bits.ts";
@@ -20,11 +20,13 @@ import { CLACK, FAREWELL, intoTime, POP, POSE, poseAct, type Cue } from "./teeth
 const store = bossFiles("teeth");
 export const loadTeeth = (tier: Tier, from?: string): Promise<void> => store.load(tier, from);
 export const freeTeeth = store.free;
-export type TeethActor = BossActor & { mouth: Vector3; bad: Vector3; bitten: Vector3; setMark(on: boolean): void; /** A place on a part, in the world, after pose(). The handle of the brush runs along +x from 1 to 4.4, the key stands up along +y. */ on(part: "brush" | "key", x: number, y: number, z: number, out: Vector3): Vector3 };
+export type TeethActor = BossActor & { mouth: Vector3; bad: Vector3; bitten: Vector3; setMark(on: boolean): void; /** The rock that jams the mouth, about 1 m in radius. Without it the baked one is shown. */ hold(rock: Object3D): void; /** A place on a part, in the world, after pose(). The handle of the brush runs along +x from 1 to 4.4, the key stands up along +y. */ on(part: "brush" | "key", x: number, y: number, z: number, out: Vector3): Vector3 };
 
 type Shape = { seats: V3[]; odd: V3[]; lip: number; top: number; key: V3; brows: V3; gears: [number, number, number, number][]; curl: V3[]; long: number };
 /** The box was made 3.2 m tall. In the fight it is larger: with key and tail it fills almost half of the picture. */
 export const SIZE = 1.4;
+/** Size of the rock in the mouth. */
+const HELD = 1.15;
 const ROW = 10, COUNT = 20, TAIL = 9;
 /** Teeth 0 to 9 are the upper row from left to right, 10 to 19 the lower one. If the rules do not say which one is bad, it is one of these. */
 export const BAD: readonly number[] = [3, 16, 5];
@@ -33,6 +35,7 @@ export function createTeeth(): TeethActor {
   const files = store.now(); if (!files) throw new Error("Call loadTeeth(tier) before createTeeth()");
   const H = files.head as unknown as Shape, parts = bossMesh("teeth", files, bossMaterial("teeth", files, teethLook, TEETH_GLSL)), J = parts.joint, bits = createBits(new Color("#ffc93c").multiplyScalar(3.5)), drops = createDrops(), fx = createEffects();
   const root = new Group(), place = new Group(); root.name = "teeth boss"; place.add(parts.mesh); root.add(place, bits.group, drops.mesh, fx.mesh);
+  let held: Object3D | null = null;
   const now = POSE.fresh(), from = POSE.fresh(), goal = POSE.fresh(), cue: Cue = { t: 0, len: 1, clock: 0, stage: 0, locked: false, react: 0, wrong: 0, show: -1, free: 1, side: 1 };
   let act = "", last = 0, clock = 0, calm = false, first = true, puff = 0, wet = 0, showMark = true, done = 0, spat = false, popped = 0, lastBad = -1; const lost: number[] = [];
   const free = new Lag(), turn = [new Lag(), new Lag(), new Lag()], spot = [new Lag(), new Lag()], brows = [new Spring(), new Spring(), new Spring()], drag = [new Spring(), new Spring()], jaw = new Lag();
@@ -88,7 +91,8 @@ while (lost.length < gone) { const i = lastBad >= 0 && lost.length === gone - 1 
     onJaw(key.position, true, H.key[0], H.key[1], H.key[2]); key.quaternion.copy(qU).multiply(q.setFromAxisAngle(Y, 0.2 + p.key)); const k3 = quick > 1 ? 0 : dt, bl = brows[0].to(p.browL, 380, 19, k3), br = brows[1].to(p.browR, 380, 19, k3), by = brows[2].to(p.browY, 380, 19, k3); if (first) { brows[0].set(p.browL); brows[1].set(p.browR); brows[2].set(p.browY); }
     onJaw(browL.position, true, -H.brows[0], H.brows[1] + 0.06 + by, H.brows[2] + 0.12); browL.quaternion.copy(qU).multiply(q.setFromEuler(e.set(0, 0, 0.10 - bl))); onJaw(browR.position, true, H.brows[0], H.brows[1] + 0.06 + by, H.brows[2] + 0.12); browR.quaternion.copy(qU).multiply(q.setFromEuler(e.set(0, 0, -0.10 + br))); browL.scale.setScalar(1.12); browR.scale.setScalar(1.12);
     gears[0].position.set(H.gears[0][0], H.gears[0][1], H.gears[0][2]); gears[1].position.set(H.gears[1][0], H.gears[1][1], H.gears[1][2]); gears[0].quaternion.setFromEuler(e.set(0, 0, p.gears)); gears[1].quaternion.setFromEuler(e.set(0, 0, -p.gears * 1.35 + 0.2)); for (const o of gears) o.scale.setScalar(clamp(0.45 + open, 0.45, 1));
-    stone.position.set(0.05, 0.02, 0.55); stone.scale.setScalar(Math.max(0.0001, p.stone * 1.06)); stone.quaternion.setFromEuler(e.set(0.1, 0.5, 0.15 + 0.04 * Math.sin(clock * 23) * p.stone));
+    stone.position.set(0.05, 0.02, 0.55); stone.scale.setScalar(held ? 0.0001 : Math.max(0.0001, p.stone * 1.06)); stone.quaternion.setFromEuler(e.set(0.1, 0.5, 0.15 + 0.04 * Math.sin(clock * 23) * p.stone));
+    if (held) { held.visible = p.stone > 0.02; held.position.copy(stone.position); held.quaternion.setFromEuler(e.set(0.75, 0.5, 0.15 + 0.04 * Math.sin(clock * 23) * p.stone)); held.scale.setScalar(p.stone * HELD); }
     const far = 1 - p.brush; brush.position.set(p.brushX + far * 9 + 0.1, p.brushY + far * 2.5 + 0.40, 1.95 + far * 1.5); brush.quaternion.setFromEuler(e.set(-1.05 + 0.10 * Math.sin(clock * 11), 0.06, 0.20 + 0.06 * Math.sin(clock * 9))); brush.scale.setScalar(p.brush < 0.002 ? 0.0001 : 1.25);
 
     // The tail is a spring: it is late, and it swings on.
@@ -114,5 +118,5 @@ while (lost.length < gone) { const i = lastBad >= 0 && lost.length === gone - 1 
     if (act === "out" && done < 3 && s.t > FAREWELL.gold + done * 0.3) { const b = v.copy(teeth[lost[done] ?? BAD[done]].position).applyMatrix4(place.matrix); done++; for (let i = 0; i < 5; i++) bits.crumb(b.x, b.y, b.z + 0.4, (hash(i + done) - 0.5) * 5, 2 + 3 * hash(i + 4), 2, 0.05 + 0.05 * hash(i)); }
     if (cue.react === 2 && cue.wrong > 0) { if (!spat && cue.wrong < 0.52) { spat = true; for (let i = 0; i < 22; i++) { const k = i * 0.62; bits.crumb(mouth.x, mouth.y, mouth.z + 0.9, Math.cos(k) * (3 + 4 * hash(i)), Math.sin(k) * (2 + 4 * hash(i + 3)) + 1, 3, 0.05 + 0.08 * hash(i + 6)); } } } else spat = false;
   };
-  return { root, pose, mouth, bad, bitten, on(part, x, y, z, out_) { const b = part === "key" ? key : brush; return out_.set(x, y, z).multiply(b.scale).applyQuaternion(b.quaternion).add(b.position).applyMatrix4(place.matrix); }, setMark(on) { showMark = on; }, setCalm(on) { calm = on; }, dispose() { parts.dispose(); bits.dispose(); drops.dispose(); fx.dispose(); root.removeFromParent(); } };
+  return { root, pose, mouth, bad, bitten, on(part, x, y, z, out_) { const b = part === "key" ? key : brush; return out_.set(x, y, z).multiply(b.scale).applyQuaternion(b.quaternion).add(b.position).applyMatrix4(place.matrix); }, setMark(on) { showMark = on; }, hold(rock) { if (held) place.remove(held); held = rock; rock.visible = false; place.add(rock); }, setCalm(on) { calm = on; }, dispose() { parts.dispose(); bits.dispose(); drops.dispose(); fx.dispose(); root.removeFromParent(); } };
 }

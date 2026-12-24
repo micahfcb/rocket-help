@@ -10,6 +10,8 @@ const HEARTS_COUNT: ReadonlySet<Phase> = new Set(["climb", "planet", "inside", "
 const IN_FIGHT: ReadonlySet<Phase> = new Set(["bossIntro", "boss", "bossOut"]);
 const CALM_ACTS = new Set(["sign", "attack", "slash", "blow", "aim", "laser", "gunk", "sting", "bite"]);
 const QUICK = 0.95; // sizes per second: water that hits the root well
+/** A window and a wax lid do not breathe like a cave: that would give the answer from far away. The places have their own sound for it. */
+const HIDES = new Set(["window", "lid"]);
 const SWALLOWS = 8; // glugs from empty to full
 
 /** How a fire outside behaves. The hidden one has no way of its own. */
@@ -53,8 +55,8 @@ export class Beds {
 
   constructor(voices: Voices, player: Player) { this.voices = voices; this.player = player; this.breaths = new Breaths(voices); }
 
-  /** A new phase has a new space, so nothing from the old one may be compared with it. */
-  enter() { this.side.clear(); this.awake.clear(); this.counted = 0; this.work.id = -1; this.breaths.clear(); this.live = []; }
+  /** A new phase has a new space, so nothing from the old one may be compared with it. What still lasts is asked for again in the same frame, and the rest fades: a film may end early. */
+  enter() { this.side.clear(); this.awake.clear(); this.counted = 0; this.work.id = -1; this.breaths.clear(); this.live = []; this.voices.hush(); }
 
   /** Events that only the place or the boss knows. */
   tell(e: Ev, s: LevelState): boolean { let heard = false; for (const l of this.live) if (l.live.event?.(e, s)) heard = true; return heard; }
@@ -76,9 +78,9 @@ export class Beds {
     this.nextHeart = this.time + 3;
   }
 
-  /** A window does not breathe: that would tell the house from far away. See places/orange.ts. When nothing burns outside, the cave is the next goal. It breathes, and the ear finds it: louder when the nose points there. */
+  /** When nothing burns outside, the cave is the next goal. It breathes, and the ear finds it: louder when the nose points there. */
   private cave(s: LevelState, place: PlaceSound | null) {
-    const o = s.opening, goal = !!o && place?.place.opening.kind !== "window" && s.phase === "planet" && !s.fires.some((f) => f.size > 0 && !f.adrift);
+    const o = s.opening, goal = !!o && !HIDES.has(place?.place.opening.kind ?? "") && s.phase === "planet" && !s.fires.some((f) => f.size > 0 && !f.adrift);
     let g = 0;
     if (goal) {
       const r = s.rocket, d = o.pos.map((v, i) => v - r.pos[i]), up = r.up, high = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];

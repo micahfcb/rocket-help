@@ -51,6 +51,7 @@ img { display: block; -webkit-user-drag: none; pointer-events: none; }
 .press > .pit { background: radial-gradient(circle, #050308 0 var(--cap), transparent calc(var(--cap) + .4%)); opacity: 0; transition: opacity .1s .1s; }
 .press > .cap { clip-path: circle(var(--cap)); transition: transform .34s cubic-bezier(.3, 2.1, .5, 1); }
 .press > .cap img { width: 100%; height: 100%; max-width: none; }
+.press > .cap .middle { position: absolute; left: 19%; top: 19%; width: 62%; height: 62%; }
 .press > .cap .shine { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 56%, rgba(255, 236, 170, .95), rgba(255, 170, 50, .55) 18%, rgba(255, 120, 20, 0) 34%); mix-blend-mode: screen; transition: opacity .3s; }
 .lamp-button > .cap .shine { animation: lit 2.8s ease-in-out infinite; }
 @keyframes lit { 0%, 100% { opacity: 0; } 50% { opacity: .42; } }

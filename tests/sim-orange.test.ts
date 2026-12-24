@@ -27,7 +27,7 @@ const def = planet().w.rules.def;
 
 test("a fire burns in a chimney. The line smokes for some seconds, and then the fire jumps to the next roof, and stops at the last one", () => {
   const g = planet(), l = () => g.s.lines!, f = g.s.fires[0]; assert.equal(l().length, 5); assert.equal(f.roof, 2); assert.ok(dist(f.pos, chimneyOf(def, 2)) < 0.01);
-  let smoke = 0, t = 0; const ev = g.run(60, () => { t += 1 / 60; if (l()[0].smoke > 0 && !smoke) smoke = t; return cool(g)(); }, () => f.roof === 1); assert.ok(smoke > 5); assert.ok(t - smoke > 4, `${t - smoke} s of smoke`); assert.ok(has(ev, "lineSmoke") && has(ev, "lineJump")); assert.ok(dist(f.pos, chimneyOf(def, 1)) < 0.01); assert.ok(l()[0].burnt);
+  let smoke = 0, t = 0; const ev = g.run(60, () => { t += 1 / 60; if (l()[0].smoke > 0 && !smoke) smoke = t; return cool(g)(); }, () => f.roof === 1); assert.ok(smoke > 5); assert.ok(t - smoke > 7, `${t - smoke} s of smoke`); assert.ok(has(ev, "lineSmoke") && has(ev, "lineJump")); assert.ok(dist(f.pos, chimneyOf(def, 1)) < 0.01); assert.ok(l()[0].burnt);
   g.run(80, () => { g.s.housesLost = []; return cool(g)(); }); assert.equal(f.roof, 0); assert.equal(g.s.fires.length, 3, "it moves on, it does not grow in number");
 });
 test("water on the fire holds it, and water on a line that smokes stops the line", () => {
@@ -36,6 +36,13 @@ test("water on the fire holds it, and water on a line that smokes stops the line
     const fire = g.s.fires[l.fire]; fire.roof = l.from; stand(g, middle, 5, turn); g.run(1, press({ water: true, at: undefined, tap: middle })); const wet = g.s.lines![line].wet, held = g.s.lines![line].smoke < 0.2 + 1 / 4;
     assert.ok(wet || held || fire.size < 4, `line ${line}, side ${turn}`);
   }
+});
+test("water that starts 5.5 s after the first smoke still stops the first line. A later line gives 5 s", () => {
+  for (const turn of [0, 1.5, 3, 4.5]) {
+    const g = planet(), l = () => g.s.lines![0], middle = mix(chimneyOf(def, l().from), chimneyOf(def, l().to), 0.5); g.run(30, cool(g), () => l().smoke > 0); g.run(5.4, cool(g)); assert.ok(l().smoke < 1); stand(g, middle, 9, turn);
+    const ev = [...g.run(1 / 60, press({ water: true, tap: middle })), ...g.run(4, () => { g.s.heat = 0; g.s.tank = 1; return WATER; })]; assert.ok(!ev.some((e) => e.e === "lineJump" && e.line === 0) && !l().burnt, `side ${turn}`);
+  }
+  const g = planet(), f = g.s.fires[0]; g.run(60, () => { g.s.housesLost = []; return cool(g)(); }, () => f.roof === 1); let t = 0; g.run(60, () => { g.s.housesLost = []; if (g.s.lines![1].smoke > 0) t += 1 / 60; return cool(g)(); }, () => g.s.lines![1].burnt); assert.ok(t > 4.9 && t < 5.2, `${t} s`);
 });
 test("held water puts out a roof fire from every side", () => {
   for (const n of [0, 1, 2]) for (const turn of [0, 1.2, 2.4, 3.6, 4.8]) for (const metres of [5, 12]) {
@@ -65,6 +72,27 @@ test("a wrong window: somebody looks out, it costs no heart, the fire moves on t
       for (const i of seen) assert.equal(g.s.search!.windows[i].open, 1); assert.ok(!seen.includes(g.s.search!.house), "never behind a window that is open");
     }
     assert.equal(wanders, 2); assert.equal(g.s.hearts, hearts); assert.equal(g.s.housesLost.length, 0);
+  }
+});
+test("a wrong window: the rocket stays and looks until the fire moves on. The right one has no resident", () => {
+  for (const how of ["tap", "finger"] as const) {
+    const g = calm(planet(3)), q = g.s.search!, wrong = def.opening.houses!.find((i) => i !== q.house)!, to = windowOf(def, wrong).pos, held = how === "finger" ? press({ touch: true, at: to }) : IDLE; stand(g, def.houses[wrong].dir, 6, 3);
+    g.run(1 / 60, how === "tap" ? press({ tap: to }) : held); g.run(9, held, () => g.s.search!.windows[wrong].open > 0); let t = 0;
+    const ev = g.run(3, () => { t += 1 / 60; assert.ok(g.s.search!.at === wrong || t > 1, `at ${t} s`); assert.equal(g.s.search!.at === null ? g.s.tip : null, g.s.search!.at === null ? "window" : null); assert.ok(flat(norm(g.s.rocket.pos), windowGate(def, wrong)) < 2); return held; }, () => g.s.search!.at === null);
+    assert.ok(has(ev, "wander"), how); assert.ok(t > 0.95 && t < 1.25, `${t} s`); assert.equal(g.s.search!.windows[wrong].who, q.windows[wrong].who);
+  }
+  const g = calm(planet(3)), house = g.s.search!.house; stand(g, def.houses[house].dir, 6, 3); g.run(1 / 60, press({ tap: windowOf(def, house).pos })); g.run(9, IDLE, () => g.s.search!.windows[house].open > 0); assert.equal(g.s.search!.windows[house].who, -1);
+});
+test("while somebody looks out, a tap on another house counts at once", () => {
+  const g = calm(planet(3)), all = def.opening.houses!.filter((i) => i !== g.s.search!.house); stand(g, def.houses[all[0]].dir, 6, 3); g.run(1 / 60, press({ tap: windowOf(def, all[0]).pos })); g.run(9, IDLE, () => g.s.search!.windows[all[0]].open > 0); g.run(0.2);
+  g.run(1 / 60, press({ tap: windowOf(def, all[1]).pos })); g.run(1 / 60); assert.equal(g.s.goal?.id, all[1]); assert.equal(g.s.search!.at, null); g.run(6); assert.equal(g.s.search!.windows[all[1]].open, 1);
+});
+test("a tap on the sign flies to the town and opens nothing, and the view turns to the houses. Later the sign means the window that it shows", () => {
+  for (const from of [def.party!.dir, norm([0.2, 0.3, -0.95]), norm([0.95, 0.2, 0.1])]) for (const nose of [0, 2, 4]) for (const own of [false, true]) {
+    const g = calm(planet(5)), q = g.s.search!, house = own ? q.house : def.opening.houses!.find((i) => i !== q.house)!; stand(g, from, 0.1, 0, nose); g.run(4); if (g.s.search!.windows.some((w) => w.open > 0)) continue;
+    const ev = [...g.run(1 / 60, press({ tap: windowOf(def, house).pos, sign: true })), ...g.run(9)]; assert.ok(!has(ev, "who")); assert.equal(g.s.goal, null); assert.ok(flat(norm(g.s.rocket.pos), def.party!.dir) < 1.5);
+    const to = tangent(def.opening.dir, norm(g.s.rocket.pos)), v = g.s.rocket.view!; assert.ok(v[0] * to[0] + v[1] * to[1] + v[2] * to[2] > 0.9, `${from}, ${nose}`);
+    const more = [...g.run(1 / 60, press({ tap: windowOf(def, q.house).pos, sign: true })), ...g.run(9, IDLE, () => g.s.phase === "inside")]; assert.ok(more.some((e) => e.e === "who" && e.who === -1));
   }
 });
 test("no window opens while a fire burns outside: a tap on a house is only a place", () => {
@@ -114,6 +142,9 @@ test("land in the open mouth jams it, from every place. Then anything pops the g
     f.run(0.05); if (with_ === "water") assert.equal(f.s.wants, "water"); else assert.ok(f.s.right >= 0);
     const out = f.run(3, with_ === "water" ? WATER : once(1), () => f.b.act === "hurt"); assert.ok(has(out, "bossHit"), `${with_} in stage ${stage}`); assert.equal(f.b.stage, stage + 1); assert.equal(f.v.gone, stage + 1);
   }
+});
+test("the grey tooth: another thing than land is named first, so that the land stays for the next mouth", () => {
+  for (const [slots, right] of [[["land", "star"], 1], [["star", "land"], 0], [["wheel", "ornament"], 0], [["land"], 0]] as [Found[], number][]) { const f = fight(1); give(f, "land"); f.b.act = "gape"; f.b.t = 0; f.b.len = 3; moveTo(f.w, 0, 1); f.run(3, once(), () => f.b.act === "jam"); give(f, ...slots); f.run(0.05); assert.equal(f.s.tip, "tooth"); assert.equal(f.s.right, right, slots.join()); }
 });
 test("land during the sign jams it too in the first two stages. In the last one it bites through, and that costs only the land", () => {
   for (const stage of [0, 1, 2]) { const f = sign(fight(stage)); give(f, "land"); f.run(0.6); const hearts = f.s.hearts; f.s.rocket.safe = 0; let t = 0; const ev = f.run(8, () => { t += 1 / 60; return t < 0.1 ? press({ slots: [true, false, false] }) : aside(f)(); }, () => f.b.act === "jam" || f.b.act === "gape"); assert.equal(has(ev, "jam"), stage < 2); assert.equal(f.b.act, stage < 2 ? "jam" : "gape"); assert.equal(f.s.hearts, hearts); }

@@ -1,6 +1,6 @@
 /** What is different from planet to planet: models, light, sky, sun. One table, so that no other file asks for the name of a place. */
 import type { Dir, PlaceDef, V3 } from "../contract.ts";
-import { GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RED_MOODS, type Mood, type MoodName } from "./moods.ts";
+import { GREEN_MOODS, HONEY_MOODS, ICE_MOODS, MOODS, ORANGE_MOODS, RED_MOODS, SEA_MOODS, type Mood, type MoodName } from "./moods.ts";
 import type { SkyPalette } from "./space.ts";
 
 export type Style = {
@@ -14,6 +14,8 @@ export type Style = {
   town?: boolean;
   /** Wax and honey in the evening sun. */
   honey?: boolean;
+  /** Open water under the moon. */
+  sea?: boolean;
   /** Colour of the dark smoke over a flame. */
   soot?: V3;
   models: string[];
@@ -103,5 +105,14 @@ const AMBER: Style = {
   win: { high: 8, back: 18, at: 1.8, fov: 40, turn: 0.15 },
   turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
 };
-const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER };
+/** Milky moonlight over the sea. The full moon stands in front of the arriving rocket, so rocks and boats are dark shapes before bright water. */
+const MOONY: Style = {
+  cold: false, sea: true, soot: [0.095, 0.115, 0.135], models: [...FLOATS], trees: [], house: (skin) => `stilt${skin}`, moods: SEA_MOODS, sun: { axis: [-0.94, 0.16, 0.30], rise: 0.46 },
+  sky: { deep: "#0a2440", cool: "#3f8fc8", ice: "#e4f6ff", violet: "#5a86c8", rose: "#a8d8f0" },
+  ground: { climb: "#2a5a8a", globe: "#5aa0c8", inside: "#3a7088", boss: "#4a8cb0" }, light: { climb: "#e8f6ff", globe: "#e8f6ff", inside: "#ffd9a0", boss: "#e8f6ff" },
+  horizon: { middle: [5, -55, -74], scale: 2.7, rim: 1, color: "#d0ecff", light: [-0.5, 0.6, -0.1], dim: 0.8 },
+  win: { high: 9, back: 20, at: 2.7, fov: 42, turn: 0.12 },
+  turn: { climb: [1.2, 0.3, 0], globe: [0, 0, 0], inside: [0, 0, 0], boss: [0.2, 2.2, 0] },
+};
+const STYLES: Partial<Record<PlaceDef["id"], Style>> = { pink: PINK, ice: COLD, red: DRY, green: WET, orange: DUSKY, honey: AMBER, sea: MOONY };
 export const styleOf = (place: PlaceDef): Style => STYLES[place.id] ?? PINK;

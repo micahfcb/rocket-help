@@ -16,7 +16,7 @@ const part = (x: Sig, a: number, b: number) => x.slice(Math.round(a * RATE), Mat
 const top = (x: Sig) => { let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p; };
 
 /** These begin from nothing on purpose. */
-const SWELLS = new Set(["whoosh", "sweep", "power", "rise", "uniIntro", "perchLand", "uniOut", "teethBite", "teethOut"]);
+const SWELLS = new Set(["whoosh", "sweep", "power", "rise", "uniIntro", "perchLand", "uniOut", "teethBite", "teethOut", "clockStuck", "clockIntro"]);
 /** The decoded files: every take is there, starts at once and without a click, and every loop closes. */
 export async function files(id: PlaceId = "pink") {
   const bad: string[] = []; let bytes = 0, count = 0, shift = "";

@@ -7,6 +7,7 @@
  *   sway    wanders to and fro with the breath of the planet. Water holds it.
  *   fuse    runs along a ribbon and leaves a small flame at every bow. Water on it, or on the ribbon before it, stops it.
  *   roofs   burns in a chimney. After a while the washing line to the next house smokes, and it jumps along it. Water on the fire holds it, water on the line stops the line.
+ *   boat    burns on a boat that drives to and fro. Water on it holds the boat.
  *   group   small flames that light each other again. A quick sweep with a full tank wins.
  *
  * The picture needs nothing new for them: they are entries in `state.fires` that move, grow, and end.
@@ -15,8 +16,11 @@ import type { Dir, Fire, FireWay, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
 import { chimneyOf, groundNormal, surfacePoint, surfaceRadius } from "./ground.ts";
 import { add, angle, clamp01, cross, mix, norm, rotate, scale, smooth, tangent } from "./math.ts";
-import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, LEAP_WET, LINE_JUMP, LINE_SIGN, LINE_WETS, KNOT, KNOT_MOST, WETS, RELIGHT, SPARK } from "./tuning.ts";
+import { AGAIN_SMALLER, FIRE_MAX, GROUP_MOST, LEAP_AT, LEAP_HIGH, LEAP_SIGN, LEAP_TIME, LEAP_WET, LINE_FIRST, LINE_JUMP, LINE_SIGN, LINE_WETS, KNOT, KNOT_MOST, WETS, RELIGHT, SPARK } from "./tuning.ts";
 import type { World } from "./world.ts";
+
+/** The deck of a boat over the water. */
+const BOAT_HIGH = 0.55;
 
 export type Burn = {
   way?: FireWay;
@@ -70,6 +74,7 @@ export function stepFires(w: World) {
     if (b.way?.kind === "creep") creep(w, f, b.way.to, b.way.speed);
     if (b.way?.kind === "sway") sway(w, f, b, b.way.to);
     if (b.way?.kind === "leap") leap(w, f, b, b.way.to);
+    if (b.way?.kind === "boat") boat(w, f, b, b.way.to, b.way.time);
     if (b.way?.kind === "fuse") fuse(w, f, b, b.way.path, b.way.speed);
     if (b.way?.kind === "roofs") roofs(w, f, b, b.way.houses, b.way.wait);
   }
@@ -91,6 +96,13 @@ function sway(w: World, f: Fire, b: Burn, to: Dir) {
   b.t += Math.max(-STEP / 1.6, Math.min(STEP / 1.6, want - b.t));
   const dir = norm(rotate(b.from, norm(cross(b.from, to)), angle(b.from, to) * b.t));
   f.pos = surfacePoint(def, dir); f.normal = groundNormal(def, dir);
+}
+
+/** `b.t`: seconds that it has driven. It slows down before it turns around. A boat without a fire drives on. */
+function boat(w: World, f: Fire, b: Burn, to: Dir, time: number) {
+  if (f.size === 0 || (f.wet <= 0.1 && !w.calm.has(f.id))) b.t += STEP;
+  const dir = norm(rotate(b.from, norm(cross(b.from, to)), angle(b.from, to) * (0.5 - 0.5 * Math.cos((b.t / time) * Math.PI))));
+  f.pos = scale(dir, surfaceRadius(w.rules.def, dir) + BOAT_HIGH); f.normal = dir;
 }
 
 const lengths = (path: Dir[]) => path.slice(1).map((p, i) => angle(path[i], p) * GLOBE_R);
@@ -150,14 +162,14 @@ function roofs(w: World, f: Fire, b: Burn, houses: number[], wait: number) {
   }
   if (!l || l.wet) return;
   if (f.size === 0) { if (l.smoke > 0) setLine(w, i, { smoke: 0 }); return; }
-  const held = f.wet > 0.1 || w.calm.has(f.id);
+  const held = f.wet > 0.1 || w.calm.has(f.id), sign = b.mark === 0 ? LINE_FIRST : LINE_SIGN;
   if (l.smoke === 0) {
     if (!held) b.t += STEP / w.tune.growSlow;
     if (b.t < wait) return;
-    setLine(w, i, { smoke: STEP / LINE_SIGN }); w.events.push({ e: "lineSmoke", line: i, pos: middleOf(w, l) });
+    setLine(w, i, { smoke: STEP / sign }); w.events.push({ e: "lineSmoke", line: i, pos: middleOf(w, l) });
     return;
   }
-  const smoke = clamp01(l.smoke + (held ? -STEP / 1.5 : STEP / LINE_SIGN / w.tune.growSlow));
+  const smoke = clamp01(l.smoke + (held ? -STEP / 1.5 : STEP / sign / w.tune.growSlow));
   if (smoke === 0) b.t = wait / 2;
   if (smoke < 1) { setLine(w, i, { smoke }); return; }
   setLine(w, i, { smoke: 1, burnt: true }); b.act = "air"; b.t = 0; b.air = true; f.wet = f.miss = 0;

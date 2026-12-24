@@ -2,7 +2,7 @@
  * The inside of the hill of cells: a dome like a church window, with the evening sun behind its honey. The way in is a tube of wax.
  * The fire makes it rain: honey swells on the ceiling, falls slowly, and the floor shows where it lands. Between them strings of honey creep down the walls and never stop.
  */
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from "three";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FrontSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from "three";
 import type { LevelState, PlaceDef, Tier } from "../../contract.ts";
 import { CAVE_FLOOR, caveZ, TUNNEL_R, tunnelCentre } from "../../sim/cave.ts";
 import { randomFrom } from "../globe/layout.ts";
@@ -64,7 +64,7 @@ const END = /* glsl */ `
 /** Cells of wax, filled with honey. The sun is behind them. */
 function cellMaterial(): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: look, dithering: true, side: DoubleSide,
+    uniforms: look, dithering: true, side: FrontSide,
     vertexShader: "attribute vec2 aCell; attribute float aRoom; varying vec3 vW, vN; varying vec2 vC; varying float vR; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normal; vC = aCell; vR = aRoom; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
@@ -101,7 +101,7 @@ function stringMaterial(clear: Clear): ShaderMaterial {
       ${SHADE} ${HONEY} ${CLEAR} varying vec3 vW, vN; varying float vB;
       void main() { vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float face = clamp(dot(n, v), 0., 1.), d = .5 + 1.9 * face * face * (.6 + vB);
         vec3 c = honeyThrough(d) * (uSunColor * (.30 + .45 * pow(1. - face, 2.)) + spotLight(vW, n) * .5) + vec3(1., .9, .7) * pow(max(0., 1. - abs(dot(n, normalize(cross(v, vec3(0., 1., 0.)))) - .45) * 3.4), 4.) * .5;
-        gl_FragColor = vec4(shadeFinish(c, vW), .16 + .84 * stays(vW));${END}`,
+        gl_FragColor = vec4(shadeFinish(c, vW), stays(vW));${END}`,
   });
 }
 
@@ -122,14 +122,14 @@ function dropMaterial(clear: Clear): ShaderMaterial {
         // One window of light above, one small below it: the drop reads as wet from every side.
         c += vec3(1., .94, .8) * (smoothstep(.075, .045, length((q - vec2(-.38, .34)) * vec2(1., .62))) * 1.5 + smoothstep(.055, .03, length(q - vec2(-.50, .06))) * .8);
         float bub = texture2D(uNoise, vW.xy * .5 - v.xy * .4).b; c += honeyThrough(.8) * uSunColor * smoothstep(.12, .07, bub) * .10;
-        gl_FragColor = vec4(shadeFinish(c, vW), .16 + .84 * stays(vW));${END}`,
+        gl_FragColor = vec4(shadeFinish(c, vW), stays(vW));${END}`,
   });
 }
 
 /** How much of a thing stays when it hangs between the eye and the rocket, or the eye and the fire. */
 const CLEAR = /* glsl */ `uniform vec3 uHero, uFlame;
 float clearOf(vec3 p, vec3 goal, float wide) { vec3 way = goal - cameraPosition; float l = length(way); way /= l; float t = dot(p - cameraPosition, way); return max(smoothstep(wide, wide * 1.7, length(p - cameraPosition - way * t)), smoothstep(l - 1.4, l + .2, t)); }
-float stays(vec3 p) { return min(min(clearOf(p, uHero, 1.35), clearOf(p, uFlame, 1.5)), smoothstep(2.5, 5., distance(p, cameraPosition))); }`;
+float stays(vec3 p) { return (.16 + .84 * min(clearOf(p, uHero, 1.1), clearOf(p, uFlame, 1.3))) * smoothstep(2.5, 6., distance(p, cameraPosition)); }`;
 
 /** Where a drop will land: a soft shadow that gets smaller and darker, and a bright ring that closes. The colour's red says how near it is. */
 function markMaterial(): ShaderMaterial {
@@ -199,7 +199,7 @@ export async function createDome(_renderer: WebGLRenderer, place: PlaceDef, tier
   // A bowl of wax full of dew: here the tank fills. Its water is the one cool thing in the room.
   const cup = finish(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { rim: 0.4 }), rim = new LatheGeometry([[0.1, 0.30], [2.0, 0.34], [2.9, 0.62], [3.3, 1.05], [3.55, 1.12], [3.75, 0.95], [3.55, 0.5], [3.75, 0.0]].map(([x, y]) => new Vector2(x, y)), low ? 30 : 48), rp = rim.getAttribute("position"), paint = new Float32Array(rp.count * 3);
   for (let i = 0; i < rp.count; i++) { const a = Math.atan2(rp.getZ(i), rp.getX(i)), r = Math.hypot(rp.getX(i), rp.getZ(i)); if (r > 3.2) { rp.setY(i, rp.getY(i) * (1 + 0.10 * Math.sin(a * 3) + 0.06 * Math.sin(a * 7 + 1))); } c.set(i % 8 > 5 ? "#c8761c" : i % 8 > 3 ? "#ffd884" : "#eab04c").toArray(paint, i * 3); } rim.setAttribute("color", new BufferAttribute(paint, 3)); rim.computeVertexNormals();
-  const calm = { value: { x: 0, y: 0, z: 0, w: 0 } }, water = saucerWater(calm, low);
+  const calm = { value: { x: 0, y: 0, z: 0, w: 0 } }, water = saucerWater(calm, low); water.fragmentShader = water.fragmentShader.replace("shadeFinish(c, vW)", "shadeFinish(c * mix(.55, 1., uRoom.w), vW)"); // the fire is the brightest thing
   for (const o of place.inside.pools) { const bowl = new Mesh(rim, cup), face = new Mesh(new CircleGeometry(3.3, 40).rotateX(-Math.PI / 2), water); bowl.position.set(o[0], CAVE_FLOOR, o[2]); face.position.set(o[0], CAVE_FLOOR + 0.86, o[2]); face.renderOrder = 1; group.add(bowl, face); }
 
   const gold = new Color("#ffc050"), amber = new Color("#ff9a30"), cool = new Color("#8fe8f0"), lamps: Lamp[] = [{ at: new Vector3(0, CAVE_FLOOR + 9, Z), color: gold, power: 3.6 }, { at: new Vector3(-9.5, CAVE_FLOOR + 5, Z - 5), color: amber, power: 3.2 }, { at: new Vector3(9.5, CAVE_FLOOR + 5, Z - 6), color: amber, power: 4 }, { at: new Vector3(-8, CAVE_FLOOR + 4, Z + 8), color: gold, power: 3.4 }];

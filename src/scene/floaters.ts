@@ -24,7 +24,9 @@ const READY_GREEN: Record<string, number> = { ...READY, shell0: 0, shell1: 0, sh
 /** On the way to the orange planet: what the hungry teeth have left. */
 const READY_ORANGE: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, apple: 2, landbite: 2, snapper: 1, drop: 1 };
 /** On the way to the honey planet: lumps of wax with a lid. */
-const READY_HONEY: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, waxlump: 3, drop: 1 };
+const READY_HONEY: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, waxlump: 5, drop: 1 };
+/** On the way to the sea there is nothing more: sea-floats.ts has its own. */
+const READY_SEA: Record<string, number> = { ...READY, shell0: 0, shell1: 0, shell2: 0, drop: 1 };
 const SPIN: Record<string, number> = { apple: 0.25, landbite: 0, snapper: 0, wheel: 0.7, star: 1.1, ornament: 0.35, land: 0.12, present: 0.4, racecar: 0, monster: 0.1, icechunk: 0.2, shell: 0.3, heart: 0, block: 0.22, plant: 0, feather: 0, drop: 0 };
 /** The big piece of land is in the way, the small ones can be carried. */
 const roleOf = (kind: string, skin: number): Role | null => (kind === "block" || kind === "plant" || kind === "feather" || kind === "drop" || kind === "apple" || kind === "landbite" || kind === "snapper" || kind === "waxlump" ? null : kind === "icechunk" || kind === "monster" || (kind === "land" && skin % 3 === 1) ? "dodge" : kind === "shell" ? "clue" : "catch");
@@ -34,13 +36,13 @@ const GOLD = new Color("#ffc23a"), GO = new Color("#58ffb0"), AMBER = new Color(
 /** Strength of the halos where the game is: strongest in the deep sky. */
 export type Place = "climb" | "globe" | "inside" | "boss";
 const GLOW: Record<Place, number> = { climb: 0.95, globe: 0.3, inside: 0.7, boss: 0.7 };
-const SWEET_MOST = 90;
+const SWEET_MOST = 90, OTHERS = new Set<string>(["lamp", "honeydrop", "buoy", "parasol"]);
 
 /** A ball of lake water, for as long as the pack has no model of it. */
 let ball: Mesh | null = null;
 const waterBall = () => (ball ??= new Mesh(new SphereGeometry(1, 28, 18), finish(new MeshStandardMaterial({ color: "#38b4ea", roughness: 0.06, emissive: "#0a4a78", emissiveIntensity: 0.7 }), { extra: ROLES.catch }))).clone();
 
-export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean; town?: boolean; honey?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
+export type Floaters = { group: Group; /** Makes the pools. Call when the models are loaded. */ fill(kind?: { cold?: boolean; dry?: boolean; wet?: boolean; town?: boolean; honey?: boolean; sea?: boolean }): void; /** Lets go of all models. */ empty(): void; update(state: LevelState, time: number, place: Place, camera: Camera): void };
 
 export function createFloaters(): Floaters {
   const group = new Group(); group.name = "floaters";
@@ -70,15 +72,15 @@ export function createFloaters(): Floaters {
   const empty = () => { monsters.clear(); snappers.clear(); for (const x of lumps.values()) x.dispose(); lumps.clear(); for (const pool of pools.values()) for (const o of pool) group.remove(o); pools.clear(); undress(); for (const o of cinders) group.remove(o); cinders.length = 0; };
   return {
     group, empty,
-    fill({ cold, dry, wet, town, honey } = {}) {
+    fill({ cold, dry, wet, town, honey, sea } = {}) {
       empty();
       for (let i = 0; i < 3; i++) { const o = thing("land2"); dress("land2", o, "dodge"); o.scale.setScalar(0.85); o.visible = false; cinders.push(o); group.add(o); }
-      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : town ? READY_ORANGE : honey ? READY_HONEY : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
+      for (const [name, count] of Object.entries(cold ? READY_ICE : dry ? READY_RED : wet ? READY_GREEN : town ? READY_ORANGE : honey ? READY_HONEY : sea ? READY_SEA : READY)) { used.clear(); const kind = name.replace(/\d$/, ""), skin = kind === name ? 0 : Number(name.slice(-1)); for (let i = 0; i < count; i++) take(kind, skin).visible = false; }
     },
     update(state, time, place, camera) {
       used.clear(); halos.begin(); let n = 0; const glow = GLOW[place];
       for (const t of state.things) {
-        const [x, y, z] = t.pos; if (t.kind === "lamp" || t.kind === "honeydrop") continue; // bounce.ts draws the lamp with its beam, cave/dome.ts the honey rain
+        const [x, y, z] = t.pos; if (OTHERS.has(t.kind)) continue; // bounce.ts draws the lamp with its beam, cave/dome.ts the honey rain, sea-floats.ts the buoys and the shy umbrellas
         if (t.kind === "sprinkle") {
           if (n >= SWEET_MOST) continue;
           const big = place === "climb" ? 2.1 : 1.5;

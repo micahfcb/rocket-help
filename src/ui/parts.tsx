@@ -40,12 +40,12 @@ export function Press({ label, onPress, sound = "tap", className = "", style, ch
 }
 
 /** A modeled button. The cap lies over the picture once more, cut out: it sinks into its ring when it is pressed, and it breathes light. */
-const Cap = ({ name }: { name: string }) => <><img src={img(name)} alt="" /><i className="pit" /><span className="cap"><img src={img(name)} alt="" /><i className="shine" /></span></>;
+const Cap = ({ name, sign }: { name: string; /** Only its middle is another picture. */ sign?: string }) => <><img src={img(name)} alt="" /><i className="pit" /><span className="cap"><img src={img(sign ?? name)} alt="" className={sign && "middle"} /><i className="shine" /></span></>;
 
 /** The one main action of a screen: a launch button that glows. */
 export const LampButton = ({ sign, size = 30, ...rest }: Omit<PressProps, "children"> & { sign: "play" | "next" | "check" | "again"; size?: number }) => (
   <Press {...rest} className={`lamp-button ${rest.className ?? ""}`} style={{ "--size": size, ...rest.style } as CSSProperties}>
-    <i className="halo" /><Cap name={`button-${sign}`} />
+    <i className="halo" /><Cap name="button-play" sign={sign === "play" ? undefined : `cap-${sign}`} />
   </Press>
 );
 

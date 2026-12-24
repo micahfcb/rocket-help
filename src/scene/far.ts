@@ -15,7 +15,7 @@ export type Far = {
   dispose(): void;
 };
 
-export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false, /** What lies on the ball and shows from far: the sleeping animal. */ rider: Object3D | null = null, /** A city: orange roofs where houses stand, and the lights of its streets. */ town = false): Far {
+export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[], /** The paint of an ice planet, see globe/ice-paint.ts. */ icy = false, /** What lies on the ball and shows from far: the sleeping animal. */ rider: Object3D | null = null, /** A city: orange roofs where houses stand, and the lights of its streets. */ town = false, /** A ball of honey: lemon yellow, dark at the edge like a drop. */ honey = false, /** A ball of light blue water with white shores and milk in its valleys. */ sea = false): Far {
   const group = new Group(), ball = new Group(); group.name = "far"; group.add(ball);
   const u = {
     ...look, uColour: { value: painted.colour.texture }, uRelief: { value: painted.relief.texture }, uMiddle: { value: new Vector3() }, uSize: { value: 1 }, uFlat: { value: 0 },
@@ -23,7 +23,7 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
     uFireDir: { value: Array.from({ length: 3 }, (_, i) => new Vector3(...(fires[i] ?? [0, 0, 0]))) },
   };
   const land = new ShaderMaterial({
-    uniforms: u, dithering: true, defines: icy ? { ICY: 1 } : town ? { TOWN: 1 } : {},
+    uniforms: u, dithering: true, defines: icy ? { ICY: 1 } : town ? { TOWN: 1 } : honey ? { HONEY: 1 } : sea ? { SEA: 1 } : {},
     vertexShader: "uniform float uFlat; varying vec3 vD, vW; void main() { vD = position; vec4 w = modelMatrix * vec4(mix(position, normalize(position) * 16., uFlat), 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       #include <common>
@@ -45,6 +45,15 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
         #ifdef TOWN
           float roof = smoothstep(.62, .34, form.a), pick = shNoise(d * 9.); paint.rgb = mix(mix(paint.rgb, vec3(.62, .26, .10), .55), mix(vec3(.95, .30, .07), vec3(1., .55, .22), pick), roof);
         #endif
+        #ifdef HONEY
+          // Dark cells amber, bright ones lemon, and the dew ponds shine turquoise.
+          float pale = dot(paint.rgb, vec3(.4, .55, .05)), dew = smoothstep(.02, .16, paint.b - paint.r * .55); paint.rgb = mix(mix(vec3(.30, .085, .006), vec3(1., .72, .055), smoothstep(.12, .50, pale)), vec3(.03, 1.1, 1.), dew);
+        #endif
+        #ifdef SEA
+          // Round and soft: light blue water, wide white hems around the islands, and fog that lies in long bows.
+          float over = form.b * 1.2 - .9, milk = smoothstep(.46, .78, texture2D(uNoise, d.xy * .85 + d.z * .5 + uTime * .002).r * .65 + texture2D(uNoise, d.yz * 1.7 - d.x * .8).r * .4); paint.rgb = mix(mix(vec3(.050, .330, .900), vec3(.200, .680, .980), smoothstep(-.75, -.30, over)), paint.rgb * 1.1, smoothstep(-.02, .06, over));
+          paint.rgb = mix(paint.rgb, vec3(.86, .96, 1.), max(smoothstep(-.42, -.06, over) * smoothstep(.10, .0, over) * .85, milk * .40));
+        #endif
         vec3 bump = reliefNormal(form, d) - d, n = normalize(out1 + bump * .8);
         float key = max(dot(n, uLight), 0.), edge = 1. - max(dot(out1, view), 0.);
         vec3 c = paint.rgb * (uSunColor * key * .34 * mix(.5, 1., TOWN_LIGHT) + uSky * (.35 + .4 * form.a) * uDim);
@@ -57,7 +66,11 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
         float heat = smoothstep(.42, .75, a.r * .6 + near * .5 + .12) * uCrown, crack = pow(1. - abs(b.g - .5) * 2., 7.) + pow(1. - abs(a.g - .5) * 2., 9.) * .7;
         c = mix(c, c * .22, heat * .85);
         c += vec3(3.4, .75, .10) * heat * crack * (.75 + .25 * sin(uTime * 2.2 + a.r * 30.)) + vec3(1., .22, .03) * heat * heat * .10;
+        #ifdef HONEY
+          c *= mix(vec3(1.35), vec3(.34, .13, .10), smoothstep(.12, .85, edge));
+        #else
         c += vec3(1.5, .42, .09) * uCrown * pow(edge, 2.6) * .8;
+        #endif
         c += uRimTint * uRim * pow(edge, 5.) * smoothstep(-.35, .5, dot(out1, uLight) + .2);
         gl_FragColor = vec4(shadeGrade(c), 1.);
         #include <tonemapping_fragment>
@@ -74,7 +87,7 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
   }
   // Flames, or thin air, on one flat piece that faces the camera, behind the ball.
   const halo = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
-    uniforms: u, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    uniforms: u, defines: honey ? { HONEY: 1 } : {}, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     vertexShader: "varying vec2 vQ; varying vec3 vW; void main() { vQ = position.xy * 2.1; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `#define SHADE_FRAGMENT
       ${SHADE} varying vec2 vQ; varying vec3 vW; uniform vec3 uMiddle, uLight, uRimTint; uniform float uCrown, uRim;
@@ -88,12 +101,18 @@ export function createFar(painted: Painted, faces: BufferGeometry[], fires: V3[]
         if (uCrown > .001) {
           // Tongues of different length. The root stays still, the tips move most.
           float slow = texture2D(uNoise, vec2(a, uTime * .02)).r * .6 + texture2D(uNoise, vec2(a * 7. + .37, .5 - uTime * .03)).r * .45, reach = mix(.32, 1.25, slow * slow * 1.35) * (.75 + .35 * uCrown);
+          #ifdef HONEY
+            reach *= .62;
+          #endif
           float t = h / reach;
           vec2 q = vec2(a * 8. + (texture2D(uNoise, vec2(a * 5., h * .5 - uTime * .16)).g - .5) * .55 * t, h * .55 - uTime * .22);
           float n = texture2D(uNoise, q).r * .55 + texture2D(uNoise, q * vec2(2., 1.9) + vec2(.3, -uTime * .13)).g * .45;
           float body = smoothstep(t * .95 - .12, t * .95 + .28, n * (1.18 - t * .45)) * smoothstep(1.35, .5, t);
           float core = smoothstep(.35, 1., body) * exp(-t * 2.4);
           vec3 fire = mix(vec3(.55, .05, .01), vec3(2.3, .52, .05), smoothstep(.1, .75, body)); fire = mix(fire, vec3(4.6, 2.5, .7), core);
+          #ifdef HONEY
+            fire *= vec3(.85, .42, .45); // Redder than elsewhere, so that the ball is the yellow thing.
+          #endif
           float smoke = smoothstep(.45, .8, texture2D(uNoise, vec2(a * 4., h * .7 - uTime * .06)).r) * smoothstep(.25, .6, t) * smoothstep(1.9, .9, t) * .5;
           c += fire * body * uCrown + vec3(1.4, .3, .05) * exp(-h * 3.2) * .22 * uCrown;
           cover = clamp(body * .55 + smoke * (1. - body), 0., 1.) * uCrown; c += vec3(.05, .02, .03) * smoke * (1. - body) * uCrown;

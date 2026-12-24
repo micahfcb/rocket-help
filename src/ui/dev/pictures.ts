@@ -6,7 +6,9 @@ import { Box3, CircleGeometry, Color, DoubleSide, Euler, Group, InstancedMesh, M
 import { GLOBE_R } from "../../contract.ts";
 import type { Fire, LevelState, PlaceDef, Thing, ThingKind, Tier, V3 } from "../../contract.ts";
 import { green } from "../../places/green.ts";
+import { honey } from "../../places/honey.ts";
 import { ice } from "../../places/ice.ts";
+import { orange } from "../../places/orange.ts";
 import { pink } from "../../places/pink.ts";
 import { red } from "../../places/red.ts";
 import { createKids, SCARVES, type KidAct } from "../../scene/cast/kids.ts";
@@ -14,9 +16,10 @@ import { PAINT, type Paint } from "../../scene/globe/paint.ts";
 import { GROWTH } from "../../scene/globe/plants.ts";
 import { geometryOf, loadModels } from "../../scene/models.ts";
 import { has, thing } from "../../scene/kit.ts";
-import { GREEN_MOODS, MOODS } from "../../scene/moods.ts";
+import { GREEN_MOODS, HONEY_MOODS, MOODS, ORANGE_MOODS } from "../../scene/moods.ts";
 import { createScene } from "../../scene/index.ts";
-import { surfacePoint } from "../../sim/ground.ts";
+import { chimneyOf, surfacePoint, windowOf } from "../../sim/ground.ts";
+import { lidOf } from "../../sim/lids.ts";
 import { add, cross, norm, scale } from "../../sim/math.ts";
 
 const query = new URLSearchParams(location.search), tier = (query.get("tier") ?? "mid") as Tier;
@@ -38,7 +41,7 @@ function ground(lon: number, lat: number, heading: number) {
   return { up, ahead, right, at: (r: number, u: number, f: number): V3 => add(add(add(o, right, r), up, u), ahead, f) };
 }
 
-const calmAir = MOODS.globe.fog.slice() as V3, wetAir = [GREEN_MOODS.globe.fog, GREEN_MOODS.party.fog];
+const calmAir = MOODS.globe.fog.slice() as V3, wetMoods = [GREEN_MOODS.globe, GREEN_MOODS.party, ORANGE_MOODS.globe, ORANGE_MOODS.party, HONEY_MOODS.globe, HONEY_MOODS.party], wetAir = wetMoods.map((m) => m.fog);
 const blank = (): LevelState => ({
   setup: { place: home.id, rocket: 5, powers: [], seed: 1, losses: 0, help: 0 }, phase: "planet", t: 3, time: 30,
   rocket: { pos: [0, -60, 0], nose: [0, 1, 0], up: [0, 0, 1], speed: 8, bank: 0, safe: 0, gunk: 0 }, hearts: 4, maxHearts: 4, tank: 0.7, slots: [null, null], launchRing: 0, launchBest: 0.92, climb: 0,
@@ -682,6 +685,210 @@ for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`green-${mode}
   },
 };
 
+// ------------------------------------------------------------ the same steps on the orange planet
+const town = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: orange, ...recipe, hide: ["children", ...(recipe.hide ?? [])] });
+const washing = (more: Partial<NonNullable<LevelState["lines"]>[number]> = {}): NonNullable<LevelState["lines"]> => orange.fires.flatMap((f, fire) => (f.way?.kind === "roofs" ? f.way.houses.slice(1).map((to, i) => ({ fire, from: (f.way as { houses: number[] }).houses[i], to, smoke: 0, wet: false, burnt: false, ...(fire === 0 && i === 0 ? more : {}) })) : []));
+/** The first house with a fire in its chimney, and the washing line to its neighbour. `eye` and `look`: right, up, ahead of a place between the two. */
+const roof = (size: number, wet: number, line: Parameters<typeof washing>[0], what: "fire" | "line", look: { eye: V3; at: V3; fov: number; hero: [number, number, number]; seconds: number }): Recipe => town({
+  seconds: look.seconds, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(0, 13, 0), a = chimneyOf(orange, 2), b = chimneyOf(orange, 1), up = norm(a); children([]); props.clear();
+    s.fires = [{ id: 1, pos: a, normal: up, size, wet, miss: 0, source: 0, roof: 2 }]; s.lines = washing(line);
+    view.eye = g.at(...look.eye); view.at = g.at(...look.at); view.up = g.up; view.fov = look.fov;
+    const hero = point(...look.hero), to = what === "fire" ? add(a, up, size * 0.25) : add(scale(add(a, b), 0.5), g.up, -0.9); rocketAt(s, hero, toward(hero, 0.86, 0.4, -0.2), toward(hero, 0, 0.1, 1)); jetTo(s, to, "water"); return s;
+  },
+});
+const windows = (house: number, open = -1): NonNullable<LevelState["search"]> => ({ house, at: null, look: 0, windows: orange.houses.map((_, i) => ({ who: i % 3, open: i === open ? 1 : 0 })) });
+/** A street with many calm windows, and one with a burnt curtain that glows red. */
+const street = (house: number, seconds: number, look: { eye: V3; at: V3; fov: number; hero?: [number, number, number] }): Recipe => town({
+  seconds, hide: ["decals", "arrow"],
+  make() {
+    const s = blank(), w = windowOf(orange, house), up = norm(w.pos), ahead = scale(w.out, -1), right = cross(ahead, up), from = (r: number, u: number, f: number) => add(add(add(w.pos, right, r), up, u), ahead, f); children([]); props.clear();
+    s.search = windows(house); s.opening = { pos: w.pos, normal: w.out, smoke: 0.35, open: 0 };
+    view.eye = from(...look.eye); view.at = from(...look.at); view.up = up; view.fov = look.fov;
+    if (look.hero) { const hero = point(...look.hero); rocketAt(s, hero, toward(hero, 0.62, 0.72, -0.4), toward(hero, -0.1, 0.2, 1)); } else s.rocket.pos = AWAY;
+    return s;
+  },
+});
+const teethV = (v: Record<string, number> = {}) => ({ tx: 0, ty: 0, locked: 0, pull: 0, bad: 3, gone: 0, react: 0, wrong: 0, ...v });
+/** The teeth: the way out of the bite, land into the open mouth, and then the grey tooth. */
+const bite = (part: "aside" | "snap" | "jam" | "stuck" | "tooth" | "rinse" | "pop"): Recipe => town({
+  seconds: part === "pop" ? 0.1 : 1.2, hide: ["halos", "decals"],
+  make() {
+    const s = blank(), at: V3 = [0, 0.6, -7], out = part === "aside" || part === "snap", near = part === "tooth" || part === "rinse" || part === "pop"; s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4;
+    const mark: V3 = out ? [-2.4, -1.5, 0] : [40, 0, 0], act = { aside: ["sign", 2, 2.8], snap: ["bite", 0.42, 1], jam: ["gape", 0.9, 3.3], stuck: ["jam", 1.6, 4.9], tooth: ["jam", 1.6, 4.9], rinse: ["jam", 1.6, 4.9], pop: ["hurt", 0.34, 2] }[part] as [string, number, number];
+    s.boss = { id: "teeth", pos: at, nose: [0, 0, 1], act: act[0] as never, t: act[1], len: act[2], stage: part === "pop" ? 1 : 0, v: teethV({ tx: mark[0], ty: mark[1] - at[1], ...(out ? { locked: 1, pull: part === "aside" ? 1 : 0 } : {}), ...(part === "pop" ? { gone: 1 } : {}) }) };
+    if (out) { view.eye = [0.6, 1.2, 13]; view.at = [0.4, 0.2, -5]; view.fov = 41; } else if (near) { view.eye = [-1.2, 1.4, 6]; view.at = [-0.5, 0.75, -7]; view.fov = 38; } else { view.eye = [-1.6, 1.6, 9]; view.at = [-0.4, 0.6, -7]; view.fov = 38; }
+    view.up = [0, 1, 0];
+    const hero: V3 = part === "aside" ? [-2.4, -1.7, 0.4] : part === "snap" ? [3.6, -2.3, 0.4] : point(0.2, 0.78, near ? 7.6 : 9); rocketAt(s, hero, toward(hero, out ? (part === "aside" ? 0.8 : 0.3) : 0.6, out ? 0.55 : 0.8, -0.4), toward(hero, 0, 0.2, 1));
+    if (part === "jam") put("land0", 0.42, 0.62, 10.5, 1.0, [0.2, -0.6, 1]);
+    if (part === "tooth") put("star", 0.33, 0.55, 8.6, 1, [0.2, 0.2, 1]);
+    if (part === "rinse") jetTo(s, [at[0] - 1.3, at[1] + 1.2, at[2] + 1.3], "water");
+    return s;
+  },
+});
+/** The hungry shell on the way: it snaps, and a piece of land keeps it open. */
+const shell = (low: boolean): Recipe => ({ ...sky((s) => {
+  const hero = point(0.24, 0.8, 8.6), pos = point(0.6, 0.38, 9), stone = low ? add(pos, toward(pos, 0, -0.1, 1), 0.75) : point(0.36, 0.6, 8.4); rocketAt(s, hero, toward(hero, 0.5, 0.8, -0.1), toward(hero, -0.1, 0.15, 1));
+  s.things = [{ ...float("snapper", pos, 1.9), alert: low ? 0.85 : 1 }, float("landbite", stone, low ? 0.8 : 0.9)];
+}, low ? (s) => scene.event({ e: "jam", pos: s.things[0].pos }, s) : undefined), on: orange });
+Object.assign(RECIPES, {
+  "orange-try-spray": roof(3.6, 0, {}, "fire", { eye: [-0.4, 6.6, -9], at: [1, 4.2, 0], fov: 44, hero: [0.26, 0.42, 7], seconds: 0.8 }),
+  "orange-try-spray-low": roof(0.8, 1, {}, "fire", { eye: [-0.4, 6.6, -9], at: [1, 4.2, 0], fov: 44, hero: [0.26, 0.42, 7], seconds: 2 }),
+  "orange-do-line": roof(3, 0, { smoke: 0.8 }, "line", { eye: [-0.6, 5.4, -8.4], at: [0.5, 3.5, 0], fov: 42, hero: [0.2, 0.26, 7.2], seconds: 1.2 }),
+  "orange-do-line-low": roof(1.4, 0, { wet: true }, "line", { eye: [-0.6, 5.4, -8.4], at: [0.5, 3.5, 0], fov: 42, hero: [0.2, 0.26, 7.2], seconds: 1.2 }),
+  "orange-hide": street(6, 1, { eye: [-0.8, 0.9, -4.6], at: [0.1, 0.05, 0], fov: 40 }),
+  "orange-do-window": street(6, 0.8, { eye: [-2.6, 2.6, -8.4], at: [-0.5, 0.5, 0], fov: 46, hero: [0.24, 0.7, 6] }),
+  "orange-do-window-low": street(6, 1.45, { eye: [-1.4, 1.5, -5.6], at: [-0.2, 0.2, 0], fov: 42, hero: [0.2, 0.74, 5] }),
+  "orange-do-wash": inCave(orange, 4.4, 0, [-2.6, 4.6, 11]), "orange-do-wash-low": inCave(orange, 1, 1, [-2.6, 4.6, 11]),
+  "orange-do-aside": bite("aside"), "orange-do-aside-low": bite("snap"), "orange-try-jam": bite("jam"), "orange-try-jam-low": bite("stuck"), "orange-try-tooth": bite("tooth"), "orange-try-tooth-low": bite("pop"), "orange-do-rinse": bite("rinse"),
+  "orange-try-lake": town({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-1, -26, 0); children([]);
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.3, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "orange-do-climb": { ...sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("land0", 0.66, 0.27, 7, 1.0, [0.15, -0.75, 1]); put("star", 0.87, 0.58, 8.6, 0.7, [-0.3, 0.1, 1]); put("wheel", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "land", pos: point(0.64, 0.3, 7.6) }, s)), on: orange },
+  "orange-do-snap": shell(false), "orange-do-snap-low": shell(true),
+  "orange-do-give": town({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(0, -36, 0); s.party = 0;
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: 4.4, lat: -35.5, to: view.eye, body: 1, color: 1, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the boss, as in the game: wide open. */
+  "boss-teeth": { ...town({
+    seconds: 1.2, only: ["teeth boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40];
+      s.boss = { id: "teeth", pos: [0, 0, 0], nose: [0, 0, 1], act: "gape", t: 0.8, len: 3.3, stage: 0, v: teethV({ tx: 60 }) };
+      view.eye = [-3, 0.8, 26]; view.at = [0, 0.2, 0]; view.up = [0, 1, 0]; view.fov = 21; return s;
+    },
+  }), size: [900, 900] },
+});
+/** The real orange planet: roofs and lit windows all around. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`orange-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: orange, grow: 1.7, gain: { dark: 1.4, burning: 1, saved: 1.4 }[mode], tint: { dark: undefined, burning: [1.2, 0.85, 0.7] as V3, saved: [1.16, 1.02, 0.8] as V3 }[mode], night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(8, -6), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(24 / 90) * 180) / Math.PI;
+    s.lines = washing(); if (mode === "burning") s.fires = [2, 4, 7, 6].map((house, i) => ({ id: 1 + i, pos: chimneyOf(orange, house), normal: norm(chimneyOf(orange, house)), size: 9, wet: 0, miss: 0, source: i, roof: house }));
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
+// ------------------------------------------------------------ the same steps on the honey planet
+const comb = (recipe: Omit<Recipe, "size" | "on">): Recipe => ({ size: [720, 720], on: honey, ...recipe, hide: ["children", ...(recipe.hide ?? [])] });
+type Lid = NonNullable<LevelState["lids"]>["all"][number];
+const HOT = 3;
+const lidsWith = (hot: Partial<Lid> = {}, tell = 0.6): NonNullable<LevelState["lids"]> => ({ hot: HOT, at: null, tell, all: honey.comb!.lids.map((_, i) => ({ open: 0, soft: 0, steam: 0, wet: 0, who: i % 3, ...(i === HOT ? hot : {}) })) });
+/** The hill of cells with eight lids. One is dark, bulges and drips. `eye` and `at`: right, up, ahead, seen from this lid. */
+const lidPicture = (hot: Partial<Lid>, seconds: number, look: { eye: V3; at: V3; fov: number; hero?: [number, number, number]; tool?: "water" | "fire"; tell?: number; then?: Recipe["then"] }): Recipe => comb({
+  seconds, hide: ["decals", "arrow", "mark"], then: look.then,
+  make() {
+    const s = blank(), { pos, out } = lidOf(honey, HOT), up = norm(honey.opening.dir), flat = norm(add(out, up, -(out[0] * up[0] + out[1] * up[1] + out[2] * up[2]))), ahead = scale(flat, -1), right = cross(ahead, up), from = (r: number, u: number, f: number) => add(add(add(pos, right, r), up, u), ahead, f); children([]); props.clear();
+    s.lids = lidsWith(hot, look.tell); s.opening = hot.open ? { pos, normal: out, smoke: 0.9, open: 1 } : { pos: add(add(surfacePoint(honey, up), up, 4.9), ahead, 0), normal: up, smoke: 0.25, open: 0 };
+    view.eye = from(...look.eye); view.at = from(...look.at); view.up = up; view.fov = look.fov;
+    if (look.hero) { const hero = point(...look.hero); rocketAt(s, hero, toward(hero, 0.7, 0.62, -0.4), toward(hero, -0.1, 0.2, 1)); } else s.rocket.pos = AWAY;
+    if (look.tool) jetTo(s, add(pos, out, 0.3), look.tool); return s;
+  },
+});
+const honeySpray = (size: number, wet: number, seconds: number): Recipe => comb({
+  seconds, hide: ["decals"],
+  make() {
+    const s = blank(), g = ground(-3, -27, 0), f = fire(0, 0, size, wet); children([]);
+    view.eye = g.at(0.6, 3.9, -4.6); view.at = g.at(0.6, 1.9, 3); view.up = g.up; view.fov = 46;
+    f.pos = g.at(2.1, 0, 1.6); f.normal = g.up; s.fires = [f];
+    const hero = point(0.3, 0.44, 6.6); rocketAt(s, hero, toward(hero, 0.86, 0.5, -0.1), toward(hero, 0, 0.1, 1)); jetTo(s, f.pos, "water"); s.jet.hit = f.normal; return s;
+  },
+});
+/** The clock: the shadow of its foot under the rocket, the stomp beside it, and then the open door in its back. */
+const ringer = (part: "aside" | "stomp" | "door" | "zonk" | "rinse"): Recipe => comb({
+  seconds: part === "zonk" ? 0.1 : 1.2, hide: ["halos", "decals"],
+  make() {
+    const s = blank(), out = part === "aside" || part === "stomp"; s.phase = "boss"; children([]); props.clear(); s.rocket.speed = 4;
+    const act = { aside: ["sign", 1.35, 2.6], stomp: ["stomp", 0.5, 1.1], door: ["open", 2.6, 5.5], rinse: ["open", 2.6, 5.5], zonk: ["hurt", 0.3, 2.4] }[part] as [string, number, number];
+    s.boss = { id: "clock", pos: [0, 1.1, -7], nose: [0, 0, 1], act: act[0] as never, t: act[1], len: act[2], stage: part === "zonk" ? 1 : 0, v: { tx: out ? -1 : 0.6, locked: out ? 0 : 1, react: 0, wrong: 0 } };
+    if (out) { view.eye = [0, 0.6, 15.5]; view.at = [part === "stomp" ? 0.7 : -0.7, -0.5, -3]; view.fov = 46; } else { view.eye = [-0.6, 1.4, 11]; view.at = [0, 0.4, -2]; view.fov = 38; }
+    view.up = [0, 1, 0];
+    const hero: V3 = part === "aside" ? [-1.2, -3.1, 0.6] : part === "stomp" ? [3.9, -2.6, 0.6] : point(0.29, 0.77, 9.8); rocketAt(s, hero, toward(hero, out ? (part === "aside" ? 0.8 : 0.3) : 0.6, out ? 0.55 : 0.8, -0.4), toward(hero, 0, 0.2, 1));
+    if (part === "door") put("wheel", 0.43, 0.56, 10.4, 0.9, [-0.8, 0.1, 0.6]);
+    if (part === "rinse") jetTo(s, [0.6, 0.9, -0.8], "water");
+    return s;
+  },
+});
+/** Two lids on the way: the hot one is dark and drips. Flame opens it. */
+const lump = (low: boolean): Recipe => ({ ...sky((s) => {
+  view.eye = [0, 63, 12]; view.at = [0, 60.4, 0]; const hero = point(0.36, 0.84, 8.6), hot = point(0.7, 0.44, 9), cold = point(0.26, 0.32, 10); rocketAt(s, hero, toward(hero, 0.4, 0.86, -0.1), toward(hero, -0.1, 0.15, 1));
+  s.things = [{ ...float("waxlump", cold, 1.4), alert: 0 }, { ...float("waxlump", hot, 1.7, 1), alert: low ? 1 : 0.35 }]; if (!low) { jetTo(s, hot, "fire"); s.jet.to = add(hot, toward(hot, -0.5, -0.7, 0.3), 1.2); }
+}), on: honey });
+Object.assign(RECIPES, {
+  "honey-try-spray": honeySpray(4.2, 0, 0.75), "honey-try-spray-low": honeySpray(1, 1, 2),
+  "honey-hide": lidPicture({}, 1.4, { eye: [-1.2, 1.4, -6], at: [0.1, 0, 0], fov: 38, tell: 0.6 }),
+  "honey-do-lid": lidPicture({}, 1.4, { eye: [-3.6, 3.4, -12.5], at: [-2.2, 1, 0], fov: 46, tell: 0.6 }),
+  "honey-do-lid-low": lidPicture({}, 2, { eye: [-1.8, 1.9, -7.6], at: [-0.4, 0.2, 0], fov: 42, tell: 0.6 }),
+  "honey-do-test": lidPicture({ wet: 0.3 }, 1.2, { eye: [-2.6, 2.4, -8.6], at: [-1.1, 0.5, 0], fov: 42, hero: [0.24, 0.72, 6.2], tool: "water" }),
+  "honey-do-test-low": lidPicture({ wet: 1, steam: 1 }, 2.4, { eye: [-2.6, 2.4, -8.6], at: [-1.1, 0.5, 0], fov: 42, hero: [0.24, 0.72, 6.2], then: (s) => scene.event({ e: "steam", lid: HOT, hot: true, pos: lidOf(honey, HOT).pos }, s) }),
+  "honey-do-wax": lidPicture({ soft: 0.45, steam: 0.4 }, 1.2, { eye: [-2.6, 2.4, -8.6], at: [-1.1, 0.5, 0], fov: 42, hero: [0.24, 0.72, 6.2], tool: "fire" }),
+  "honey-do-wax-low": lidPicture({ soft: 1, open: 1 }, 1.4, { eye: [-2.6, 2.4, -8.6], at: [-1.1, 0.5, 0], fov: 42, hero: [0.24, 0.72, 6.2] }),
+  "honey-do-wash": inCave(honey, 4.4, 0, [-2.6, 4.6, 11]), "honey-do-wash-low": inCave(honey, 1, 1, [-2.6, 4.6, 11]),
+  "honey-try-aside": ringer("aside"), "honey-try-aside-low": ringer("stomp"), "honey-try-door": ringer("door"), "honey-try-door-low": ringer("zonk"), "honey-do-rinse": ringer("rinse"),
+  "honey-do-lump": lump(false), "honey-do-lump-low": lump(true),
+  "honey-try-lake": comb({
+    seconds: 1.4, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-39, -30, 20); children([]);
+      view.eye = g.at(0, 3.9, -7.5); view.at = g.at(0, 1.7, 2); view.up = g.up; view.fov = 38;
+      const hero = point(0.5, 0.36, 7.4), low = g.at(-0.3, -0.3, 0); s.tank = 1; rocketAt(s, hero, toward(hero, 0.12, 1, 0), toward(hero, 0, 0.1, 1));
+      s.jet = { ...s.jet, on: true, from: low, to: add(hero, g.up, -0.5), hit: g.up, aim: hero }; return s;
+    },
+  }),
+  "honey-do-climb": { ...sky((s) => {
+    const hero = point(0.3, 0.68, 7.4); rocketAt(s, hero, toward(hero, 0.62, 0.78, -0.1), toward(hero, -0.2, 0.15, 1));
+    put("wheel", 0.66, 0.27, 7, 1.05, [-0.3, -0.3, 1]); put("ornament1", 0.87, 0.58, 8.6, 0.75, [-0.3, 0.1, 1]); put("star", 0.24, 0.17, 9, 0.8, [0.2, 0.2, 1]);
+  }, (s) => scene.event({ e: "pickup", kind: "wheel", pos: point(0.64, 0.3, 7.6) }, s)), on: honey },
+  "honey-do-give": comb({
+    seconds: 0.9, hide: ["decals"],
+    make() {
+      const s = blank(), g = ground(-2, -31, 0); s.party = 0;
+      view.eye = g.at(0, 2.3, -5.2); view.at = g.at(0, 1.45, 1); view.up = g.up; view.fov = 40;
+      children([{ lon: 2.2, lat: -30.5, to: view.eye, body: 0, color: 0, act: "cheer", size: 1.9 }]);
+      const hero = point(0.27, 0.36, 5.4), box = point(0.5, 0.47, 5), o = thing("present1"); rocketAt(s, hero, toward(hero, 0.5, 0.86, 0), toward(hero, 0, 0.2, 1));
+      o.position.set(...box); o.scale.setScalar(0.62); o.up.set(...g.up); o.lookAt(...view.eye); props.clear(); props.add(o); return s;
+    },
+  }),
+  /** The face of the boss, as in the game. */
+  "boss-clock": { ...comb({
+    seconds: 1.2, only: ["clock boss"],
+    make() {
+      const s = blank(); s.phase = "boss"; children([]); s.rocket.pos = [0, 1, 40];
+      s.boss = { id: "clock", pos: [0, 0, 0], nose: [0, 0, 1], act: "idle", t: 0.4, len: 9, stage: 0, v: { tx: 60, locked: 0, react: 0, wrong: 0 } };
+      view.eye = [-2, 0.8, 26]; view.at = [-0.68, 0.62, 0]; view.up = [0, 1, 0]; view.fov = 13.2; return s;
+    },
+  }), size: [900, 900] },
+});
+/** The real honey planet: the hill of cells looks out over the hives. */
+for (const mode of ["burning", "saved", "dark"] as const) RECIPES[`honey-${mode}`] = {
+  size: [900, 900], seconds: mode === "burning" ? 2 : 1, only: ["globe", "fx", "props"], hide: ["arrow", "far sky"], on: honey, grow: 1.35, gain: { dark: 1.8, burning: 1.3, saved: 1.6 }[mode], night: mode === "dark" ? 0.6 : 1,
+  make() {
+    const s = blank(); children([]); s.rocket.pos = AWAY; view.eye = scale(at(10, -12), 90); view.at = [0, 0, 0]; view.up = [0, 1, 0]; view.fov = (2 * Math.atan(24 / 90) * 180) / Math.PI;
+    s.lids = lidsWith({}, 0.4); s.opening = { pos: surfacePoint(honey, norm(honey.opening.dir)), normal: norm(honey.opening.dir), smoke: 0, open: 0 };
+    if (mode === "burning") s.fires = [fire(-34, 8, 9), fire(44, 4, 9), fire(4, -44, 8), fire(-14, -10, 7)];
+    if (mode === "saved") s.party = 1;
+    return s;
+  },
+};
+
 /** Draws only some groups on a clear ground: once on black and once on white, and the difference is how solid each point is. */
 function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanvas {
   const back: Object3D[] = []; const wanted = (o: Object3D) => only.some((n) => o.getObjectByName(n)), outer = world.children.filter((o) => wanted(o) && !only.includes(o.name));
@@ -702,12 +909,12 @@ function cut(only: string[], night?: number, gain = 1, tint?: V3): OffscreenCanv
 let built = "";
 async function prepare(place = "title", on: PlaceDef = pink, larger = 1) {
   // Small pictures need larger houses and trees than the game.
-  grow.by = place in LOOKS ? 1.7 : larger; grow.not = larger > 1 ? ["slab0", "slab1", "slab2", "slab0far", "slab1far", "slab2far", "drift0"] : []; dress(place); built = place; home = on;
+  grow.by = place in LOOKS ? 1.7 : larger; grow.not = larger > 1 ? ["slab0", "slab1", "slab2", "slab0far", "slab1far", "slab2far", "drift0", "combhill", "lid", "lidhot", "drip", "driphot", "beefly", "beefar"] : []; dress(place); built = place; home = on;
   await scene.prepare(blank().setup, (k) => { note.textContent = `Loading ${Math.round(k * 100)} %`; });
-  // The windows and lamps are lit, as in the evening.
-  world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
+  // The windows and lamps are lit, as in the evening. The hill of cells has its own light: more would hide the dark lid.
+  if (on !== honey) world.traverse((o) => { const glow = ((o as Mesh).material as Material | undefined)?.userData?.glow as { value: { x: number; y: number } } | undefined; if (glow && glow.value.x < 1) glow.value.x = 2.4; });
   // The sky of these planets is a ball of light around it: seen from far away it would be a yellow disk.
-  if (on === red || on === green) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
+  if (on === red || on === green || on === orange || on === honey) world.traverse((o) => { if (((o as Mesh).geometry as { parameters?: { radius?: number } } | undefined)?.parameters?.radius === GLOBE_R * 5) o.name = "far sky"; });
   // The pillar of light over the open present has a hard upper edge from near by.
   world.traverse((o) => { if (((o as Mesh).material as ShaderMaterial | undefined)?.uniforms?.uLight) o.name = "pillar"; });
   const effects = named("fx"); if (effects) { effects.children[0].name = "decals"; effects.children[3].name = "ribbon"; }
@@ -717,7 +924,7 @@ async function make(name: string) {
   const r = RECIPES[name]; if (!r) return `No recipe ${name}`; if (r.only && tier === "high") return "Open the page with ?tier=mid for pictures on a clear ground.";
   const world = r.place ?? (r.on ? `on ${r.on.id} ${r.grow ?? 1}` : "title"); if (world !== built || r.place || r.night) await prepare(world, r.on, r.grow);
   // Seen from far away, the haze of the meadows would cover the planet.
-  const whole = !!(r.place || r.night); MOODS.globe.fog = MOODS.party.fog = whole ? [0, 1, 0] : calmAir; [GREEN_MOODS.globe, GREEN_MOODS.party].forEach((m, i) => { m.fog = whole ? [0, 1, 0] : wetAir[i]; });
+  const whole = !!(r.place || r.night); MOODS.globe.fog = MOODS.party.fog = whole ? [0, 1, 0] : calmAir; wetMoods.forEach((m, i) => { m.fog = whole ? [0, 1, 0] : wetAir[i]; });
   scene.resize(r.size[0], r.size[1], 1); if (r.part) cam.aspect = r.part[0] / r.part[1];
   state = r.make(); view.part = r.part ?? null; run(r.seconds); if (r.then) { r.then(state); run(0.22); }
   const hidden = (r.hide ?? []).map((n) => named(n)).filter((o): o is Object3D => !!o); const shown = (o: Object3D, yes: boolean) => o.traverse((x) => x.layers.set(yes ? 0 : 31)); for (const o of hidden) shown(o, false);

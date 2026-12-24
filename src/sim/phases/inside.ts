@@ -9,6 +9,8 @@ import { easeOff, growFires, shrink, sprayFires, type Ground, type Touch } from 
 import { steerAcross, type Across } from "../steer.ts";
 import { BLOW_EVERY, BLOW_R, BLOW_SIGN, COUGH, FIRE_MAX, REACH, SPLIT, SPLIT_AWAY, SPLIT_COUGH, burnRadius } from "../tuning.ts";
 import { addThing, drop, go, hurt, type PhaseRules, type World } from "../world.ts";
+import { enterDeck, hot, leaveDeck, overWater, waves } from "./deck.ts";
+import { SEA_DRAIN } from "./globe.ts";
 import { aimOf, keepOff } from "./orbit.ts";
 
 const UP: V3 = [0, 1, 0];
@@ -41,6 +43,7 @@ export const inside: PhaseRules = {
       addThing(w, "sprinkle", [x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, z], 0.3, i % 6);
     }
     w.own.inside = { z: 0, across: { x: 0, y: 0, vx: 0, vy: 0 }, f: createFlyer([0, 0, -1]), cave: false, blow: 0, deep: 0, wet: 0, rest: 0, drop: 2.5, drops: 0 } satisfies Inside;
+    if (def.inside.deck) { s.things = []; enterDeck(w); (w.own.inside as Inside).cave = true; }
   },
   step(w, input) {
     const s = w.s, c = w.own.inside as Inside;
@@ -61,15 +64,26 @@ export const inside: PhaseRules = {
     r.pos = [x, r.pos[1] + (CAVE_FLOOR + CAVE_HOVER - r.pos[1]) * ease(3, STEP), z];
     r.nose = o.nose; r.up = UP; r.view = o.view; r.bank = o.bank; r.speed = len(o.vel);
 
-    const pool = poolsOf(w).some((p) => Math.hypot(p[0] - x, p[2] - z) < POOL_R), falls = def.inside.falls;
+    const pool = poolsOf(w).some((p) => Math.hypot(p[0] - x, p[2] - z) < POOL_R) || (!!def.inside.deck && overWater(w, x, z)), falls = def.inside.falls;
+    if (def.inside.deck && pool) w.drain = SEA_DRAIN;
     const { look, touch } = sprayFires(w, input, ground, pool && !input.water, falls && s.falls! < 1 ? { pos: falls.pos, r: FALLS_R } : null);
+    w.drain = 1;
     if (falls) { if (s.falls! < 1) melt(w, falls.pos, touch); c.rest = input.water ? WATER_REST : Math.max(0, c.rest - STEP); s.tip = s.falls! < 1 && (c.rest === 0 || input.fire) && !input.water ? "flood" : null; }
     // Who flew to the wall and lost sight of the fire is turned back to it.
     const left = w.rules.gentle?.lookBack && !look ? s.fires.filter((f) => f.size > 0).map((f) => ground.see(f.pos)).sort((a, b) => a.d - b.d)[0] : null;
-    lean(o, UP, look ?? left, REACH, STEP, input.water || input.fire);
+    // On the deck the next fires come out of the chimney: between two waves the rocket turns to it.
+    const next = def.inside.deck && !left ? ground.see(def.inside.deck.hole) : null;
+    lean(o, UP, look ?? left ?? next, REACH, STEP, input.water || input.fire);
     if (def.inside.rain) rain(w, c, def.inside.rain, input.water && !w.dry && s.tank > 0);
     const small = s.fires.slice(def.inside.fires.length), was = small.map((f) => f.size);
     growFires(w);
+    if (def.inside.deck) {
+      // The last fire of a wave is not yet the last one.
+      if (s.deck!.wave < s.deck!.waves - 1) for (const e of w.events) if (e.e === "fireOut") e.last = false;
+      if (waves(w, (from) => burn(w, c, from, "breath"))) { s.goals.saved = true; go(w, "exit"); }
+      for (const f of s.fires) if (f.size > 0 && hot(w, f) && ground.see(f.pos).d < burnRadius(f.size)) burn(w, c, f.pos, "fire");
+      return;
+    }
     breathe(w, c);
     if (w.rules.gentle?.sparks) sparks(w, small, was);
     for (const f of s.fires) if (f.size > 0 && ground.see(f.pos).d < burnRadius(f.size)) burn(w, c, f.pos, "fire");
@@ -209,6 +223,7 @@ function burn(w: World, c: Inside, from: V3, by: string) {
 export const exit: PhaseRules = {
   enter(w) { w.s.rocket.gunk = 0; w.s.things = w.s.things.filter((t) => t.kind !== "honeydrop"); w.s.opening = { ...w.s.opening!, smoke: 0, open: 1 }; },
   step(w, input) {
+    if (w.s.deck) { leaveDeck(w); if (input.launch && w.s.t > 0.4) go(w, "bossIntro"); return; }
     const s = w.s, r = s.rocket, k = smooth(s.t / 1.1);
     r.nose = norm([r.nose[0] * (1 - k), 0.02 + k, r.nose[2] * (1 - k) - 0.02]);
     r.up = tangent(scale(r.view!, -1), r.nose);

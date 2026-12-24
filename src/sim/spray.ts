@@ -7,6 +7,7 @@ import { byHand, fireAt, toOpen } from "./goal.ts";
 import { clamp, clamp01, dist, ease, mix, scale, toward, turn } from "./math.ts";
 import { ANY_PART, CALM_AFTER, FIRE_MAX, GIVE_UP, LOOK_R, LOOK_SIDE, SEE_R, SEE_SIDE, PULL_ALONG, PULL_SIDE, REACH, SPRAY_PER_SIZE, rootRadius } from "./tuning.ts";
 import { pump, type World } from "./world.ts";
+import { fogPower } from "./beam.ts";
 
 /** Where a fire is, seen from the rocket: distance along the ground, and the turn from the nose (left is positive). */
 export type Seen = { d: number; b: number };
@@ -68,7 +69,7 @@ export function sprayFires(w: World, input: Input, ground: Ground, source: boole
   if (best && strength > 0 && wet > 0) {
     if (water) w.calm.set(best.id, CALM_AFTER);
     if (water) {
-      const by = (wet * strength * STEP * waterPower(w)) / SPRAY_PER_SIZE, pos = best.pos;
+      const by = (wet * strength * STEP * waterPower(w) * fogPower(best)) / SPRAY_PER_SIZE, pos = best.pos;
       shrink(w, best, by);
       // The flames duck: one splash runs over all that stand close together.
       if (deep(w)) for (const f of s.fires) if (f !== best && f.size > 0 && dist(f.pos, pos) < SPLASH_R) { shrink(w, f, by); f.wet = Math.max(f.wet, wet * power); w.calm.set(f.id, CALM_AFTER); }

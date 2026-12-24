@@ -40,6 +40,8 @@ export function honeyGroundMaterial(painted: Painted, tier: Tier): ShaderMateria
         // Wax lets the sun wander: also what looks away from it is warm.
         vec3 col = c * (vSunC * (max(facing, 0.) * .30 + (1. - clear) * .085 * pow(max(.5 - .5 * facing, 0.), 2.)) * mix(.24, 1., shade) + sky * form.a * .86);
         col += c * c * vSunC * (.10 + .34 * behind * behind) * mix(.25, 1., shade) * (.30 + .9 * clear) * (1. - burnt.x);
+        // From space the ball is a drop of honey: the low sun behind it comes through, most at the edge.
+        float space = smoothstep(20., 42., dist), brim = 1. - max(dot(u, view), 0.); col += (c * vec3(1.15, 1., .7) * .17 + vec3(.20, .115, .012) * brim * brim * .8) * vSunC * space * (1. - burnt.x) * (.35 + .65 * form.a);
         vec3 spots = spotLight(vW, n) * mix(.55, 1., form.a); col += mix(vec3(dot(c, vec3(.3, .5, .2))), c, .6) * spots;
         // Honey lies flat and mirrors the evening.
         vec3 flat1 = normalize(mix(n, u, .72 * clear)), r = reflect(-view, flat1); r += u * max(.03 - dot(r, u), 0.); float up1 = clamp(dot(r, u), 0., 1.), graze = 1. - max(dot(flat1, view), 0.), fres = mix(.05 * graze * graze, .05 + .50 * graze * graze * graze, clear) * (1. - .8 * burnt.x);

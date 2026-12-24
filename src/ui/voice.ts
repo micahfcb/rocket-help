@@ -7,11 +7,14 @@ export const HINT_LINES: Record<Exclude<Pointing, "sign">, string> = {
   smoke: "The fire is hiding in the cave!", goIn: "Tap the cave!", pickup: "Tap it to catch it!", slot: "Throw it now!", dodge: "Hide behind a rock!", give: "Tap a kid!",
   flame: "Tap a fire!", present: "Tap a present!", melt: "Melt the ice with fire!", eyes: "Spray its eyes!", calm: "Let go!",
   ribbon: "Burn the ribbon!", paper: "Wet the paper!", box: "Throw the wheel at the box!", take: "Get the wheel!", bend: "Throw the ball!", behind: "Hide behind the ball!", nozzle: "Spray its mouth!", rinse: "Wash it off!",
+  line: "Spray the clothes!", window: "Tap the red window!", jam: "Throw the rock!", tooth: "Hit the gray tooth!", scrub: "Spray the gray tooth!", rock: "Catch a rock!", away: "Fly away!",
 };
 /** The way in is the mouth of a sleeping animal. */
 export const MOUTH_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in its tummy!", goIn: "Tap the mouth!" };
 /** The way in is the giant present. */
 export const PRESENT_LINES: Partial<Record<Pointing, string>> = { smoke: "The fire is in the big present!", goIn: "Tap the light. Fly in!" };
+/** Who looks out of the wrong window: a cat, somebody in the bath, a baker. And -1: the fire is there. */
+export const WHO_LINES: Record<number, string> = { [-1]: "There it is!", 0: "Meow! No fire here!", 1: "Hey! I am in the bath!", 2: "Hello! No fire here!" };
 /** Said when it flies into its button. */
 export const NAMES: Record<Found, string> = { wheel: "Wheel!", star: "Star!", ornament: "Ball!", land: "Rock!" };
 

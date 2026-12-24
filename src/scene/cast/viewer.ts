@@ -4,7 +4,7 @@
  */
 import { BufferAttribute, CircleGeometry, Color, Group, IcosahedronGeometry, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene, Vector3, type Object3D } from "three";
 import type { Tier } from "../../contract.ts";
-import { MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
+import { MOODS, SEA_MOODS, applyMood, type Mood, type MoodName } from "../moods.ts";
 import * as models from "../models.ts";
 import { createPicture } from "../picture.ts";
 import { finish, look, setEnv } from "../shade.ts";
@@ -18,7 +18,10 @@ import { villageOf } from "../camera.ts";
 import { styleOf } from "../styles.ts";
 import { red as RED } from "../../places/red.ts";
 import { GLOBE_R } from "../../contract.ts";
-import { noise3 } from "../globe/shape.ts";
+import { drawnRadius, noise3 } from "../globe/shape.ts";
+import { sea as SEA } from "../../places/sea.ts";
+import { FERRY_RISE, poseFerry } from "../whale.ts";
+import { createLampGlass } from "../lampglass.ts";
 import { GLOBE_VIEW } from "../camera.ts";
 import { SPOTS } from "../shade.ts";
 
@@ -51,8 +54,8 @@ const AMBER: Mood = {
   ...GOLD, sun: "#ffb850", sunPower: 4.4, sunFrom: [-0.34, 0.74, -0.58], sky: "#b8905a", skyPower: 0.8, bounce: "#8a4418", bouncePower: 0.5, rim: "#ffd890", rimPower: 1.9,
   haze: "#6a3410", hazePower: 0.5, hazeSun: "#ffb040", hazeSunPower: 0.7, fog: [0.012, 24, 0.5], nebulaPower: 0.2, dust: 0.9, dustColor: "#ffd890",
 };
-type ViewMood = MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber";
-const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER };
+type ViewMood = MoodName | "dawn" | "dusk" | "blue" | "gold" | "amber" | "moon" | "moondeck";
+const VIEW: Record<ViewMood, Mood> = { ...MOODS, dawn: DAWN, dusk: DUSK, blue: BLUE, gold: GOLD, amber: AMBER, moon: SEA_MOODS.globe, moondeck: SEA_MOODS.inside };
 
 type Cell = {
   name: string; turn?: number; tilt?: number; span?: number; at?: [number, number, number]; lens?: number;
@@ -69,6 +72,12 @@ type Cell = {
   city?: boolean;
   /** The same globe as ground of wax. */
   honey?: boolean;
+  /** The real islands of the sea planet with plain water. */
+  sea?: boolean;
+  /** The ferry: 0 a ship, 1 a whale. */
+  wake?: number;
+  /** Plain water at this height, for things that swim. */
+  water?: number;
   /** The dome inside the hill of cells around the origin. */
   dome?: boolean;
   /** The boss of the honey planet, to check colors beside it: act, seconds into it, x and z of its foot. */
@@ -121,9 +130,22 @@ function redGlobe(city = false, honey = false): Mesh {
   return new Mesh(g, finish(new MeshLambertMaterial({ vertexColors: true })));
 }
 
+/** Light blue water with glitter and the islands of the sea planet, as plain as the sand above. */
+function seaGlobe(): Mesh {
+  const g = new IcosahedronGeometry(GLOBE_R, 90), p = g.attributes.position, colors = new Float32Array(p.count * 3), deep = new Color("#3f8fbe"), pale = new Color("#a8dcf0"), sand = new Color("#d8cbb0"), moss = new Color("#4f8478"), c = new Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / GLOBE_R, y = p.getY(i) / GLOBE_R, z = p.getZ(i) / GLOBE_R, r = drawnRadius(SEA, [x, y, z]), up = r - (GLOBE_R - 0.3), n = noise3(x * 9 + 9, y * 9 + 9, z * 9 + 9) * 0.6 + noise3(x * 26 + 9, y * 26 + 9, z * 26 + 9) * 0.4;
+    if (up > 0.001) c.copy(sand).lerp(moss, Math.min(1, Math.max(0, (up - 0.35 + (n - 0.5) * 0.5) * 3))); else c.copy(deep).lerp(pale, Math.min(1, Math.max(0, (n - 0.45) * 3)));
+    c.toArray(colors, i * 3); p.setXYZ(i, x * r, y * r, z * r);
+  }
+  g.setAttribute("color", new BufferAttribute(colors, 3)); g.computeVertexNormals();
+  return new Mesh(g, finish(new MeshLambertMaterial({ vertexColors: true })));
+}
+const MOON_AXIS: [number, number, number] = [-0.94, 0.16, 0.30], MOON_RISE = 0.46;
+
 /** The orange city: the big bay window on a house. "town0+shut", "+fire" (burned curtains that move), or open with "+cat", "+bather", "+baker". */
 const BAY: Record<string, [number, number, number]> = { town0: [0.03, 1.22, 0.81], town1: [0, 1.06, 0.77], town2: [-0.66, 0.8, 0.66], town3: [-0.62, 1.42, 0.77], bay: [0, 0, 0] }, ROD = [0.43, 0.99, 0.375];
-const parts = (full: string) => { const [name, plus] = full.split("+"); if (name === "combhill") return [name, "lid", "lidhot", "lidopen", "comb0", "comb1"]; return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
+const parts = (full: string) => { const [name, plus] = full.split("+"); if (name === "lighthouse") return [name, "sealamp"]; if (name === "combhill") return [name, "lid", "lidhot", "lidopen", "comb0", "comb1"]; return plus ? [name, "bay", ...(plus === "fire" ? ["burnedL", "burnedR"] : ["curtainL", "curtainR"]), ...(plus === "fire" || plus === "shut" ? [] : [plus])] : [name]; };
 function hangBay(house: Object3D, name: string, how: string) {
   const at = BAY[name];
   if (name !== "bay") { const b = models.model("bay"); b.position.set(...at); house.add(b); }
@@ -146,29 +168,31 @@ async function sheet(o: Sheet): Promise<string> {
   const [w, h] = o.size ?? [600, 600], cols = o.cols ?? Math.min(4, o.cells.length), rows = Math.ceil(o.cells.length / cols);
   const tier = o.tier ?? canvasTier;
   const tints = o.tints ?? TINTS; let turnOf = 0;
-  await models.loadModels(o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.dome ? ["domewall0"] : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n), tier);
+  const wanted = o.cells.flatMap((c) => [...parts(c.name), ...(c.stand ?? []).flatMap((m) => parts(m[0])), ...(c.play ? ["rocket5"] : []), ...(c.sleeper ? ["sleeper"] : []), ...(c.dome ? ["domewall0"] : []), ...(c.more ?? []).flatMap((m) => parts(m.name))]).filter((n) => n);
+  await models.loadModels(wanted, tier); await models.stirModels(wanted); models.wakeModels(wanted, () => {}); // some packs sleep until they are called
   if (o.cells.some((c) => c.clock)) await loadClock(tier);
   picture.resize(w, h, 1);
   const out = new OffscreenCanvas(w * cols, h * rows), g = out.getContext("2d")!;
   const notes: string[] = [];
   for (const [i, c] of o.cells.entries()) {
     setMood(c.mood ?? o.mood ?? "globe");
-    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.sleeper || c.city || c.honey ? 1 : 0; look.uAxis.value.set(...(c.honey ? GOLD_AXIS : SUN_AXIS)); look.uRise.value = c.honey ? 0.5 : SUN_RISE; look.uParty.value.w = c.party ?? 0;
+    look.uTime.value = o.time ?? 1; look.uGlobe.value = c.sleeper || c.city || c.honey || c.sea ? 1 : 0; look.uAxis.value.set(...(c.sea ? MOON_AXIS : c.honey ? GOLD_AXIS : SUN_AXIS)); look.uRise.value = c.sea ? MOON_RISE : c.honey ? 0.5 : SUN_RISE; look.uParty.value.w = c.party ?? 0;
     const stage: Object3D[] = [];
     const add = (full: string) => {
       const [name, plus] = full.split("+"); let m: Object3D;
       if (/^(town|storey)/.test(name)) { const [one] = models.instanced(name, 1); one.setMatrixAt(0, new Matrix4()); one.setColorAt(0, new Color(c.tint ?? tints[turnOf++ % tints.length])); one.frustumCulled = false; m = new Group().add(one); } else m = models.model(name);
       stage.push(m); scene.add(m);
+      if (name === "lighthouse") { const l = models.model("sealamp"); l.position.y = 7.35; l.rotation.y = 0.7; m.add(l, createLampGlass()); }
       if (name === "combhill") putLids(m, plus ?? ""); else if (plus) hangBay(m, name, plus);
       return m;
     };
     for (let k = 0; k < SPOTS; k++) {
       const q = c.spots?.[k], at = look.uSpot.value[k]; if (!q) { at.set(0, -9999, 0, 0); continue; }
-      const p = c.city || c.honey ? dirOf(q[0], q[1]).multiplyScalar(GLOBE_R + q[2]) : new Vector3(q[0], q[1], q[2]); at.set(p.x, p.y, p.z, q[3]); look.uSpotColor.value[k].set(q[4]);
+      const p = c.city || c.honey || c.sea ? dirOf(q[0], q[1]).multiplyScalar(GLOBE_R + q[2]) : new Vector3(q[0], q[1], q[2]); at.set(p.x, p.y, p.z, q[3]); look.uSpotColor.value[k].set(q[4]);
     }
     let first: Object3D, done = () => {};
-    if (c.sleeper || c.city || c.honey) {
-      first = redGlobe(c.city, c.honey); stage.push(first); scene.add(first);
+    if (c.sleeper || c.city || c.honey || c.sea) {
+      first = c.sea ? seaGlobe() : redGlobe(c.city, c.honey); stage.push(first); scene.add(first);
       if (c.sleeper && !c.sleeper.bare) { const s = createSleeper(); s.pose(c.sleeper.breath ?? 0, c.sleeper.mouth ?? 0, c.sleeper.awake ?? 0, o.time ?? 1); stage.push(s.root); scene.add(s.root); done = s.dispose; }
       for (const [name, lon, lat, turn = 0, size = 1, up = 0] of c.stand ?? []) { const m = add(name), u = dirOf(lon, lat); m.position.copy(u).multiplyScalar(GLOBE_R + up); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), u); m.rotateY((turn * Math.PI) / 180); m.scale.setScalar(size); }
     } else if (c.dome) {
@@ -187,6 +211,8 @@ async function sheet(o: Sheet): Promise<string> {
       const boss = createClock(), [act, t, x, z] = c.clock; for (let k = 0; k <= 1; k += 1 / 60) boss.pose({ id: "clock", act, t: t * k, len: 2.6, stage: 0, pos: [x, 6.81, z], v: { tx: 0, locked: 0 } } as unknown as Parameters<typeof boss.pose>[0], 1 / 60, [x, 5, 0]);
       stage.push(boss.root); scene.add(boss.root); const end = done; done = () => { end(); boss.dispose(); };
     }
+    if (c.wake !== undefined) for (const m of [first, ...stage]) if (m.name === "ferry" || m.name === "deckship") { poseFerry(m, { wake: c.wake, t: o.time ?? 1, look: [0.5, 0] }); if (m === first || c.sea) m.translateY(FERRY_RISE * c.wake); }
+    if (c.water !== undefined) { const f = new Mesh(new CircleGeometry(40, 60).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: "#7fc0dc" }))); f.position.y = c.water; stage.push(f); scene.add(f); }
     if (c.ground) { const f = new Mesh(new CircleGeometry(30, 40).rotateX(-Math.PI / 2), finish(new MeshLambertMaterial({ color: c.ground }))); stage.push(f); scene.add(f); }
     c.pose?.(first, models);
     const a = ((c.turn ?? 0) * Math.PI) / 180, b = ((c.tilt ?? 0) * Math.PI) / 180, span = c.span ?? 2.4, lens = c.lens ?? 30;

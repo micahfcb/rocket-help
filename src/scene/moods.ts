@@ -168,9 +168,36 @@ export const HONEY_MOODS: Record<MoodName, Mood> = {
   },
   // The flowers are lamps now, and the sun lies on the horizon.
   party: {
-    sun: "#ffa060", sunPower: 2.6, sunFrom: [-0.62, 0.36, -0.5], sky: "#8a78e0", skyPower: 1.05, bounce: "#a86048", bouncePower: 0.55,
+    sun: "#ffb050", sunPower: 4.2, sunFrom: [-0.62, 0.36, -0.5], sky: "#9a80cc", skyPower: 1.0, bounce: "#a86048", bouncePower: 0.55,
     rim: "#ffd8a0", rimPower: 1.3, haze: "#6a4a90", hazePower: 0.55, hazeSun: "#f09860", hazeSunPower: 0.7, fog: [0.014, 14, 0.45],
     shade: "#eee4ff", light: "#fff2dc", grade: [1.08, 1.08, 0.3, 1.08], nebula: "#d0a0e0", nebulaPower: 0.7, dust: 1.2, dustColor: "#ffe090", glow: 0.22,
+  },
+};
+
+/** The sea planet: pale full moon, milky light blue. Never navy. */
+export const SEA_MOODS: Record<MoodName, Mood> = {
+  climb: { ...MOODS.climb, sky: "#80c8f8", nebula: "#a8dcff" },
+  climb2: { ...MOODS.climb2, sky: "#88c0f8", bounce: "#3f74c8", rim: "#c0e4ff", haze: "#3a78b8", hazeSun: "#3a78b8", nebula: "#c0e8ff", dustColor: "#d8f0ff" },
+  climb3: { ...MOODS.climb3, sun: "#f4f8ff", sunPower: 4.6, sky: "#8cd0f8", skyPower: 1.4, bounce: "#3f7cb0", rim: "#d8f0ff", rimPower: 2.4, haze: "#5a9cc8", hazePower: 0.5, hazeSun: "#6aaccc", shade: "#eef8ff", nebula: "#c8ecff", dustColor: "#e8f8ff" },
+  globe: {
+    sun: "#dcebff", sunPower: 3.3, sunFrom: [-0.2, 0.40, -0.75], sky: "#6a9ae0", skyPower: 0.50, bounce: "#3a7ca4", bouncePower: 0.32,
+    rim: "#d4f0ff", rimPower: 1.5, haze: "#5c94cc", hazePower: 0.30, hazeSun: "#98c8ec", hazeSunPower: 0.50, fog: [0.012, 16, 0.40],
+    shade: "#eaf5ff", light: "#fffaf0", grade: [1.08, 1.18, 0.30, 1.0], nebula: "#a8d0ec", nebulaPower: 0.3, dust: 0.45, dustColor: "#e4f6ff", glow: 0.15,
+  },
+  inside: {
+    sun: "#e6f2ff", sunPower: 2.2, sunFrom: [-0.34, 0.74, -0.58], sky: "#6aa4cc", skyPower: 0.8, bounce: "#4a7c98", bouncePower: 0.5,
+    rim: "#d4f0ff", rimPower: 1.2, haze: "#6ca8cc", hazePower: 0.6, hazeSun: "#a0d0e6", hazeSunPower: 0.7, fog: [0.045, 9, 0.75],
+    shade: "#eaf5ff", light: "#fff4e0", grade: [1.06, 1.1, 0.34, 1.04], nebula: "#000000", nebulaPower: 0, dust: 0.6, dustColor: "#ffe0b0", glow: 0.17,
+  },
+  boss: {
+    sun: "#ffe2bc", sunPower: 3.9, sunFrom: [-0.72, 0.34, 0.54], sky: "#7aa8e8", skyPower: 0.66, bounce: "#3f84ac", bouncePower: 0.50,
+    rim: "#d4f0ff", rimPower: 2.4, haze: "#5c94cc", hazePower: 0.34, hazeSun: "#8cc0e8", hazeSunPower: 0.45, fog: [0.008, 32, 0.40],
+    shade: "#e6f3ff", light: "#fff4e2", grade: [1.06, 1.08, 0.34, 1.0], nebula: "#a8d0ec", nebulaPower: 0.1, dust: 0.4, dustColor: "#e4f6ff", glow: 0.15,
+  },
+  party: {
+    sun: "#f4f6ff", sunPower: 4.6, sunFrom: [-0.2, 0.40, -0.75], sky: "#8cc4f0", skyPower: 0.95, bounce: "#7a98c0", bouncePower: 0.55,
+    rim: "#ffe8d0", rimPower: 1.4, haze: "#88bce0", hazePower: 0.5, hazeSun: "#f0d8d0", hazeSunPower: 0.7, fog: [0.012, 16, 0.35],
+    shade: "#f0f4ff", light: "#fff6ea", grade: [1.12, 1.08, 0.28, 1.04], nebula: "#c8e0ff", nebulaPower: 0.7, dust: 1.0, dustColor: "#fff0c8", glow: 0.18,
   },
 };
 

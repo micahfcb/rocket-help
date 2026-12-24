@@ -15,7 +15,7 @@ export function ear(...more: Bank[]) {
   const voices = {
     get now() { return clock.t; },
     play(name: string, p: Play) { assert.ok(known[name], name); const h: Hit = { name, t: clock.t, ...p }; hits.push(h); return h; },
-    duck() {}, quiet(name: string) { quiet.push({ name, t: clock.t }); },
+    hush() { for (const k of Object.keys(beds)) beds[k] = 0; }, duck() {}, quiet(name: string) { quiet.push({ name, t: clock.t }); },
     stop(h: Hit | null) { if (h) h.stopped ??= clock.t; },
     bed(name: string, _: string, gain: number, _rate = 1, _cut = 0, key = name) { assert.ok(known[name]?.loop, name); beds[key] = gain; },
   };

@@ -76,11 +76,19 @@ test("the closed present is a wall: nobody flies through it, and nobody hangs on
 
 // ------------------------------------------------------------ the climb
 
-test("climb: the lamp hurts nobody, its beam comes back from the glass ball, and then the ball can be taken", () => {
-  for (const losses of [0, 1]) {
-    const g = at("climb", { ...GREEN, losses }); let lit = 0, early = false; const lamp = () => g.s.things.find((t) => t.kind === "lamp"), ball = () => g.s.things.find((t) => t.kind === "ornament" && t.skin === 1), hearts = g.s.hearts;
-    const ev = g.run(24, () => { if (lamp()?.aim) lit++; const b = ball(); if (b && lamp() && dist(b.pos, g.s.rocket.pos) < 1) early = true; return b ? press({ touch: true, at: [b.pos[0], g.s.rocket.pos[1], b.pos[2]] }) : IDLE; });
-    assert.equal(count(ev, "bent"), 1); assert.ok(lit > 200 && lit < 360, `${lit}`); assert.ok(!early); assert.ok(g.s.slots.some((q) => q?.kind === "ornament")); assert.ok(g.s.hearts === hearts || has(ev, "hurt"));
+test("climb: the lamp hurts nobody, and its beam comes back from the glass ball. The ball can be taken at any time, by a tap too, and then another one comes for the lamp", () => {
+  for (const losses of [0, 1]) for (const how of ["nobody", "tap", "at once", "late"] as const) for (const seed of [3, 8]) {
+    const g = at("climb", { ...GREEN, losses }, seed); let lit = 0, since = -1, took = -1, tapped = false; const lamp = () => g.s.things.find((t) => t.kind === "lamp"), ball = () => g.s.things.find((t) => t.kind === "ornament" && t.skin === 1), hearts = g.s.hearts;
+    const ev = g.run(24, () => {
+      const l = lamp(), b = ball(), near = !!b && b.pos[1] - g.s.rocket.pos[1] < 7.6; if (l?.aim) lit++;
+      if (near && since < 0 && (how !== "late" || lit > 200)) { since = g.s.t; g.s.slots = g.s.slots.map(() => null); g.s.goal = null; }
+      if (since >= 0 && took < 0 && g.s.slots.some((q) => q?.kind === "ornament")) took = g.s.t - since;
+      if (how === "nobody" || since < 0 || took >= 0 || !b) return IDLE;
+      if (how === "tap") { if (tapped) return IDLE; tapped = true; return press({ tap: b.pos }); }
+      return press({ touch: true, at: [b.pos[0], g.s.rocket.pos[1], b.pos[2]] });
+    });
+    const what = `${how}, seed ${seed}, losses ${losses}`; assert.equal(count(ev, "bent"), 1, what); assert.ok(lit > 200 && lit < 360, `${what}: ${lit}`); assert.ok(g.s.hearts === hearts || has(ev, "hurt"));
+    if (how !== "nobody") assert.ok(took >= 0 && took < 2.2, `${what}: taken after ${took} s`);
   }
 });
 

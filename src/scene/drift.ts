@@ -31,7 +31,7 @@ function drift(bits: Bit[], names: string[], loop: number, tint: string): Drift 
 const lands = () => (has("land0") ? ["land0", "land1", "land2"] : ["land0"]);
 
 /** The arena: a broken ring of land behind the boss, and a few large pieces that frame the view. */
-export function createArenaDrift(tier: Tier, cold = false, /** Over the roofs of a city: only small land, far away. */ town = false): Drift {
+export function createArenaDrift(tier: Tier, cold = false, /** Honey: only small land, far away. */ town = false): Drift {
   const rnd = randomFrom(23), bits: Bit[] = [];
   const put = (x: number, y: number, z: number, size: number) => bits.push({ at: new Vector3(x, y, z), size, turn: new Vector3((rnd() - 0.5) * 0.5, rnd() * 6, (rnd() - 0.5) * 0.5), speed: 1 });
   if (!town) { put(-19, 5.5, -30, 4.2); put(22, 9, -40, 5.4); put(-27, -7, -26, 3.4); put(19, -7.5, -22, 2.7); }

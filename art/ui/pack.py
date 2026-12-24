@@ -10,24 +10,28 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"
 
 # name: (width for the tablet, quality, kind, width for sharp screens or 0, its quality). "part" gets a soft shade, "glass" and "light" keep only their light.
 FILES = {
-    **{f"button-{n}": (280, 70, "part", 640, 74) for n in ("play", "next", "check", "again")},
+    "button-play": (280, 70, "part", 640, 74),
     **{f"button-{n}": (150, 78, "part", 310, 76) for n in ("rocket", "map", "settings", "back", "left", "right", "redo")},
+    # The three other caps of the large button lie on "button-play", which has the ring.
+    **{f"cap-{n}": (174, 70, "cap", 396, 74) for n in ("next", "check", "again")},
     "button-pause": (96, 80, "part", 190, 78),
     "button-done": (60, 80, "part", 120, 80), **{f"tool-{n}": (130, 78, "part", 250, 76) for n in ("wheel", "star", "ornament", "land")}, "kid": (110, 78, "face", 210, 76),
-    "water": (180, 78, "part", 360, 74), "water-glass": (160, 60, "glass", 320, 60), "water-fire": (150, 50, "light"),
-    "fire": (116, 80, "part", 232, 80), "slot": (116, 80, "part", 232, 80), "small-glass": (110, 60, "glass", 220, 60), "slot-fire": (110, 50, "light"),
+    "water": (180, 78, "part", 360, 74), "water-glass": (160, 60, "glass", 320, 60), "water-fire": (112, 46, "light"),
+    "fire": (116, 80, "part", 232, 80), "slot": (116, 80, "part", 232, 80), "small-glass": (110, 60, "glass", 220, 60), "slot-fire": (88, 46, "light"),
     "pipe3": (432, 66, "part", 800, 60), "pipe4": (432, 66, "part", 800, 60),
-    "launch": (230, 74, "part", 450, 72), "launch-cap": (140, 78, "part", 270, 76), "launch-fire": (150, 50, "light"),
+    "launch": (230, 74, "part", 450, 72), "launch-cap": (140, 78, "part", 270, 76), "launch-fire": (112, 46, "light"),
     "heart-on": (64, 82, "part", 128, 82), "heart-off": (64, 80, "part", 128, 80),
     "heart-boss": (84, 80, "part", 160, 78), "heart-big": (300, 66, "plain", 560, 66), "gold": (80, 78, "thing", 150, 78),
-    "gauge": (150, 80, "part", 294, 78), "gauge-fire": (120, 50, "light"),
+    "gauge": (150, 80, "part", 294, 78), "gauge-fire": (92, 46, "light"),
     "plate": (360, 80, "part"), "strip": (330, 80, "part"),
     "port": (420, 60, "part", 900, 62), "switch-on": (150, 80, "part", 300, 76), "switch-off": (150, 80, "part", 300, 76),
     **{f"rocket{i}": (300, 74, "plain", 420, 74) for i in range(1, 6)},
-    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house", "red-house", "green-house")},
+    **{n: (130, 80, "thing", 256, 78) for n in ("wheel", "star", "ornament", "land", "gift", "house", "ice-house", "red-house", "green-house", "orange-house", "honey-house")},
     "gift1": (96, 76, "thing", 192, 76), "gift2": (96, 76, "thing", 192, 76),
     **{f"sign-{n}": (90, 80, "part", 180, 78) for n in ("next", "music", "sound", "calm", "side")},
-    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose", "teeth")},
+    **{f"boss-{b}": (250, 74, "plain", 480, 70) for b in ("egg", "letters", "unicorn", "hose")}, "boss-teeth": (250, 74, "middle", 480, 70),
+    # A planet in a small window: the gauge, and the goals.
+    **{f"{p}-{s}-small": (190, 52, "plain", 400, 54) for p in ("pink", "ice", "red", "green", "orange", "honey") for s in ("burning", "saved")},
     "glove": (130, 78, "part", 256, 76), "pointer": (156, 74, "part", 310, 72),
     "nebula": (640, 62, "plain"), "stars": (512, 42, "plain"), "sun": (400, 58, "plain", 640, 60),
     "caustic": (128, 30, "plain"),
@@ -40,7 +44,10 @@ FILES = {
     # And on the green one.
     **{f"green-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-bend", "try-bend-low", "try-behind", "try-behind-low", "try-nozzle", "try-nozzle-low", "do-climb", "do-lamp", "do-lamp-low", "hide",
         "do-ribbon", "do-ribbon-low", "do-paper", "do-paper-low", "do-take", "do-box", "do-box-low", "do-cave", "do-wash", "do-wash-low", "do-give")},
-    "title": (800, 66, "part", 1600, 66), "title-fire": (300, 34, "light"),
+    # And on the orange one.
+    **{f"orange-{n}": (240, 62, "round", 480, 56) for n in ("try-spray", "try-spray-low", "try-lake", "try-jam", "try-jam-low", "try-tooth", "try-tooth-low", "do-climb", "do-snap", "do-snap-low", "do-line", "do-line-low",
+        "hide", "do-window", "do-window-low", "do-wash", "do-wash-low", "do-aside", "do-aside-low", "do-rinse", "do-give")},
+    "title": (800, 66, "part", 1600, 66), "title-fire": (200, 34, "light"),
 }
 
 
@@ -106,9 +113,14 @@ def pack(work, name):
 
 
 def make(work, name, kind, width, quality, out):
-    im = Image.open(os.path.join(work, name + ".png")).convert("RGBA")
+    im = Image.open(os.path.join(work, (f"button-{name[4:]}" if kind == "cap" else name.removesuffix("-small")) + ".png")).convert("RGBA")
+    if kind == "cap":  # the middle of the button, as large as CAP in src/ui/stage.css
+        im = im.crop([round(v * im.width) for v in (.19, .19, .81, .81)]).convert("RGB")
     if kind == "thing":
         im = thing(im)
+    if kind == "middle":  # as large as it can be, without its spring, which only the game shows
+        l, t, r, b = im.getbbox(); b = min(b, t + (r - l)); k = max(r - l, b - t) * 1.04; x, y = (l + r) / 2, (t + b) / 2
+        im = im.crop([round(v) for v in (x - k / 2, y - k / 2, x + k / 2, y + k / 2)])
     if kind == "face":
         im = im.crop([round(v * im.width) for v in (.21, .07, .73, .59)])
     assert im.width >= width, f"{name} is drawn too small: {im.width} for {width}"
@@ -126,7 +138,7 @@ def make(work, name, kind, width, quality, out):
         im = light_only(im, .62 if name == "water-fire" else .85)
     os.makedirs(out, exist_ok=True)
     f = os.path.join(out, name + ".webp")
-    im.save(f, "WEBP", quality=quality, method=6, alpha_quality=50 if name in SOFT or name.endswith(("-saved", "-burning", "-dark")) else 74)
+    im.save(f, "WEBP", quality=quality, method=6, alpha_quality=50 if name in SOFT or name.endswith(("-saved", "-burning", "-dark", "-small")) else 74)
     return os.path.getsize(f)
 
 
@@ -144,13 +156,13 @@ if __name__ == "__main__":
         f = os.path.join(work, name + ".png")
         if os.path.exists(f):
             off(Image.open(f).convert("RGBA").resize((120, 120), Image.LANCZOS)).save(os.path.join(OUT, name + "-off.webp"), "WEBP", quality=70, method=6)
-    tries = [n for n in FILES if n.startswith(("try-", "do-", "ice-try", "ice-do", "red-try", "red-do", "green-try", "green-do", "green-hide"))]
+    tries = [n for n in FILES if n.startswith(("try-", "do-", "ice-try", "ice-do", "red-try", "red-do", "green-try", "green-do", "green-hide", "orange-try", "orange-do", "orange-hide", "honey-try", "honey-do", "honey-hide"))]
     if names == ["scene"]:
         names = []
-        FILES = {n: FILES[n] for n in tries + ["boss-egg", "boss-letters", "boss-unicorn", "boss-hose", "kid"]}
+        FILES = {n: FILES[n] for n in tries + ["boss-egg", "boss-letters", "boss-unicorn", "boss-hose", "boss-teeth", "kid"]}
     planets = [f[:-4] for f in sorted(os.listdir(work)) if f.endswith(("-saved.png", "-burning.png", "-dark.png"))]
     total = [0, 0]
-    for name in names or [n for n in FILES if os.path.exists(os.path.join(work, n + ".png"))] + planets:
+    for name in names or [n for n in FILES if os.path.exists(os.path.join(work, (f"button-{n[4:]}" if FILES[n][2] == "cap" else n.removesuffix("-small")) + ".png"))] + planets:
         size = pack(work, name)
         total = [total[0] + size[0], total[1] + size[-1]]
         print(f"{size[0] / 1024:6.1f} {size[-1] / 1024:6.1f} kB  {name}")

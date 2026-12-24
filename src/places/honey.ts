@@ -38,7 +38,7 @@ export const honey: PlaceDef = {
   ],
   // `gate`: from here all eight lids are in the picture.
   opening: { dir: at(0, 26), kind: "lid", gate: at(0, -17) },
-  comb: { mid: [0, -0.6, 0], r: 5.46, wall: 6.4, lids: [[-76, 23], [-38, 21], [0, 23], [38, 21], [76, 23], [-54, 55], [0, 54], [54, 55]] },
+  comb: { mid: [0, -0.6, 0], r: 5.46, wall: 6.4, lids: [[-62, 21], [-31, 20], [0, 21], [31, 20], [62, 21], [-42, 49], [0, 50], [42, 49]] },
   inside: { length: 34, caveR: 14, fires: [{ pos: [0, -5.5, -49], size: 5 }], pools: [[7.5, -5.4, -44]], rain: { high: 11, every: 3.4 } },
   arrive: { dir: at(3, -42), heading: at(6, 50) },
   party: { dir: at(0, -32), heading: at(0, 50) },

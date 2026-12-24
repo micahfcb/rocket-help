@@ -6,9 +6,11 @@ import type { GoalKind, LevelState, V3 } from "../contract.ts";
 import { GLOBE_R } from "../contract.ts";
 import { scale } from "./math.ts";
 import { surfacePoint, windowOf } from "./ground.ts";
+import { CAVE_FLOOR } from "./cave.ts";
 import { lidOf } from "./lids.ts";
 import { LAND_BIG } from "./phases/climb-plan.ts";
 import { defOf } from "../places/index.ts";
+import { lampOf } from "./beam.ts";
 
 export type Target = { kind: GoalKind; pos: V3; id?: number };
 
@@ -18,6 +20,7 @@ export function targetsOf(s: LevelState): Target[] {
   const def = defOf(s.setup.place), out: Target[] = [];
   for (const f of s.fires) if (f.size > 0) out.push({ kind: "fire", pos: f.pos, id: f.id });
   if (s.phase === "planet") {
+    if (def.sea) out.push({ kind: "light", pos: lampOf(def) });
     if (s.search && s.fires.every((f) => f.size === 0)) s.search.windows.forEach((x, i) => { if (x.open === 0 && !s.housesLost.includes(i)) out.push({ kind: "house", pos: windowOf(def, i).pos, id: i }); });
     else if (s.lids && s.lids.all[s.lids.hot].soft < 1) s.lids.all.forEach((x, i) => { if (x.soft < 1) out.push({ kind: "lid", pos: lidOf(def, i).pos, id: i }); });
     else if (s.opening) out.push({ kind: def.opening.kind === "ice" && s.opening.open < 1 ? "melt" : "cave", pos: s.opening.pos });
@@ -34,6 +37,7 @@ export function targetsOf(s: LevelState): Target[] {
     for (const t of s.things) {
       if (t.kind === "land" && t.skin === LAND_BIG) { if (s.phase === "boss") out.push({ kind: "rock", pos: t.pos, id: t.id }); }
       else if (t.kind === "icechunk" || t.kind === "waxlump") out.push({ kind: "melt", pos: t.pos, id: t.id });
+      else if (t.kind === "buoy") { if (!t.lit) out.push({ kind: "light", pos: t.pos, id: t.id }); }
       else if (FOUND.has(t.kind)) out.push({ kind: "thing", pos: t.pos, id: t.id });
     }
   }
@@ -42,7 +46,9 @@ export function targetsOf(s: LevelState): Target[] {
 /** The nearest open water, for the arrow while the tank is empty. */
 export function nearestWater(s: LevelState): V3 | null {
   if (s.phase !== "planet" && s.phase !== "inside") return null;
-  const def = defOf(s.setup.place), r = s.rocket.pos;
+  const def = defOf(s.setup.place), r = s.rocket.pos, deck = def.inside.deck;
+  if (def.sea && s.phase === "planet") return null; // it is everywhere: letting go is enough
+  if (deck && s.phase === "inside") return [(r[0] < 0 ? -1 : 1) * (deck.half[0] + 1.5), CAVE_FLOOR, r[2]];
   const all = s.phase === "inside" ? def.inside.pools : [...def.lakes.filter((l) => !l.frozen), ...(def.geysers ?? [])].map((l) => scale(l.dir, GLOBE_R));
   return all.reduce<V3 | null>((best, p) => (!best || Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < Math.hypot(best[0] - r[0], best[1] - r[1], best[2] - r[2]) ? p : best), null);
 }

@@ -26,7 +26,9 @@ export function noise3(x: number, y: number, z: number): number {
 const relief = (d: Dir) => (noise3(d[0] * 9 + 20, d[1] * 9 + 20, d[2] * 9 + 20) - 0.5) * 0.2 + (noise3(d[0] * 22 + 50, d[1] * 22 + 50, d[2] * 22 + 50) - 0.5) * 0.09;
 /** Ice is flat. */
 const rough = (place: PlaceDef, d: Dir) => { let k = 1; for (const l of place.lakes) if (l.frozen) k = Math.min(k, clamp01((Math.acos(Math.min(1, d[0] * l.dir[0] + d[1] * l.dir[1] + d[2] * l.dir[2])) / l.angle - 0.98) / 0.12)); return k; };
-export const drawnRadius = (place: PlaceDef, d: Dir) => GLOBE_R + groundHeight(place, d) + (relief(d) + driftHeight(place, d)) * rough(place, d);
+const landRadius = (place: PlaceDef, d: Dir) => GLOBE_R + groundHeight(place, d) + (relief(d) + driftHeight(place, d)) * rough(place, d);
+/** On the sea planet everything stands on the water where there is no land. */
+export const drawnRadius = (place: PlaceDef, d: Dir) => (place.sea ? Math.max(landRadius(place, d), GLOBE_R + LAKE_LEVEL) : landRadius(place, d));
 export const drawnPoint = (place: PlaceDef, d: Dir, lift = 0) => new Vector3(...scale(d, drawnRadius(place, d) + lift));
 
 /**
@@ -54,7 +56,7 @@ export function globeFaces(place: PlaceDef, cuts: number, axis: Dir, rise: numbe
       let around = 0;
       for (let k = 0; k < 6; k++) { const by = norm(add(add(d, t, 0.12 * Math.cos(k * 1.047)), s, 0.12 * Math.sin(k * 1.047))); around += (groundHeight(place, by) + 0.35 * backHeight(place, by)) / 6; }
       info[i * 4] = light; info[i * 4 + 1] = clamp01(1 - (around - groundHeight(place, d)) * 0.7);
-      info[i * 4 + 2] = r - GLOBE_R - LAKE_LEVEL; info[i * 4 + 3] = r - GLOBE_R;
+      const land = place.sea ? landRadius(place, d) : r; info[i * 4 + 2] = land - GLOBE_R - LAKE_LEVEL; info[i * 4 + 3] = r - GLOBE_R;
       uv[i * 2] = x / cuts; uv[i * 2 + 1] = y / cuts;
     }
     const index = new Uint16Array(cuts * cuts * 6);

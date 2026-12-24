@@ -258,17 +258,19 @@
 .hud.away .level-row { opacity: 0; }
 
 /* ------------------------------------------------ what to do now: one large picture at the start of each part */
-.brief { position: absolute; display: flex; gap: calc(var(--u) * 3); left: calc(var(--safe-l) + var(--u) * 11); top: calc(var(--safe-t) + var(--u) * 25); visibility: hidden; }
+.brief { position: absolute; display: flex; gap: calc(var(--u) * 3); left: calc(var(--safe-l) + var(--u) * 13); top: calc(var(--safe-t) + var(--u) * 25); visibility: hidden; }
 .brief.on { visibility: visible; }
-.left-hand .brief { left: auto; right: calc(var(--safe-r) + var(--u) * 11); }
+.left-hand .brief { left: auto; right: calc(var(--safe-r) + var(--u) * 13); }
 /* On the side of the buttons it stays over them. */
 .hud .brief.at-right { left: auto; right: calc(var(--safe-r) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
 .hud .brief.at-left { right: auto; left: calc(var(--safe-l) + var(--u) * 9); top: calc(var(--safe-t) + var(--u) * 16); }
-/* The hose asks for the button under the picture, and its glow needs room. */
-.hud[data-phase="boss"] .brief[data-boss="hose"].at-right { right: calc(var(--safe-r) + var(--u) * 18); top: calc(var(--safe-t) + var(--u) * 11); }
-.hud[data-phase="boss"] .brief[data-boss="hose"].at-left { left: calc(var(--safe-l) + var(--u) * 46); top: calc(var(--safe-t) + var(--u) * 14); }
-.hud:not([data-phase="boss"]) .brief.at-right { right: calc(var(--safe-r) + var(--u) * 11); top: calc(var(--safe-t) + var(--u) * 13); }
-.hud:not([data-phase="boss"]) .brief.at-left { left: calc(var(--safe-l) + var(--u) * 11); top: calc(var(--safe-t) + var(--u) * 13); }
+/* The hose and the teeth ask for the button under the picture, and its glow needs room. */
+.hud[data-phase="boss"] .brief:is([data-boss="hose"], [data-boss="teeth"]).at-right { right: calc(var(--safe-r) + var(--u) * 18); top: calc(var(--safe-t) + var(--u) * 11); }
+.hud[data-phase="boss"] .brief:is([data-boss="hose"], [data-boss="teeth"]).at-left { left: calc(var(--safe-l) + var(--u) * 46); top: calc(var(--safe-t) + var(--u) * 14); }
+.hud:not([data-phase="boss"]) .brief.at-right { right: calc(var(--safe-r) + var(--u) * 13); top: calc(var(--safe-t) + var(--u) * 13); }
+.hud:not([data-phase="boss"]) .brief.at-left { left: calc(var(--safe-l) + var(--u) * 13); top: calc(var(--safe-t) + var(--u) * 21); }
+/* The rocket flees from the bite: the picture stays out of its way. */
+.hud[data-phase="boss"] .brief[data-boss="teeth"].at-left:has(.do[data-show="do-aside"]) { left: calc(var(--safe-l) + var(--u) * 24); top: calc(var(--safe-t) + var(--u) * 11); }
 /* A low phone: smaller, between the middle and the buttons. */
 .hud .brief.at-low { left: auto; right: calc(var(--safe-r) + var(--u) * 47); top: calc(var(--safe-t) + var(--u) * 18); }
 .left-hand .hud .brief.at-low { right: auto; left: calc(var(--safe-l) + var(--u) * 47); }
@@ -287,10 +289,17 @@
 .do .key[hidden] { display: none; }
 .do .key img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .do .key .item { inset: 17%; width: 66%; height: 66%; object-fit: contain; }
+.do .key[data-kind="water"] { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(96, 206, 255, .95)); }
+.do .key[data-kind="land"] { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(130, 240, 70, .95)); }
+.do .key[data-kind="water"]::before { content: ""; position: absolute; z-index: 1; inset: 16%; border-radius: 50%; background: url("../img/caustic.webp") center / 130%, linear-gradient(#4fbdf0, #1a63c4 80%); background-blend-mode: screen; }
+.do .key[data-kind="water"] .item { z-index: 2; inset: 0; width: 100%; height: 100%; }
 .calm .do .key { animation: none; }
 @keyframes key-tap { 0%, 60%, 100% { transform: none; } 30% { transform: scale(.84); } }
 .do b { position: absolute; z-index: 2; left: 50%; top: 99%; transform: translateX(-50%); font-weight: 800; font-size: calc(var(--u) * 6.6); letter-spacing: -.012em; line-height: 1; white-space: nowrap; color: var(--ink);
   -webkit-text-stroke: calc(var(--u) * 1.5) #0b1030; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * .5) calc(var(--u) * 1.4) rgba(3, 5, 18, .8); }
+/* On a low phone the words end where the picture ends, away from the buttons. */
+.brief.at-low .do b { left: auto; right: 0; transform: none; font-size: calc(var(--u) * 5.8); }
+.left-hand .brief.at-low .do b { left: 0; right: auto; }
 .brief .glove { width: 42%; animation: hand-tap 1.1s ease-in-out infinite; margin: -1% 0 0 -17%; }
 .calm .brief .do { animation: none; }
 

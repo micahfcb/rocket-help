@@ -6,6 +6,8 @@ import { game } from "../src/audio/banks/game.ts";
 import { music } from "../src/audio/banks/music.ts";
 import { green as greenBank } from "../src/audio/banks/green.ts";
 import { hose as hoseBank } from "../src/audio/banks/hose.ts";
+import { clock as clockBank } from "../src/audio/banks/clock.ts";
+import { honey as honeyBank } from "../src/audio/banks/honey.ts";
 import { orange as orangeBank } from "../src/audio/banks/orange.ts";
 import { teeth as teethBank } from "../src/audio/banks/teeth.ts";
 import { red as redBank } from "../src/audio/banks/red.ts";
@@ -17,6 +19,8 @@ import { letters } from "../src/audio/bosses/letters.ts";
 import { unicorn } from "../src/audio/bosses/unicorn.ts";
 import { ice } from "../src/audio/places/ice.ts";
 import { hose } from "../src/audio/bosses/hose.ts";
+import { clock } from "../src/audio/bosses/clock.ts";
+import { honey } from "../src/audio/places/honey.ts";
 import { teeth } from "../src/audio/bosses/teeth.ts";
 import { green } from "../src/audio/places/green.ts";
 import { orange } from "../src/audio/places/orange.ts";
@@ -29,8 +33,8 @@ import type { Play, Voices } from "../src/audio/voices.ts";
 import { pink } from "../src/audio/places/pink.ts";
 
 const SCORES: Score[] = [title, climb, win, loss, celebration, pink.planet, pink.inside, egg.music, ice.planet, ice.inside, ice.party!, letters.music, red.planet, red.inside, red.party!, unicorn.music,
-  green.planet, green.inside, green.party!, hose.music, orange.planet, orange.inside, orange.party!, teeth.music];
-const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds, ...iceBank.sounds, ...lettersBank.sounds, ...redBank.sounds, ...unicornBank.sounds, ...greenBank.sounds, ...hoseBank.sounds, ...orangeBank.sounds, ...teethBank.sounds };
+  green.planet, green.inside, green.party!, hose.music, orange.planet, orange.inside, orange.party!, teeth.music, honey.planet, honey.inside, honey.party!, clock.music];
+const sounds = { ...game.sounds, ...music.sounds, ...eggBank.sounds, ...iceBank.sounds, ...lettersBank.sounds, ...redBank.sounds, ...unicornBank.sounds, ...greenBank.sounds, ...hoseBank.sounds, ...orangeBank.sounds, ...teethBank.sounds, ...honeyBank.sounds, ...clockBank.sounds };
 type Hit = Play & { name: string };
 
 function stage() {

@@ -6,6 +6,7 @@ import type { Fire, V3 } from "../../contract.ts";
 import { MARK, type Decals } from "./decals.ts";
 import type { Emit } from "./emit.ts";
 import { PAINT, type Flames } from "./flames.ts";
+import { CHIMNEY } from "../globe/burns.ts";
 
 const MOST = 16;
 /** Metres of flame for a size from 0 to 5. */
@@ -67,6 +68,7 @@ export class Fires {
 
   take(list: readonly Fire[], threat?: (i: number) => number, high?: (p: V3) => number) {
     for (const f of this.list) f.seen = false;
+    this.height = high ?? null;
     for (let i = 0; i < list.length; i++) {
       const f = list[i], coming = threat?.(i) ?? 0;
       let slot = this.list.find((s) => s.id === f.id) ?? null;
@@ -86,7 +88,7 @@ export class Fires {
         t[0] = x / l; t[1] = y / l; t[2] = z / l; b[0] = n[1] * t[2] - n[2] * t[1]; b[1] = n[2] * t[0] - n[0] * t[2]; b[2] = n[0] * t[1] - n[1] * t[0];
       }
     }
-    for (const f of this.list) if (!f.seen) { f.want = 0; f.wet = 0; f.miss = 0; f.breath = 0; f.threat = 0; f.high = 0; }
+    for (const f of this.list) if (!f.seen) { f.want = 0; f.wet = 0; f.miss = 0; f.breath = 0; f.threat = 0; if (f.high !== CHIMNEY) f.high = 0; }
   }
 
   /** The planet breathes through `mouth`. Fires on the ground follow it. */
@@ -99,6 +101,10 @@ export class Fires {
     const m = this.mouth, t = f.to, p = f.pos, n = f.normal; if (!m) { t[0] = t[1] = t[2] = 0; return; }
     const x = m[0] - p[0], y = m[1] - p[1], z = m[2] - p[2], d = x * n[0] + y * n[1] + z * n[2], a = x - n[0] * d, b = y - n[1] * d, c = z - n[2] * d, l = Math.hypot(a, b, c) || 1; t[0] = a / l; t[1] = b / l; t[2] = c / l;
   }
+
+  private height: ((p: V3) => number) | null = null;
+  /** This place is ground, and not a roof or a chimney. */
+  grounded(p: V3) { const h = this.height ? this.height(p) : 0; return h < 1.5 && h !== CHIMNEY; }
 
   /** Fire was sprayed on this place. */
   feed(p: V3, dt: number) { for (const f of this.list) if (f.size > 0.1 && Math.hypot(f.pos[0] - p[0], f.pos[1] - p[1], f.pos[2] - p[2]) < 1 + wideOf(f.size)) f.flare = Math.min(1, f.flare + dt * 7); }

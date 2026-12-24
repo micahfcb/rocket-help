@@ -2,6 +2,7 @@ import { fade, rng, type Sig } from "./dsp.ts";
 import { egg } from "./egg.ts";
 import { fire } from "./fire.ts";
 import { green, hose } from "./green.ts";
+import { clock, honey } from "./honey.ts";
 import { ice } from "./ice.ts";
 import { eggInstruments, instruments } from "./instruments.ts";
 import { screens } from "./interface.ts";
@@ -28,6 +29,8 @@ export const BANKS: Record<string, { rate: number; recipes: Recipe[] }> = {
   hose: { rate: 21, recipes: hose },
   orange: { rate: 21, recipes: orange },
   teeth: { rate: 21, recipes: teeth },
+  honey: { rate: 21, recipes: honey },
+  clock: { rate: 21, recipes: clock },
 };
 /** Drops the part of a tail that nobody can hear. */
 function trim(x: Sig, loops = false): Sig {

@@ -1,12 +1,14 @@
 /** The place that the player tapped. The rocket flies there by itself, and the picture draws a ring on it. */
 import type { Input, LevelState, V3 } from "../contract.ts";
 import { STEP } from "../contract.ts";
-import { flat, overLake, windowOf } from "./ground.ts";
+import { TOWER_R, tapLight } from "./beam.ts";
+import { flat, overLake, overSea, surfacePoint, windowOf } from "./ground.ts";
 import { dist, norm } from "./math.ts";
 import { lidAt, lidNow, lidOf, onLids } from "./lids.ts";
-import { houseAt } from "./search.ts";
+import { houseAt, toTown } from "./search.ts";
 import { nearestWater, targetsOf } from "./targets.ts";
 import { REACH } from "./tuning.ts";
+import { lightBuoy } from "./phases/climb.ts";
 import type { World } from "./world.ts";
 
 /** A tap this near to a thing means the thing. */
@@ -32,6 +34,14 @@ export function keepGoal(w: World, input: Input) {
     let best: Goal | null = null, least = NEAR;
     for (const t of targetsOf(s)) { const d = dist(t.pos, input.tap); if (d < least) { least = d; best = { ...t, t: 0 }; } }
     best ??= { kind: s.phase === "planet" && overLake(w.rules.def, norm(input.tap)) ? "lake" : "spot", pos: input.tap, t: 0 };
+    // Over the sea a tap is about the place. It is about water only when the tank wants some.
+    if (best.kind === "lake" && s.tank > 0.6 && overSea(w.rules.def, norm(input.tap))) best = { ...best, kind: "spot" };
+    // The lighthouse, any part of it, or a buoy: the rocket keeps its way, and the light answers.
+    if (best.kind === "light" || (best.kind === "spot" && s.phase === "planet" && w.rules.def.sea && flat(input.tap, w.rules.def.sea.light) < TOWER_R)) {
+      w.events.push({ e: "goal", kind: "light", pos: best.pos });
+      if (s.phase === "planet") tapLight(w); else lightBuoy(w, best.id!);
+      return keepWhy(w, input);
+    }
     // Any place on the closed present means the present.
     const shut = s.phase === "planet" && best.kind === "spot" ? w.rules.hiding.wall?.(w) : null;
     if (shut && flat(input.tap, shut.dir) < shut.r) best = { kind: "cave", pos: s.opening!.pos, t: 0 };
@@ -42,6 +52,7 @@ export function keepGoal(w: World, input: Input) {
     const lid = best.kind === "spot" ? lidAt(w, input.tap) : -1, hill = best.kind === "spot" && s.phase === "planet" ? w.rules.hiding.hill?.(w) : null;
     if (lid >= 0) best = { kind: "lid", pos: lidOf(w.rules.def, lid).pos, id: lid, t: 0 };
     else if (hill && flat(input.tap, hill.dir) < hill.r) best = { kind: "cave", pos: s.opening!.pos, t: 0 };
+    if (best.kind === "house" && input.sign && toTown(w, best.id!)) best = { kind: "spot", pos: surfacePoint(w.rules.def, w.rules.def.party!.dir), t: 0 };
     s.goal = best;
     if ((best.kind === "cave" || best.kind === "melt") && s.phase === "planet" && s.fires.some((f) => f.size > 0)) because(w, "fires");
     w.events.push({ e: "goal", kind: best.kind, pos: best.pos });
@@ -55,6 +66,10 @@ export function keepGoal(w: World, input: Input) {
       s.goal = now ? { ...g, kind: now.kind, pos: now.pos, t: g.t + STEP } : null;
     }
   }
+  keepWhy(w, input);
+}
+function keepWhy(w: World, input: Input) {
+  const s = w.s;
   w.whyFor = Math.max(0, w.whyFor - STEP);
   if (w.whyFor === 0) s.why = null;
   if (input.water && (w.dry || s.tank === 0)) because(w, "empty", 0.3);

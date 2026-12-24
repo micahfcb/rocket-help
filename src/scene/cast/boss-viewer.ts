@@ -9,7 +9,7 @@ import { createSpace } from "../space.ts";
 import { smooth, type BossActor } from "./boss-kit.ts";
 
 export type Fields = Record<string, number>;
-type View = "game" | "buttons" | { turn?: number; tilt?: number; span?: number; at?: V3; lens?: number };
+type View = "game" | "buttons" | { turn?: number; tilt?: number; span?: number; at?: V3; lens?: number; /** Shows the rocket too. */ ship?: boolean };
 export type Cell = { act: string; t: number; len?: number; stage?: number; v?: Fields; view?: View; rocket?: V3; before?: string; turns?: number; /** Runs through the act: a function of the time. */ live?: (t: number, v: Fields, s: BossState) => void };
 type Look = { size?: [number, number]; cols?: number; look?: "paint" | "shadow"; calm?: boolean };
 export type Beat = { act: string; len: number; stage: number; v?: Fields; /** The rules end it earlier than its length. */ cut?: number };
@@ -47,7 +47,7 @@ export async function bossViewer(o: Setup): Promise<void> {
     const [w, h] = l.size ?? [640, 400], cols = l.cols ?? Math.min(4, n), out = new OffscreenCanvas(w * cols, h * Math.ceil(n / cols)), g = out.getContext("2d")!, dark = l.look === "shadow"; pic.resize(w, h, 1); light(!dark); look.uGlobe.value = 0; look.uParty.value.w = 0; if (dark) scene.add(white); space.group.visible = !dark; for (const x of stage) x.visible = !dark;
     return {
       draw(i: number, star: BossActor, view: View, r: V3, s: BossState) {
-        eyeOf(view, r, w / h, s); ship.visible = !dark && typeof view === "string"; if (dark) { white.position.copy(camera.position).add(new Vector3(0, 0, -120).applyQuaternion(camera.quaternion)); white.quaternion.copy(camera.quaternion); star.root.traverse((x) => { if (x.name === o.magic) x.visible = false; }); }
+        eyeOf(view, r, w / h, s); ship.visible = !dark && (typeof view === "string" ? true : !!view.ship); if (dark) { white.position.copy(camera.position).add(new Vector3(0, 0, -120).applyQuaternion(camera.quaternion)); white.quaternion.copy(camera.quaternion); star.root.traverse((x) => { if (x.name === o.magic) x.visible = false; }); }
         pic.draw(scene, camera); pic.draw(scene, camera); calls.n = pic.renderer.info.render.calls; calls.tris = pic.renderer.info.render.triangles; const x = (i % cols) * w, y = Math.floor(i / cols) * h; g.drawImage(pic.renderer.domElement, x, y, w, h);
         if (dark) { const d = g.getImageData(x, y, w, h); for (let k = 0; k < d.data.length; k += 4) { const on = d.data[k] + d.data[k + 1] + d.data[k + 2] < 420; d.data[k] = d.data[k + 1] = d.data[k + 2] = on ? 12 : 214; } g.putImageData(d, x, y); }
       },

@@ -60,7 +60,7 @@ export class Water {
         this.hit += dt * 15 * (root > 0.2 ? 0.55 : 1);
         while (this.hit > 1) { this.hit -= 1; emit.splash(p, n, 0.62 * power + 0.1, 1.5, 4); if (emit.rnd() < 0.35 * emit.many && root < 0.2) emit.mist(p, n, 0.9 + 0.5 * power, 0.32); }
         // Marks belong on ground, also on a steep hill (0.40 is the steepest of all planets). Water on a wall, a boss or something that flies leaves none.
-        const u = this.above; emit.up(p, u); const ground = n[0] * u[0] + n[1] * u[1] + n[2] * u[2] > 0.35;
+        const u = this.above; emit.up(p, u); const ground = n[0] * u[0] + n[1] * u[1] + n[2] * u[2] > 0.35 && this.fires.grounded(p);
         if (ground) this.soak(p, n, dt * power);
         this.ring -= dt; if (ground && this.ring < 0) { this.ring = 0.26; const r = this.rings.reduce((a, b) => (b.age > a.age ? b : a)); r.age = 0; r.pos[0] = p[0]; r.pos[1] = p[1]; r.pos[2] = p[2]; r.n[0] = n[0]; r.n[1] = n[1]; r.n[2] = n[2]; }
       } else {

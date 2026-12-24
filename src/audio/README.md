@@ -59,8 +59,10 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 | unicorn | A deep breath and three rising lamps before each wheel of fire. The fake only giggles. The lamp whistles higher while water hits it. The wings shake for 0.95 s before she leaves. |
 | green | A fuse hisses while fire runs along a ribbon, louder and higher near its end, and water makes it fizzle. The three layers of the present sound different: a ribbon rolls up, paper tears, a box falls open. The lamp on the climb uses the tone and the ring of the hose, so the ear knows them before the fight. |
 | hose | Ticks look for the rocket, then **one clear tone climbs for 1.2 s** while the line stands still, then the beam. When the beam comes back, it ends early and a bright **ring** (`bent`) takes its place, then "oh-oh". Gunk is a gulp that travels up, the spear is rubber that bends. Both end at 62 % of the act, when they strike. A spear that missed is pulled twice (rubber) and comes out with a plop, at the parts `PULLS` and `PLOP` of the act. |
-| orange | A washing line that begins to smoke is a **warning**: plucked rope, 4 s before the jump, and twice more, higher each time, while a kettle sings under it. Wet cloth answers. The house with the fire crackles and its curtain flaps, only from near by: a window does not breathe like a cave. A cat, a child in the bath and a baker look out, without words. In the stairwell each floor is one step up the scale. The hungry shell snaps like the boss. |
+| orange | A washing line that begins to smoke is a **warning**: plucked rope as soon as it smokes, and twice more at 40 % and 72 % of the warning, higher each time, while a kettle sings under it. Wet cloth answers. The house with the fire crackles and its curtain flaps, only from near by: a window does not breathe like a cave. A cat, a child in the bath and a baker look out, without words. In the stairwell each floor is one step up the scale. The hungry shell snaps like the boss. |
 | teeth | A breath in while the spring winds up, three hard clicks when the place is sure, then the bite: the biggest hit of the game, with a spring that wobbles after it. Land in the mouth stops the sign at once and clonks (`teethJam`). Then the grey tooth squeaks. Happy panting only while they hang open. |
+| honey | The hot lid boils and drips fast, only from near by. Other lids drip slowly, so the ear can compare. No lid breathes: `HIDES` in `beds.ts`. A wrong lid: a yawn. The right one: a sticky plop, steam, and notes that climb. A falling drop slides down for 1.2 s before it is as low as the rocket: a warning when it is closer than 3 m. Bees pass and never stay. |
+| clock | The danger is a count: three ticks at equal distances, each higher, the **ring** on the fourth beat, then the foot. His own soft tocks stop while he counts. His `sign` is `null`, because `live` plays the ticks from the length of the act. Water makes the bells gurgle and ends the count. Gears and a heart run while the back door is open. The farewell: a bee, a click, a yawn, two snores. A tap skips it. |
 
 `bosses/letters.ts` keeps a copy of two rules, because an import of the rules would run in a circle. A test compares them.
 
@@ -85,7 +87,7 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 - `node --test tests/audio-sounds.test.ts` checks the recipes. `TABLE=1` in front prints the numbers.
 - `node --test tests/audio-music.test.ts` checks the scores and the player.
 - `node --test tests/audio-game.test.ts` checks leaps, flames lit again, and water, with the real rules.
-- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green and orange, also after losses, and checks that warnings come early enough.
+- `node --test tests/audio-places.test.ts` plays whole levels of ice, red, green, orange and honey, also after losses, and checks that warnings come early enough.
 - `node --test tests/audio-later.test.ts` checks that bosses name only sounds they have, and that every planet and boss sounds different in its first three seconds.
 - `lab.breath()` measures how far the count and the breath in stand over everything else on red.
 - `lab.files("ice")`, `lab.tunes("ice")` and `lab.session("ice: whole level")` measure another planet. `lab/sets.ts` lists them.
@@ -106,6 +108,8 @@ Outside, these sounds get quieter with the distance: about a fifth is left behin
 3. Copy `bosses/egg.ts`, write its music, and map the events.
 4. Add one line to `BOSSES` in `index.ts`.
 
+A boss whose `sign` returns `null` plays its own sign in `live`, in the group "danger". The director still lowers the rest.
+
 A sign ends exactly when the attack starts: the director stretches it to the length of the act. Only the banks of the current place and boss stay in memory.
 
 ## Sizes
@@ -117,5 +121,6 @@ A sign ends exactly when the attack starts: the director stretches it to the len
 | red, unicorn | 150 / 160 | when red starts |
 | green, hose | 145 / 154 | when green starts |
 | orange, teeth | 135 / 142 | when orange starts |
+| honey, clock | 117 / 123 | when honey starts |
 
-In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.
+In memory: 21 MB on pink, 24 on ice, 25 on red, 25 on green, 24 on orange, 23 on honey. The limit is 25, so a new sound for red or green must replace another one. One megabyte is about 5 seconds of sound.

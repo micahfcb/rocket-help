@@ -1,5 +1,5 @@
 /** The climb as a list of beats. `at` is the time in seconds at normal speed, and a little below 0 is over the launch pad. x runs from -7 to 7 (mirrored by the seed), z from -4 to 4. */
-import type { ThingKind } from "../../contract.ts";
+import type { Found, ThingKind } from "../../contract.ts";
 import { CLIMB_X, CLIMB_Z } from "../../contract.ts";
 import { clamp } from "../math.ts";
 import type { Rnd } from "../rng.ts";
@@ -21,13 +21,15 @@ export type Beat =
   | { at: number; snap: true; x: number }
   /** Honey planet, the clue: two lumps of wax fly ahead side by side, the quiet one at `x` and the hot one on the other side. Flame opens them: a bee yawns, or a small flame comes out. */
   | { at: number; lumps: true; x: number }
+  /** Sea planet: a buoy with a dark lamp in a bank of fog flies ahead. A tap on it, or water, lights it. The fog melts, and what it hid floats to the rocket. */
+  | { at: number; buoy: true; x: number; hides: Found }
   /** A big piece of land that is in the way. */
   | { at: number; rock: true; x: number; z?: number };
 
-export type Planned = { y: number; kind: ThingKind; x: number; z: number; skin: number; r: number; /** Not a thing, but a fire that floats. */ ember?: true; rainbow?: true; stay?: true; /** The glass ball of a lamp: it can be taken only after the beam. The piece of a street for a shell: it cannot be taken. */ glass?: true };
+export type Planned = { y: number; kind: ThingKind; x: number; z: number; skin: number; r: number; /** Not a thing, but a fire that floats. */ ember?: true; rainbow?: true; stay?: true; /** What the fog around a buoy hides. */ hides?: Found; /** The glass ball of a lamp: it can be taken only after the beam. The piece of a street for a shell: it cannot be taken. */ glass?: true };
 
 const SIZE: Record<ThingKind, number> = {
-  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2, feather: 0.9, drop: 1, lamp: 1.1, apple: 0.7, landbite: 1.3, snapper: 1.6, waxlump: 1.5, honeydrop: 0.8,
+  wheel: 0.9, star: 0.8, ornament: 0.9, land: 1, heart: 0.9, sprinkle: 0.3, present: 0.8, racecar: 1.3, monster: 1.9, icechunk: 1.4, block: 1.2, plant: 1.8, shell: 1.2, feather: 0.9, drop: 1, lamp: 1.1, apple: 0.7, landbite: 1.3, snapper: 1.6, waxlump: 1.5, honeydrop: 0.8, buoy: 1.2, parasol: 1.3,
 };
 export const BIG_LAND_R = 2.1;
 export const sizeOf = (kind: ThingKind, skin = 0) => (kind === "land" && skin === LAND_BIG ? BIG_LAND_R : SIZE[kind]);
@@ -49,6 +51,7 @@ export function planClimb(beats: Beat[], rnd: Rnd): Planned[] {
     else if ("lamp" in b) { put(b.at, "lamp", b.x, 0, 0, 0); put(b.at + 0.01, "ornament", -b.x * 0.55, 0, 1, 0); out[out.length - 1].glass = true; }
     else if ("snap" in b) { put(b.at, "snapper", b.x, 0, 0, 0); put(b.at + 0.01, "landbite", -b.x * 0.9, 0, 0, 0); out[out.length - 1].glass = true; }
     else if ("lumps" in b) for (const skin of [0, 1]) { put(b.at + skin * 0.01, "waxlump", skin ? -b.x : b.x, 0, skin, 0.2); out[out.length - 1].stay = true; }
+    else if ("buoy" in b) { put(b.at, "buoy", b.x, 0, 0, 0.3); Object.assign(out[out.length - 1], { stay: true, hides: b.hides } satisfies Partial<Planned>); }
     else if ("rock" in b) put(b.at, "land", b.x, b.z ?? 0, LAND_BIG);
     else { put(b.at, b.put, b.x, b.z ?? 0, b.skin ?? 0); if (b.stay) out[out.length - 1].stay = true; }
   }

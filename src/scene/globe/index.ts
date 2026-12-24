@@ -35,6 +35,13 @@ import { createDust } from "./red-dust.ts";
 import { createRedMouth } from "./red-mouth.ts";
 import { createRedSleeper, lampsOnBack } from "./red-sleeper.ts";
 import { createSteam } from "./red-steam.ts";
+import { createMoonAir } from "./sea-air.ts";
+import { createSeaLight } from "./sea-beam.ts";
+import { createFerry } from "./sea-ferry.ts";
+import { seaGroundMaterial } from "./sea-ground.ts";
+import { seaLand } from "./sea-land.ts";
+import { createSeaLife } from "./sea-life.ts";
+import { createSeaProps } from "./sea-props.ts";
 import { createGeysers } from "./geysers.ts";
 import { createScenery } from "./scenery.ts";
 import { createLoads } from "./sledges.ts";
@@ -76,28 +83,29 @@ const ROUGH: Record<Tier, number> = { low: 19, mid: 21, high: 25 };
 const GREEN: Record<Tier, number> = { low: 0.5, mid: 1.2, high: 2 };
 
 export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier: Tier, sky: { map: Texture; turn: { value: unknown } }, pause: () => Promise<void>): Promise<Globe> {
-  const group = new Group(), style = styleOf(place), { cold, dry, wet, town, honey } = style, trees = wet ? style.trees.filter(has) : style.trees, { axis, rise } = style.sun; group.name = "globe";
+  const group = new Group(), style = styleOf(place), { cold, dry, wet, town, honey, sea } = style, trees = wet ? style.trees.filter(has) : style.trees, { axis, rise } = style.sun; group.name = "globe";
   const rnd = randomFrom(41), looks = place.trees.map(() => rnd());
   // Trees of one kind stand together.
   const kind = (i: number) => (!has(trees[0]) ? 0 : trees.length < 3 ? (looks[Math.floor(i / 4)] < 0.55 ? 0 : 1) : looks[Math.floor(i / 4)] < 0.4 ? 0 : looks[Math.floor(i / 4)] < 0.72 ? 1 : 2), pointed = (i: number) => cold || (kind(i) === 2 && !wet);
   const faces = globeFaces(place, CUTS[tier], axis, rise); await pause();
-  const small = cold || town || honey ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); if (wet) { small.tufts = small.tufts.filter((_, i) => i % 3 === 0); small.flowers = small.flowers.filter((_, i) => i % 5 < 3); const pools = poolsOf(place), dry1 = (s: Spot) => pools.every((p) => p.w <= 0 || Math.hypot(p.x - s.dir[0], p.y - s.dir[1], p.z - s.dir[2]) * GLOBE_R > p.w + 0.25); small.tufts = small.tufts.filter(dry1); small.flowers = small.flowers.filter(dry1); if (has("mossrock0")) small.bushes = []; else small.bushes = small.bushes.filter(dry1); small.rocks = has("mossrock0") ? [] : small.rocks.filter((r) => r.scale < 0.5); } await pause();
-  const props = propsOf(place), drawn = { lamps: cold || has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] }, iceland = cold ? iceLand(place, props, tier === "low") : null, garden = wet ? greenLand(place, props) : null, city = town ? orangeLand(place) : null, land = iceland ?? garden ?? city ?? (dry ? redLand(place) : honey ? honeyLand(place) : null);
+  const small = cold || town || honey || sea ? { tufts: [], flowers: [], bushes: [], rocks: [] } : scatter(place, GREEN[tier]); if (wet) { small.tufts = small.tufts.filter((_, i) => i % 3 === 0); small.flowers = small.flowers.filter((_, i) => i % 5 < 3); const pools = poolsOf(place), dry1 = (s: Spot) => pools.every((p) => p.w <= 0 || Math.hypot(p.x - s.dir[0], p.y - s.dir[1], p.z - s.dir[2]) * GLOBE_R > p.w + 0.25); small.tufts = small.tufts.filter(dry1); small.flowers = small.flowers.filter(dry1); if (has("mossrock0")) small.bushes = []; else small.bushes = small.bushes.filter(dry1); small.rocks = has("mossrock0") ? [] : small.rocks.filter((r) => r.scale < 0.5); } await pause();
+  const props = propsOf(place), drawn = { lamps: cold || has("lamp") ? props.lamps : [], fences: has("fence") ? props.fences : [], wells: has("well") ? props.wells : [] }, iceland = cold ? iceLand(place, props, tier === "low") : null, garden = wet ? greenLand(place, props) : null, city = town ? orangeLand(place) : null, coast = sea ? seaLand(place) : null, land = iceland ?? garden ?? city ?? (dry ? redLand(place) : honey ? honeyLand(place) : null);
   // The painter lays a soft shade under each landmark, as under a tree.
   const marks = landmarksOf(place), shaded = { ...place, trees: [...place.trees, ...marks.map((l) => ({ dir: l.dir, scale: l.room * 0.42 }))] };
-  const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), axis, rise, PICTURE[tier], land?.casters, city?.glows ?? null); lampUniforms.uLamps.value = city ? painted.colour.texture : null; lampUniforms.uLampOn.value = city ? 1 : 0; await pause();
+  const painted = paintGlobe(renderer, shaded, faces, small, drawn, (i) => i < place.trees.length && pointed(i), axis, rise, PICTURE[tier], (land ?? coast)?.casters, city?.glows ?? null); lampUniforms.uLamps.value = city ? painted.colour.texture : null; lampUniforms.uLampOn.value = city ? 1 : 0; await pause();
 
-  const material = cold ? iceGroundMaterial(painted, place, tier, props.lamps.map((l) => drawnPoint(place, l.dir, 0.78).toArray())) : dry ? redGroundMaterial(painted, place, tier) : wet ? greenGroundMaterial(painted, tier, poolsOf(place)) : town ? orangeGroundMaterial(painted, tier) : honey ? honeyGroundMaterial(painted, tier) : groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
+  const material = cold ? iceGroundMaterial(painted, place, tier, props.lamps.map((l) => drawnPoint(place, l.dir, 0.78).toArray())) : dry ? redGroundMaterial(painted, place, tier) : wet ? greenGroundMaterial(painted, tier, poolsOf(place)) : town ? orangeGroundMaterial(painted, tier) : honey ? honeyGroundMaterial(painted, tier) : sea ? seaGroundMaterial(painted, tier) : groundMaterial(painted), sides = faces.map((f) => new Mesh(f, material));
   group.add(...sides);
   const square = cold ? squareOf(place) : null, holes = iceland && createHoles(place, iceland.geysers.map((m) => new Vector3(0, 0.55, 0).applyMatrix4(m).toArray()), tier === "low"), lakes = holes?.group ?? (town ? createBasins(place) : honey ? createHoneyLakes(place) : null) ?? createLakes(place, sky.map, sky.turn); group.add(lakes);
   // Two more strings cross the last picture, from the wood and a gable to the other side of the square.
   const garlands = createGarlands(place, square ? [[square.at(-11, 2.6), square.at(3.8, 2.7), 2.8, 3.05, 0.5], [square.at(-3.3, -0.7), square.at(3.8, 2.7), 2.2, 3.05, 0.5]] : dry ? lampsOnBack(place) : [], cold, dry || (cold && tier === "low")); group.add(garlands.group);
-  const air = cold ? createIceAir(undefined, undefined, tier === "low" ? 0.75 : 1) : dry ? createRedAir(tier === "low" ? 0.75 : 1) : wet ? createGreenAir() : town ? createBlueAir() : honey ? createEveAir() : createAir(); group.add(air);
-  const scenery = land && createScenery(land.pieces, town && tier === "low" ? 12 : 26, "scenery", ROUGH[tier]), geysers = iceland && createGeysers(iceland.geysers), loads = iceland && createLoads(iceland.sledges); if (scenery) group.add(scenery.group); if (geysers) group.add(geysers.mesh, ...loads!.meshes);
+  const air = cold ? createIceAir(undefined, undefined, tier === "low" ? 0.75 : 1) : dry ? createRedAir(tier === "low" ? 0.75 : 1) : wet ? createGreenAir() : town ? createBlueAir() : honey ? createEveAir() : sea ? createMoonAir() : createAir(); group.add(air);
+  const scenery = land && createScenery(land.pieces, (town || honey) && tier === "low" ? 12 : 26, "scenery", ROUGH[tier]), geysers = iceland && createGeysers(iceland.geysers), loads = iceland && createLoads(iceland.sledges); if (scenery) group.add(scenery.group); if (geysers) group.add(geysers.mesh, ...loads!.meshes);
   const sleeper = dry ? createRedSleeper(place) : null, dust = dry ? createDust(place, tier) : null; if (sleeper) group.add(sleeper.group, dust!.mesh, createSteam(place, land!.pieces.filter((p) => p.name === "spring").map((p) => p.at), tier).mesh);
-  const lively = city ? createTown(place, city, tier) : honey ? createHill(place, tier) : null, mouth = lively ? lively : place.opening.kind === "ice" ? createIceMouth(place) : place.opening.kind === "mouth" ? createRedMouth(place) : place.opening.kind === "present" ? createGiftWay(place) : createMouth(place); group.add(mouth.group, mouth.arrow); const ribbons = createRibbons(place); group.add(ribbons.group);
-  const sectors = createSectors(), plants = cold || town || honey ? null : createPlants(place, small, sectors); if (plants) group.add(plants.group); await pause();
+  const lively = city ? createTown(place, city, tier) : honey ? createHill(place, tier) : coast ? createFerry(place, coast.ferry) : null, mouth = lively ? lively : place.opening.kind === "ice" ? createIceMouth(place) : place.opening.kind === "mouth" ? createRedMouth(place) : place.opening.kind === "present" ? createGiftWay(place) : createMouth(place); group.add(mouth.group, mouth.arrow); const ribbons = createRibbons(place); group.add(ribbons.group);
+  const sectors = createSectors(), plants = cold || town || honey || sea ? null : createPlants(place, small, sectors); if (plants) group.add(plants.group); await pause();
 
+  const props1 = coast && createSeaProps(coast.pieces, coast.middles), beam = coast && createSeaLight(place, coast.tower, tier), life = coast && createSeaLife(place, tier); if (props1) group.add(props1.group, beam!.group, life!.group);
   const c = new Color(), near = new Vector4(), seen = new Vector3();
   const plant = (name: string, picked: number[], from = 0, to = 1e9) => {
     if (!picked.length) return [];
@@ -124,7 +132,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   const homes = new Map<number, { parts: InstancedMesh[]; burnt: InstancedMesh[]; houses: number[] }>(), gone = new Matrix4().makeScale(0, 0, 0);
   place.houses.forEach((h, i) => { const s = homes.get(h.skin) ?? { parts: [], burnt: [], houses: [] }; s.houses.push(i); homes.set(h.skin, s); });
   // The clouds in the honey on the roofs slide with the eye. The frame for that comes from the smooth normal here, not from the triangle, or every flat face shows.
-  const poured: Material | null = honey && has("hive0") ? changed("hive0", { name: "smooth honey", change(s) { s.fragmentShader = s.fragmentShader.replace("along = toEye * tbn", "smoothE = normalize(cross(vec3(.31, .85, .42), wN)), along = vec3(dot(smoothE, wV), dot(cross(wN, smoothE), wV), dot(wN, wV))"); } }) : null;
+  const poured: Material | null = honey && has("hive0") ? changed("hive0", { name: "smooth honey", change(s) { s.fragmentShader = s.fragmentShader.replace("along = toEye * tbn", "smoothE = normalize(cross(vec3(.31, .85, .42), wN)), along = vec3(dot(smoothE, wV), dot(cross(wN, smoothE), wV), dot(wN, wV))").replace("honeyThrough(honeyDepth(diffuseColor.rgb))", "honeyThrough(honeyDepth(diffuseColor.rgb) * .68)"); } }) : null; // and thinner honey, or the roofs look like chocolate
   for (const [skin, home] of homes) {
     const own = style.house(skin), name = wet && !has(own) ? style.house(0) : own; home.parts = many(name, home.houses.length); if (has(`${name}burned`)) home.burnt = many(`${name}burned`, home.houses.length);
     for (const p of [...home.parts, ...home.burnt]) {
@@ -141,7 +149,7 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
   return {
     group, painted, faces, lamps: lively?.lamps ?? null, poles: city?.lamps ?? [], glow: mouth.glow, square, front: ribbons.front, ribbons: ribbons.count,
     update(state, camera, dt, call, calm) {
-      sectors.update(camera); near.set(...state.rocket.pos, seen.set(...state.rocket.pos).project(camera).x > 0 ? -1 : 1); mouth.update(state.opening, call, camera.position, calm, near); if (cold) { updateLake(state, dt); geysers!.update(state, dt); loads!.update(state); } scenery?.update(camera); sleeper?.update(state, dt, calm); dust?.update();
+      sectors.update(camera); near.set(...state.rocket.pos, seen.set(...state.rocket.pos).project(camera).x > 0 ? -1 : 1); mouth.update(state.opening, call, camera.position, calm, near); if (cold) { updateLake(state, dt); geysers!.update(state, dt); loads!.update(state); } scenery?.update(camera); props1?.update(camera); beam?.update(state, dt); life?.update(state, look.uTime.value, dt); sleeper?.update(state, dt, calm); dust?.update();
       look.uAxis.value.set(...axis); look.uRise.value = rise;
       const eye = camera.position;
       sides.forEach((s) => { s.visible = s.geometry.boundingSphere!.center.dot(eye) > -GLOBE_R * eye.length() * 0.42; });
@@ -159,6 +167,6 @@ export async function createGlobe(renderer: WebGLRenderer, place: PlaceDef, tier
       }
     },
     setTier(t) { if (plants) sectors.thin(plants.loose, GREEN[t] / GREEN[tier]); },
-    dispose() { poured?.dispose(); ribbons.dispose(); children.dispose(); columns.dispose(); garlands.dispose(); holes?.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants?.dispose(); scenery?.dispose(); sleeper?.dispose(); geysers?.dispose(); loads?.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
+    dispose() { poured?.dispose(); props1?.dispose(); beam?.dispose(); life?.dispose(); ribbons.dispose(); children.dispose(); columns.dispose(); garlands.dispose(); holes?.dispose(); mouth.dispose(); air.geometry.dispose(); air.material.dispose(); painted.dispose(); plants?.dispose(); scenery?.dispose(); sleeper?.dispose(); geysers?.dispose(); loads?.dispose(); material.dispose(); for (const f of faces) f.dispose(); lakes.traverse((o) => { const x = o as Mesh; if (x.geometry) { x.geometry.dispose(); (x.material as ShaderMaterial).dispose(); } }); },
   };
 }

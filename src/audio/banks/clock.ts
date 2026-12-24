@@ -1,0 +1,27 @@
+// Written by src/audio/synth/build.ts. Do not edit.
+import type { Bank } from "../bank.ts";
+export const clock: Bank = { file: "clock", mark: 0.05, seconds: 22.6, sounds: {
+  "bassoon.48": {"takes":[[0.15,0.8544]],"gain":0.3424,"note":48},
+  "bassoon.60": {"takes":[[1.035,0.84962]],"gain":0.2557,"note":60},
+  "clockTock": {"takes":[[1.915,0.05083],[1.996,0.05198]],"gain":1.085},
+  "clockTick": {"takes":[[2.078,0.31525]],"gain":1.3312},
+  "clockRing": {"takes":[[2.424,0.94948]],"gain":0.649},
+  "clockStomp": {"takes":[[3.404,0.96971]],"gain":0.8432},
+  "clockStuck": {"takes":[[4.404,1.59719]],"gain":1.1814},
+  "clockGears": {"takes":[[6.082,1]],"gain":0.7872,"loop":true},
+  "clockHeart": {"takes":[[7.162,0.27387]],"gain":0.5561},
+  "clockHurt": {"takes":[[7.466,1.52567]],"gain":1.2203},
+  "clockGrumble": {"takes":[[9.022,0.87579]],"gain":0.8775},
+  "clockGurgle": {"takes":[[9.928,2.33973]],"gain":1.2052},
+  "clockSlip": {"takes":[[12.298,0.69806]],"gain":0.9679},
+  "clockOh": {"takes":[[13.027,0.3701]],"gain":0.7362},
+  "clockHm": {"takes":[[13.428,0.73644]],"gain":0.431},
+  "clockGiggle": {"takes":[[14.195,0.66992]],"gain":0.6591},
+  "clockHot": {"takes":[[14.895,1.01794]],"gain":0.6612},
+  "clockPfff": {"takes":[[15.943,0.47265]],"gain":0.9581},
+  "clockIntro": {"takes":[[16.446,2.18285]],"gain":1.0003},
+  "clockHeave": {"takes":[[18.659,0.90967]],"gain":0.7346},
+  "clockClick": {"takes":[[19.599,0.28825]],"gain":2.2925},
+  "clockYawn": {"takes":[[19.918,0.99302]],"gain":0.4953},
+  "clockSnore": {"takes":[[20.942,1.66077]],"gain":0.4368},
+} };

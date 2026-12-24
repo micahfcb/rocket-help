@@ -2,6 +2,7 @@
 import { BoxGeometry, BufferGeometry, CylinderGeometry, IcosahedronGeometry, LatheGeometry, Matrix4, MeshLambertMaterial, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector2, type Material } from "three";
 import { finish } from "./shade.ts";
 import { leafyBall, stoneShape } from "./globe/plants.ts";
+import { SEA_SHAPES, seaPaint, sewProps } from "./globe/sea-props.ts";
 
 type Part = { shape: BufferGeometry; material: Material };
 const cache = new Map<string, Part[]>();
@@ -44,6 +45,7 @@ const make: Record<string, () => Part[]> = {
   racecar: () => [{ shape: new BoxGeometry(1.1, 0.5, 2.4), material: shiny("#f0b21a", 0.3) }],
 };
 export function standIn(full: string): Part[] {
+  if (SEA_SHAPES[full]) { let own = cache.get(full); if (!own) cache.set(full, own = [{ shape: sewProps([{ name: full, at: new Matrix4() }]).geometry, material: seaPaint() }]); return own; }
   const name = full.startsWith("rocket") ? "rocket5" : full.replace(/burned$/, "").replace(/\d+$/, "");
   let parts = cache.get(name);
   if (!parts) { parts = (make[name] ?? (() => [{ shape: new IcosahedronGeometry(0.7, 3), material: flat("#8a8f9a") }]))(); cache.set(name, parts); }

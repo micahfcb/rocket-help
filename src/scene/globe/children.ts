@@ -1,9 +1,10 @@
 /** What the children do, worked out from the state: they hide from a near fire, point at a far one, wave at the rocket, hug a present and cheer. */
-import { Color, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
-import type { LevelState, PlaceDef, V3 } from "../../contract.ts";
+import { Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, TorusGeometry, Vector3 } from "three";
+import { GLOBE_R, type LevelState, type PlaceDef, type V3 } from "../../contract.ts";
+import { groundHeight, LAKE_LEVEL } from "../../sim/ground.ts";
 import { createKids, HUG_Y, HUG_Z, SCARVES, type KidAct, type Kids } from "../cast/kids.ts";
 import { has, many } from "../kit.ts";
-import { look } from "../shade.ts";
+import { finish, look } from "../shade.ts";
 import { drawnPoint } from "./shape.ts";
 import type { Square } from "./square.ts";
 
@@ -22,6 +23,8 @@ export function createChildren(place: PlaceDef, square: Square | null = null): {
   const turn = (i: number) => q.setFromRotationMatrix(m.makeBasis(side.crossVectors(up[i], front[i]), up[i], front[i]));
   const kids: Kids = createKids(place.kids.map((_, i) => ({ matrix: matrix(i).clone(), body: (i % 2) as 0 | 1, color: i % 3, ...(cold ? { scarf: SCARVES[i % 3] } : {}), ...(has("leafhat") ? { hat: i % 4 !== 3 } : {}) }))); group.add(kids.root);
   const boxes: InstancedMesh[] = many("present0", place.kids.length); for (const b of boxes) { b.frustumCulled = false; group.add(b); place.kids.forEach((_, i) => { b.setMatrixAt(i, gone); b.setColorAt(i, c.set(WRAPS[i % WRAPS.length])); }); }
+  // Sea planet: who has no ground under the feet floats in a rubber ring.
+  const swim = place.sea ? place.kids.flatMap((k, i) => (groundHeight(place, k.dir) < LAKE_LEVEL - 0.1 ? [i] : [])) : [], rings = swim.length ? new InstancedMesh(new TorusGeometry(0.40, 0.145, 8, 24).rotateX(Math.PI / 2), finish(new MeshLambertMaterial({ color: "#ffffff" }), { rim: 0.4 }), swim.length) : null; if (rings) { rings.frustumCulled = false; swim.forEach((_, n) => rings.setColorAt(n, c.set(n % 2 ? "#ffc02e" : "#f2542d"))); group.add(rings); }
   const got = new Float32Array(place.kids.length), home = up.map((u) => u.clone()), goal = square && up.map((_, i) => new Vector3(...square.at(...GATHER[i % GATHER.length]))); let near = 0;
   /** They run together for the last picture, 0 to 1, in small hops. */
   const gather = (k: number) => up.forEach((u, i) => {
@@ -56,8 +59,9 @@ export function createChildren(place: PlaceDef, square: Square | null = null): {
         }
         for (const b of boxes) b.setMatrixAt(i, got[i] > 0.01 ? m : gone); boxed ||= got[i] > 0.01;
       }
+      swim.forEach((i, n) => { const bob = Math.sin(look.uTime.value * 1.2 + i * 2) * 0.06; at[i].copy(up[i]).multiplyScalar(GLOBE_R + LAKE_LEVEL + bob - 0.16 * SIZE); kids.place(i, matrix(i)); m.copy(matrix(i)); m.setPosition(p.copy(up[i]).multiplyScalar(GLOBE_R + LAKE_LEVEL + bob + 0.06)); rings!.setMatrixAt(n, m); }); if (rings) rings.instanceMatrix.needsUpdate = true;
       kids.update(dt); for (const b of boxes) { b.visible = boxed; b.instanceMatrix.needsUpdate = true; }
     },
-    dispose() { kids.dispose(); for (const b of boxes) b.dispose(); },
+    dispose() { rings?.geometry.dispose(); rings?.dispose(); kids.dispose(); for (const b of boxes) b.dispose(); },
   };
 }

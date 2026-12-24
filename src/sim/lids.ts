@@ -13,6 +13,7 @@ import { byHand } from "./goal.ts";
 import { flat, surfacePoint } from "./ground.ts";
 import type { HideRules } from "./hiding.ts";
 import { add, clamp01, cross, norm, scale, tangent, toward, turn } from "./math.ts";
+import { REACH } from "./tuning.ts";
 import { addThing, type World } from "./world.ts";
 
 /** Metres from the middle of the hill, along the ground, at which the rocket stands before a lid. It stands a little more to the front than the lid looks. */
@@ -28,11 +29,13 @@ const YAWN = 1.5;
 /** How clearly the hot lid differs: at the start, more for each wrong guess, and all after so many seconds. */
 const TELL = 0.4, TELL_WRONG = 0.2, TELL_TIME = 16;
 const GIFTS = 6;
+/** So long after the last fire, and from so many metres along the ground, the rocket goes to the front of the hill by itself. */
+const LEAD_TIME = 2, LEAD_R = 14;
 /** Lower than usual the rocket flies before a lid, so that it sees it and not the top of the hill. */
 export const LID_LOW = 1.5;
 export const LID_R = 1.6;
 
-type Own = { /** The lid that the player means, or -1. */ now: number; wrong: number; clock: number; found: boolean; yawn: number; gifts: number[] };
+type Own = { /** The lid that the player means, or -1. */ now: number; wrong: number; clock: number; found: boolean; yawn: number; gifts: number[]; /** The rocket has gone to the front by itself, or the player was quicker. */ led: boolean };
 const own = (w: World) => w.own.lids as Own;
 const quiet = (w: World) => w.s.fires.every((f) => f.size === 0);
 const closed = (w: World, i: number) => w.s.lids!.all[i].soft < 1;
@@ -61,6 +64,8 @@ export function lidAt(w: World, at: V3): number {
 }
 /** The rocket works on the lids now: a held button means them. */
 export const onLids = (w: World) => !!w.s.lids && w.s.phase === "planet" && quiet(w) && !own(w).found;
+/** No lid is chosen yet, and the rocket is before the hill: it looks straight at it, so that all lids are in the picture. */
+export const facesHill = (w: World, dir: V3) => onLids(w) && w.s.lids!.at === null && flat(dir, norm(w.rules.def.opening.gate!)) < REACH;
 /** The lid that the player means now, or -1. */
 export const lidNow = (w: World) => (w.s.lids ? own(w).now : -1);
 
@@ -70,7 +75,7 @@ export const lids: HideRules = {
     const n = w.rules.def.comb!.lids.length, from = Math.floor(w.rnd() * 3);
     // Not the lid in the middle of the first look: he should compare.
     let hot = Math.floor(w.rnd() * (n - 1)); if (hot >= 2) hot++;
-    w.own.lids = { now: -1, wrong: 0, clock: 0, found: false, yawn: 0, gifts: [] } satisfies Own;
+    w.own.lids = { now: -1, wrong: 0, clock: 0, found: false, yawn: 0, gifts: [], led: false } satisfies Own;
     w.s.lids = { hot, at: null, tell: TELL, all: Array.from({ length: n }, (_, i) => ({ open: 0, soft: 0, steam: 0, wet: 0, who: (i + from) % 3 })) };
     return w.rules.def.opening.dir;
   },
@@ -84,6 +89,8 @@ export const lids: HideRules = {
     const s = w.s, o = own(w), def = w.rules.def, calm = quiet(w), r = norm(s.rocket.pos), all = s.lids!.all, hot = all[s.lids!.hot], away = (i: number) => flat(r, lidGate(def, i));
     if (o.found) { o.now = -1; if (calm && !s.goal && !byHand(input)) s.goal = { kind: "cave", pos: s.opening!.pos, t: 0 }; return; }
     if (o.yawn > 0) return;
+    // The last fire outside is out, and nobody steers: once the rocket goes to the place from which all lids are in the picture.
+    if (calm && !o.led && o.clock < LEAD_TIME && !s.goal && !byHand(input) && !input.water && !input.fire && flat(r, def.opening.dir) < LEAD_R) { o.led = true; s.goal = { kind: "cave", pos: s.opening!.pos, t: 0 }; }
     const pointed = input.at ? lidAt(w, input.at) : -1, asked = s.goal?.kind === "lid" ? s.goal.id! : pointed;
     const tool = input.water ? "water" : input.fire ? "fire" : input.slots.some((x) => x) || s.shots.length ? "shot" : null;
     if (asked >= 0) { o.now = asked; return; }
@@ -99,7 +106,7 @@ export const lids: HideRules = {
     const s = w.s, o = own(w), def = w.rules.def, calm = quiet(w), r = norm(s.rocket.pos), q = s.lids!;
     o.yawn = Math.max(0, o.yawn - STEP);
     if (calm && !o.found) o.clock += STEP;
-    const at = (calm || s.goal?.kind === "lid") && o.now >= 0 && closed(w, o.now) && flat(r, lidGate(def, o.now)) < NEAR ? o.now : null, near = touch && o.now >= 0 && o.yawn === 0 && !o.found && Math.hypot(...add(touch.at, lidOf(def, o.now).pos, -1)) < LID_R;
+    const at = (calm ? s.goal?.kind !== "cave" || o.found : s.goal?.kind === "lid") && o.now >= 0 && closed(w, o.now) && flat(r, lidGate(def, o.now)) < NEAR ? o.now : null, near = touch && o.now >= 0 && o.yawn === 0 && !o.found && Math.hypot(...add(touch.at, lidOf(def, o.now).pos, -1)) < LID_R;
     q.all.forEach((x, i) => {
       const on = near && i === o.now, wash = on && touch.tool === "water", heat = on && touch.tool === "fire", hot = i === q.hot, was = x.wet;
       const wet = wash ? Math.min(1, x.wet + (STEP * touch.power) / WASH) : x.wet < 1 ? Math.max(0, x.wet - STEP / 4) : 1;

@@ -1,17 +1,20 @@
 import type { LossProps } from "../api.ts";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { createTank } from "../hud/tank.ts";
 import { img } from "../img.ts";
 import { ActionPicture, Knob, LampButton, Screen } from "../parts.tsx";
 import { fitCanvas, useFrames } from "../useFrames.ts";
-import { bossPicture, hasBoss, planet, isAction, rocketPicture, TRY, heatTries, type Action, type Try } from "../pictures.ts";
+import { bossPicture, hasBoss, planet, isAction, rocketPicture, TRY, heatTries, lossLine, type Action, type Try } from "../pictures.ts";
+import { hush, speak } from "../voice.ts";
 
 /** What hit you, in the big window. What to try, in the small ones. One large "again". */
 export function Loss({ to, boss, place, rocket, dry, onAgain, onMap }: LossProps) {
   const byBoss = to === "boss", tries = (byBoss ? TRY[boss] : dry ? TRY.dry : heatTries(place)) ?? [];
+  // After the bang of the last hit.
+  useEffect(() => { const id = setTimeout(() => speak(lossLine(to, boss, place, dry), 1500), 900); return () => { clearTimeout(id); hush(); }; }, []);
   return (
     <Screen name="loss" className="veil">
-      <div className={`cause ${byBoss ? "by-boss" : "by-heat"}`} aria-label={byBoss ? "The boss hit you" : "The planet got too hot"}>
+      <div className={`cause ${byBoss ? `by-boss of-${boss}` : "by-heat"}`} aria-label={byBoss ? "The boss hit you" : "The planet got too hot"}>
         <img src={img("port")} alt="" className="rim" />
         <span className="window">
           <img src={byBoss && hasBoss(boss) ? bossPicture(boss) : planet(place, "burning")} alt="" className="culprit" />
@@ -23,7 +26,7 @@ export function Loss({ to, boss, place, rocket, dry, onAgain, onMap }: LossProps
       {tries.length > 0 && <div className={`try n${tries.length}`} aria-label="Try this">
         {tries.map((t, i) => <span key={t} className="step">{i > 0 && <img src={img("sign-next")} alt="" className="sign" />}{isAction(t) ? <ActionPicture of={t} place={place} /> : <TryPicture of={t} />}</span>)}
       </div>}
-      <h2 className="words">{byBoss ? "Bonk! Try this:" : "Too hot! Try this:"}</h2>
+      <h2 className="words">{byBoss ? `${boss === "teeth" ? "Chomp" : "Bonk"}! Try this:` : "Too hot! Try this:"}</h2>
       <LampButton sign="again" size={38} label="Again" sound="choose" className="main" onPress={onAgain} />
       <Knob sign="map" size={14} label="Map" sound="back" className="corner-bl" onPress={onMap} />
     </Screen>

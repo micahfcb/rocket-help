@@ -12,13 +12,14 @@ The picture, the sound and the screens only read the state (`src/contract.ts`).
 | `world.ts` | What all phases share: hearts, tank, slots, events |
 | `phases/climb.ts`, `climb-plan.ts` | Launch and climb, and the format of the beats |
 | `phases/globe.ts`, `orbit.ts` | The burning planet: fires, houses, heat, the way in |
-| `phases/inside.ts` | Tunnel and cave with the hidden fire |
+| `phases/inside.ts`, `deck.ts` | Tunnel and cave with the hidden fire, and the deck of the ferry |
 | `phases/boss.ts` | The frame of every fight: rocket, shots, water, things that drift by |
 | `phases/presents.ts` | Presents, party, the choice of a power, and the lost level |
 | `bosses/` | `boss.ts` says what a boss provides. One file for each boss |
 | `places/` | One file for each place: climb, boss, hiding way, offers |
 | `places.ts` | The register. A place that is not in it cannot be reached |
 | `fires.ts` | How each outside fire behaves: creep, leap, group, sway |
+| `beam.ts` | The lighthouse and the fog on the sea planet |
 | `breath.ts` | The breath of the animal on the red planet: `state.breath`, and how strong water is |
 | `fly.ts`, `spray.ts` | Steering over round ground, and water against fire |
 | `ground.ts`, `cave.ts` | The shape of the ground. The scene uses the same functions |
@@ -46,7 +47,7 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 - `state.why` says why nothing happens: `empty` tank, `fires` still burn, or the boss is `closed`.
 
 - `melt` is a goal too: thin ice, a frozen waterfall, a chunk of ice on the climb. The rocket stops before it, and when the ice is open it flies in.
-- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend`, `nozzle`, `window`, `jam` or `tooth`. A rule sets it only until the trick has worked.
+- `state.tip` asks for a picture of the trick: `hide`, `melt`, `flood`, `eyes`, `breath`, `gate`, `meet`, `horn`, `ribbon`, `paper`, `box`, `bend`, `nozzle`, `window`, `jam`, `tooth`, `lid`, `test`, `wax`, `aside` or `door`. A rule sets it only until the trick has worked.
 - `state.wants` is the button that is right in this moment, `water` or `fire`. The screen lets it glow. Flame on a fire makes the water button glow.
 
 **Water always works.** Whoever holds the button near a fire puts it out:
@@ -75,11 +76,27 @@ One finger or one mouse is enough. `src/game/pointer.ts` turns a press into the 
 
 ## The orange planet
 
-- **Roofs:** a fire with the way `roofs` burns in a chimney (`fire.roof` is the house). After `wait` seconds the washing line to the next house smokes for 4 s, and then the fire jumps along it. Water on the fire holds it. Water on the smoking line stops the line for ever. `state.lines` says how each line is.
-- **The window** (`search.ts`): when nothing burns outside, a tap or a finger on a house brings the rocket before its window (goal `house`). It looks in for 0.7 s, and the window opens: somebody looks out, or the fire is there. A wrong guess costs no heart. The fire moves on to a house near by, twice at most.
+- **Roofs:** a fire with the way `roofs` burns in a chimney (`fire.roof` is the house). After `wait` seconds the washing line to the next house smokes, 7 s for the first line of each fire and 5 s for the later ones, and then the fire jumps along it. Water on the fire holds it. Water on the smoking line stops the line for ever. `state.lines` says how each line is.
+- **The window** (`search.ts`): when nothing burns outside, a tap or a finger on a house brings the rocket before its window (goal `house`). It looks in for 0.7 s, and the window opens: somebody looks out, or the fire is there. A wrong guess costs no heart. The rocket stays and looks for 1.1 s (`search.at` stays too), and then the fire moves on to a house near by, twice at most. A tap on the sign at the edge (`input.sign`) is no guess: it brings the rocket to the town, and the view turns to the houses.
 - **Height:** a place with `homes` has roofs everywhere, so the rocket flies `homes.high` higher. It comes down only over water, over the market and before a window.
 - **The stairwell:** `inside.shaft` turns the tunnel upright. The rocket rises by itself, and the finger moves it to the sides.
 - **The teeth** (`bosses/teeth.ts`): fly aside when the mark stands still, then the mouth hangs open. Land in it jams it, and then anything pops the grey tooth. A bite that lands is food, and no opening follows. After two of them (after a loss: one) the next bite goes past. The water button makes the mouth slippery, also with an empty tank: so holding everything never wins.
+
+## The honey planet
+
+- **The lids** (`lids.ts`): eight lids in a hill, and the fire is behind the hot one. It never moves. `state.lids.tell` says how clearly it differs: more after a wrong guess and with time. When nothing burns outside, the rocket goes once to the front of the hill by itself, and all lids are in the picture.
+- **The tools there:** flame makes a lid soft, and a thing opens it too. Behind a wrong lid is a bee with sprinkles, and nothing is lost. Water is the test: the hot lid steams. A held button finds its lid by itself.
+- **Honey lakes** (`PlaceDef.honey`) do not fill the tank. Only the drops of dew do.
+- **Honey rain** (`inside.rain`): a drop grows on the ceiling above the rocket and falls slowly. Who stays gets sticky and slow, and water washes it off. It costs no heart.
+- **The clock** (`bosses/clock.ts`): fly aside when the shadow stands still, then he is stuck and turns his open back door to the rocket. Anything counts there. After two stomps that land, the last one of the next turn goes past. Water while the foot lands makes it slip, so he is not stuck: so holding everything never wins. Water in the bells makes him miss one ring, once in a turn.
+
+## The sea
+
+- **The light** (`beam.ts`): all fires burn in the fog (`fire.fog`), and water does 40% of its work there. One tap on the lighthouse turns the beam to the nearest fire, and the fog over it is gone in 0.45 s. The rocket keeps its goal. Another tap within 6 s takes the next fire. When the lit fire is out, the light goes out too, and the next one wants a new tap. When the lamp is dark for 2 s, the picture (`tip` "beam") comes again. After the last fire the beam swings to the ferry by itself.
+- **The way:** when the place in the light is far away, sprinkles lead there.
+- **Water everywhere:** `overSea` is true where the ground lies under `LAKE_LEVEL`. There the tank is full as soon as the button is up, and a held button empties it at 45% of the speed.
+- **The ferry** (`phases/deck.ts`): the phase `inside` without a tunnel. Three waves of fires come out of the chimney (`inside.deck`). After each wave the deck breathes. At the end the eye opens, and the fountain lifts the rocket.
+- **The umbrella** (`bosses/umbrella.ts`): land or a glass ball in front of the rocket catches the tongue for a long time. Who only flies aside gets a short opening. Water on its inside counts, and what is done stays done. Water or flame that is held while the mark stands still makes the tongue slippery, so holding everything never wins.
 
 ## Add a place
 
@@ -103,6 +120,7 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 | none | Stands still and grows. Size 5 takes a whole tank | Hold the jet, refill at the lake |
 | `creep` with `to`, `speed` | Moves to a place, for example a house. Water holds it back | Go there first |
 | `leap` with `to` | At half size it draws breath for 2.8 s and leaps once. A spark burns at the landing place first | Stay on it: then it goes out before the leap. Or put out the spark: then it stays |
+| `boat` with `to`, `time` | The fire drives to `to` and back, `time` seconds each way. Water on it holds the boat | Follow it |
 | `group` with `count`, `spread`, `again` | Small flames in a ring, never over size 2. A neighbour lights one again after `again` seconds, and never with 0 | Come with a full tank and sweep |
 | `sway` with `to` | The breath of the sleeping animal pushes it to and fro. Water holds it | Watch the breath |
 
@@ -122,6 +140,8 @@ An outside fire may have a `way` in `PlaceDef.fires`. Mix them, so that no two f
 { at: 4.2, put: "wheel", x: 3.5 }      // one thing
 { at: 7.4, rock: true, x: 1.5 }        // a big piece of land in the way
 ```
+
+`{ at: 6.4, buoy: true, x: -2.4, hides: "ornament" }` is a dark buoy in the fog that flies ahead for 8 s. A tap, water or flame lights it, and what it hides floats to the rocket.
 
 A fork is two or three rocks in the middle, with something different on each side. Leave a gap of at least 5 m on one side of every rock. `{ at: 9.4, ember: true, x: -2.6 }` is a burning lump: an entry in `state.fires` with `adrift`. It flies ahead for 6 s, and 0.8 s of water put it out. `stay: true` on an `icechunk` lets it fly ahead for 7 s: the lesson for flame. `rainbow: true` on an ember leaves a feather: the clue for the unicorn.
 

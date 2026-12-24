@@ -16,6 +16,8 @@ export type Mind = {
   /** What it does about the ice: where, with which tool, and since when. */
   /** The window or the lid that it flies to. */
   window?: number;
+  /** Sea planet: when it looked for the light the last time. */
+  light?: number;
   layer?: { on: number; tool: "water" | "fire" | "slot"; rest: number };
   ice: { at: V3; tool: "water" | "fire"; held: number; rest: number } | null;
 };

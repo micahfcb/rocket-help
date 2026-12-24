@@ -40,6 +40,8 @@ type PackDef = {
   paint?: boolean;
   /** The flag z marks ice: a deep core that changes with the view, see `ICE`. */
   ice?: boolean;
+  /** Light that comes from everywhere, as in moonlit fog: how much of its own color a surface keeps in the shade (red, green, blue). */
+  fill?: [number, number, number];
   /** On mid its relief is loaded at half size: the planet needs the memory for something else. */
   light?: boolean;
   /** Its pictures can leave the graphics card and come back while playing (`restModels`, `wakeModels`). "asleep": they come only when they are called. */
@@ -89,12 +91,17 @@ export const PACKS: Record<string, PackDef> = {
   honey: {
     names: ["hive0", "hive1", "hive2", "hive0burned", "hive1burned", "hive2burned", "hive0far", "hive1far", "hive2far", "combhill", "comb0", "comb1", "lid", "lidhot", "lidopen", "drip", "driphot",
       "bee", "beefly", "beeyawn", "beefar", "lampflower0", "lampflower1", "lampflower0far", "cellfloor0", "cellfloor1", "cellfloor2", "cellfloor0far", "cellfloor1far", "cellfloor2far", "dewdrop", "landwax"],
-    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.8, 2.8], village: true, honey: true,
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.8, 2.8], village: true, honey: true, light: true, swaps: "awake",
   },
   /** Inside the hill of cells. It loads instead of `honey`. Places: `domePart` and `honeyFloor` in honey.ts. */
   honeycomb: {
     names: ["domewall0", "domewall1", "domecrown", "domefloor0", "domefloor1", "waxcone", "waxicicle", "hangcomb0", "hangcomb1", "honeydrop", "splash", "cradle", "honeypot", "domegate"],
-    look: { rim: 0.3, snow: 0 }, glow: [1.6, 2.6], village: true, honey: true,
+    look: { rim: 0.3, snow: 0 }, glow: [1.6, 2.6], village: true, honey: true, light: true, swaps: "asleep",
+  },
+  /** The planet of the sea. Pose the ferry with `poseFerry` in whale.ts. Names that other planets use as well begin with `sea`. */
+  sea: {
+    names: ["lighthouse", "sealamp", "isle0", "stilt0", "ferry", "boat0"],
+    look: { rim: 0.35, snow: 0, thin: 0.35 }, glow: [1.5, 2.6], village: true, fill: [0.30, 0.23, 0.19], light: true, swaps: "awake",
   },
   /** Inside the tall house of the orange planet. Comes instead of the city, so both never lie in memory together. */
   attic: {
@@ -337,7 +344,7 @@ function makeMaterial(pack: string, more?: Change): Material {
   finish(material, {
     ...def.look,
     extra: {
-      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""} ${more?.name ?? ""}`,
+      name: `model ${shiny} ${def.village ?? false} ${def.ice ?? false}${def.breath ? " breath" : ""}${def.paint ? " paint" : ""}${def.honey ? " honey" : ""}${def.fill ? " fill" : ""} ${more?.name ?? ""}`,
       change(s) {
         s.uniforms.uGlow = glow;
         s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 aFlag; varying vec4 vFlag;\nvoid main() {\n vFlag = aFlag;");
@@ -351,6 +358,7 @@ function makeMaterial(pack: string, more?: Change): Material {
             diffuseColor.rgb *= 1. - .75 * lamp;`);
         if (def.village) livingVillage(s, !!def.breath);
         if (def.paint) painted(s);
+        if (def.fill) s.fragmentShader = s.fragmentShader.replace("diffuseColor.rgb *= 1. - .75 * lamp;", `diffuseColor.rgb *= 1. - .75 * lamp; totalEmissiveRadiance += diffuseColor.rgb * vec3(${def.fill.map((x) => x.toFixed(3)).join(", ")});`);
         if (def.honey) honeyed(s);
         if (def.ice) deepIce(s);
         more?.change(s);
@@ -436,8 +444,8 @@ function honeyed(s: Parameters<Change["change"]>[0]): void {
   s.fragmentShader = s.fragmentShader
     .replace("varying vec4 vFlag; uniform vec2 uGlow;\nvoid main() {", `varying vec4 vFlag; uniform vec2 uGlow;\n${HONEY}\nvoid main() {`)
     .replace("float lamp = vFlag.y;", `float amber = step(.5, vFlag.z) * (1. - step(.25, vFlag.w) * step(vFlag.w, .75)), warm = vFlag.y * amber, lamp = vFlag.y * (1. - amber);
-      // Straw is golden: the violet sky would turn its brown into stone. Dark seams stay dark.
-      float straw = (1. - amber) * (1. - step(.1, vFlag.y)) * (1. - step(.4, vFlag.x)) * smoothstep(1.25, 1.9, tex.r / max(tex.b, .004)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.75, 1.38, .50) * (.55 + .75 * smoothstep(.03, .30, tex.g)), straw);`)
+      // Straw is golden: the violet sky would turn its brown into stone. Pale strands get less of it, or straw looks like split wood.
+      float straw = (1. - amber) * (1. - step(.1, vFlag.y)) * (1. - step(.4, vFlag.x)) * (1. - step(.25, vFlag.w) * step(vFlag.w, .75)) * smoothstep(1.25, 1.9, tex.r / max(tex.b, .004)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.50, 1.42, .58) * (1. - .16 * smoothstep(.10, .60, tex.g)), straw);`)
     .replace("directLight.direction = normalize(", `
       if (amber > .5) {
         vec3 toEye = normalize(vViewPosition), wV = transformNormalByInverseViewMatrix(toEye, viewMatrix), along = toEye * tbn, paint = honeyThrough(honeyDepth(diffuseColor.rgb)); // the baked shade has blue in it, and blue on amber looks like plums
@@ -462,7 +470,9 @@ function deepIce(s: Parameters<Change["change"]>[0]): void {
   s.fragmentShader = s.fragmentShader
     .replace("varying vec4 vFlag; uniform vec2 uGlow;\nvoid main() {", `varying vec4 vFlag; uniform vec2 uGlow;\n${ICE}\nvoid main() {`)
     // The ice house glows from inside: the lamp flag there means warm light in the walls, not a lit window.
-    .replace("float lamp = vFlag.y;", "float ice = step(.5, vFlag.z), warm = vFlag.y * ice, lamp = vFlag.y * (1. - ice); vec3 icy = vec3(0.);")
+    .replace("float lamp = vFlag.y;", `float ice = step(.5, vFlag.z), warm = vFlag.y * ice, lamp = vFlag.y * (1. - ice); vec3 icy = vec3(0.);
+      // A crystal between the eye and the rocket dissolves before it fills the picture.
+      if (ice > .5 && smoothstep(4.8, 3.6, length(vViewPosition)) > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;`)
     .replace("directLight.direction = normalize(", `
       if (ice > .5) {
         vec3 toEye = normalize(vViewPosition), wV = transformNormalByInverseViewMatrix(toEye, viewMatrix), along = toEye * tbn;

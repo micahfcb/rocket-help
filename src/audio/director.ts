@@ -81,10 +81,10 @@ export class Director {
   }
 
   /** Danger: the rest of the world steps back while the sign sounds. */
-  private warn(name: string, seconds: number, more: Partial<Play> = {}): Voice | null {
+  private warn(name: string | null, seconds: number, more: Partial<Play> = {}): Voice | null {
     for (const g of ["music", "world", "action", "reward", "boss"] as const) this.mixer.duck(g, g === "music" ? 10 : g === "world" ? 10 : 9, seconds);
     this.mixer.update();
-    return this.voices.play(name, { group: "danger", ...more });
+    return name ? this.voices.play(name, { group: "danger", ...more }) : null;
   }
 
   /** A line is spoken now: the music makes room for it. Call it again as long as the voice speaks. */
@@ -133,7 +133,8 @@ export class Director {
         const len = s.boss?.len || 1.9;
         // The breath of the sign ends exactly when the attack starts.
         this.voices.stop(this.sign);
-        this.sign = this.boss ? this.warn(this.boss.sign(e.what), len + 0.1, { rate: Math.max(0.68, Math.min(1.35, (this.boss.signLength?.(e.what) ?? 1.9) / len)) }) : null;
+        this.sign = this.boss ? this.warn(this.boss.sign(e.what), // null: the boss gives its sign itself, and the rest still steps back
+          len + 0.1, { rate: Math.max(0.68, Math.min(1.35, (this.boss.signLength?.(e.what) ?? 1.9) / len)) }) : null;
         break;
       }
       case "bossAttack":
@@ -161,7 +162,7 @@ export class Director {
         p.change(win, "now", 3.1); // the fight stops at once, and the shell has the stage
         break;
       }
-      case "bump": this.say("bump", "action", { pan: this.pan(s, e.pos) }); break;
+      case "bump": if (!told) this.say("bump", "action", { pan: this.pan(s, e.pos) }); break;
       case "hurt": this.voices.play("hurt", { group: "danger" }); for (const g of ["music", "world", "boss", "action"] as const) mix.duck(g, g === "music" ? 14 : 8, 0.5); this.beds.hurt(); break;
       case "goal": this.target(e.kind !== "spot"); break; // plain ground answers too, but softer
       case "heal": for (const [i, n] of [0, 4, 7].entries()) this.voices.play("bell.74", { group: "reward", note: p.step(n) + 12, gain: 1.1, at: this.ctx.currentTime + i * 0.12 }); this.say("getStar", "reward", { gain: 1.2 }); break;

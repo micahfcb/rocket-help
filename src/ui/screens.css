@@ -117,6 +117,10 @@
 .cause .tumble { position: absolute; width: 30%; left: 60%; top: 52%; animation: tumble 5s linear infinite; }
 @keyframes menace { 0%, 100% { transform: translateY(2%) rotate(-3deg); } 50% { transform: translateY(-2%) rotate(3deg) scale(1.04); } }
 @keyframes tumble { from { transform: rotate(0) translateY(-6%) rotate(20deg); } to { transform: rotate(360deg) translateY(-6%) rotate(20deg); } }
+/* The rocket is in the mouth. */
+.of-teeth .culprit { left: 1%; top: -2%; width: 98%; }
+.of-teeth .tumble { width: 29%; left: 35%; top: 41%; animation: chomped 1.5s ease-in-out infinite; }
+@keyframes chomped { 0%, 100% { transform: rotate(-64deg); } 50% { transform: rotate(-100deg) translateY(-5%); } }
 .loss .words { position: absolute; left: calc(var(--safe-l) + var(--u) * 65); top: calc(var(--safe-t) + var(--u) * 7); font-size: calc(var(--u) * 8.4); animation: rise .35s .08s var(--ease-out) backwards; }
 .stage.wide .loss .words { top: calc(var(--safe-t) + var(--u) * 3.5); }
 .try { position: absolute; left: calc(var(--safe-l) + var(--u) * 65); top: calc(var(--safe-t) + var(--u) * 21); display: flex; align-items: center; animation: rise .35s .16s var(--ease-out) backwards; }
@@ -128,6 +132,13 @@
 .stage.wide .loss .main { --size: 33 !important; }
 .step { display: flex; align-items: center; }
 .step > .sign { width: calc(var(--u) * 13); margin: 0; animation: nudge 1.6s ease-in-out infinite; }
+/* First this, then that: the two pictures take turns, each for one run of its film. */
+.try.n2 .step .socket { animation: my-turn 8.8s ease-in-out infinite; }
+.try.n2 .step + .step .socket { animation-delay: -4.4s; }
+.try.n2 .socket::before { content: ""; position: absolute; inset: -9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 214, 110, .95) 80%, rgba(255, 170, 50, .4) 90%, transparent); opacity: 0; animation: my-light 8.8s ease-in-out infinite; animation-delay: inherit; }
+@keyframes my-turn { 0%, 46%, 100% { transform: scale(1.05); } 52%, 94% { transform: scale(.94); } }
+@keyframes my-light { 0%, 46%, 100% { opacity: 1; } 52%, 94% { opacity: 0; } }
+.calm .try.n2 .step .socket, .calm .try.n2 .socket::before { animation: none; }
 @keyframes nudge { 0%, 60%, 100% { transform: none; } 30% { transform: translateX(9%); } }
 .socket { position: relative; width: calc(var(--u) * 26); aspect-ratio: 1; }
 .socket .rim { position: absolute; left: -5%; top: -5%; width: 110%; height: 110%; }

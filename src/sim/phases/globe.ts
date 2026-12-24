@@ -1,12 +1,14 @@
 /** The burning planet: fly around it, put the fires out, find the way in to the hidden one. */
 import type { Found, Input, V3 } from "../../contract.ts";
 import { GLOBE_R, STEP } from "../../contract.ts";
+import { startBeam, stepBeam } from "../beam.ts";
 import { lightFires, runs, stepFires, wetLines, wetRibbon } from "../fires.ts";
 import { lean } from "../fly.ts";
 import { byHand } from "../goal.ts";
 import { GATE_R, gateOf } from "../hiding.ts";
-import { lidOf } from "../lids.ts";
-import { backHeight, groundNormal, overLake, surfacePoint, windowOf } from "../ground.ts";
+import { facesHill, lidOf, onLids } from "../lids.ts";
+import { facesTown, faceTown } from "../search.ts";
+import { backHeight, groundNormal, overLake, overSea, surfacePoint, windowOf } from "../ground.ts";
 import { geyserNear, stepGeysers } from "../geysers.ts";
 import { add, clamp01, cross, ease, lerp, mix, norm, rotate, scale, smooth, tangent, turn } from "../math.ts";
 import { easeOff, growFires, sprayFires } from "../spray.ts";
@@ -24,6 +26,10 @@ const LID_IN = 2;
 const SHOW_TIME = 1.5;
 /** The tank refills at once over a lake, and this far over its shore, in radians. */
 const SHORE = 0.07;
+/** From this far, in metres, sprinkles lead to the place that the light shows. */
+const LEADS = 11;
+/** Over the sea the held button empties the tank this much slower. */
+export const SEA_DRAIN = 0.45;
 
 /** A shot finds the present from this far, and this far beside the nose (radians). */
 const SHOT_FAR = 15, SHOT_SIDE = 1.1;
@@ -41,6 +47,7 @@ export const arrive: PhaseRules = {
     s.opening = { pos, normal: gate ? tangent(gate, norm(way)) : groundNormal(def, way), smoke: 0.35, open: 0 };
     if (w.rules.hiding.place) s.opening = { ...s.opening, ...w.rules.hiding.place(w) };
     if (def.sleeper) s.breath = 0;
+    if (def.sea) startBeam(w);
     s.geysers = def.geysers?.map(() => 0);
     place(w, 0);
   },
@@ -63,11 +70,13 @@ export const planet: PhaseRules = {
     const s = w.s, g = w.own.globe as Globe, o = g.orbit, ground = orbitGround(w, o);
     w.rules.hiding.aim?.(w, input);
     moveOrbit(w, o, input, easeOff(w, ground));
+    w.drain = overSea(w.rules.def, o.dir, SHORE) ? SEA_DRAIN : 1;
     const { touch, look: seen } = sprayFires(w, input, ground, !input.water && (overLake(w.rules.def, o.dir, SHORE) || geyserNear(w, o.dir)), w.rules.hiding.spot?.(w));
+    w.drain = 1;
     // Before the mouth the nose looks into it.
     const way = w.rules.def.opening.gate, gate = w.rules.def.opening.kind === "mouth" ? way : undefined, look = seen ?? (gate && s.fires.every((f) => f.size === 0) && along(o.dir, gate) < REACH ? ground.see(s.opening!.pos) : null);
     const window = s.search?.at ?? null, lid = s.lids?.at ?? null;
-    lean(o.f, o.dir, window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look, REACH, STEP, input.water || input.fire);
+    lean(o.f, o.dir, window !== null ? ground.see(windowOf(w.rules.def, window).pos) : lid !== null ? ground.see(lidOf(w.rules.def, lid).pos) : look ?? (facesHill(w, o.dir) ? ground.see(w.rules.def.opening.dir) : null), REACH, STEP, input.water || input.fire);
     if (s.tank < 0.03 || w.dry) w.dryTime += STEP;
     s.dry = w.dryTime / Math.max(STEP, s.t);
     reached(w, o);
@@ -75,6 +84,7 @@ export const planet: PhaseRules = {
     if (s.geysers) stepGeysers(w, o.dir);
     growFires(w);
     stepFires(w);
+    if (s.beam) stepBeam(w);
     if (touch?.tool === "water" && s.ribbons) wetRibbon(w, touch.at);
     if (touch?.tool === "water" && s.lines) wetLines(w, touch.at);
     for (const f of s.fires) if (f.size > 0 && !w.burns.get(f.id)?.air) touchFlames(w, o, f.pos, f.size);
@@ -95,6 +105,8 @@ export const planet: PhaseRules = {
 /** Ends a goal that the rocket has reached. */
 export function reached(w: World, o: Orbit) {
   const s = w.s, g = s.goal;
+  // Before the hill, and no lid is chosen yet: here he compares them.
+  if (g?.kind === "cave" && onLids(w) && along(o.dir, gateOf(w)!) < 0.7) { s.goal = null; return; }
   if (!g || g.kind === "fire" || g.kind === "cave" || g.kind === "melt" || g.kind === "house" || g.kind === "lid" || along(o.dir, norm(g.pos)) > 0.7) return;
   if ((g.kind !== "lake" && g.kind !== "geyser") || s.tank > 0.98) s.goal = null;
 }
@@ -103,6 +115,11 @@ export function reached(w: World, o: Orbit) {
 function turnToWay(w: World, g: Globe, input: Input) {
   const s = w.s, o = g.orbit;
   if (s.fires.some((f) => f.size > 0)) { g.show = 0; s.show = null; return; }
+  const town = faceTown(w, byHand(input));
+  if (town) {
+    const a = turn(o.f.view, tangent(town, o.dir), o.dir), k = ease(3.5, STEP); if (Math.abs(a) < 0.12) facesTown(w);
+    o.f.view = norm(rotate(o.f.view, o.dir, a * k)); o.f.nose = norm(rotate(o.f.nose, o.dir, turn(o.f.nose, tangent(town, o.dir), o.dir) * k));
+  }
   if (g.show >= SHOW_TIME) { s.show = null; return; }
   if (g.show === 0 && s.goal?.kind === "fire") s.goal = null;
   g.show += STEP;
@@ -122,6 +139,9 @@ function drawIn(w: World, o: Orbit, gate: V3, input: Input) {
 /** Sprinkles from the rocket to the way in, once, for a player who still looks for it. */
 function trail(w: World, g: Globe) {
   gather(w);
+  // The light shows the way too.
+  const light = w.s.beam && w.events.find((e) => e.e === "beam");
+  if (light && along(g.orbit.dir, norm(light.pos)) > LEADS) { lead(w, g.orbit, norm(light.pos)); g.quiet = w.rules.hiding.trailAfter ?? TRAIL_AFTER; return; }
   if (w.s.fires.some((f) => f.size > 0)) return;
   const was = g.quiet, after = w.rules.hiding.trailAfter ?? TRAIL_AFTER;
   g.quiet += STEP;
@@ -199,8 +219,11 @@ function toys(w: World, g: Globe, input: Input) {
 export const enter: PhaseRules = {
   step(w, input) {
     const s = w.s, r = s.rocket, op = s.opening!, k = ease(3.5, STEP);
+    // It sinks to the ferry, and the fog closes around it.
+    if (w.rules.def.inside.deck) { r.pos = mix(r.pos, add(op.pos, op.normal, 2.6), k); return leaveGlobe(w, input); }
     r.pos = mix(r.pos, gateOf(w) ? add(op.pos, op.normal, -2.5) : op.pos, k);
     r.nose = norm(mix(r.nose, scale(op.normal, -1), k)); r.up = tangent(r.up, r.nose);
-    if (s.t >= ENTER_TIME || (input.launch && s.t > 0.4)) go(w, "inside");
+    leaveGlobe(w, input);
   },
 };
+function leaveGlobe(w: World, input: Input) { if (w.s.t >= ENTER_TIME || (input.launch && w.s.t > 0.4)) go(w, "inside"); }

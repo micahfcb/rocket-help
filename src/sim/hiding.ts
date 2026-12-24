@@ -1,7 +1,8 @@
 /** How a planet hides its last fire: when does the way in open? One implementation for each planet. */
 import type { Dir, Found, Input, V3 } from "../contract.ts";
 import { GLOBE_R, STEP } from "../contract.ts";
-import { onIce, surfacePoint } from "./ground.ts";
+import { TOWER_R } from "./beam.ts";
+import { ferrySpot, onIce, surfacePoint } from "./ground.ts";
 import { angle, clamp01, dist, norm, rotate, smooth, tangent, cross } from "./math.ts";
 import { hurryBreath, knowsBreath } from "./breath.ts";
 import { flat } from "./ground.ts";
@@ -45,6 +46,15 @@ const quiet = (w: World) => w.s.fires.every((f) => f.size === 0);
 /** The simple way: a cave that breathes hot smoke, and lets the rocket in when nothing burns outside. */
 export const cave: HideRules = {
   step: (w) => (quiet(w) ? Math.min(1, (w.s.opening?.open ?? 0) + 1 / 60) : 0),
+};
+
+/** The top of the ferry's chimney, in its own space. Its fire burns there when nothing else does. */
+const CHIMNEY_TOP: V3 = [0, 3.8, -0.65];
+export const ferry: HideRules = {
+  ...cave,
+  place(w) { const pos = ferrySpot(w.rules.def, CHIMNEY_TOP); return { pos, normal: norm(pos) }; },
+  // The rocket flies around the lighthouse.
+  hill: (w) => ({ dir: w.rules.def.sea!.light, r: TOWER_R }),
 };
 
 /** Metres from the gate at which somebody waits for the mouth. */

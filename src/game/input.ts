@@ -64,7 +64,7 @@ export function createControls(area: HTMLElement, buttons: Buttons): Controls {
       for (const k of keys) { const v = KEYS[k]; if (v) { hx += v[0]; hy += v[1]; } }
       const on = (code: string) => keys.has(code);
       return {
-        ...(tap ? { tap } : {}), dx: dx / steps, dy: dy / steps, touch: finger !== -1, hold: [hx, hy],
+        ...(tap ? { tap, sign: true } : {}), dx: dx / steps, dy: dy / steps, touch: finger !== -1, hold: [hx, hy],
         water: buttons.water || on("Space"), fire: buttons.fire || on("KeyJ"),
         slots: [buttons.slots[0] || on("KeyK"), buttons.slots[1] || on("KeyL"), buttons.slots[2] || on("Semicolon")],
         launch: buttons.launch || on("Space") || on("Enter") || (c.skips && skip > 0),

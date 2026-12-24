@@ -12,7 +12,8 @@ import { ice } from "../places/ice.ts";
 import { orange } from "../places/orange.ts";
 import { pink } from "../places/pink.ts";
 import { red } from "../places/red.ts";
-import { CAVE_FLOOR, CAVE_HOVER, shaftOf } from "../sim/cave.ts";
+import { sea } from "../places/sea.ts";
+import { CAVE_FLOOR, caveZ, CAVE_HOVER, shaftOf } from "../sim/cave.ts";
 import { chimneyOf, groundNormal, LOOK_AWAY, surfacePoint, surfaceRadius, windowOf } from "../sim/ground.ts";
 import { add, cross, norm, rotate, scale, tangent } from "../sim/math.ts";
 import { GLOBE_VIEW } from "./camera.ts";
@@ -23,7 +24,7 @@ import { createPlayer, type Player, type PlayerName } from "../sim/players/playe
 import { createScene } from "./index.ts";
 
 const query = new URLSearchParams(location.search), stage = query.get("stage") ?? "hero", tier = (query.get("tier") ?? "high") as Tier;
-const place: PlaceDef = ({ ice, red, green, orange, honey } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
+const place: PlaceDef = ({ ice, red, green, orange, honey, sea } as Record<string, PlaceDef>)[query.get("place") ?? ""] ?? pink;
 /** The fire beside the houses. */
 const VILLAGE = 1;
 /** Where the smoke of the hero picture stands, in radians to the right of the view. */
@@ -67,6 +68,13 @@ function combMoment(s: LevelState) {
   s.lids = { hot: Number(query.get("hot") ?? 1), at: null, tell: Number(query.get("tell") ?? 0.4), all }; s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 0, open: 0 };
 }
 
+/** Fires in the fog. `beam=0`: the light lies on this fire already. Without it the lamp only turns. */
+function seaMoment(s: LevelState) {
+  s.fires = place.fires.map((f, i) => ({ ...fireAt(i, f.size), source: i, fog: 1 })); s.opening = { pos: surfacePoint(place, place.opening.dir), normal: place.opening.dir, smoke: 0, open: 0 }; const b = query.get("beam"); if (b !== null) seaBeam(s, Number(b));
+}
+/** Turns the light of the lighthouse, as the rules will do it. Null: off. */
+const seaBeam = (s: LevelState, to: number | null) => { s.beam = to === null ? { on: false, to: null, dir: [0, 0, 1] } : { on: true, to, dir: norm(s.fires[to].pos) }; s.fires.forEach((f, i) => { f.fog = i === to ? 0 : 1; }); };
+
 function build(stage: string): LevelState {
   if (stage === "hero" || stage === "globe" || stage === "party") {
     const s = blank(stage === "party" ? "presents" : "planet");
@@ -90,9 +98,9 @@ function build(stage: string): LevelState {
     } else if (stage === "hero" && place.opening.kind === "present") {
       // The first view: the village, and the giant present behind it.
       const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; s.fires = [fireAt(0, 2.6)];
-    } else if (stage === "hero" && (place === orange || place === honey)) {
+    } else if (stage === "hero" && (place === orange || place === honey || place === sea)) {
       // The first view: the market, and the town on its hill.
-      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else combMoment(s);
+      const dir = place.arrive.dir; s.rocket.pos = scale(dir, surfaceRadius(place, dir) + HOVER); s.rocket.up = dir; s.rocket.nose = s.rocket.view = rotate(tangent(place.arrive.heading, dir), dir, Number(query.get("look") ?? 0)); s.jet.on = false; if (place === orange) townMoment(s); else if (place === honey) combMoment(s); else seaMoment(s);
     } else if (stage === "hero") {
       // Smoke behind the horizon, to the right of the fire. In the real place the hill stands farther around the planet.
       const r = s.rocket, side = cross(r.view!, r.up), way = norm(add(scale(r.view!, Math.cos(SMOKE)), side, Math.sin(SMOKE))), dir = norm(add(scale(r.up, Math.cos(1.42)), way, Math.sin(1.42)));
@@ -108,7 +116,16 @@ function build(stage: string): LevelState {
     s.things = [float("wheel", [2.2, y + 9, 0], 0.9), float("land", [-6.5, y + 26, -2], 2.1, 1), float("racecar", [4.6, y + 17, 0], 1.3), float("ornament", [-4.6, y + 11, 1], 0.9), float("shell", [6, y + 34, 1], 1.2), float("star", [-2, y + 36, 0], 0.8),
       ...Array.from({ length: 12 }, (_, i) => float("sprinkle", [Math.sin(i * 0.4) * 3, y + 4 + i * 2.6, 0.6], 0.3, i % 6))];
     if (place.opening.kind === "lid") s.things.push({ ...float("waxlump", [-2.6, y + 6, 1.5], 1.3), alert: Number(query.get("soft") ?? 0) }, float("waxlump", [3.0, y + 5.4, 1], 1.3, 1));
+    if (place === sea) { const lit = Number(query.get("lit") ?? 1); s.things.push(Object.assign(float("buoy", [-3.2, y + 9, 0.5], 1.2), { lit: 0 }), float("wheel", [-3.4, y + 9.6, -0.4], 0.9), Object.assign(float("buoy", [4.4, y + 13, 0], 1.2), { lit }), { ...float("parasol", [1.2, y + 14, 0.5], 1), alert: 1 }, { ...float("parasol", [-6.4, y + 17, 0], 1), alert: 0 }, { ...float("parasol", [7.6, y + 9, 0], 1), alert: 0.5 }); }
     if (place === orange) s.things.push(float("apple", [-3.2, y + 3.5, 1.5], 0.8), float("landbite", [3.4, y + 5, 1], 1.3), { ...float("snapper", [0.2, y + 8, 0], 1.3), alert: Number(query.get("open") ?? 0.9) });
+    return s;
+  }
+  if (stage === "inside" && place === sea) {
+    // The deck of the ferry. at=exit: the whale is awake, and `up` says how high the fountain has lifted the rocket.
+    const s = blank("inside"), Z = caveZ(place), out = query.get("at") === "exit", up = Number(query.get("up") ?? 6), deck = { wave: 1, waves: 3, breath: Number(query.get("breath") ?? 0), wake: out ? Number(query.get("wake") ?? 1) : 0 };
+    s.rocket.pos = out ? [0, CAVE_FLOOR + CAVE_HOVER + up, Z - 4.4] : [Number(query.get("x") ?? 0.6), CAVE_FLOOR + CAVE_HOVER, Z + Number(query.get("z") ?? 5.5)]; s.rocket.nose = s.rocket.view = [0, 0, -1]; s.rocket.up = [0, 1, 0]; Object.assign(s, { deck }); if (out) { s.phase = "exit"; s.rocket.nose = [0, 1, 0]; s.rocket.up = [0, 0, 1]; return s; }
+    s.fires = ([[-2.2, 1.5, 3.6], [2.0, -0.4, 4.4], [-0.6, 4.0, 2.4]] as const).map(([x, z, size], i) => ({ id: 10 + i, pos: [x, CAVE_FLOOR, Z + z], normal: [0, 1, 0], size, wet: i === 1 ? 0.5 : 0, miss: 0 })); if (query.get("quiet") !== null) s.fires = [];
+    else if (query.get("jet") !== null) s.jet = { on: true, pressure: 1, from: add(s.rocket.pos, s.rocket.nose, 1), to: s.fires[1].pos, hit: [0, 1, 0], kind: "water" };
     return s;
   }
   if (stage === "inside") {
@@ -126,6 +143,7 @@ function build(stage: string): LevelState {
   if (place === green) s.boss = { id: "hose", pos: [0, -1.7, -9], nose: [0, 0, 1], act: "aim", t: 1.1, len: 1.9, stage: 0, v: { ax: -3, ay: 0.7, tx: 0, ty: 0, mx: 0, my: 3, locked: 1, back: 0, gunk: 0, swell: 0, react: 0, wrong: 0 } };
   if (place === orange) s.boss = { id: "teeth", pos: [0, 0.6, -7], nose: [0, 0, 1], act: "sign", t: 1, len: 2.4, stage: 0, v: { tx: -3, ty: -1.2, locked: 1, gone: 0 } };
   if (place.boss === "clock") s.boss = { id: "clock", pos: [0, 1.1, -7], nose: [0, 0, 1], act: query.get("act") ?? "sign", t: Number(query.get("bt") ?? 1.6), len: 2.6, stage: 0, v: { tx: -3, locked: 0, react: 0, wrong: 0 } };
+  if (place.boss === "umbrella") s.boss = { id: "umbrella", pos: [0, -4.7, -7], nose: [0, 0, 1], act: query.get("act") ?? "idle", t: Number(query.get("bt") ?? 1), len: Number(query.get("len") ?? 2.4), stage: 0, v: { locked: 0, tx: -3, ty: 3.7, tz: 7, what: 1, react: 0, wrong: 0 } };
   s.things = [float("land", [-8, 1, -8], 2.1, 1), float("land", [9, 3, -16], 2.6, 1), float("wheel", [5, -2, -4], 0.9)];
   if (place === green) s.things.push(float("ornament", [-2.1, 0.4, -3], 0.75, 1));
   return s;

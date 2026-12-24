@@ -68,6 +68,10 @@ export const look = {
   uNoise: { value: null as unknown as Texture },
   /** Turns world directions into the space of the reflection picture. */
   uEnvTurn: { value: new Matrix3() },
+  /** Sea planet: fog that lies on the water. x density per metre, y height of the layer in metres, z radius of the water (a height, where the ground is flat), w 0 off to 1. Only src/scene/globe/sea-beam.ts writes it. */
+  uMist: { value: new Vector4(0, 1, 0, 0) }, uMistColor: { value: new Color(0.19, 0.36, 0.52) }, uMistMoon: { value: new Color(0.44, 0.66, 0.82) },
+  /** The light of the lighthouse. From: its direction on the ball, w how strongly it lights. To: where it lies, w radius there in radians. Clear: how well it melts the fog. */
+  uBeam: { value: new Vector4(0, 1, 0, 0) }, uBeamTo: { value: new Vector4(0, 0, 1, 0.26) }, uBeamClear: { value: 0 },
 };
 
 /** Uniforms and functions, for vertex and fragment shaders. Needs `look` in the uniforms. */
@@ -130,7 +134,31 @@ vec3 hazeColor(vec3 p) {
   float s = max(dot(normalize(p - cameraPosition), uSun), 0.);
   return mix(uHazeColor, uHazeSun, s * s * s * s);
 }
+uniform vec4 uMist, uBeam, uBeamTo; uniform vec3 uMistColor, uMistMoon; uniform float uBeamClear;
+/** The light of the lighthouse, 0 to 1. It runs along the round water from the tower and ends in a wide bright place. */
+float beamAt(vec3 p) {
+  if (uBeam.w <= 0.) return 0.;
+  vec3 u = normalize(p), n = normalize(cross(uBeam.xyz, uBeamTo.xyz)); float reach = acos(clamp(dot(uBeam.xyz, uBeamTo.xyz), -1., 1.)), along = atan(dot(u, cross(n, uBeam.xyz)), dot(u, uBeam.xyz)), k = clamp(along / reach, 0., 1.);
+  float half1 = mix(.05, uBeamTo.w * .80, k), fan = smoothstep(half1, half1 * .55, abs(dot(u, n))) * smoothstep(.0, .10, along) * step(along, reach), pool = smoothstep(uBeamTo.w * 1.12, uBeamTo.w * .72, distance(u, uBeamTo.xyz));
+  return max(fan, pool);
+}
+/** Fog that lies on the water, between the eye and p. x how much, y the light of fires in it. */
+float mistAt(vec3 p, float beam) {
+  vec3 up = upAt(p), to = cameraPosition - p; float high = max((uGlobe > .5 ? length(p) : p.y) - uMist.z, 0.), far = length(to), lift = max(dot(to, up) / far, .10);
+  float banks = .62 + .38 * sin(dot(p, vec3(.31, .17, .23)) + 1.7 * sin(dot(p, vec3(-.19, .29, .11)) + uTime * .05) + uTime * .06) + .30 * sin(dot(p, vec3(.52, -.41, .37)) + uTime * .09);
+  float way = min(far, uMist.y / lift); return (1. - exp(-uMist.x * way * max(banks, .1) * exp(-high / uMist.y))) * (1. - .94 * beam * uBeamClear) * uMist.w;
+}
 #ifdef SHADE_FRAGMENT
+/** Fire in fog. The glow takes the place of the blue, or the fog would only turn pink. It breathes, as something that burns does. */
+vec3 mistGlow(vec3 fog, vec3 warm) { float l = dot(warm, vec3(.6, .3, .1)) * (.86 + .10 * sin(uTime * 2.7) + .06 * sin(uTime * 7.1)), k = 1. - exp(-l * 2.1); return mix(fog, mix(vec3(1.05, .23, .040), vec3(2.0, .72, .13), k * k) * (.35 + .75 * k), smoothstep(.0, .75, k)); }
+/** Moonlit fog, the glow of fires in it, and the lighthouse. Does nothing on planets without fog. */
+vec3 seaLight(vec3 c, vec3 p) {
+  if (uMist.w <= 0.) return c;
+  float beam = beamAt(p), m = mistAt(p, beam); vec3 v = normalize(p - cameraPosition), up = upAt(p), s = sunAt(p), flat1 = normalize(s - up * dot(s, up)); float toward = .5 + .5 * dot(v, flat1);
+  vec3 warm = vec3(0.); for (int i = 0; i < 4; i++) { vec3 q = uSpot[i].xyz - p; warm += uSpotColor[i] * uSpot[i].w / (1. + dot(q, q) * .22); }
+  c *= 1. + beam * uBeam.w * vec3(1.55, 1.30, .85);
+  return mix(c, mistGlow(mix(uMistColor, uMistMoon, pow(toward, 6.)), warm * .11) + vec3(.55, .42, .20) * beam * uBeam.w, m);
+}
 vec3 shadeGrade(vec3 c) {
   c *= uGrade.w;
   float l = dot(c, vec3(.25, .5, .25));
@@ -141,9 +169,10 @@ vec3 shadeGrade(vec3 c) {
   return c * (1. - uGrade.z * smoothstep(.12, .62, dot(v, v) * 1.25));
 }
 /** Haze and grade for a covering surface. */
-vec3 shadeFinish(vec3 c, vec3 p) { return shadeGrade(mix(c, hazeColor(p), hazeAt(p))); }
+vec3 shadeFinish(vec3 c, vec3 p) { return shadeGrade(mix(seaLight(c, p), hazeColor(p), hazeAt(p))); }
 /** The same for see-through things. Colour is premultiplied. Alpha 0 with colour is pure light. */
 vec4 shadeBlend(vec4 c, vec3 p) {
+  if (uMist.w > 0.) { float m = mistAt(p, beamAt(p)); c.rgb = mix(c.rgb, uMistColor * c.a, m); }
   float h = hazeAt(p);
   return vec4(shadeGrade(c.rgb * (1. - h) + hazeColor(p) * h * c.a), c.a);
 }

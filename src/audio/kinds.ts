@@ -40,8 +40,8 @@ export type BossSound = {
   music: Score;
   /** Its voice when it appears, after a silence. */
   intro: { sound: string; after: number };
-  /** The danger sign. The same sound for the same danger, every time. */
-  sign(what: string): string;
+  /** The danger sign. The same sound for the same danger, every time. Null: `live` gives the sign, for example when it counts. */
+  sign(what: string): string | null;
   /** Seconds of the recorded signs, 1.9 without it. The game stretches them to the length of the act. */
   signLength?(what: string): number;
   attack(what: string): string;

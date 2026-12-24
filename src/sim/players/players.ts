@@ -15,6 +15,7 @@ import { meltFalls, meltIce, trickLetters } from "./ice.ts";
 import { dreaming, noticed, type Mind } from "./mind.ts";
 import { findWindow, trickTeeth } from "./orange.ts";
 import { trickUnicorn } from "./red.ts";
+import { lookForLight, trickUmbrella } from "./sea.ts";
 import { SKILLS, STRONG_WAITER, WAITER, type Skill, type Skilled } from "./skills.ts";
 
 export type Player = (s: LevelState) => Input;
@@ -157,7 +158,7 @@ function climb(m: Mind, s: LevelState, i: Input) {
 function fight(m: Mind, s: LevelState, i: Input) {
   const { k, h } = m, r = s.rocket;
   const place = placeRules(s.setup.place).def;
-  if (s.phase === "inside" && (place.inside.shaft ? inShaft(place, r.pos) : r.pos[2] > -place.inside.length - 2.5)) return; // the tunnel leads by itself
+  if (s.phase === "inside" && !place.inside.deck && (place.inside.shaft ? inShaft(place, r.pos) : r.pos[2] > -place.inside.length - 2.5)) return; // the tunnel leads by itself
   if (dreaming(m)) return;
   const burning = s.fires.filter((f) => f.size > 0);
   if (!burning.length) {
@@ -173,6 +174,7 @@ function fight(m: Mind, s: LevelState, i: Input) {
     return;
   }
   if (s.phase === "inside" && meltFalls(m, s, i)) return;
+  if (s.beam && s.phase === "planet" && lookForLight(m, s, i)) return;
   // Refill: let go until it is full enough. The planner goes over a lake if one is near.
   if (s.tank === 0) m.empty += STEP; else m.empty = 0;
   if (m.empty > k.stubborn) m.refill = true;
@@ -287,6 +289,7 @@ function boss(m: Mind, s: LevelState, i: Input) {
   if (rules.boss.id === "unicorn" && trickUnicorn(m, s, i)) return;
   if (rules.boss.id === "hose" && trickHose(m, s, i)) return;
   if (rules.boss.id === "teeth" && trickTeeth(m, s, i)) return;
+  if (rules.boss.id === "umbrella" && trickUmbrella(m, s, i)) return;
   if (rules.boss.id === "clock" && trickClock(m, s, i)) return;
   const sees = noticed(m, s, "act"), slot = s.slots.findIndex((x) => x?.kind === need);
 

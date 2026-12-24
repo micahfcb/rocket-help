@@ -30,7 +30,11 @@ export function groundHeight(place: PlaceDef, dir: Dir): number {
 export const flat = (a: V3, b: V3) => angle(norm(a), norm(b)) * GLOBE_R;
 
 /** True over open water. `more` widens the lake, in radians: a rocket at the shore already draws water. */
-export const overLake = (place: PlaceDef, dir: Dir, more = 0) => place.lakes.some((l) => !l.frozen && angle(dir, l.dir) < l.angle + more);
+export const overLake = (place: PlaceDef, dir: Dir, more = 0) => overSea(place, dir, more) || place.lakes.some((l) => !l.frozen && angle(dir, l.dir) < l.angle + more);
+/** True over the open sea of a planet of water, everywhere between its islands. */
+export const overSea = (place: PlaceDef, dir: Dir, more = 0) => !!place.sea && groundHeight(place, dir) < LAKE_LEVEL + more * BEACH;
+/** How steep a beach is: metres of height for each radian. */
+const BEACH = 9;
 /** True on the ice of a frozen lake. */
 export const onIce = (place: PlaceDef, dir: Dir) => place.lakes.some((l) => l.frozen && angle(dir, l.dir) < l.angle) && !overLake(place, dir);
 
@@ -75,9 +79,14 @@ const MARKET = 2.5;
 
 /** A place in the space of a house (x right, y up, z to its front), as src/scene/globe/plants.ts puts the house on the ground. */
 export function houseSpot(place: PlaceDef, house: number, at: V3): V3 {
-  const h = place.houses[house], v = rotate(at, [0, 1, 0], h.turn), axis = cross([0, 1, 0], h.dir), l = Math.hypot(...axis);
+  return standing(place, place.houses[house], at);
+}
+function standing(place: PlaceDef, h: { dir: Dir; turn: number }, at: V3): V3 {
+  const v = rotate(at, [0, 1, 0], h.turn), axis = cross([0, 1, 0], h.dir), l = Math.hypot(...axis);
   return add(surfacePoint(place, h.dir), l < 1e-6 ? v : rotate(v, scale(axis, 1 / l), Math.atan2(l, h.dir[1])));
 }
+/** A place on the ferry, which lies on the water: x right, y up, z to the bow. */
+export const ferrySpot = (place: PlaceDef, at: V3): V3 => standing(place, place.sea!.ferry, at);
 const homeOf = (place: PlaceDef, house: number) => place.homes!.skins[place.houses[house].skin];
 /** Where a fire burns on this house: on top of its chimney. */
 export const chimneyOf = (place: PlaceDef, house: number): V3 => { const c = homeOf(place, house).chimney; return houseSpot(place, house, [c[0], c[1] + 0.15, c[2]]); };

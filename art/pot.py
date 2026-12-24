@@ -129,6 +129,23 @@ def dumpling(d):
     x, y, z = g.v.T; r = np.hypot(x, z); a = np.arctan2(x, z); fold = np.abs(np.sin(a * 4 + r * 4)) * smoothstep(-.16, .16, y) * smoothstep(.02, .12, r); return paint(push(g, .085 * fold - .05 * smoothstep(-.1, .2, y)), smoothstep(-.12, .12, y) * (1 - fold) ** 1.5, smoothstep(.62, .7, noise(g.v, 8, 2)))
 
 
+def spoon(d):
+    """A long wooden spoon. The middle of its cup is the origin, and the handle goes up."""
+    stick = sweep(spline([(0, .10, -.10), (0, .50, -.24), (.02, 1.8, -.20), (0, 3.25, -.12)], HI(d, 120, 7)), np.interp(np.linspace(0, 1, HI(d, 120, 7)), [0, .1, .85, .95, 1], [.10, .10, .115, .15, .06]), HI(d, 30, 6), up=(0, 0, 1)); cup = turned([(0, -.26), (.22, -.21), (.35, -.02), (.37, .06), (.31, .05), (.18, -.10), (0, -.13)], 12, 120, d, 90).scale(1, 1, 1.15)
+    return both(paint(stick, 0), paint(cup, smoothstep(-.12, .02, cup.v[:, 1]) * 0 + (np.hypot(cup.v[:, 0], cup.v[:, 2]) < .30) * (cup.v[:, 1] > -.16))) if d else join(stick, cup)
+
+
+def dish(d):
+    """A small bowl with a blue edge, for children."""
+    g = turned([(0, -.22), (.20, -.22), (.22, -.16), (.40, .02), (.47, .20), (.44, .23), (.36, .06), (0, .02)], 14, 160, d, 110)
+    if not d: return g
+    r, y = np.hypot(g.v[:, 0], g.v[:, 2]), g.v[:, 1]; return paint(g, 0, smoothstep(.13, .16, y), 0, 0)
+
+
+def sip(d):
+    g = ball(.40, HI(d, 80, 10), HI(d, 40, 4)).scale(1, .10, 1).move(0, .13, 0); return paint(g, 0, 0) if d else g
+
+
 # ------------------------------------------------------------------ surfaces
 
 def surfaces():
@@ -148,12 +165,16 @@ def surfaces():
     s = flags(Surface("dough"), kind=.8); fold, spot = tint(s, 0), tint(s, 1); c = s.mix(s.ramp(s.noise(3, 4), .3, .7), "#f4dcae", "#fff4d8"); c = s.mix(s.mul(fold, .85), c, "#c07c3c"); c = s.mix(s.mul(spot, .5), c, "#7cb84a"); s.finish(c, .45, s.noise(10, 4), .1, .006)
 
 
+def more_surfaces():
+    s = flags(Surface("wood"), kind=.0); wet = tint(s, 0); n = s.noise(3, 5, s.stretch(5, .7, 5)); c = s.mix(s.ramp(n, .3, .7), "#b06a34", "#e0a45c"); c = s.mix(s.mul(s.edge(.05), .5), c, "#f4cc8c"); c = s.mix(s.mul(wet, .7), c, "#e8861c"); s.finish(c, .6, n, .2, .006)
+
+
 # ------------------------------------------------------------------ all together
 
 def build():
-    st = Soft("pot", 1024, ao=.35, margin=.0035); surfaces()
+    st = Soft("pot", 1024, ao=.35, margin=.0035); surfaces(); more_surfaces()
     for n, p in (("body", (0, .6, 0)), ("rim", (0, 2.6, 0))): bone(n, p)
-    for n in ("soup", "lid", "wingR", "wingL", "eyeL", "eyeR", "lidUL", "lidUR", "lidDL", "lidDR", "browL", "browR", "beakU", "beakD", "thighR", "thighL", "shinR", "shinL", "footR", "footL", "grate", "d0", "d1", "d2"): bone(n, (0, 0, 0))
+    for n in ("soup", "lid", "wingR", "wingL", "eyeL", "eyeR", "lidUL", "lidUR", "lidDL", "lidDR", "browL", "browR", "beakU", "beakD", "thighR", "thighL", "shinR", "shinL", "footR", "footL", "grate", "d0", "d1", "d2", "spoon", "dish0", "dish1"): bone(n, (0, 0, 0))
     for n in ("toeR", "toeL"): bone(n, (0, 0, .28))
     B = L1 + L2 + .05 - HIP[1]
 
@@ -175,10 +196,11 @@ def build():
     part("thighR", 30, leg(hip), (thigh(True), "feather", thigh(False), .08, .9)); COPIES["thighR"] = [({"thighR": "thighL"}, same)]; part("shinR", 33, leg(lambda g: g.rot("x", -20).move(*heel)), (shin(True), "skin", shin(False), .06, .7)); COPIES["shinR"] = [({"shinR": "shinL"}, same)]
     part("footR", 36, leg(lambda g: g.rot("y", 14).move(HIP[0], .16, heel[2] + L2 * .34)), (foot(True), "skin", foot(False), .075, .8), skin=foot_skin); mirror("footR", {"footR": "footL", "toeR": "toeL"})
     part("grate", 39, at(0, 0, 0), (grate(True), "basket", grate(False), .03, .7), (coals(True), "coal", coals(False), .04, .6))
-    part("d0", 42, [lambda g: g.move(2.8, .4, .5)], (dumpling(True), "dough", dumpling(False), .08, .8)); COPIES["d0"] = [({"d0": f"d{i}"}, same) for i in (1, 2)]; return st
+    part("d0", 42, [lambda g: g.move(2.8, .4, .5)], (dumpling(True), "dough", dumpling(False), .08, .8)); COPIES["d0"] = [({"d0": f"d{i}"}, same) for i in (1, 2)]
+    part("spoon", 46, [lambda g: g.move(-3.4, .4, .5)], (spoon(True), "wood", spoon(False), .05, .6)); part("dish0", 49, [lambda g: g.move(-2.4, .4, 1.5)], (dish(True), "enamel", dish(False), .04, .6), (sip(True), "soup", sip(False), .03, .4)); COPIES["dish0"] = [({"dish0": "dish1"}, same)]; return st
 
 
-LESS = {"iron": .8, "soup": .7, "enamel": .75, "red": .5, "brass": .55, "eye": .7, "lidred": .55, "horn": .6, "feather": .7, "skin": .55, "basket": .6, "coal": .4, "dough": .6}
+LESS = {"iron": .8, "soup": .7, "enamel": .75, "red": .5, "brass": .55, "eye": .7, "lidred": .55, "horn": .6, "feather": .7, "skin": .55, "basket": .6, "coal": .4, "dough": .6, "wood": .7}
 
 if __name__ == "__main__":
     st = build(); say("joints", len(BONES), "light triangles before copies", sum(p.geo.tris() for p in st.los)); f = f"{OUT}/pot"; mid = 3.4; V = [(0, 6), (35, 8), (90, 4), (200, 14), (0, 45, (0, 5.2, 0), 5.0), (15, -8, (0, 1.6, .2), 4.6)]

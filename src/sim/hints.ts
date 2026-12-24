@@ -39,7 +39,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     case "launch": return s.launchRing > 0.02 ? null : "launch";
     case "climb":
       if (!k.done.steer) return "steer";
-      if (s.tip === "melt" || s.tip === "wax") return null; // the picture of flame on ice says it
+      if (s.tip === "melt" || s.tip === "wax" || s.tip === "beam") return null; // the picture of flame on ice says it
       if (!input.water && s.jet.aimOn && s.fires.some((f) => f.size > 0)) return "water";
       return !k.done.pickup && s.things.some((t) => t.kind === w.rules.needs && t.pos[1] > s.rocket.pos[1] && t.pos[1] < s.rocket.pos[1] + 45) ? "pickup" : null;
     case "planet": case "inside": {
@@ -50,6 +50,7 @@ function wish(w: World, k: Know, input: Input): Hint | null {
       if (s.tip === "box") return holds(w, "wheel") ? null : "pickup";
       if (input.water && s.tank === 0) return "refill";
       if (feeds(w, input)) return "water";
+      if (s.tip === "beam") return null; // the picture of the lighthouse says it
       if (s.fires.some((f) => f.miss > 0.6)) return "root";
       if (s.jet.aimOn && !w.aimSpot && !input.water && s.tank > 0.2 && !(k.done.refill && s.tank < 0.9)) return "water";
       if (s.phase === "planet" && s.fires.every((f) => f.size === 0)) {
@@ -61,6 +62,11 @@ function wish(w: World, k: Know, input: Input): Hint | null {
     }
     case "boss": {
       const b = s.boss!, rules = w.rules.boss;
+      if (rules.id === "umbrella") {
+        if (s.open) return input.water ? null : "water";
+        if (b.v.locked || b.act === "lick") return input.water || input.fire ? "refill" : s.tip === "stick" ? "slot" : null; // the tongue gets wet and does not stick: let go
+        return s.tip === "stick" ? "slot" : null; // the picture of the mark says the rest
+      }
       if (rules.water && (s.tip === "meet" || b.act === rules.openAct)) return input.water ? null : "water";
       // It hides from the water, also from quick taps: let go of the button.
       if (rules.bends) {

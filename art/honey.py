@@ -48,13 +48,19 @@ def split(st, h, kind, mats_, hard=60):
 
 # ------------------------------------------------------------------ straw and windows
 
+def strands(st, g, a, mat):
+    """Nine strands around a rope, dark, middle and pale in turn: they show as straw where single fibres are too fine to see."""
+    k = np.floor(a * 4.5 / math.pi).astype(int) % 3; f = np.array([k[q[0]] for q in g.f])
+    for i, m in enumerate((mat, "strawpale", "strawdeep")): st.hi(Geo(g.v, [q for q, j in zip(g.f, f) if j == i], []), m)
+
+
 def straw_ring(st, r, y, k, seed, a0=0.0, a1=360.0, put=lambda g: g, mat="straw"):
     """One turn of straw rope: long fibres, bramble stitches and a few straws that got loose."""
     q = np.random.RandomState(seed); whole = a1 - a0 >= 360; m = int(max(40, 170 * r * (a1 - a0) / 360)); n = 40; t = np.linspace(math.radians(a0), math.radians(a1), m); path = np.stack([np.sin(t) * r, y + .012 * np.sin(t * 2 + seed), np.cos(t) * r], 1)
-    g = sweep(path, k, n, up=(0, 1, 0), caps=not whole); i = np.arange(m * n); s = np.repeat(t * r, n); a = (i % n) / n * TAU + s * .9; w = np.stack([s * 1.1, np.cos(a) * 3.0, np.sin(a) * 3.0], 1); d = noise(w, 1.7, seed) * .026 + np.abs(noise(w, 4.2, seed + 3)) * -.016 + .034 * (np.abs(np.sin(4.5 * a + .5 * np.sin(s * .7 + seed))) ** .6 - .7); g = push(Geo(g.v[:m * n], [f for f in g.f if max(f) < m * n], []), d); st.hi(put(g), mat)
+    g = sweep(path, k, n, up=(0, 1, 0), caps=not whole); i = np.arange(m * n); s = np.repeat(t * r, n); a = (i % n) / n * TAU + s * .9; w = np.stack([s * 1.1, np.cos(a) * 3.0, np.sin(a) * 3.0], 1); d = noise(w, 1.7, seed) * .026 + np.abs(noise(w, 4.2, seed + 3)) * -.016 + .034 * (np.abs(np.sin(4.5 * (a + .5 / 4.5 * np.sin(s * .7 + seed)))) ** .6 - .7); strands(st, put(push(Geo(g.v[:m * n], [f for f in g.f if max(f) < m * n], []), d)), a + .5 / 4.5 * np.sin(s * .7 + seed), mat)
     step = .50; c = max(3, int((t[-1] - t[0]) * r / step)); out = []
     for j in range(c):
-        t0 = t[0] + (j + .5 + q.uniform(-.12, .12)) * (t[-1] - t[0]) / c; al = np.linspace(-1.9, 1.9, 14); out.append(sweep([(math.sin(t0 + .19 / r * x / 1.9) * (r + math.cos(x) * (k + .012)), y + math.sin(x) * (k + .012), math.cos(t0 + .19 / r * x / 1.9) * (r + math.cos(x) * (k + .012))) for x in al], .017, 7))
+        t0 = t[0] + (j + .5 + q.uniform(-.12, .12)) * (t[-1] - t[0]) / c; al = np.linspace(-1.9, 1.9, 14); out.append(sweep([(math.sin(t0 + .19 / r * x / 1.9) * (r + math.cos(x) * (k + .012)), y + math.sin(x) * (k + .012), math.cos(t0 + .19 / r * x / 1.9) * (r + math.cos(x) * (k + .012))) for x in al], .015, 7))
     st.hi(put(join(*out)), "bramble"); out = []
     for j in range(int(c * 1.4)):
         t0 = q.uniform(t[0], t[-1]); al = q.uniform(-1.1, 1.2); u = np.array([math.sin(t0), 0, math.cos(t0)]); v = np.array([math.cos(t0), 0, -math.sin(t0)]) * q.choice([-1, 1]); p = u * (r + math.cos(al) * k) + [0, y + math.sin(al) * k, 0]; L = q.uniform(.12, .26); out.append(sweep([p - v * .04, p + v * L * .5 + u * .02, p + v * L + u * q.uniform(.02, .06) + [0, q.uniform(-.04, .05), 0]], [.007, .006, .003], 5))
@@ -70,9 +76,12 @@ def hex_window(st, put, r, wood="plumwood"):
 
 # ------------------------------------------------------------------ honey that runs
 
-def pour(st, S, base, runs, shell, sink, mat, cage, dens, seed=0, n=300, wild=.04, rows=(.18, .42, .72, .92, 1.0), rest=0, lift=0.0):
+ROUND = dict(across=(-.98, -.84, -.56, -.28, 0, .28, .56, .84, .98), rows=(.12, .28, .48, .68, .84, .94, 1.0), rest=3)          # for honey whose outline stands large against the sky
+
+
+def pour(st, S, base, runs, shell, sink, mat, cage, dens, seed=0, n=300, wild=.04, rows=(.18, .42, .72, .92, 1.0), rest=0, lift=0.0, across=(-.96, -.62, 0, .62, .96)):
     """Honey poured on a top. It runs down in tongues with round, heavy ends.
-    S(a, d, off): the place at the angle a, d metres down from the top, off metres above the skin. runs: (angle in degrees, length, half width in metres). lift: rounds the top of a slim cone."""
+    S(a, d, off): the place at the angle a, d metres down from the top, off metres above the skin. runs: (angle in degrees, length, half width in metres). lift: rounds the top of a slim cone. across: the corners of the light form over one tongue."""
     R = lambda d: np.hypot(*S(np.zeros(1), np.full(1, d), 0.0)[0][[0, 2]]); wide = [w / R(base) for _, _, w in runs]; at = [math.radians(c) for c, _, _ in runs]; near_ = lambda a, c: (a - c + math.pi) % TAU - math.pi
     def place(a, t, x, k, d):
         """a: angle at the top, t: way down 0 to 1, x: place across its tongue (-1 to 1, else outside), k: which tongue."""
@@ -83,7 +92,7 @@ def pour(st, S, base, runs, shell, sink, mat, cage, dens, seed=0, n=300, wild=.0
         if d: a = np.arange(n) / n * TAU; T = np.arange(1, 81) / 80
         else:
             A = []; order = np.argsort([c % TAU for c in at])
-            for i, o in enumerate(order): A += [at[o] + wide[o] * x for x in (-.96, -.62, 0, .62, .96)]; e = at[order[(i + 1) % len(order)]]; g = (e - at[o]) % TAU or TAU; m = 1 if g < 1.6 or not rest else rest; A += [at[o] + wide[o] + (g - wide[o] - wide[order[(i + 1) % len(order)]]) * (j + 1) / (m + 1) for j in range(m)]
+            for i, o in enumerate(order): A += [at[o] + wide[o] * x for x in across]; e = at[order[(i + 1) % len(order)]]; g = (e - at[o]) % TAU or TAU; m = 1 if g < 1.6 or not rest else rest; A += [at[o] + wide[o] + (g - wide[o] - wide[order[(i + 1) % len(order)]]) * (j + 1) / (m + 1) for j in range(m)]
             a = np.array(A); T = np.array(rows)
         x_ = np.stack([near_(a, c) / w for c, w in zip(at, wide)]); k = np.argmin(np.abs(x_), axis=0); x = x_[k, np.arange(len(a))]; N = len(a); v = np.concatenate([S(np.zeros(1), np.full(1, .004), shell) * [1 if not lift else 0, 1, 1 if not lift else 0] + [0, lift, 0]] + [place(a, np.full(N, t), x, k, d) for t in T]); f = [(0, 1 + (i + 1) % N, 1 + i) for i in range(N)] + [tuple(1 + q for q in p) for p in grid(N, len(T) - 1, True)]
         g = facing(Geo(v, f, []), 0, (0, 1, 0)); w = facing(Geo(v, f[N:], []), N * (len(T) // 2), v[1 + N * (len(T) // 2)] - [0, v[1 + N * (len(T) // 2)][1] - .3, 0]); g = Geo(v, g.f[:N] + w.f, []); return push(g, fbm(g.v, 1.3, 2, seed) * .03) if d else g
@@ -120,7 +129,7 @@ def doorway(st, zf):
     w, h = .82, 1.30; o = arch(w, h, 30); back = zf - .65; st.hi(prism(o, .06).move(0, .02, zf - .06), "door"); st.hi(join(*[bevel(box(w / 5 - .012, 1.4, .03), .008, 2).move(-w / 2 + w / 5 * (i + .5), .66, zf - .02) for i in range(5)]), "door"); st.lo(_flat(arch(w, h, 6), 0).move(0, .02, zf - .02), "door", cage=.06, dens=1.1); st.hi(prism(HEX(.15), .05).move(0, .92, zf + .01), "pane"); st.hi(ball(.045, 20, 12).move(.27, .58, zf + .04), "brass"); st.hi(bevel(box(.05, .28, .05), .01, 2).rot("z", 30).move(0, .92, zf + .03), "brass")
     g = (lambda o_: Geo([(x, y + .02, z) for z in (back, zf + .02) for x, y in o_], grid(len(o_) - 1, 1), []))(arch(w + .10, h + .06, 30)[1:] + [arch(w + .10, h + .06, 4)[0]]); st.hi(g, "plumwood"); st.hi(g.flip(), "plumwood")
     line = lambda d: [(-w / 2 - .12, -.10, zf - .02)] + [(x * 1.27, y * 1.10, zf - .02) for x, y in arch(w, h, HI(d, 30, 5))[2:][::-1]] + [(w / 2 + .12, -.10, zf - .02)]; first = count(st)
-    P = resample(np.array(line(True)), 90); n = 40; s_ = np.repeat(np.linspace(0, 3.6, 90), n); a = (np.arange(90 * n) % n) / n * TAU + s_ * 1.2; q_ = np.stack([s_ * 1.1, np.cos(a) * 3, np.sin(a) * 3], 1); r_ = sweep(P, .15, n, up=(0, 0, 1)); r_ = push(Geo(r_.v, r_.f[:-2], []), noise(q_, 1.7, 5) * .020 - np.abs(noise(q_, 4.2, 9)) * .014 + .026 * (np.abs(np.sin(4.5 * a)) ** .6 - .7)); st.hi(r_, "strawbase"); st.hi(join(*[sweep([P[min(89, max(0, round(i + x * 2.2)))] + (np.cos(x) * np.array([0, 0, 1.]) + np.sin(x) * unit(np.cross(P[min(i + 1, 89)] - P[i - 1], [0, 0, 1.]))) * .158 for x in np.linspace(-1.9, 1.9, 12)], .016, 7) for i in range(6, 86, 11)]), "bramble"); st.lo(sweep(line(False), .16, 5, up=(0, 0, 1), caps=False), "strawbase", cage=.06, dens=.9); alone(st, (0, 18, 0), *first)
+    P = resample(np.array(line(True)), 90); n = 40; s_ = np.repeat(np.linspace(0, 3.6, 90), n); a = (np.arange(90 * n) % n) / n * TAU + s_ * 1.2; q_ = np.stack([s_ * 1.1, np.cos(a) * 3, np.sin(a) * 3], 1); r_ = sweep(P, .15, n, up=(0, 0, 1)); r_ = push(Geo(r_.v, r_.f[:-2], []), noise(q_, 1.7, 5) * .020 - np.abs(noise(q_, 4.2, 9)) * .014 + .026 * (np.abs(np.sin(4.5 * a)) ** .6 - .7)); strands(st, r_, a, "strawbase"); st.hi(join(*[sweep([P[min(89, max(0, round(i + x * 2.2)))] + (np.cos(x) * np.array([0, 0, 1.]) + np.sin(x) * unit(np.cross(P[min(i + 1, 89)] - P[i - 1], [0, 0, 1.]))) * .158 for x in np.linspace(-1.9, 1.9, 12)], .016, 7) for i in range(6, 86, 11)]), "bramble"); st.lo(sweep(line(False), .16, 5, up=(0, 0, 1), caps=False), "strawbase", cage=.06, dens=.9); alone(st, (0, 18, 0), *first)
     st.lo(Geo([(x, y, z) for z in (back, zf - .05) for x, y in ((-w / 2 - .1, 0), (-w / 2 - .1, 1.0), (0, 1.5), (w / 2 + .1, 1.0), (w / 2 + .1, 0))], [(i, i + 1, i + 6, i + 5) for i in range(4)][::1], []).flip(), "plumwood", cage=.06, dens=.4)
     st.both(lambda d: (lambda g: push(g, fbm(g.v, 2, 2, 3) * .012) if d else g)(_fine(bevel(prism(HEX(.66), .34), .06, 4), .06).rot("x", 90).move(0, -.02, zf + .22) if d else flat_sides(Geo(*(lambda p: (p.v, p.f[1:], []))(prism(HEX(.66), .34))).rot("x", -90).move(0, -.02, zf + .22))), "waxstep", cage=.06, dens=.8)
 
@@ -150,7 +159,7 @@ def hive0(st):
     """The house of one family: a tall hive, 3.9 m, with honey over the top. Door +z."""
     S = TALL; CUTS[0] = ropes(st, S, 9, .240, 10, 5); doorway(st, 1.60)
     for t, y, r in ((62, 1.42, .25), (-60, 1.30, .27), (178, 1.35, .28)): hex_window(st, S.wall(t, y), r)
-    pour(st, S.skin, 1.38, [(24, .86, .27), (98, .55, .24), (168, .95, .27), (236, .60, .24), (-46, 1.05, .29)], .25, -.04, "honey", .16, 1.0, 4); handle(st, 3.44); loose(st, S, 8, 6, 2.2)
+    pour(st, S.skin, 1.38, [(24, .86, .27), (98, .55, .24), (168, .95, .27), (236, .60, .24), (-46, 1.05, .29)], .25, -.04, "honey", .16, 1.0, 4, **ROUND); handle(st, 3.44); loose(st, S, 8, 6, 2.2)
 
 
 def hive1(st):
@@ -158,14 +167,14 @@ def hive1(st):
     S = WIDE; CUTS[1] = ropes(st, S, 7, .245, 11, 4); doorway(st, 2.18); c = (2.30, 0, .45); ropes(st, SMALL, 5, .19, 8, 0, .15, 0, .66, put=lambda g: g.move(*c))
     for t, y, r in ((-56, 1.15, .28), (184, 1.15, .28)): hex_window(st, S.wall(t, y), r)
     w = SMALL.wall(20, .58); hex_window(st, lambda g: w(g).move(*c), .19, "plumhigh")
-    pour(st, S.skin, 1.36, [(26, .60, .30), (128, .70, .29), (222, .80, .29), (-42, .98, .32)], .30, -.04, "honey", .16, .95, 7, rows=(.26, .62, .90, 1.0), rest=2); handle(st, 2.50); loose(st, S, 5, 4, 1.4)
+    pour(st, S.skin, 1.36, [(26, .60, .30), (128, .70, .29), (222, .80, .29), (-42, .98, .32)], .30, -.04, "honey", .16, .95, 7, **ROUND); handle(st, 2.50); loose(st, S, 5, 4, 1.4)
 
 
 def hive2(st):
     """A slim tall hive that leans a little, with a honey dipper stuck in its top. 5.6 m. Door +z."""
     S = SLIM; CUTS[2] = ropes(st, S, 11, .240, 9, 5); doorway(st, 1.42)
     for t, y, r in ((-52, 1.25, .23), (24, 2.26, .24), (170, 1.6, .26)): hex_window(st, S.wall(t, y), r, "plumhigh" if y > 2 else "plumwood")
-    pour(st, S.skin, 1.38, [(80, 1.35, .26), (152, .60, .23), (222, 1.0, .26), (-52, .75, .26)], .25, -.04, "honey", .16, .95, 9, rest=2)
+    pour(st, S.skin, 1.38, [(80, 1.35, .26), (152, .60, .23), (222, 1.0, .26), (-52, .75, .26)], .25, -.04, "honey", .16, .95, 9, **ROUND)
     first = count(st); put = lambda g: g.rot("z", -15).rot("x", 8).move(0, 4.12, 0); G = [(.075, -.3), (.075, .55)] + [q for i in range(5) for q in ((.075 + .17 * math.sin((i + .6) / 5.2 * math.pi), .60 + i * .15), (.09 + .17 * math.sin((i + .6) / 5.2 * math.pi), .68 + i * .15), (.10, .71 + i * .15))] + [(0, 1.38)]
     st.hi(put(lathe(fillet(G, .018, 3), 60)), "dipper"); st.lo(put(lathe([(.08, -.3), (.08, .56), (.22, .66), (.27, .98), (.21, 1.26), (0, 1.40)], 8)), "dipper", cage=.10, dens=1.0); alone(st, (0, 26, 0), *first); loose(st, S, 11, 4, 2.6)
 
@@ -199,7 +208,7 @@ def hive_far(st, name):
 # ------------------------------------------------------------------ the hill of cells
 
 MID, RAD, COLLAR = np.array([0, -.6, 0]), 5.0, .46
-LIDS = [(-76, 23), (-38, 21), (0, 23), (38, 21), (76, 23), (-54, 55), (0, 54), (54, 55)]          # turn around y from +z, height in degrees
+LIDS = [(-62, 21), (-31, 20), (0, 21), (31, 20), (62, 21), (-42, 49), (0, 50), (42, 49)]          # turn around y from +z, height in degrees
 
 
 def lid_place(i):
@@ -266,6 +275,8 @@ def combhill(st):
     """The landmark: a grown mound of wax cells with eight collars for the lids and three tall combs behind. 11 m wide, 8 m high. The lids look to +z."""
     n_ = [lid_place(i)[1][:, 2] for i in range(8)]; F = 420; i = np.arange(F); y = 1 - (i + .5) / F * 1.25; t = i * 2.39996; small = np.stack([np.cos(t) * np.sqrt(np.maximum(0, 1 - y * y)), y, np.sin(t) * np.sqrt(np.maximum(0, 1 - y * y))], 1); q = np.random.RandomState(5)
     small = small[np.min([np.linalg.norm(small - u, axis=1) for u in n_], axis=0) > .27]; small = np.array([unit(u + w) for u, w in zip(small, q.normal(0, .045, small.shape))]); small = relaxed(small, np.array(n_)); seeds = np.concatenate([n_, small]) * RAD; weight = np.concatenate([np.full(8, .95), q.uniform(-.03, .05, len(small))]); kind = np.concatenate([np.full(8, 2), kinds(small * 3.2, 3, .30, .13)])
+    # At the front no cell is an open dark hole: the hot lid must be the only thing there that catches the eye.
+    front = np.concatenate([np.zeros(8, bool), small[:, 2] > -.10]); some = np.arange(len(kind)) % 3; kind = np.where(front & (kind == 0), np.where(some == 0, 1, 2), np.where(front & (kind == 1) & (some == 1), 2, kind))
     g = ico(1, 7); keep_ = [f for f in g.f if min(g.v[a][1] for a in f) > -.02]; used = np.unique(np.array(keep_)); back = np.zeros(len(g.v), int); back[used] = np.arange(len(used)); u = g.v[used]; f = [tuple(back[list(a)]) for a in keep_]
     e, k = near(u * RAD, seeds, weight); dz, kk = cells_in(u * RAD, e * 1.0 - .03, k, kind, np.where(k < 8, 0, 1.25)); kk[k < 8] = 3; r = RAD + mound(u) + dz + .02 * noise(u, 9, 1); split(st, Geo(u * r[:, None] + MID, f, []), kk, ("deepwax", "cellhoney", "capwax", "wax"))
     def dome():
@@ -279,7 +290,7 @@ def combhill(st):
     for i, (at, turn, lean, w, h, seed, sway, curl) in enumerate((((-1.2, 1.3, -1.7), 8, -6, 2.35, 6.7, 3, -.10, -.10), ((2.2, 1.3, -2.6), -14, -8, 1.85, 5.2, 4, .20, -.12), ((-3.5, .5, -2.4), 26, -8, 1.45, 5.0, 7, -.22, -.10))):
         first = count(st); lobe(st, w, h, seed, .62 if i == 0 else .54, sway, curl, (0, .3, .58, .82, .96) if i else (0, .24, .47, .68, .85, .97), lambda g: g.rot("x", lean).rot("y", turn).move(*at), .56); alone(st, (0, 30 + 12 * i, 0), *first)
     def skin(a, d, off): g_ = np.asarray(d) / RAD; w = np.stack([np.sin(a) * np.sin(g_), np.cos(g_), np.cos(a) * np.sin(g_)], 1); return w * np.reshape(RAD + mound(w) + off, (-1, 1)) + MID
-    pour(st, skin, 1.75, [(26, 4.3, .36), (-27, 3.3, .33), (96, 3.4, .40), (-100, 2.6, .38)], .26, -.14, "honey", .22, .62, 3, 420, .10, (.28, .56, .80, .93, 1.0), 2)
+    pour(st, skin, 1.75, [(19, 4.1, .34), (-20, 3.2, .31), (92, 3.4, .40), (-96, 2.6, .38)], .26, -.14, "honey", .22, .62, 3, 420, .10, (.28, .56, .80, .93, 1.0), 2)
 
 
 def comb0(st):
@@ -475,8 +486,8 @@ def syrupy(name, thin, thick, glow=0.0, sway=0.0, soft=.5, edge=.12):
 
 
 def surfaces():
-    for nm in ("straw", "strawbase"): s = mats.Surface(nm); i = s.noise(1.4, 4); f = s.noise(9, 5, s.round_y(1.4, 7, 7)); c = s.mix(s.ramp(f, .30, .68), "#b88a40", "#f0d080"); c = s.mix(s.mul(s.ramp(i, .45, .75), .40), c, "#c89a4c"); c = s.mix(s.mul(s.ramp(s.noise(22, 4, s.round_y(1, 9, 9)), .56, .70), .6), c, "#fff0c4"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .80), c, "#74441e"); s.finish(c, .88, f, .5, .02)
-    mats.plain("strawlight", "#f0d8a0", .8, vary=.3); mats.plain("strawdark", "#7a5038", .95, vary=.2); mats.wood("bramble", "#96582c", "#603420", (3, 3, 3), .6); mats.wood("plumwood", "#7a4450", "#4a2438", (3, 3, 3), .55); mats.wood("plumhigh", "#7a4450", "#4a2438", (3, 3, 3), .55); mats.wood("door", "#2f7f86", "#1c5060", (8, 1, 8), .5); mats.steel("brass", "#d0983c", .32, (8, 8, 8), "#5a3a18", metal=.85)
+    for nm, lo_, hi_ in (("straw", "#d09c48", "#f2d078"), ("strawbase", "#d09c48", "#f2d078"), ("strawpale", "#ecc468", "#fff0b4"), ("strawdeep", "#a87434", "#d4a04c")): s = mats.Surface(nm); i = s.noise(1.4, 4); f = s.noise(9, 5, s.round_y(1.4, 7, 7)); c = s.mix(s.ramp(f, .30, .68), lo_, hi_); c = s.mix(s.mul(s.ramp(i, .45, .75), .25), c, "#d8a850"); c = s.mix(s.mul(s.ramp(s.noise(22, 4, s.round_y(1, 9, 9)), .56, .70), .6), c, "#fff0c4"); c = s.mix(s.mul(s.sub(1.0, s.cavity(.10)), .60), c, "#8a5626"); s.finish(c, .88, f, .5, .02)
+    mats.plain("strawlight", "#f0d8a0", .8, vary=.3); mats.plain("strawdark", "#96642e", .95, vary=.2); mats.wood("bramble", "#b87838", "#8a5426", (3, 3, 3), .6); mats.wood("plumwood", "#7a4450", "#4a2438", (3, 3, 3), .55); mats.wood("plumhigh", "#7a4450", "#4a2438", (3, 3, 3), .55); mats.wood("door", "#2f7f86", "#1c5060", (8, 1, 8), .5); mats.steel("brass", "#d0983c", .32, (8, 8, 8), "#5a3a18", metal=.85)
     s = mats.Surface("pane", glow=1.0); s.finish(s.mix(s.noise(3, 4), "#ffb23c", "#ffdc80"), .3)
     wax("wax", 1.7, 5.0, edge=.03, cav=.35); wax("combwax", .8, 3.0, cav=.004); wax("waxcollar", 1.6, 4.6, .45, edge=.05, cav=.4); wax("capwax", 1.5, 3.8, .55); wax("deepwax", 3.4, 7.0, .5, edge=.02, cav=.4); wax("waxfloor", 1.1, 3.6, .45, edge=.03); wax("waxside", 1.2, 3.4, .42); wax("waxstep", 1.1, 3.4, .45); wax("lidwax", 1.2, 3.4, .52, edge=.05, cav=.10)
     syrupy("honey", .8, 4.8, edge=.10); syrupy("cellhoney", 1.3, 4.8, soft=.3); syrupy("cuphoney", 2.0, 6.0); syrupy("honeystring", .8, 2.8, sway=1.0)

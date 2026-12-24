@@ -6,7 +6,7 @@ import { cross, norm, rotate, tangent } from "../src/sim/math.ts";
 import type { Orbit } from "../src/sim/phases/orbit.ts";
 import { at, press } from "./help/sim.ts";
 
-const WATER = press({ water: true }), PLACES: PlaceId[] = ["pink", "ice", "red", "green", "orange", "honey"];
+const WATER = press({ water: true }), PLACES: PlaceId[] = ["pink", "ice", "red", "green", "orange", "honey", "sea"];
 /** `metres` from `dir`, in the direction `turn`. */
 const beside = (dir: V3, metres: number, turn: number): V3 => { const way = rotate(tangent([0.31, 0.95, 0.05], dir), dir, turn); return norm(rotate(dir, norm(cross(dir, way)), metres / 16)); };
 /** The rocket hovers `metres` from an outside fire, and its nose points `nose` radians beside it. */

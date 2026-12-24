@@ -13,11 +13,13 @@ const LIFT_HIGH = CLIMB_SPEED * (LIFT_TIME - CLIMB_SPEED / LIFT_UP / 2);
 const VIEW = 120; // things exist from this far ahead
 const MELT = 0.7; // seconds of flame until a chunk of ice opens
 const FEATHER_STAY = 4;
-/** The lamp flies this far ahead and its glass ball this far. The beam wanders for LAMP_TIME, and is back at the lamp after LAMP_BACK. Later both fly on slowly, and the ball can be taken. */
-const LAMP_AHEAD = 13, GLASS_AHEAD = 7, LAMP_TIME = 4.2, LAMP_BACK = 0.5;
+/** The lamp flies this far ahead and its glass ball this far. The beam wanders for LAMP_TIME, and is back at the lamp after LAMP_BACK. Whoever flies under the ball (UNDER) gets it, and another one floats in for the lamp. */
+const LAMP_AHEAD = 13, GLASS_AHEAD = 7, UNDER = 1.3, LAMP_TIME = 4.2, LAMP_BACK = 0.5;
 /** The hungry shell flies this far ahead and snaps once in SNAP. The land floats in at the end of SNAP_TIME, and both stay a while. */
 const SNAP_AHEAD = 10, SNAP = 1.1, SNAP_TIME = 4.4, SNAP_REST = 1.8;
 const LUMP_STAY = 9;
+/** A buoy flies ahead for so long, or until this long after its light. This much water lights it. */
+const BUOY_STAY = 8, LIT_STAY = 1.8, LIGHTS = 0.4;
 const ICE_STAY = 7; // seconds that the first chunk of ice flies ahead
 const FOUND: Record<string, true> = { wheel: true, star: true, ornament: true, land: true };
 
@@ -54,14 +56,14 @@ export const launch: PhaseRules = {
   },
 };
 
-type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number; /** Seconds beside a rocket with full slots, and where it floats then. */ beside: number; x: number; /** A chunk of ice that flies ahead: seconds left. */ stay: number };
+type Motion = { base: V3; age: number; vel: V3; wait: number; gone: boolean; drip: number; /** Seconds beside a rocket with full slots, and where it floats then. */ beside: number; x: number; /** A chunk of ice that flies ahead: seconds left. */ stay: number; /** A buoy: what its fog hides. A thing that came out of the fog: it floats to the rocket. */ hides?: Found; comes?: boolean };
 type Climb = { plan: Planned[]; start: number; length: number; across: Across; slow: number; move: Map<number, Motion>; embers: Map<number, { base: V3; near: number }> };
 
 export const climb: PhaseRules = {
   enter(w) { if (!w.own.climb) prepare(w, w.s.rocket.pos[1]); },
   step(w, input) {
     const s = w.s, c = w.own.climb as Climb, r = s.rocket;
-    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = (s.tip === "melt" || s.tip === "wax") && input.fire && !input.water && !input.at ? chunkFor(s.things, r.pos) : null, to = input.at ?? ice?.pos ?? g?.pos;
+    const g = s.goal && s.goal.pos[1] < r.pos[1] - 0.5 && s.goal.kind !== "spot" ? (s.goal = null) : s.goal, ice = ((s.tip === "melt" && input.fire && !input.water) || ((s.tip === "wax" || s.tip === "beam") && g?.kind !== "melt" && (input.fire || input.water) && !s.fires.some((f) => f.size > 0 && f.pos[1] > r.pos[1] && f.pos[1] < r.pos[1] + 15))) && !input.at ? chunkFor(s.things, r.pos) : null, to = input.at ?? ice?.pos ?? g?.pos;
     steerAcross(c.across, input, CLIMB_GAIN, CLIMB_X, CLIMB_Z, 30, to ? [to[0], to[2]] : null);
     if (g?.kind === "spot" && g.t > 0.8) s.goal = null;
     s.boost = Math.max(0, (s.boost ?? 0) - STEP);
@@ -100,8 +102,10 @@ function appear(w: World) {
     }
     const t = addThing(w, p.kind, [p.x, p.y + c.start, p.z], p.r, p.skin);
     float(w, c, t);
-    if (p.stay) c.move.get(t.id)!.stay = p.kind === "waxlump" ? LUMP_STAY : ICE_STAY;
-    if (p.kind === "lamp" || (p.glass && p.kind === "ornament")) c.move.get(t.id)!.stay = LAMP_TIME + LAMP_BACK;
+    if (p.kind === "buoy") t.lit = 0;
+    if (p.stay) c.move.get(t.id)!.stay = p.kind === "waxlump" ? LUMP_STAY : p.kind === "buoy" ? BUOY_STAY : ICE_STAY;
+    if (p.hides) c.move.get(t.id)!.hides = p.hides;
+    if (p.kind === "lamp" || (p.glass && p.kind === "ornament")) Object.assign(c.move.get(t.id)!, { stay: LAMP_TIME + LAMP_BACK, x: t.pos[0] } satisfies Partial<Motion>);
     if (p.kind === "snapper" || (p.glass && p.kind === "landbite")) c.move.get(t.id)!.stay = SNAP_TIME + SNAP_REST;
   }
 }
@@ -149,15 +153,19 @@ function meet(w: World, c: Climb, t: Thing) {
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 4, 10, 0];
   } else if (t.kind === "lamp" || (t.kind === "ornament" && m.stay > 0)) {
     const ahead = t.kind === "lamp" ? LAMP_AHEAD : GLASS_AHEAD;
-    if (dy < ahead + 1) { m.stay -= STEP; m.vel = [0, m.stay > 0 ? r.speed + (ahead - dy) * 1.5 : r.speed * 0.4, 0]; }
+    if (dy < ahead + 1) { m.stay -= STEP; m.vel = [t.kind === "ornament" ? (m.x - m.base[0]) * 3 : 0, m.stay > 0 ? r.speed + (ahead - dy) * 1.5 : r.speed * 0.4, 0]; }
     if (t.kind === "lamp" && lamp(w, c, t, m)) return;
+    if (t.kind === "ornament" && dy < ahead + 1 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < UNDER) letGo(w, c, t, m);
   } else if (t.kind === "snapper" || (t.kind === "landbite" && m.stay > 0)) {
     if (dy < SNAP_AHEAD + 1) { m.stay -= STEP; m.vel = [0, m.stay > 0 ? r.speed + (SNAP_AHEAD - dy) * 1.5 : r.speed + 12, 0]; }
     if (t.kind === "snapper") snap(w, c, t, m);
   } else if (m.stay > 0 && dy < EMBER_AHEAD + 1) {
-    m.stay -= STEP; s.tip = m.stay > 0 ? (t.kind === "waxlump" ? "wax" : "melt") : null;
+    m.stay -= STEP; s.tip = m.stay > 0 ? (t.kind === "waxlump" ? "wax" : t.kind !== "buoy" ? "melt" : t.lit! < 1 ? "beam" : null) : null;
     m.vel = m.stay > 0 ? [0, r.speed + (EMBER_AHEAD - dy) * 1.5, 0] : [Math.sign(m.base[0] || 1) * 5, 22, 0];
   }
+  if (t.kind === "buoy" && m.hides && t.lit) t.lit = Math.max(0, t.lit - STEP * 0.5);
+  if (t.kind === "parasol" && dy < 24) { t.alert = Math.min(1, t.alert + STEP / 1.2); m.vel = [Math.sign(m.base[0] || 1) * 1.6 * t.alert, 3 * t.alert, 0]; }
+  if (m.comes && !full(w, t.kind as Found)) m.vel = [(r.pos[0] - m.base[0]) * 2.5, m.age < 0.6 ? r.speed : r.speed * 0.55, (r.pos[2] - m.base[2]) * 2.5];
   if (t.kind === "waxlump" && t.steam) t.steam = Math.max(0, t.steam - STEP * 0.5);
   if (t.kind === "monster" && !m.gone) {
     const side = Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]);
@@ -172,8 +180,6 @@ function meet(w: World, c: Climb, t: Thing) {
   if (m.wait > 0) return;
   if (t.kind === "sprinkle") {
     if (d < w.tune.pick) take(w, c, t);
-  } else if (t.kind === "ornament" && m.stay > 0) {
-    return; // the glass ball of the lamp: only after the beam
   } else if (FOUND[t.kind] && (t.kind !== "land" || t.skin !== LAND_BIG)) {
     if (!full(w, t.kind as Found)) { if (d < w.tune.pick + t.r * 0.7) take(w, c, t); }
     else if (beside(w, m, t, dy, d)) take(w, c, t);
@@ -192,12 +198,32 @@ function meet(w: World, c: Climb, t: Thing) {
   }
 }
 
+/** The buoy is lit, by a tap or by water: the fog around it melts, and what it hid floats to the rocket. */
+export function lightBuoy(w: World, id: number) {
+  const c = w.own.climb as Climb, t = w.s.things.find((x) => x.id === id)!, m = c.move.get(id)!;
+  t.lit = 1; w.events.push({ e: "beam", pos: t.pos });
+  const kind = m.hides!; m.hides = undefined; m.stay = Math.min(m.stay, LIT_STAY);
+  const gift = addThing(w, kind, [t.pos[0], t.pos[1] - 1.5, t.pos[2]], sizeOf(kind)); float(w, c, gift); c.move.get(gift.id)!.comes = true;
+}
+
+/** Somebody wants the glass ball of the lamp: it comes down to the rocket. For the lamp another one floats in from the side. Just before the beam comes back it stays, and is free a moment later. */
+function letGo(w: World, c: Climb, t: Thing, m: Motion) {
+  const s = w.s, r = s.rocket, lamp = s.things.find((x) => x.kind === "lamp"), left = lamp ? c.move.get(lamp.id)!.stay : 0;
+  if (lamp && left < LAMP_BACK + 1) return;
+  m.stay = 0; m.vel = [0, r.speed * 0.4, 0];
+  if (!lamp) return;
+  const side = Math.sign(lamp.pos[0]) || 1, beyond = r.pos[0] * side < -1, to = beyond ? side * 0.6 : -side * 4.6;
+  const ball = addThing(w, "ornament", [(beyond ? side : -side) * 14, t.pos[1], 0], t.r, 1); float(w, c, ball);
+  Object.assign(c.move.get(ball.id)!, { stay: left, x: to } satisfies Partial<Motion>);
+}
+
 /** The clue for the hose: the beam of the lamp wanders over the sky to the glass ball, comes back, and the lamp bursts into sprinkles. True when it is gone. It hurts nobody. */
 function lamp(w: World, c: Climb, t: Thing, m: Motion): boolean {
   const s = w.s, ball = s.things.find((x) => x.kind === "ornament" && c.move.get(x.id)?.stay && c.move.get(x.id)!.stay > 0), on = LAMP_TIME + LAMP_BACK - m.stay;
   if (on <= 0) return false;
   if (!ball || m.stay <= 0) {
     drop(w, t); c.move.delete(t.id);
+    if (ball) letGo(w, c, ball, c.move.get(ball.id)!);
     w.events.push({ e: "cut", pos: t.pos }); spill(w, c, t.pos, 7);
     return true;
   }
@@ -269,11 +295,12 @@ function spray(w: World, c: Climb, input: Input) {
   }
   // Flame opens a chunk of ice. Water does nothing to it.
   const flame = input.fire && !input.water;
-  if ((flame || (input.water && !ember)) && !aimed) aimed = s.things.find((t) => (flame ? t.kind === "icechunk" || t.kind === "waxlump" : t.kind === "waxlump") && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
+  if ((flame || (input.water && !ember)) && !aimed) aimed = s.things.find((t) => ((flame ? t.kind === "icechunk" || t.kind === "waxlump" : t.kind === "waxlump") || (t.kind === "buoy" && t.lit! < 1)) && t.pos[1] - r.pos[1] > 0 && t.pos[1] - r.pos[1] < 15 && Math.hypot(t.pos[0] - r.pos[0], t.pos[2] - r.pos[2]) < 3.4) ?? null;
   if (aimed) to = aimed.pos; else if (ember) to = ember.pos;
   s.jet = { on: input.water || input.fire, pressure: input.water ? s.jet.pressure : input.fire ? 1 : s.jet.pressure, from, to, hit: aimed || ember ? [0, -1, 0] : null, kind: input.water || !input.fire ? "water" : "fire", aim: to, aimOn: !!aimed || !!ember };
   if (ember && !aimed && power > 0.3) quench(w, c, ember, power);
-  if (aimed?.kind === "waxlump" && !flame) { if (aimed.skin === 1 && power > 0.3) aimed.steam = Math.min(1, (aimed.steam ?? 0) + STEP * 3); }
+  if (aimed?.kind === "buoy") { if (flame || power > 0.3) { aimed.lit = Math.min(1, aimed.lit! + STEP / LIGHTS); if (aimed.lit === 1) lightBuoy(w, aimed.id); } }
+  else if (aimed?.kind === "waxlump" && !flame) { if (aimed.skin === 1 && power > 0.3) aimed.steam = Math.min(1, (aimed.steam ?? 0) + STEP * 3); }
   else if (aimed?.kind === "icechunk" || aimed?.kind === "waxlump") {
     aimed.alert = Math.min(1, aimed.alert + STEP / MELT);
     if (aimed.alert === 1) open(w, c, aimed);
@@ -299,7 +326,7 @@ function feather(w: World, c: Climb, at: V3) {
 }
 
 /** The chunk of ice that the held flame means, or the lump of wax: the one that steams, or else the nearest. */
-const chunkFor = (things: Thing[], r: V3) => things.filter((t) => (t.kind === "icechunk" || t.kind === "waxlump") && t.pos[1] > r[1]).sort((a, b) => (b.steam ? 1 : 0) - (a.steam ? 1 : 0) || (a.kind === "waxlump" ? Math.abs(a.pos[0] - r[0]) - Math.abs(b.pos[0] - r[0]) : 0))[0];
+const chunkFor = (things: Thing[], r: V3) => things.filter((t) => (t.kind === "icechunk" || t.kind === "waxlump" || (t.kind === "buoy" && t.lit! < 1)) && t.pos[1] > r[1]).sort((a, b) => (b.steam ? 1 : 0) - (a.steam ? 1 : 0) || (a.kind === "waxlump" ? Math.abs(a.pos[0] - r[0]) - Math.abs(b.pos[0] - r[0]) : 0))[0];
 /** Sprinkles were inside. */
 function open(w: World, c: Climb, t: Thing) {
   if (c.move.get(t.id)!.stay > 0) w.s.tip = null;

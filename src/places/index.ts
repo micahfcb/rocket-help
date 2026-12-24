@@ -6,8 +6,9 @@ import { ice } from "./ice.ts";
 import { orange } from "./orange.ts";
 import { pink } from "./pink.ts";
 import { red } from "./red.ts";
+import { sea } from "./sea.ts";
 
-const DEFS: Partial<Record<PlaceId, PlaceDef>> = { pink, ice, red, green, orange, honey };
+const DEFS: Partial<Record<PlaceId, PlaceDef>> = { pink, ice, red, green, orange, honey, sea };
 export function defOf(id: PlaceId): PlaceDef {
   const def = DEFS[id];
   if (!def) throw new Error(`The place "${id}" is not written`);

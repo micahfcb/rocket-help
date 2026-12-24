@@ -79,7 +79,7 @@ def stalag(st, up=True):
     """A cone of old wax with honey on it: 2.6 m from the floor, or 3.4 m hanging from the ceiling. Origin where it stands or hangs."""
     if up:
         S = Skep([(1.35, -.10), (.95, .35), (.62, 1.05), (.42, 1.75), (.27, 2.25), (.07, 2.50)]); st.both(lambda d: (lambda g: push(g, .10 * noise(g.v, 1.3, 2) + .05 * noise(g.v * [1, .4, 1], 3.5, 3)) if d else g)(lathe(S.line if d else [(1.42, -.12), (.96, .35), (.62, 1.05), (.42, 1.75), (.05, 2.5)], HI(d, 120, 10))), "ribwax", cage=.14, dens=.8)
-        pour(st, S.skin, .60, [(20, 1.10, .20), (150, .70, .19), (262, 1.35, .22)], .16, .0, "drophoney", .10, .9, 3, 240, .03, lift=.17)
+        pour(st, S.skin, .60, [(20, 1.10, .20), (150, .70, .19), (262, 1.35, .22)], .16, .0, "drophoney", .10, .9, 3, 240, .03, lift=.17, across=(-.97, -.72, -.36, 0, .36, .72, .97), rest=1)
     else:
         p = [(1.15, .15), (.72, -.45), (.46, -1.25), (.30, -2.1), (.05, -2.75)]; st.both(lambda d: (lambda g: push(facing(g, 500 if d else 12, g.v[g.f[500][0]] * [1, 0, 1]), .09 * noise(g.v, 1.3, 6) + .05 * noise(g.v * [1, .4, 1], 3.5, 7)) if d else facing(g, 12, g.v[g.f[12][0]] * [1, 0, 1]))(lathe(spline(p, 90) if d else p, HI(d, 120, 9))), "ribwax", cage=.14, dens=.8); first = count(st); hanging(st, (0, -2.55, 0), 1.0, .13, "drophoney"); hanging(st, (.40, -1.05, .22), .8, .085, "drophoney", n=5); alone(st, (0, 7, 0), *first)
 
@@ -117,7 +117,7 @@ def honeypot(st):
     """A turquoise pot that runs over, 2.5 m tall, with its dipper."""
     S = Skep([(.72, 0), (1.05, .45), (1.14, .95), (.92, 1.48), (.78, 1.66), (.88, 1.86), (.80, 1.96), (.30, 2.02), (.05, 2.04)]); L = [(.74, -.04), (1.05, .45), (1.15, .95), (.93, 1.48), (.78, 1.66), (.92, 1.84), (.84, 1.97), (.3, 1.98)]; st.both(lambda d: (lambda g: push(g, .012 * noise(g.v, 2, 3)) if d else g)(lathe([q for q in S.line if q[1] < 1.97] if d else L, HI(d, 140, 13))), "glaze", cage=.08, dens=1.0)
     st.hi(join(*[sweep([(math.sin(a) * (S.reach(y + .05 * math.sin(a * 9)) + .006), y + .05 * math.sin(a * 9), math.cos(a) * (S.reach(y + .05 * math.sin(a * 9)) + .006)) for a in np.arange(241) / 240 * TAU], .030, 8, up=(0, 1, 0), caps=False) for y in (.62, 1.18)]), "cream")
-    pour(st, S.skin, .98, [(24, 1.15, .22), (128, .55, .20), (232, .85, .22), (-50, .50, .20)], .12, .02, "drophoney", .07, 1.0, 5, 260, .03)
+    pour(st, S.skin, .98, [(24, 1.15, .22), (128, .55, .20), (232, .85, .22), (-50, .50, .20)], .12, .02, "drophoney", .07, 1.0, 5, 260, .03, across=(-.97, -.72, -.36, 0, .36, .72, .97), rest=1)
     first = count(st); put = lambda g: g.rot("z", -24).rot("x", 6).move(.10, 1.75, 0); st.both(lambda d: put(lathe([(.055, 0), (.055, 1.25), (.10, 1.29), (.10, 1.40), (0, 1.45)] if not d else fillet([(.055, 0), (.050, 1.25), (.10, 1.29), (.10, 1.40), (0, 1.45)], .03, 4), HI(d, 30, 6))), "dipper", cage=.04, dens=.8); alone(st, (0, 9, 0), *first)
 
 

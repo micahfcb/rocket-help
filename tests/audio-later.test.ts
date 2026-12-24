@@ -1,19 +1,21 @@
 // Every planet has its own first bars, and the bosses name only sounds that they have.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { clock, SHOW as CLOCK_SHOW } from "../src/audio/bosses/clock.ts";
 import { hose, SHOW as HOSE_SHOW } from "../src/audio/bosses/hose.ts";
 import { teeth, SHOW as TEETH_SHOW } from "../src/audio/bosses/teeth.ts";
 import { SETS } from "../src/audio/lab/sets.ts";
 import { calm, chord, type Bar, type Score } from "../src/audio/music/score.ts";
 import type { Tool } from "../src/contract.ts";
+import { SHOW as CLOCK_ACT } from "../src/scene/cast/clock-pose.ts";
 import { SHOW as HOSE_ACT } from "../src/scene/cast/hose-pose.ts";
 import { SHOW as TEETH_ACT } from "../src/scene/cast/teeth-pose.ts";
 
-test("the shows have the length of the picture", () => { assert.equal(HOSE_SHOW, HOSE_ACT); assert.equal(TEETH_SHOW, TEETH_ACT); });
+test("the shows have the length of the picture", () => { assert.equal(HOSE_SHOW, HOSE_ACT); assert.equal(TEETH_SHOW, TEETH_ACT); assert.equal(CLOCK_SHOW, CLOCK_ACT); });
 
 test("every sound that a boss names is in its bank", () => {
-  for (const [b, whats] of [[hose, ["laser", "gunk", "sting"]], [teeth, ["bite"]]] as const) {
-    const names = [b.intro.sound, b.out, b.after!, ...whats.flatMap((w) => [b.sign(w), b.attack(w)]), ...[1, 2, 3].flatMap((n) => b.hit(n)), ...(["wheel", "star", "ornament", "land", "fire", "water"] as Tool[]).map((w) => b.wrong(w, {})).filter((n) => n !== null)];
+  for (const [b, whats] of [[hose, ["laser", "gunk", "sting"]], [teeth, ["bite"]], [clock, ["stomp"]]] as const) {
+    const names = [b.intro.sound, b.out, b.after!, ...whats.flatMap((w) => [b.sign(w), b.attack(w)]), ...[1, 2, 3].flatMap((n) => b.hit(n)), ...(["wheel", "star", "ornament", "land", "fire", "water"] as Tool[]).map((w) => b.wrong(w, { wrong: 1 }))].filter((n) => n !== null);
     for (const n of names) assert.ok(b.bank.sounds[n], n);
   }
 });
@@ -34,6 +36,6 @@ test("three seconds are enough: each planet and each boss has an instrument that
       const same = [...a.steps].filter((x) => b.steps.has(x)).length / Math.min(a.steps.size, b.steps.size);
       assert.ok(same < 0.4, `${kind}: ${a.id} and ${b.id} share ${(same * 100).toFixed(0)} %`);
     }
-    for (const a of all) if (a.id === "green" || a.id === "orange" || kind === "boss") assert.ok([...a.inst].some((i) => all.every((b) => b === a || !b.inst.has(i))), `${kind} ${a.id} has no voice of its own`);
+    for (const a of all) if (a.id === "green" || a.id === "orange" || a.id === "honey" || kind === "boss") assert.ok([...a.inst].some((i) => all.every((b) => b === a || !b.inst.has(i))), `${kind} ${a.id} has no voice of its own`);
   }
 });

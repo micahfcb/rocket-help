@@ -47,8 +47,14 @@ def read_pack(pack):
     return out
 
 
+# Walls that the game paints. A flag of .15 says where, as in art/orange.py.
+PAINT = {"town2": (1.7, .46, .09)}
+
+
 def add(pack, name, glow=1.7):
     pos, uv, nor, flags, tri = read_pack(pack)[name]
+    if name in PAINT:
+        flags = flags.copy(); flags[:, 2] = (np.abs(flags[:, 2:] - .15) < .03).any(axis=1)
     me = bpy.data.meshes.new(name)
     me.from_pydata(pos.tolist(), [], tri.tolist())
     li = np.empty(len(me.loops), np.int32)
@@ -74,6 +80,9 @@ def add(pack, name, glow=1.7):
     at = n.new("ShaderNodeVertexColor"); at.layer_name = "flags"
     sep = n.new("ShaderNodeSeparateColor"); l.new(at.outputs[0], sep.inputs[0])
     l.new(c.outputs[0], b.inputs["Base Color"])
+    if name in PAINT:
+        mx = n.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"
+        l.new(sep.outputs[2], mx.inputs[0]); l.new(c.outputs[0], mx.inputs[6]); mx.inputs[7].default_value = (*PAINT[name], 1); l.new(mx.outputs[2], b.inputs["Base Color"])
     inv = n.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1; l.new(c.outputs[1], inv.inputs[1]); soft = n.new("ShaderNodeMath"); soft.operation = "MAXIMUM"; soft.inputs[1].default_value = .24; l.new(inv.outputs[0], soft.inputs[0]); l.new(soft.outputs[0], b.inputs["Roughness"])
     l.new(sep.outputs[0], b.inputs["Metallic"])
     l.new(c.outputs[0], b.inputs["Emission Color"])
@@ -96,6 +105,7 @@ SHOTS = {
     "ice-house": ("ice", "cabin0", 14, 32, 0, 0, 256, 256),
     "red-house": ("red", "clay0", 14, 28, 0, 0, 256, 256),
     "green-house": ("green", "teapot0", 14, 28, 0, 0, 256, 256),
+    "orange-house": ("orange", "town2", 14, 28, 0, 0, 256, 256),
     "boss-egg": ("egg", "egg", 4, -18, 0, 0, 400, 400),
     **{n: ("floats", f"present{i}", 28, 34, 0, 0, 256, 256) for i, n in enumerate(("gift", "gift1", "gift2"))},
 }

@@ -100,7 +100,7 @@ const live: MakeLive = (v, player) => {
       v.bed("fireSmall", "world", g * 0.9, 1.1, 5000, "windowFire");
       if (g > 0.15 && time > nextFlap) { v.play("curtain", { group: "world", gain: 0.4 + g, rate: 0.9 + 0.25 * Math.random() }); nextFlap = time + 1.1 + 0.9 * Math.random(); }
       // It looks in: three small steps up, like somebody on tiptoe.
-      const l = q?.at != null ? q.look : 0;
+      const l = s.phase === "planet" && q?.at != null ? q.look : 0; // the state keeps its last look in the later phases
       for (const [k, at] of [0.15, 0.45, 0.75].entries()) if (look < at && l >= at) v.play("toy.82", { group: "action", note: player.step(k * 2), gain: 0.8 });
       look = l;
 

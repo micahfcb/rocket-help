@@ -9,9 +9,11 @@ const PART: Partial<Record<Phase, LevelState["part"]>> = {
   launch: "launch", climb: "climb", arrive: "fires", planet: "fires", enter: "cave", inside: "cave", exit: "cave", bossIntro: "boss", boss: "boss", bossOut: "boss", presents: "presents", gift: "gift",
 };
 /** Something that the player did, and that brings the level on. */
-const USEFUL = new Set<Ev["e"]>(["launch", "pickup", "fireSmaller", "fireOut", "bossHit", "bossOpen", "give", "refill", "goal", "phase", "thaw", "flood", "heal", "layer", "ribbonWet", "lineWet", "bent", "jam", "who", "lid", "steam"]);
+const USEFUL = new Set<Ev["e"]>(["launch", "pickup", "fireSmaller", "fireOut", "bossHit", "bossOpen", "give", "refill", "goal", "phase", "thaw", "flood", "heal", "layer", "ribbonWet", "lineWet", "bent", "jam", "who", "lid", "steam", "beam", "fogGone", "stick"]);
 const CLUE_AFTER = 2, CLUE_TIME = 5, WASH_FIRST = 0.8;
 
+/** Anything pops the tooth: the thing that the main trick does not need goes first. */
+const spare = (s: World["s"], needs: string) => { const other = s.slots.findIndex((x) => x && x.kind !== needs); return other >= 0 ? other : s.slots.findIndex((x) => x); };
 type Told = { missed: number; hit: boolean; open: boolean; clue: number; shown: boolean };
 
 export function tellPart(w: World, input: Input) {
@@ -26,14 +28,14 @@ export function tellPart(w: World, input: Input) {
   // Gunk on the rocket while the hose aims: water glows first, but soon the ball is what helps.
   const wash = s.rocket.gunk > 0 && !(s.tip === "bend" && s.boss!.t > WASH_FIRST && s.slots.some((x) => x?.kind === "ornament"));
   const shot = open ? (boss.water ? null : w.rules.needs) : s.tip === "bend" ? (wash ? null : "ornament") : s.tip === "box" ? "wheel" : null;
-  s.right = s.tip === "door" ? (s.slots.some((x) => x?.kind === w.rules.needs) ? s.slots.findIndex((x) => x?.kind === w.rules.needs) : s.slots.findIndex((x) => x)) : any ? Math.max(s.slots.findIndex((x) => x && x.kind !== w.rules.needs), s.slots.findIndex((x) => x?.kind === w.rules.needs)) : s.tip === "jam" ? s.slots.findIndex((x) => x?.kind === "land") : shot ? s.slots.findIndex((x) => x?.kind === shot) : -1;
+  s.right = s.tip === "door" ? (s.slots.some((x) => x?.kind === w.rules.needs) ? s.slots.findIndex((x) => x?.kind === w.rules.needs) : s.slots.findIndex((x) => x)) : any ? spare(s, w.rules.needs) : s.tip === "jam" ? s.slots.findIndex((x) => x?.kind === "land") : s.tip === "stick" ? Math.max(s.slots.findIndex((x) => x?.kind === "ornament"), s.slots.findIndex((x) => x?.kind === "land")) : shot ? s.slots.findIndex((x) => x?.kind === shot) : -1;
   if (w.events.some((e) => e.e === "bossHit")) { o.hit = true; o.missed = 0; }
   if (open && !o.open) o.hit = false;
   if (!open && o.open && !o.hit && s.phase === "boss" && ++o.missed >= CLUE_AFTER && !o.shown) { o.shown = true; o.clue = CLUE_TIME; }
   o.open = open;
   o.clue = Math.max(0, o.clue - STEP);
   s.clue = o.clue > 0;
-  s.wants = any ? (s.right < 0 ? "water" : null) : open ? (boss.water ? "water" : null) : s.tip === "melt" || s.tip === "flood" || s.tip === "ribbon" || s.tip === "wax" ? "fire" : s.tip === "eyes" || s.tip === "paper" || s.tip === "test" || s.shots.some((b) => b.kind === "rainbow" && !b.fake && b.pos[2] < 0) || (s.tip === "breath" && deep(w)) || wash ? "water" : feeds(w, input) ? "water" : null;
+  s.wants = any ? (s.right < 0 ? "water" : null) : open ? (boss.water ? "water" : null) : s.tip === "melt" || s.tip === "flood" || s.tip === "ribbon" || s.tip === "wax" ? "fire" : (s.tip === "beam" && s.phase === "climb") || s.tip === "eyes" || s.tip === "paper" || s.tip === "test" || s.shots.some((b) => b.kind === "rainbow" && !b.fake && b.pos[2] < 0) || (s.tip === "breath" && deep(w)) || wash ? "water" : feeds(w, input) ? "water" : null;
 }
 
 /** Flame runs on a fire, and it grows: the water button is the right one. */

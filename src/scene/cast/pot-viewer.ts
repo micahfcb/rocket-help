@@ -1,8 +1,12 @@
 /** The viewer behind pot.html: the pot on hen's legs with a scripted fight, in a vegetable garden at clear noon. See boss-viewer.ts. Only for development. */
-import { BackSide, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry } from "three";
+import { BackSide, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry } from "three";
+import type { Tier } from "../../contract.ts";
+import { loadModels } from "../models.ts";
 import { MOODS, type Mood } from "../moods.ts";
 import { look, SHADE } from "../shade.ts";
 import { bossViewer } from "./boss-viewer.ts";
+import type { BossActor } from "./boss-kit.ts";
+import { createKids } from "./kids.ts";
 import { potLook } from "./pot-bits.ts";
 import { createPot, loadPot } from "./pot.ts";
 
@@ -38,11 +42,19 @@ function stage(): Mesh[] {
     c = mix(c, vec3(.20, .40, .16), smoothstep(.40, 1., far) * .85); ${end}`)); floor.position.y = FOOT;
   dome.renderOrder = -8; for (const m of [dome, floor]) { m.name = "garden stage"; m.frustumCulled = false; } return [dome, floor];
 }
+await loadModels(["kid0", "kid1"], (new URLSearchParams(location.search).get("tier") ?? "high") as Tier);
+/** The pot with three children, as the world would draw them. */
+function withKids(): BossActor {
+  const u = createPot(), kids = createKids([0, 1, 2].map((i) => ({ matrix: new Matrix4().makeScale(0, 0, 0), body: (i % 2) as 0 | 1, color: i }))); u.root.add(kids.root); kids.root.visible = false;
+  return { ...u, pose(s, dt, r) { u.pose(s, dt, r); kids.root.visible = s.act === "out" || s.act === "friend"; if (kids.root.visible) for (let i = 0; i < 3; i++) { kids.place(i, u.seats[i]); kids.act(i, u.acts[i]); } kids.update(dt); }, dispose() { kids.dispose(); u.dispose(); } };
+}
 /** The three places. A new act of the script clears the numbers. */
 const aim = { x: 3, after: "" }, turn = (stage: number) => [{ act: "sign", len: 2.2 - 0.15 * stage, stage }, { act: "toss", len: 2, stage }];
+/** Somebody throws into the soup before the fire lights again. */
+const caught = (stage: number) => [{ act: "cold", len: 2.2, stage }, { act: "open", len: 5, cut: 2.4, stage }];
 await bossViewer({
-  id: "b9", load: loadPot, create: createPot, uniforms: potLook, stand: [0, FOOT, -7], middle: [0, 4.0, 0], magic: "pot effects", fields: { locked: 0, wet: 0, react: 0, wrong: 0 }, mood: GARDEN, env: ["#5a6a34", "#d4e8ff"], stage,
-  len: { intro: 2.6, idle: 2.4, sign: 2.2, toss: 2, cold: 2.2, open: 5 }, before: { toss: "sign", cold: "idle", open: "cold" },
-  rules(s, rocket) { const v = s.v; v.locked = s.act === "toss" || (s.act === "sign" && s.t > s.len * 0.62) ? 1 : 0; if (!v.locked || (s.act === "toss" && aim.after !== "sign" && aim.after !== "toss")) aim.x = rocket[0] - s.pos[0]; aim.after = s.act; const x = Math.max(-4, Math.min(4, aim.x)); v.ax = x - 3.4; v.bx = x; v.cx = x + 3.4; },
-  play: [{ act: "intro", len: 2.6, stage: 0 }, { act: "idle", len: 7.2, stage: 0 }, ...turn(0), { act: "idle", len: 1.4, stage: 0 }, { act: "cold", len: 2.2, stage: 0 }, { act: "open", len: 5, stage: 0 }, { act: "idle", len: 1.4, stage: 1 }, ...turn(1), ...turn(1), { act: "cold", len: 2.2, stage: 1 }, { act: "open", len: 5, stage: 1 }, { act: "idle", len: 2.4, stage: 2 }],
+  id: "b9", load: loadPot, create: withKids, uniforms: potLook, stand: [0, FOOT, -7], middle: [0, 4.0, 0], magic: "pot effects", fields: { locked: 0, wet: 0, react: 0, wrong: 0 }, mood: GARDEN, env: ["#5a6a34", "#d4e8ff"], stage,
+  len: { intro: 2.6, idle: 2.4, sign: 2.2, toss: 2, cold: 2.2, open: 5, hurt: 2.6, angry: 2.4, out: 7.5, friend: 7.2 }, before: { hurt: "open", angry: "hurt", out: "hurt", friend: "out", toss: "sign", cold: "idle", open: "cold" },
+  rules(s, rocket) { const v = s.v; v.locked = s.act === "toss" || (s.act === "sign" && s.t > s.len * 0.62) ? 1 : 0; if (!v.locked || (s.act === "toss" && aim.after !== "sign" && aim.after !== "toss")) aim.x = rocket[0] - s.pos[0]; aim.after = s.act; const x = Math.max(-4, Math.min(4, aim.x)); v.ax = x - 4.6; v.bx = x; v.cx = x + 4.6; },
+  play: [{ act: "intro", len: 2.6, stage: 0 }, { act: "idle", len: 7.2, stage: 0 }, ...turn(0), { act: "idle", len: 1.4, stage: 0 }, { act: "cold", len: 2.2, stage: 0 }, { act: "open", len: 5, stage: 0 }, { act: "idle", len: 1.4, stage: 0 }, ...caught(0), { act: "hurt", len: 2.6, stage: 1 }, { act: "angry", len: 2.4, stage: 1 }, ...[1, 2, 3].map((react) => ({ act: "idle", len: 2.4, stage: 1, v: { react } })), ...turn(1), ...turn(1), ...caught(1), { act: "hurt", len: 2.6, stage: 2 }, { act: "angry", len: 2.4, stage: 2 }, ...[4, 5, 6].map((react) => ({ act: "idle", len: 2.4, stage: 2, v: { react } })), ...turn(2), ...caught(2), { act: "hurt", len: 2.6, stage: 3 }, { act: "out", len: 7.5, stage: 3 }, { act: "friend", len: 7.2, stage: 3 }],
 });

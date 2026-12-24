@@ -24,7 +24,7 @@ export const LOOK_LOW = 1.5;
 /** A tap this near to the middle of a house means its window. */
 export const HOUSE_NEAR = 2.6;
 
-type Own = { opened: number[]; wrong: number; /** Seconds until the fire moves on, or -1. */ moves: number };
+type Own = { opened: number[]; wrong: number; /** Seconds until the fire moves on, or -1. */ moves: number; /** The wrong window that is open now, and seconds that the rocket still looks at it. */ shown: number; stays: number; /** A tap on the sign has brought the rocket to the town. */ town: boolean; /** Now the view turns to the houses. */ turns: boolean };
 const own = (w: World) => w.own.search as Own;
 const quiet = (w: World) => w.s.fires.every((f) => f.size === 0);
 
@@ -41,11 +41,33 @@ export const shut = (w: World, house: number) => own(w).opened.includes(house) |
 /** Where the rocket goes for a house. */
 export const before = (w: World, house: number): V3 => scale(windowGate(w.rules.def, house), GLOBE_R);
 
+/** The rocket stands before a wrong window, and somebody looks out: this house, or -1. */
+export const looksAt = (w: World) => { const o = w.own.search as Own | undefined; return o && o.stays > 0 ? o.shown : -1; };
+
+/**
+ * The sign at the edge was tapped, and no closed house is in view. It gives the nearest house, but that is not a guess: the rocket flies to the town.
+ * Later the sign shows the right house, and then it means that one.
+ */
+export function toTown(w: World, house: number): boolean {
+  const o = own(w), right = house === w.s.search!.house;
+  if (right && (o.town || o.wrong >= WRONG)) return false;
+  o.town = o.turns = true;
+  return true;
+}
+/** Over the market the view turns to the houses. */
+export function faceTown(w: World, byHand: boolean): V3 | null {
+  const o = w.own.search as Own | undefined;
+  if (!o?.turns || w.s.goal?.kind === "spot") return null;
+  if (byHand || w.s.goal) { o.turns = false; return null; }
+  return w.rules.def.opening.dir;
+}
+export const facesTown = (w: World) => { own(w).turns = false; };
+
 export const windows: HideRules = {
   trailAfter: 9,
   start(w) {
     const def = w.rules.def, all = def.opening.houses!, house = all[Math.floor(w.rnd() * all.length)], from = Math.floor(w.rnd() * 3);
-    w.own.search = { opened: [], wrong: 0, moves: -1 } satisfies Own;
+    w.own.search = { opened: [], wrong: 0, moves: -1, shown: -1, stays: 0, town: false, turns: false } satisfies Own;
     w.s.search = { house, at: null, look: 0, windows: def.houses.map((_, i) => ({ who: (i + from) % 3, open: 0 })) };
     return norm(windowOf(def, house).pos);
   },
@@ -59,10 +81,13 @@ export const windows: HideRules = {
     if (o.moves >= 0 && (o.moves -= STEP) < 0) move(w, r);
     if (s.housesLost.includes(q.house) && !o.opened.includes(q.house)) move(w, r);
     let at: number | null = null, least = NEAR;
+    // Somebody looks out: the rocket stays and looks too, until the fire moves on. A tap on another place ends that.
+    if (o.stays > 0) o.stays = s.goal ? 0 : o.stays - STEP;
+    if (o.stays > 0) at = o.shown; else
     if (calm && (s.rocket.speed < 5 || s.goal?.kind === "house")) def.houses.forEach((_, i) => { const d = flat(r, windowGate(def, i)); if (d < least && !shut(w, i)) { least = d; at = i; } });
     const now = s.search!;
-    s.search = { ...now, at, look: at === null ? 0 : clamp01((at === now.at ? now.look : 0) + STEP / LOOK), windows: now.windows.map((x, i) => (o.opened.includes(i) && x.open < 1 ? { ...x, open: Math.min(1, x.open + STEP / OPENS) } : x)) };
-    if (at !== null && s.search.look === 1) open(w, at);
+    s.search = { ...now, at, look: at === null ? 0 : o.stays > 0 ? 1 : clamp01((at === now.at ? now.look : 0) + STEP / LOOK), windows: now.windows.map((x, i) => (o.opened.includes(i) && x.open < 1 ? { ...x, open: Math.min(1, x.open + STEP / OPENS) } : x)) };
+    if (at !== null && o.stays <= 0 && s.search.look === 1) open(w, at);
     s.tip = calm && s.search.at === null && !o.opened.includes(s.search.house) ? "window" : null;
     return o.opened.includes(s.search.house) ? s.search.windows[s.search.house].open : 0;
   },
@@ -70,7 +95,8 @@ export const windows: HideRules = {
 
 function open(w: World, house: number) {
   const s = w.s, q = s.search!, o = own(w), here = house === q.house && o.moves < 0;
-  o.opened.push(house); s.search = { ...q, at: here ? house : null, look: here ? 1 : 0 };
+  o.opened.push(house); s.search = { ...q, at: house, look: 1, windows: here ? q.windows.map((x, i) => (i === house ? { ...x, who: -1 } : x)) : q.windows };
+  if (!here) { o.shown = house; o.stays = MOVES; }
   if (s.goal?.kind === "house") s.goal = null;
   w.events.push({ e: "who", house, who: here ? -1 : q.windows[house].who, pos: windowOf(w.rules.def, house).pos });
   if (!here && o.wrong++ < WRONG) o.moves = MOVES;

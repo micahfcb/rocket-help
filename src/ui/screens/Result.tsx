@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { Goals, ResultProps } from "../api.ts";
 import { img } from "../img.ts";
 import { ActionPicture, Knob, LampButton, Screen } from "../parts.tsx";
-import { housePicture, planet, type Action } from "../pictures.ts";
+import { housePicture, smallPlanet, type Action } from "../pictures.ts";
 import { speak } from "../voice.ts";
 import type { PlaceId } from "../../contract.ts";
 
@@ -12,7 +12,7 @@ type Mark = { on: boolean; label: string; src: string; big?: boolean; /** What e
     What is done shines and has a green check. What is not done shows the rocket doing it, as at the start of that part of the level, and beside it what it is for. */
 export function GoalMarks({ place, goals, className = "" }: { place: PlaceId; goals: Goals; className?: string }) {
   const marks: Mark[] = [
-    { on: goals.saved, label: "Planet saved", src: planet(place, "saved"), big: true, todo: "spray" },
+    { on: goals.saved, label: "Planet saved", src: smallPlanet(place, "saved"), big: true, todo: "spray" },
     { on: goals.noHouseLost, label: "No house burned", src: housePicture(place), todo: "spray" },
     { on: goals.allPresents, label: "All presents given", src: img("gift"), todo: "give" },
   ];

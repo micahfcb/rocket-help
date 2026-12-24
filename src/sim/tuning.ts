@@ -50,7 +50,8 @@ export const LEAP_TIME = 1.3;
 export const LEAP_HIGH = 3.4;
 export const KNOT = 1.4, KNOT_MOST = 2; // the flame that a fire on a ribbon leaves at a bow
 export const WETS = 1.3; // metres: water this near to a ribbon makes it wet
-export const LINE_SIGN = 4; // a washing line smokes this long before the fire jumps along it
+/** A washing line smokes this long before the fire jumps along it: the first one of each fire, and the ones after it. */
+export const LINE_FIRST = 7, LINE_SIGN = 5;
 export const LINE_JUMP = 1.1;
 export const LINE_WETS = 1.7; // metres: water this near to a smoking line stops it
 export const CHIMNEY = 0.4; // a chimney is made for fire: the house under it burns this much slower

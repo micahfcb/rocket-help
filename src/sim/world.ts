@@ -41,6 +41,8 @@ export type World = {
   calm: Map<number, number>;
   /** The button is held on an empty tank, and the tank fills slowly. */
   dry: boolean;
+  /** How fast the held button empties the tank: 1, and less over the sea. */
+  drain: number;
   /** Seconds in the phase "planet" with an empty tank. */
   dryTime: number;
   /** Seconds that `state.why` stays. */
@@ -62,7 +64,7 @@ export function createWorld(setup: LevelSetup, rules: PlaceRules): World {
   };
   return {
     s, rules, tune: t, rnd: createRnd(setup.seed), events: [], own: {}, slotAge: [0, 0, 0],
-    waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(), aimSpot: false, onFire: 0, calm: new Map(), dry: false, dryTime: 0, whyFor: 0,
+    waitRefill: 0, shotWait: 0, held: [false, false, false], nextId: 1, next: null, burns: new Map(), aimSpot: false, onFire: 0, calm: new Map(), dry: false, drain: 1, dryTime: 0, whyFor: 0,
   };
 }
 
@@ -122,7 +124,7 @@ export function pump(w: World, input: Input, source: boolean): number {
   const s = w.s, was = s.tank;
   if (input.water) {
     w.waitRefill = REFILL_WAIT;
-    if (!w.dry) s.tank = Math.max(0, s.tank - STEP / w.tune.tankTime);
+    if (!w.dry) s.tank = Math.max(0, s.tank - (STEP * w.drain) / w.tune.tankTime);
     if (was > 0 && s.tank === 0) { w.events.push({ e: "empty" }); w.dry = true; }
     if (w.dry) {
       s.tank = Math.min(1, s.tank + STEP / REFILL_HELD);

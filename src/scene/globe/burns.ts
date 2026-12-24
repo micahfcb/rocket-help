@@ -4,6 +4,9 @@ import { GLOBE_R, type LevelState, type PlaceDef, type V3 } from "../../contract
 import { surfaceRadius } from "../../sim/ground.ts";
 import { groundUniforms, SCORCHES } from "./ground.ts";
 
+/** A fire on a chimney has this height: it stands like one on the ground, but it leaves no mark in the air. */
+export const CHIMNEY = 0.3;
+
 const unit = (p: V3): V3 => { const l = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
 const metres = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * GLOBE_R;
 type Patch = { source: number; from: V3; to: V3; r: number };
